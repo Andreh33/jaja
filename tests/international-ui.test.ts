@@ -19,8 +19,8 @@ function anchors(html: string) {
   }));
 }
 
-test('every localized home and portfolio renders all fourteen real projects as image and text links', () => {
-  assert.equal(projects.length, 14);
+test('every localized home and portfolio renders all fifteen real projects as image and text links', () => {
+  assert.equal(projects.length, 15);
   for (const locale of locales) {
     for (const key of ['home', 'projects'] as const) {
       const html = render(locale, { key });

@@ -175,4 +175,16 @@ export const projects: Project[] = [
     image: '/proyectos/gigantes-street-food.webp',
     services: ['Diseño y desarrollo', 'Carta con categorías y buscador', 'Enlaces de pedido a Qamarero'],
   },
+  {
+    id: 'autos-rs-montijo',
+    name: 'Autos RS Montijo',
+    url: 'https://autosrsmontijo.com/',
+    domain: 'autosrsmontijo.com',
+    sector: 'Vehículos de ocasión',
+    location: 'Montijo (Badajoz)',
+    description:
+      'Una web de vehículos de ocasión que pone cada coche en primer plano. Fotografía, filtros por marca y categoría, favoritos y un comparador acompañan la exploración del catálogo. Las fichas de vehículos, la sección de alquiler y los artículos de RS Journal conectan la oferta con información útil, mientras WhatsApp, el teléfono y el mapa facilitan consultar y preparar una visita a Autos RS en Montijo. Una experiencia visual con recorridos claros desde descubrir un coche hasta contactar con el equipo.',
+    image: '/proyectos/autos-rs-montijo.webp',
+    services: ['Diseño y desarrollo', 'Catálogo y comparador de vehículos', 'Contacto por WhatsApp'],
+  },
 ];

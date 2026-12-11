@@ -19,6 +19,7 @@ describe('Public project selection', () => {
       'colegio-santo-tomas', 'granja-orea', 'f5-arquitectos', 'quality-homes', 'megias-frutas',
       'zonasport', 'panelex', 'monopatinmonkey', 'toldos-noa',
       'autoescuela-agora', 'precios-locos', 'los-leones-nuptiae', 'my-special-hair', 'gigantes-street-food',
+      'autos-rs-montijo',
     ]);
     assert.deepEqual(projects.filter(project => new URL(project.url).hostname.endsWith('.vercel.app'))
       .map(project => project.id).sort(), ['zonasport']);
@@ -26,11 +27,14 @@ describe('Public project selection', () => {
     assert.equal(new Set(projects.map(project => project.id)).size, projects.length);
   });
 
-  it('shows GIGANTES in the Spanish home archive while preserving the three highlights', () => {
+  it('shows the latest projects in the Spanish home archive while preserving the three highlights', () => {
     const html = renderToStaticMarkup(createElement(SelectedProjects));
     assert.ok(html.includes('https://gigantesstreetfood.com/'));
     assert.ok(html.includes('GIGANTES Street Food'));
     assert.ok(html.includes('gigantes-street-food.webp'));
+    assert.ok(html.includes('https://autosrsmontijo.com/'));
+    assert.ok(html.includes('Autos RS Montijo'));
+    assert.ok(html.includes('autos-rs-montijo.webp'));
     assert.equal(featuredProjects.length, 3);
   });
 

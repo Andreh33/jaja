@@ -1465,6 +1465,10 @@
     "gigantes-street-food": {
       "sector": "Streetfoodrestaurant",
       "summary": "Website voor GIGANTES Street Food in Ciudad Real met gerechtfotografie, een menukaart met categorieën en een zoekfunctie. Externe links leiden naar Qamarero om te bestellen; een blog, telefoonnummer en kaart vullen de restaurantinformatie aan."
+    },
+    "autos-rs-montijo": {
+      "sector": "Tweedehands voertuigen",
+      "summary": "Website voor Autos RS in Montijo (Badajoz), met een catalogus van tweedehands voertuigen, filters, favorieten en een vergelijkfunctie. Voertuigpagina’s, een verhuursectie en RS Journal worden aangevuld met WhatsApp, telefonisch contact en een kaart om een bezoek te plannen."
     }
   }
 }
