@@ -36,7 +36,7 @@ describe('Studio project browser', () => {
     assert.ok(!html.includes('target="_blank"'));
   });
   it('restricts the frame shell to one exact project origin and disables popups/top navigation', async () => {
-    for (const [slug, origin] of [['monkey', 'https://monopatinmonkey.com'], ['panelex', 'https://panelexpanelsandwich.com']]) {
+    for (const [slug, origin] of [['monkey', 'https://monopatinmonkey.com'], ['panelex', 'https://panelexpanelsandwich.com'], ['jdc-gallery', 'https://jdcgallery.com']]) {
       const response = await GET(new Request('https://example.com/'), { params: Promise.resolve({ project: slug }) });
       assert.equal(response.status, 200);
       assert.ok(response.headers.get('Content-Security-Policy')?.includes(`frame-src ${origin};`));

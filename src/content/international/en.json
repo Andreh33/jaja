@@ -1478,6 +1478,10 @@
     "autos-rs-montijo": {
       "sector": "Used vehicles",
       "summary": "Website for Autos RS in Montijo (Badajoz), with a used vehicle catalogue, filters, favourites and comparison. Vehicle pages, a rental section and RS Journal are accompanied by WhatsApp, telephone contact and a map to help plan a visit."
+    },
+    "jdc-gallery": {
+      "sector": "Womenswear and accessories",
+      "summary": "A womenswear boutique in Montijo (Badajoz). Video and photography introduce the Formal and Casual collections. Visitors can filter the catalogue by size and colour and explore individual garment pages, with style guides and shop photography offering a closer look at the boutique."
     }
   }
 }

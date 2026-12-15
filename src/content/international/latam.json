@@ -1374,6 +1374,10 @@
     "autos-rs-montijo": {
       "sector": "Vehículos usados",
       "summary": "Sitio de Autos RS en Montijo (Badajoz), con catálogo de vehículos usados, filtros, favoritos y comparador. Las fichas de vehículos, la sección de alquiler y RS Journal se complementan con WhatsApp, teléfono y mapa para organizar una visita."
+    },
+    "jdc-gallery": {
+      "sector": "Moda de mujer y accesorios",
+      "summary": "Boutique de moda femenina en Montijo (Badajoz). El video y la fotografía presentan las colecciones Formal y Casual. El catálogo permite filtrar prendas por talla y color y consultar cada ficha, mientras las guías de estilo y las fotos de la tienda acercan la boutique."
     }
   }
 }

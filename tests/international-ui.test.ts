@@ -19,8 +19,8 @@ function anchors(html: string) {
   }));
 }
 
-test('every localized home and portfolio renders all fifteen real projects as image and text links', () => {
-  assert.equal(projects.length, 15);
+test('every localized home and portfolio renders all sixteen real projects as image and text links', () => {
+  assert.equal(projects.length, 16);
   for (const locale of locales) {
     for (const key of ['home', 'projects'] as const) {
       const html = render(locale, { key });
@@ -36,6 +36,19 @@ test('every localized home and portfolio renders all fifteen real projects as im
       assert.ok(links.some(link => link.href?.startsWith('https://wa.me/34684739091')), `${locale}/${key}: missing WhatsApp`);
       assert.ok(links.some(link => link.href === 'tel:+34684739091'), `${locale}/${key}: missing telephone`);
     }
+  }
+});
+
+test('every version supplies localized JDC Gallery copy and renders its real image and boutique context', () => {
+  for (const locale of locales) {
+    const copy = dictionaries[locale].projectCopy?.['jdc-gallery'];
+    assert.ok(copy?.sector && copy.summary, `${locale}: missing JDC Gallery project copy`);
+    assert.ok(copy.summary.includes('Montijo'), `${locale}: missing verified location`);
+    assert.ok(copy.summary.includes('Formal') && copy.summary.includes('Casual'), `${locale}: missing collection context`);
+    const html = render(locale, { key: 'projects' });
+    assert.ok(html.includes('https://jdcgallery.com/'));
+    assert.ok(html.includes('jdc-gallery.webp'));
+    assert.ok(html.includes(copy.summary));
   }
 });
 

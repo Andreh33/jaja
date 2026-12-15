@@ -187,4 +187,16 @@ export const projects: Project[] = [
     image: '/proyectos/autos-rs-montijo.webp',
     services: ['Diseño y desarrollo', 'Catálogo y comparador de vehículos', 'Contacto por WhatsApp'],
   },
+  {
+    id: 'jdc-gallery',
+    name: 'JDC Gallery',
+    url: 'https://jdcgallery.com/',
+    domain: 'jdcgallery.com',
+    sector: 'Moda de mujer y complementos',
+    location: 'Montijo (Badajoz)',
+    description:
+      'La portada combina vídeo y fotografía para presentar las colecciones Formal y Casual de JDC Gallery, boutique de moda de mujer en Montijo. El catálogo permite filtrar por talla, color y tipo de prenda, desde vestidos de invitada hasta abrigos y complementos. Las guías de estilo y las fotos de la tienda completan el recorrido, con indicaciones para llegar a la boutique.',
+    image: '/proyectos/jdc-gallery.webp',
+    services: ['Diseño y desarrollo', 'Catálogo de moda', 'Contenido editorial'],
+  },
 ];

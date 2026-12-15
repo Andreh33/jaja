@@ -1374,6 +1374,10 @@
     "autos-rs-montijo": {
       "sector": "Vehicule rulate",
       "summary": "Site pentru Autos RS din Montijo (Badajoz), cu un catalog de vehicule rulate, filtre, favorite și comparator. Fișele vehiculelor, secțiunea de închirieri și RS Journal sunt completate de WhatsApp, telefon și hartă pentru planificarea unei vizite."
+    },
+    "jdc-gallery": {
+      "sector": "Modă feminină și accesorii",
+      "summary": "Un butic de modă feminină din Montijo (Badajoz). Materialele video și fotografiile prezintă colecțiile Formal și Casual. Catalogul permite filtrarea hainelor după mărime și culoare și consultarea fiecărei fișe, iar ghidurile de stil și fotografiile oferă o privire asupra buticului."
     }
   }
 }
