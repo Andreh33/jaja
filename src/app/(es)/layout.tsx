@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
-import { Geist, Geist_Mono, Syne } from 'next/font/google';
+import { Geist, Geist_Mono } from 'next/font/google';
 import PublicAnalytics from '@/components/shared/PublicAnalytics';
 import '../globals.css';
+import '../syne.css';
 import '../blue-experience.css';
 import { Toaster } from 'sonner';
 import ScrollProgress from '@/components/effects/ScrollProgress';
@@ -19,12 +20,6 @@ const geist = Geist({
 const geistMono = Geist_Mono({
   variable: '--font-geist-mono',
   subsets: ['latin'],
-});
-
-const syne = Syne({
-  variable: '--font-syne',
-  subsets: ['latin'],
-  weight: ['500', '600', '700', '800'],
 });
 
 export const metadata: Metadata = {
@@ -80,9 +75,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html
       lang="es-ES"
-      className={`${geist.variable} ${geistMono.variable} ${syne.variable}`}
+      className={`${geist.variable} ${geistMono.variable}`}
       suppressHydrationWarning
     >
+      <head><link rel="preload" href="/fonts/syne/latin.woff2" as="font" type="font/woff2" crossOrigin="anonymous" /></head>
       <body className="min-h-screen antialiased">
         <JsonLd data={SITE_GRAPH_JSONLD} />
         <ScrollProgress />
