@@ -1,17 +1,16 @@
 import type { LocalLanding } from './types';
 
-// Rellenado por subagentes Opus 4.8 + ultrathink (Plan Task 4).
 export const landings: LocalLanding[] = [
   {
     service: 'tienda-online',
     citySlug: 'madrid',
-    updatedAt: '2026-10-02',
-    title: 'Tienda online en Madrid · entrega 24-48h | Latech',
+    updatedAt: '2026-12-18',
+    title: 'Tienda online en Madrid con catálogo | Latech',
     description:
-      'Tiendas online a medida para empresas de Madrid: pasarelas Stripe y Bizum, catálogo y envíos. Vende a toda España. Remoto, 24-48h y sin permanencia.',
+      'Tiendas online a medida para empresas de Madrid: pasarelas Stripe y Bizum, catálogo y envíos. Vende a toda España. Sin permanencia.',
     h1: 'Tiendas online a medida en Madrid',
     intro:
-      'Madrid es el mayor escaparate comercial de España, pero también el más saturado: aquí compites con marcas que invierten millones en Amazon y en publicidad. Depender solo de Instagram o de un marketplace que se queda su comisión te deja sin margen y sin datos de tus clientes. Te montamos una tienda online propia, rápida y preparada para convertir, con pasarelas como Stripe y Bizum. Trabajamos en remoto desde Extremadura, con entrega en 24-48h y sin permanencia.',
+      'Madrid es el mayor escaparate comercial de España, pero también el más saturado: aquí compites con marcas que invierten millones en Amazon y en publicidad. Depender solo de Instagram o de un marketplace que se queda su comisión te deja sin margen y sin datos de tus clientes. Te montamos una tienda online propia, rápida y preparada para convertir, con pasarelas como Stripe y Bizum. Trabajamos en remoto desde Extremadura y sin permanencia.',
     sectores: [
       { nombre: 'Moda y complementos', gancho: 'Catálogo, tallas y pago en un clic para vender más allá de tu tienda física del centro.' },
       { nombre: 'Gourmet y alimentación premium', gancho: 'Producto delicatessen con logística de envío refrigerado y suscripciones recurrentes.' },
@@ -22,7 +21,7 @@ export const landings: LocalLanding[] = [
       { q: '¿Puedo vender desde Madrid a toda España con la tienda?', a: 'Por supuesto. Tu tienda nace preparada para vender en todo el territorio nacional: configuramos zonas de envío, tarifas por peso o destino y los integradores de las principales agencias. Lo habitual es facturar más fuera de Madrid que dentro.' },
       { q: '¿Qué pasarelas de pago integráis: Stripe, Bizum, tarjeta?', a: 'Integramos Stripe (tarjeta, Apple Pay, Google Pay), Bizum y, si lo necesitas, transferencia o pago contra reembolso. Tú eliges. Stripe y Bizum cubren a la práctica totalidad de tus clientes y liquidan rápido.' },
       { q: '¿Tendré que pagar comisiones a un marketplace?', a: 'No. La tienda es tuya y solo pagas la comisión de la pasarela de pago (un porcentaje pequeño por transacción). Nada de las comisiones del 15-20% que se llevan los marketplaces, y los datos de tus clientes son tuyos.' },
-      { q: '¿Cuánto tardáis en tener la tienda lista?', a: 'La mayoría de proyectos se entregan en 24-48h una vez tenemos tu catálogo y tus textos. Para catálogos muy grandes definimos un calendario claro desde el primer día.' },
+      { q: '¿Cuánto tardáis en tener la tienda lista?', a: 'Acordamos una fecha después de revisar las fichas, las variantes, los métodos de pago y las condiciones de envío. Hacemos una compra de prueba antes de abrir.' },
       { q: '¿Hay permanencia?', a: 'Sin permanencia. Cuéntanos tu proyecto por WhatsApp y acordamos las funciones, el mantenimiento y el presupuesto antes de empezar.' },
     ],
     bodyMarkdown: `## Por qué tu negocio de Madrid necesita tienda propia
@@ -40,15 +39,15 @@ El cliente madrileño compra desde el móvil, compara en segundos y abandona el 
 - SEO técnico para aparecer en Google cuando buscan tu producto.
 - Panel sencillo para que gestiones pedidos y productos sin depender de nadie.
 
-Mira opciones y precios en [tienda online](/tienda/online), o cuéntanos qué vendes y te asesoramos sin compromiso.
+Consulta las opciones de [tienda online](/tienda/online), o cuéntanos qué vendes y te asesoramos sin compromiso.
 
 ## Vender a toda España desde Madrid
 
-La ventaja de Madrid es su posición logística: estás conectado con todo el país. Tu tienda no se limita a tu barrio ni a tu local. Configuramos las zonas de envío, las tarifas y los plazos para que un cliente de Bilbao o de Sevilla compre con la misma facilidad que uno de Chamberí. Lo normal, pasados unos meses, es que la mayor parte de tu facturación venga de fuera de la ciudad.
+La ventaja de Madrid es su posición logística: estás conectado con todo el país. Tu tienda no se limita a tu barrio ni a tu local. Configuramos las zonas de envío, las tarifas y los plazos para que un cliente de Bilbao o de Sevilla compre con la misma facilidad que uno de Chamberí.
 
-## La ventaja de trabajar en remoto
+## Compara dos entregas de un mismo pedido
 
-No pagas la estructura de una agencia con oficina en el centro de Madrid. Somos un equipo de Extremadura que trabaja para empresas de toda España: misma calidad, reuniones por videollamada, entrega en 24-48h y un precio sin el recargo de la oficina cara. Para una pyme o un autónomo de Madrid, eso es la diferencia entre lanzar la tienda ya o seguir aplazándola un trimestre más.
+Utilizamos dos códigos postales de Madrid. Para uno ofrecemos recogida y reparto local. Para el otro comprobamos si corresponde mensajería y en qué momento se ve el importe final. Revisamos contigo los dos pedidos antes de abrir.
 
 ## Algo más que vender
 
@@ -57,13 +56,13 @@ Una buena tienda no termina en el botón de pagar. Si quieres que tu marca trans
   {
     service: 'tienda-online',
     citySlug: 'barcelona',
-    updatedAt: '2026-10-02',
-    title: 'Tienda online en Barcelona · 24-48h | Latech',
+    updatedAt: '2026-12-18',
+    title: 'Tienda online en Barcelona con catálogo | Latech',
     description:
-      'Tiendas online a medida para empresas de Barcelona y Cataluña: moda, diseño y gourmet. Pago Stripe y Bizum. Remoto, entrega 24-48h y sin permanencia.',
+      'Tiendas online a medida para empresas de Barcelona y Cataluña: moda, diseño y gourmet. Pago Stripe y Bizum. Sin permanencia.',
     h1: 'Tiendas online profesionales en Barcelona',
     intro:
-      'Barcelona vive del diseño, la moda y el producto con marca: textil, complementos, editoriales, estudios creativos y gourmet mediterráneo que se exporta a media Europa. Ese cliente exige una tienda tan cuidada como tu producto, no una plantilla genérica. Te montamos un e-commerce a medida, visualmente potente y rápido, con Stripe y Bizum integrados. Trabajamos en remoto desde Extremadura para empresas de toda Cataluña, con entrega en 24-48h y sin permanencia.',
+      'Barcelona vive del diseño, la moda y el producto con marca: textil, complementos, editoriales, estudios creativos y gourmet mediterráneo que se exporta a media Europa. Ese cliente exige una tienda tan cuidada como tu producto, no una plantilla genérica. Te montamos un e-commerce a medida, visualmente potente y rápido, con Stripe y Bizum integrados. Trabajamos en remoto desde Extremadura para empresas de toda Cataluña y sin permanencia.',
     sectores: [
       { nombre: 'Moda y textil', gancho: 'Catálogo visual con tallas, lookbooks y pago en un clic para vender dentro y fuera de Cataluña.' },
       { nombre: 'Diseño y producto creativo', gancho: 'Tiendas con identidad fuerte para estudios, editoriales y marcas de autor.' },
@@ -102,22 +101,22 @@ La marca de Barcelona vende fuera. El textil, el diseño y el gourmet mediterrá
 
 Cuanto más fácil sea pagar, más vendes. Stripe te da tarjeta, Apple Pay y Google Pay con un checkout pulido; Bizum cubre al cliente español que prefiere pagar como manda a sus amigos. Y si tu producto es de ticket alto, añadimos pago a plazos para no perder ventas por precio.
 
-## Trabajar en remoto, sin el recargo de agencia de Barcelona
+## Recupera una talla al cambiar de idioma
 
-Una agencia con oficina en el Eixample te cobra esa oficina en el presupuesto. Nosotros somos un equipo de Extremadura que trabaja para toda Cataluña por videollamada: la misma calidad de diseño, entrega en 24-48h y un precio sin el sobrecoste del centro de Barcelona. Reuniones cuando las necesites, respuesta rápida y una tienda lista para vender en días, no en meses.
+Elige la talla M de un color concreto y cambia el idioma del catálogo. La comprobación importante es si siguen ahí la variante, las fotos y el precio correctos. Podemos hacer esta prueba por videollamada con una de tus prendas.
 
 Si además quieres reforzar tu presencia con una web de marca, cuidamos el [diseño web](/tienda/web), y si tu volumen de consultas crece, un [agente de IA](/tienda/agente-ia) puede atender a tus clientes a cualquier hora.`,
   },
   {
     service: 'tienda-online',
     citySlug: 'valencia',
-    updatedAt: '2026-10-02',
-    title: 'Tienda online en Valencia · 24-48h | Latech',
+    updatedAt: '2026-12-18',
+    title: 'Tienda online en Valencia con catálogo | Latech',
     description:
-      'Tiendas online a medida para empresas de Valencia: agroalimentario, cerámica y moda. Pago Stripe y Bizum. Remoto, entrega 24-48h y sin permanencia.',
+      'Tiendas online a medida para empresas de Valencia: agroalimentario, cerámica y moda. Pago Stripe y Bizum. Sin permanencia.',
     h1: 'Tiendas online a medida en Valencia',
     intro:
-      'Valencia exporta producto: cítricos y agroalimentario de la huerta, cerámica de Castellón, mueble, textil hogar y moda. Mucho de ese tejido sigue vendiendo por teléfono, feria o a través de intermediarios que se quedan el margen. Una tienda online propia te abre el mercado nacional y europeo sin depender de nadie. Te la montamos a medida, con Stripe y Bizum, desde Extremadura y en remoto, con entrega en 24-48h y sin permanencia.',
+      'Valencia exporta producto: cítricos y agroalimentario de la huerta, cerámica de Castellón, mueble, textil hogar y moda. Mucho de ese tejido sigue vendiendo por teléfono, feria o a través de intermediarios que se quedan el margen. Una tienda online propia te abre el mercado nacional y europeo sin depender de nadie. Te la montamos a medida, con Stripe y Bizum, desde Extremadura y en remoto y sin permanencia.',
     sectores: [
       { nombre: 'Agroalimentario y cítricos', gancho: 'Vende naranjas, horchata y producto de la huerta directo al consumidor, con envío fresco.' },
       { nombre: 'Cerámica y azulejo', gancho: 'Catálogo visual por colecciones y formatos, con pedidos a particular y a profesional.' },
@@ -156,22 +155,22 @@ La huerta valenciana ya vende naranjas directas al consumidor por internet con �
 
 No es lo mismo enviar azulejos que enviar horchata. Por eso configuramos la logística según lo que vendes: tarifas por peso y volumen para producto pesado, envío en frío y en 24-48h para perecederos, gestión de fechas de entrega y avisos automáticos al cliente. El objetivo es que el producto llegue como salió y el cliente repita.
 
-## Trabajar en remoto, sin el recargo de oficina
+## Un pedido con dos fechas de salida
 
-Somos un equipo de Extremadura que trabaja para empresas de toda la Comunidad Valenciana por videollamada. No pagas la estructura de una agencia con oficina en Valencia capital: misma calidad, entrega en 24-48h, precio ajustado y sin permanencia. Para una pyme agroalimentaria o un taller de cerámica, esa es la diferencia entre vender online este mes o el año que viene.
+Si una caja de fruta se sirve al recogerla y otro producto está disponible hoy, ¿qué fecha ve quien compra ambos? Decidimos contigo si conviene separar las entregas y cómo explicarlo antes del pago.
 
 Si quieres reforzar tu marca con una web a la altura, cuidamos el [diseño web](/tienda/web), y si recibes muchas consultas de envíos y disponibilidad, un [agente de IA](/tienda/agente-ia) puede atenderlas por ti.`,
   },
   {
     service: 'tienda-online',
     citySlug: 'sevilla',
-    updatedAt: '2026-10-02',
-    title: 'Tienda online en Sevilla · 24-48h | Latech',
+    updatedAt: '2026-12-18',
+    title: 'Tienda online en Sevilla con catálogo | Latech',
     description:
-      'Tiendas online a medida para empresas de Sevilla: moda flamenca, gourmet y artesanía. Pago Stripe y Bizum. Remoto, entrega 24-48h y sin permanencia.',
+      'Tiendas online a medida para empresas de Sevilla: moda flamenca, gourmet y artesanía. Pago Stripe y Bizum. Sin permanencia.',
     h1: 'Tiendas online a medida en Sevilla',
     intro:
-      'Sevilla tiene un comercio con sello propio: moda flamenca y trajes de feria, cerámica de Triana, complementos, gourmet andaluz, aceite y artesanía que se buscan desde toda España. Mucho de eso se vende todavía en tienda física o por encargo, perdiendo a quien compra desde fuera. Una tienda online propia te lleva ese cliente nacional durante todo el año. Te la montamos a medida, con Stripe y Bizum, en remoto desde Extremadura, en 24-48h y sin permanencia.',
+      'Sevilla tiene un comercio con sello propio: moda flamenca y trajes de feria, cerámica de Triana, complementos, gourmet andaluz, aceite y artesanía que se buscan desde toda España. Mucho de eso se vende todavía en tienda física o por encargo, perdiendo a quien compra desde fuera. Una tienda online propia te lleva ese cliente nacional durante todo el año. Te la montamos a medida, con Stripe y Bizum, en remoto desde Extremadura y sin permanencia.',
     sectores: [
       { nombre: 'Moda flamenca y complementos', gancho: 'Trajes, mantones y accesorios con tallas y temporadas, vendidos a toda España todo el año.' },
       { nombre: 'Cerámica y artesanía de Triana', gancho: 'Pieza única o colección con fichas que cuentan el origen y el oficio.' },
@@ -210,22 +209,22 @@ El gran cambio para muchos comercios sevillanos es dejar de depender del pico de
 
 La artesanía y la moda flamenca viven del producto único y del encargo. Por eso montamos fichas con opciones y presupuestos a medida, y cobro de señal online para que asegures el pedido sin perseguir al cliente. El taller trabaja tranquilo y el comprador paga con la misma facilidad con la que compra cualquier cosa.
 
-## Trabajar en remoto, sin el recargo de oficina
+## Un encargo para una fecha concreta
 
-Somos un equipo de Extremadura, vecinos de Andalucía, que trabaja para empresas de toda Sevilla por videollamada. No pagas la estructura de una agencia con oficina en el centro: misma calidad, entrega en 24-48h, precio ajustado y sin permanencia. Para un comercio o un taller sevillano, eso significa tener la tienda lista para la próxima campaña, no para dentro de un año.
+En un taller artesanal la fecha de entrega debe tener en cuenta el tiempo de fabricación. Probamos contigo qué ocurre al pedir dos acabados distintos y al cambiar la cantidad cerca del cierre de encargos.
 
 Si quieres una web de marca a la altura de tu producto, cuidamos el [diseño web](/tienda/web), y si te llueven consultas de tallas y plazos en temporada, un [agente de IA](/tienda/agente-ia) puede responderlas por ti a cualquier hora.`,
   },
   {
     service: 'tienda-online',
     citySlug: 'malaga',
-    updatedAt: '2026-10-02',
-    title: 'Tienda online en Málaga · 24-48h | Latech',
+    updatedAt: '2026-12-18',
+    title: 'Tienda online en Málaga con catálogo | Latech',
     description:
-      'Tiendas online a medida para empresas de Málaga: gourmet subtropical, vino y turismo. Pago Stripe y Bizum. Remoto, entrega 24-48h y sin permanencia.',
+      'Tiendas online a medida para empresas de Málaga: gourmet subtropical, vino y turismo. Pago Stripe y Bizum. Sin permanencia.',
     h1: 'Tiendas online profesionales en Málaga',
     intro:
-      'Málaga ya no es solo Costa del Sol: es un polo tecnológico en auge con un comercio que mezcla producto subtropical (aguacate, mango), vino dulce, gourmet y servicios ligados al turismo y a los nuevos residentes internacionales. Ese cliente compra online y en varios idiomas. Te montamos una tienda a medida, multiidioma si la necesitas, con Stripe y Bizum, en remoto desde Extremadura, con entrega en 24-48h y sin permanencia.',
+      'Málaga ya no es solo Costa del Sol: es un polo tecnológico en auge con un comercio que mezcla producto subtropical (aguacate, mango), vino dulce, gourmet y servicios ligados al turismo y a los nuevos residentes internacionales. Ese cliente compra online y en varios idiomas. Te montamos una tienda a medida, multiidioma si la necesitas, con Stripe y Bizum, en remoto desde Extremadura y sin permanencia.',
     sectores: [
       { nombre: 'Gourmet subtropical', gancho: 'Aguacate, mango, frutas tropicales y derivados con envío fresco a toda España.' },
       { nombre: 'Vino y bodega', gancho: 'Vino dulce de Málaga y de la zona con venta por botella, lote y suscripción.' },
@@ -264,22 +263,22 @@ La Axarquía produce aguacate y mango que tienen demanda en toda España; las bo
 
 En Málaga, una parte importante de tus compradores paga con tarjeta extranjera, Apple Pay o Google Pay. Stripe lo cubre con un checkout pulido y seguro; Bizum atiende al cliente español. Esa combinación reduce la fricción para todos los públicos y sube la conversión.
 
-## Trabajar en remoto, sin el recargo de la Costa del Sol
+## Comprar en vacaciones y recibir en casa
 
-Los costes en la zona de Málaga no paran de subir, y una agencia local te lo repercute. Somos un equipo de Extremadura que trabaja para empresas de toda la provincia por videollamada: misma calidad, entrega en 24-48h, precio sin el sobrecoste de la Costa del Sol y sin permanencia. Lanzas la tienda en días y empiezas a vender a un mercado que ya está comprando online.
+Imagina que un cliente descubre tu producto en Málaga y decide comprarlo al volver de viaje. Revisamos el selector de destinos, el coste del envío y la información de devoluciones en los idiomas de tu tienda.
 
 Si quieres reforzar tu marca con una web cuidada, nos encargamos del [diseño web](/tienda/web), y si atiendes a clientes en varios idiomas y husos horarios, un [agente de IA](/tienda/agente-ia) puede responder consultas 24/7 por ti.`,
   },
   {
     service: 'tienda-online',
     citySlug: 'zaragoza',
-    updatedAt: '2026-10-02',
-    title: 'Tienda online en Zaragoza · 24-48h | Latech',
+    updatedAt: '2026-12-18',
+    title: 'Tienda online en Zaragoza con catálogo | Latech',
     description:
-      'Tiendas online a medida para empresas de Zaragoza: logística, vino y agroalimentario. Pago Stripe y Bizum. Remoto, entrega 24-48h y sin permanencia.',
+      'Tiendas online a medida para empresas de Zaragoza: logística, vino y agroalimentario. Pago Stripe y Bizum. Sin permanencia.',
     h1: 'Tiendas online a medida en Zaragoza',
     intro:
-      'Zaragoza es el gran nudo logístico de España: a medio camino entre Madrid, Barcelona, Valencia y Bilbao, con una de las mayores plataformas logísticas de Europa. Esa posición es oro para vender online. Sumado a su vino (Cariñena, Calatayud), su agroalimentario y su industria, Aragón tiene producto y tiene logística. Te montamos la tienda a medida que une las dos cosas, con Stripe y Bizum, en remoto desde Extremadura, en 24-48h y sin permanencia.',
+      'Zaragoza es el gran nudo logístico de España: a medio camino entre Madrid, Barcelona, Valencia y Bilbao, con una de las mayores plataformas logísticas de Europa. Esa posición es oro para vender online. Sumado a su vino (Cariñena, Calatayud), su agroalimentario y su industria, Aragón tiene producto y tiene logística. Te montamos la tienda a medida que une las dos cosas, con Stripe y Bizum, en remoto desde Extremadura y sin permanencia.',
     sectores: [
       { nombre: 'Vino y bodega aragonesa', gancho: 'Cariñena, Calatayud y Campo de Borja con venta por botella, lote y club de vino.' },
       { nombre: 'Agroalimentario', gancho: 'Aceite, conservas, ternasco y producto de la tierra con envío a toda España.' },
@@ -318,22 +317,22 @@ El vino aragonés tiene una relación calidad-precio que vende muy bien online p
 
 Configuramos la tienda para que el envío sea un argumento de venta, no un freno: tarifas claras, plazos cortos gracias a la posición de Zaragoza, seguimiento y avisos al cliente. Cuando el cliente sabe que recibe rápido y sin sorpresas, compra más y devuelve menos.
 
-## Trabajar en remoto, sin el recargo de oficina
+## El pedido que cambia de tipo de transporte
 
-Somos un equipo de Extremadura que trabaja para empresas de todo Aragón por videollamada. No pagas la estructura de una agencia con oficina en Zaragoza: misma calidad, entrega en 24-48h, precio ajustado y sin permanencia. Para una bodega, un productor o una pyme industrial aragonesa, eso es lanzar la tienda ya y empezar a vender aprovechando la logística que tienes en la puerta.
+Probamos una cesta con una unidad y otra que requiere un palé. Si la agencia calcula el porte por volumen o zona, revisamos contigo dónde debe aparecer la tarifa o la opción de solicitar transporte.
 
 Si quieres una web corporativa a la altura, cuidamos el [diseño web](/tienda/web), y si gestionas muchos pedidos B2B con consultas repetidas, un [agente de IA](/tienda/agente-ia) puede ayudarte a atenderlas.`,
   },
   {
     service: 'tienda-online',
     citySlug: 'murcia',
-    updatedAt: '2026-10-02',
-    title: 'Tienda online en Murcia · 24-48h | Latech',
+    updatedAt: '2026-12-18',
+    title: 'Tienda online en Murcia con catálogo | Latech',
     description:
-      'Tiendas online a medida para empresas de Murcia: agroalimentario, conservas y vino. Pago Stripe y Bizum. Remoto, entrega 24-48h y sin permanencia.',
+      'Tiendas online a medida para empresas de Murcia: agroalimentario, conservas y vino. Pago Stripe y Bizum. Sin permanencia.',
     h1: 'Tiendas online a medida en Murcia',
     intro:
-      'A Murcia la llaman la huerta de Europa por algo: frutas, verduras, conservas y un agroalimentario que se exporta a medio continente, más el vino de Jumilla y Yecla. Mucho de ese producto viaja por canales mayoristas que se quedan el margen y dejan al productor sin marca ni cliente final. Una tienda online propia te lleva directo al consumidor de toda España. Te la montamos a medida, con Stripe y Bizum, en remoto desde Extremadura, en 24-48h y sin permanencia.',
+      'A Murcia la llaman la huerta de Europa por algo: frutas, verduras, conservas y un agroalimentario que se exporta a medio continente, más el vino de Jumilla y Yecla. Mucho de ese producto viaja por canales mayoristas que se quedan el margen y dejan al productor sin marca ni cliente final. Una tienda online propia te lleva directo al consumidor de toda España. Te la montamos a medida, con Stripe y Bizum, en remoto desde Extremadura y sin permanencia.',
     sectores: [
       { nombre: 'Frutas y verduras de la huerta', gancho: 'Producto fresco directo del campo al consumidor, con envío en 24-48h.' },
       { nombre: 'Conservas y agroalimentario', gancho: 'Conserva vegetal, encurtidos y gourmet con venta por lote y suscripción.' },
@@ -372,22 +371,22 @@ El consumidor valora cada vez más comprar directo al productor: fresco, con tra
 
 Enviar producto perecedero exige hacerlo bien. Configuramos envío en 24-48h, frío cuando hace falta, gestión de fechas de entrega y avisos automáticos. El objetivo es que el producto llegue como salió del campo y el cliente repita pedido.
 
-## Trabajar en remoto, sin el recargo de oficina
+## La última caja de la campaña
 
-Somos un equipo de Extremadura, tierra agroalimentaria como Murcia, que trabaja para empresas de toda la Región por videollamada. No pagas la estructura de una agencia con oficina en Murcia capital: misma calidad, entrega en 24-48h, precio ajustado y sin permanencia. Para un productor o una cooperativa, eso es tener el canal directo funcionando esta campaña, no la que viene.
+Simulamos una compra al final de la temporada. Revisamos el límite de unidades, la siguiente fecha de salida y la alternativa que propondrá la tienda cuando se agote esa variedad.
 
 Si quieres una web de marca a la altura del producto, cuidamos el [diseño web](/tienda/web), y si recibes muchas consultas de pedidos y temporadas, un [agente de IA](/tienda/agente-ia) puede atenderlas por ti.`,
   },
   {
     service: 'tienda-online',
     citySlug: 'bilbao',
-    updatedAt: '2026-10-02',
-    title: 'Tienda online en Bilbao · 24-48h | Latech',
+    updatedAt: '2026-12-18',
+    title: 'Tienda online en Bilbao con catálogo | Latech',
     description:
-      'Tiendas online a medida para empresas de Bilbao: gourmet vasco, conservas y diseño. Pago Stripe y Bizum. Remoto, entrega 24-48h y sin permanencia.',
+      'Tiendas online a medida para empresas de Bilbao: gourmet vasco, conservas y diseño. Pago Stripe y Bizum. Sin permanencia.',
     h1: 'Tiendas online profesionales en Bilbao',
     intro:
-      'Bilbao y Vizcaya combinan industria, diseño y una gastronomía de prestigio internacional: conservas del Cantábrico, txakoli, queso Idiazábal, producto gourmet y marcas con identidad fuerte. Ese cliente, dentro y fuera del País Vasco, valora la calidad y paga por ella si la tienda está a la altura. Te montamos un e-commerce a medida, cuidado y rápido, con Stripe y Bizum, en remoto desde Extremadura, con entrega en 24-48h y sin permanencia.',
+      'Bilbao y Vizcaya combinan industria, diseño y una gastronomía de prestigio internacional: conservas del Cantábrico, txakoli, queso Idiazábal, producto gourmet y marcas con identidad fuerte. Ese cliente, dentro y fuera del País Vasco, valora la calidad y paga por ella si la tienda está a la altura. Te montamos un e-commerce a medida, cuidado y rápido, con Stripe y Bizum, en remoto desde Extremadura y sin permanencia.',
     sectores: [
       { nombre: 'Gourmet vasco', gancho: 'Conservas del Cantábrico, queso, txakoli y delicatessen con venta por lote y suscripción.' },
       { nombre: 'Diseño y producto de autor', gancho: 'Marcas con identidad fuerte que necesitan una tienda a su altura.' },
@@ -426,22 +425,22 @@ El producto gourmet de Vizcaya funciona muy bien online por lote y con suscripci
 
 En el segmento de calidad, la confianza en el pago es decisiva. Stripe ofrece un checkout seguro y pulido con tarjeta, Apple Pay y Google Pay; Bizum cubre al cliente español que quiere pagar rápido. Para pedidos B2B, transferencia y pago aplazado. Cuantas menos dudas en el pago, más ventas cerradas.
 
-## Trabajar en remoto, sin el recargo de oficina
+## Un pedido profesional desde la misma tienda
 
-Los costes en Bilbao no son bajos, y una agencia local te lo repercute. Somos un equipo de Extremadura que trabaja para empresas de todo Vizcaya por videollamada: misma calidad, entrega en 24-48h, precio sin el sobrecoste de la oficina y sin permanencia. Para una marca gourmet, un estudio de diseño o una pyme industrial vasca, eso es lanzar la tienda ya con el nivel que tu producto merece.
+Si atiendes a particulares y empresas, preparamos un pedido de cada tipo. Revisamos la unidad de venta, los datos necesarios para facturar y el momento en que hay que pedir oferta por volumen.
 
 Si quieres una web corporativa a la altura, cuidamos el [diseño web](/tienda/web), y si tu volumen de consultas crece, un [agente de IA](/tienda/agente-ia) puede atender a tus clientes en euskera y castellano a cualquier hora.`,
   },
   {
     service: 'tienda-online',
     citySlug: 'alicante',
-    updatedAt: '2026-10-02',
-    title: 'Tienda online en Alicante · 24-48h | Latech',
+    updatedAt: '2026-12-18',
+    title: 'Tienda online en Alicante con catálogo | Latech',
     description:
-      'Tiendas online a medida para empresas de Alicante: calzado, turrón y gourmet. Pago Stripe y Bizum. Remoto, entrega 24-48h y sin permanencia.',
+      'Tiendas online a medida para empresas de Alicante: calzado, turrón y gourmet. Pago Stripe y Bizum. Sin permanencia.',
     h1: 'Tiendas online a medida en Alicante',
     intro:
-      'La provincia de Alicante es una fábrica: el calzado de Elche y el Vinalopó, el turrón y el dulce de Jijona, el juguete de Ibi, el vino y un comercio ligado al turismo internacional. Mucho de ese producto se vende todavía por catálogo o mayorista, sin llegar directo al consumidor. Una tienda online propia te abre ese canal a toda España y a Europa. Te la montamos a medida, con Stripe y Bizum, en remoto desde Extremadura, en 24-48h y sin permanencia.',
+      'La provincia de Alicante es una fábrica: el calzado de Elche y el Vinalopó, el turrón y el dulce de Jijona, el juguete de Ibi, el vino y un comercio ligado al turismo internacional. Mucho de ese producto se vende todavía por catálogo o mayorista, sin llegar directo al consumidor. Una tienda online propia te abre ese canal a toda España y a Europa. Te la montamos a medida, con Stripe y Bizum, en remoto desde Extremadura y sin permanencia.',
     sectores: [
       { nombre: 'Calzado y marroquinería', gancho: 'Tallas, hormas y devoluciones sencillas para vender zapato de Elche a toda España.' },
       { nombre: 'Turrón y dulces de Jijona', gancho: 'Producto de temporada y regalo gourmet con campañas y suscripción.' },
@@ -480,22 +479,22 @@ El turrón concentra ventas en Navidad: la tienda tiene que llegar a esa campañ
 
 Stripe cubre tarjeta, Apple Pay y Google Pay, ideal para el comprador extranjero que abunda en la Costa Blanca; Bizum atiende al cliente español; y para el mayorista, transferencia y pago aplazado. Menos fricción en el pago, más pedidos cerrados.
 
-## Trabajar en remoto, sin el recargo de oficina
+## Qué pasa si la talla no encaja
 
-Somos un equipo de Extremadura que trabaja para empresas de toda la provincia de Alicante por videollamada. No pagas la estructura de una agencia local: misma calidad, entrega en 24-48h, precio ajustado y sin permanencia. Para un fabricante de calzado, turrón o juguete, eso es empezar a vender directo este trimestre, no el que viene.
+Elegimos un par que exista en dos colores, compramos uno en el entorno de pruebas y seguimos el recorrido de un cambio de talla. Es una forma concreta de revisar variantes, disponibilidad y devoluciones.
 
 Si quieres una web de marca a la altura, cuidamos el [diseño web](/tienda/web), y si la temporada fuerte te trae avalancha de consultas, un [agente de IA](/tienda/agente-ia) puede atenderlas por ti.`,
   },
   {
     service: 'tienda-online',
     citySlug: 'cordoba',
-    updatedAt: '2026-10-02',
-    title: 'Tienda online en Córdoba · 24-48h | Latech',
+    updatedAt: '2026-12-18',
+    title: 'Tienda online en Córdoba con catálogo | Latech',
     description:
-      'Tiendas online a medida para empresas de Córdoba: joyería, aceite y gourmet. Pago Stripe y Bizum. Remoto, entrega 24-48h y sin permanencia.',
+      'Tiendas online a medida para empresas de Córdoba: joyería, aceite y gourmet. Pago Stripe y Bizum. Sin permanencia.',
     h1: 'Tiendas online a medida en Córdoba',
     intro:
-      'Córdoba tiene oficios y producto con siglos de historia: la joyería y la platería (Córdoba es referencia nacional en joyería), el aceite de oliva, el vino de Montilla-Moriles, la artesanía del cuero y el gourmet. Mucho de eso se vende todavía en taller o por mayorista, sin llegar al cliente que lo buscaría online. Una tienda online propia te abre ese mercado nacional. Te la montamos a medida, con Stripe y Bizum, en remoto desde Extremadura, en 24-48h y sin permanencia.',
+      'Córdoba tiene oficios y producto con siglos de historia: la joyería y la platería (Córdoba es referencia nacional en joyería), el aceite de oliva, el vino de Montilla-Moriles, la artesanía del cuero y el gourmet. Mucho de eso se vende todavía en taller o por mayorista, sin llegar al cliente que lo buscaría online. Una tienda online propia te abre ese mercado nacional. Te la montamos a medida, con Stripe y Bizum, en remoto desde Extremadura y sin permanencia.',
     sectores: [
       { nombre: 'Joyería y platería', gancho: 'Pieza con fotografía cuidada, opciones de personalización y pago seguro para ticket alto.' },
       { nombre: 'Aceite de oliva virgen extra', gancho: 'AOVE por botella, lote y suscripción, vendido directo del olivar a toda España.' },
@@ -534,22 +533,22 @@ Vender joyería por internet exige que el cliente confíe en el proceso de princ
 
 El AOVE cordobés y el vino de Montilla-Moriles son productos de repetición: quien los prueba y le gustan, vuelve. Por eso montamos venta por botella, por caja y club de suscripción, la fórmula que convierte una primera compra en ingresos recurrentes. Con verificación de edad e impuestos bien configurados para el vino.
 
-## Trabajar en remoto, sin el recargo de oficina
+## Lo que pesa una caja de aceite
 
-Somos un equipo de Extremadura, vecinos de Andalucía, que trabaja para empresas de toda Córdoba por videollamada. No pagas la estructura de una agencia local: misma calidad, entrega en 24-48h, precio ajustado y sin permanencia. Para un joyero, un almazara o un artesano cordobés, eso es tener el canal directo funcionando ya.
+Comparamos la compra de una botella, un lote de regalo y una caja completa. Si los gastos de envío dependen del peso, conviene comprobar en qué unidad cambia la tarifa y qué información se ve en la cesta.
 
 Si quieres una web de marca a la altura del oficio, cuidamos el [diseño web](/tienda/web), y si recibes muchas consultas de personalización y pedidos, un [agente de IA](/tienda/agente-ia) puede atenderlas por ti.`,
   },
   {
     service: 'tienda-online',
     citySlug: 'valladolid',
-    updatedAt: '2026-10-02',
-    title: 'Tienda online en Valladolid · 24-48h | Latech',
+    updatedAt: '2026-12-18',
+    title: 'Tienda online en Valladolid con catálogo | Latech',
     description:
-      'Tiendas online a medida para empresas de Valladolid: vino Ribera y Rueda, gourmet y agroalimentario. Pago Stripe y Bizum. Remoto, 24-48h y sin permanencia.',
+      'Tiendas online a medida para empresas de Valladolid: vino Ribera y Rueda, gourmet y agroalimentario. Pago Stripe y Bizum. Sin permanencia.',
     h1: 'Tiendas online a medida en Valladolid',
     intro:
-      'Valladolid es el corazón vitivinícola de Castilla y León: Ribera del Duero, Rueda, Cigales y Toro a un paso, además del lechazo, el queso, el gourmet y una industria potente. El vino y el producto de la tierra se venden en toda España, pero muchas bodegas y productores siguen dependiendo de la distribución. Una tienda online propia te lleva directo al consumidor. Te la montamos a medida, con Stripe y Bizum, en remoto desde Extremadura, en 24-48h y sin permanencia.',
+      'Valladolid es el corazón vitivinícola de Castilla y León: Ribera del Duero, Rueda, Cigales y Toro a un paso, además del lechazo, el queso, el gourmet y una industria potente. El vino y el producto de la tierra se venden en toda España, pero muchas bodegas y productores siguen dependiendo de la distribución. Una tienda online propia te lleva directo al consumidor. Te la montamos a medida, con Stripe y Bizum, en remoto desde Extremadura y sin permanencia.',
     sectores: [
       { nombre: 'Vino de Ribera, Rueda y Toro', gancho: 'Venta por botella, caja y club de vino con verificación de edad y envío especializado.' },
       { nombre: 'Gourmet y producto de la tierra', gancho: 'Lechazo, queso, embutido y delicatessen con envío fresco a toda España.' },
@@ -588,25 +587,25 @@ El vino es el producto recurrente por excelencia. Un cliente que descubre tu bod
 
 Muchas bodegas venden a restaurantes y a particulares. Tu tienda atiende a los dos: venta al público con compra fácil, y una zona B2B con precios por cliente, pedidos mínimos y pago aplazado para la hostelería. Sin liarte la gestión y sin mezclar precios.
 
-## Trabajar en remoto, sin el recargo de oficina
+## La añada que se acaba
 
-Somos un equipo de Extremadura, también tierra de vino y dehesa, que trabaja para empresas de toda Castilla y León por videollamada. No pagas la estructura de una agencia con oficina en Valladolid: misma calidad, entrega en 24-48h, precio ajustado y sin permanencia. Para una bodega o un productor, eso es tener el canal directo en marcha esta campaña.
+Cuando una referencia cambia de añada, la fotografía, la descripción y el stock tienen que corresponderse. Probamos qué verá el cliente que regresa a la tienda con el enlace guardado de su última compra.
 
 Si quieres una web de marca a la altura, cuidamos el [diseño web](/tienda/web), y si gestionas muchos pedidos y consultas, un [agente de IA](/tienda/agente-ia) puede ayudarte a atenderlos.`,
   },
   {
     service: 'tienda-online',
     citySlug: 'vigo',
-    updatedAt: '2026-10-02',
-    title: 'Tienda online en Vigo · 24-48h | Latech',
+    updatedAt: '2026-12-18',
+    title: 'Tienda online en Vigo con catálogo | Latech',
     description:
-      'Tiendas online a medida para empresas de Vigo: conservas del mar, moda gallega y gourmet. Pago Stripe y Bizum. Remoto, entrega 24-48h y sin permanencia.',
+      'Tiendas online a medida para empresas de Vigo: conservas del mar, moda gallega y gourmet. Pago Stripe y Bizum. Sin permanencia.',
     h1: 'Tiendas online profesionales en Vigo',
     intro:
-      'Vigo es mar e industria: el mayor puerto pesquero, la conserva, el gourmet del Atlántico, la automoción y una tradición textil que dio al mundo a Inditex. Es una ciudad que sabe fabricar y exportar, pero muchas marcas de conserva, mar y moda gallega aún no venden directo al consumidor online. Una tienda propia te abre ese canal a toda España y Europa. Te la montamos a medida, con Stripe y Bizum, en remoto desde Extremadura, en 24-48h y sin permanencia.',
+      'Vigo es mar e industria: el mayor puerto pesquero, la conserva, el gourmet del Atlántico, la automoción y una tradición textil que dio al mundo a Inditex. Es una ciudad que sabe fabricar y exportar, pero muchas marcas de conserva, mar y moda gallega aún no venden directo al consumidor online. Una tienda propia te abre ese canal a toda España y Europa. Te la montamos a medida, con Stripe y Bizum, en remoto desde Extremadura y sin permanencia.',
     sectores: [
       { nombre: 'Conservas y gourmet del mar', gancho: 'Mejillón, berberecho, ventresca y delicatessen del Atlántico por lote y suscripción.' },
-      { nombre: 'Producto del mar y marisco', gancho: 'Marisco y pescado fresco con envío en 24-48h y cadena de frío garantizada.' },
+      { nombre: 'Producto del mar y marisco', gancho: 'Marisco y pescado fresco con envío en 24-48h según las condiciones del transportista.' },
       { nombre: 'Moda y textil gallego', gancho: 'Catálogo visual con tallas y checkout rápido para vender a toda España.' },
       { nombre: 'Industria y B2B', gancho: 'Catálogos con precios por cliente y pedidos al por mayor.' },
     ],
@@ -642,22 +641,22 @@ La conserva gallega es un producto perfecto para el comercio electrónico: no pe
 
 El producto del mar y la moda gallega exportan de forma natural. Tu tienda nace preparada para ese salto: idiomas, monedas, zonas de envío y tarifas internacionales listas para activar mercados sin rehacer nada. Empiezas vendiendo en España y, cuando quieras, abres a Europa.
 
-## Trabajar en remoto, sin el recargo de oficina
+## Un viernes antes del cierre de pedidos
 
-Somos un equipo de Extremadura que trabaja para empresas de toda Galicia por videollamada. No pagas la estructura de una agencia con oficina en Vigo: misma calidad, entrega en 24-48h, precio ajustado y sin permanencia. Para una conservera, una marca de moda o una pyme industrial viguesa, eso es abrir el canal directo ya y empezar a vender con tu marca.
+Si el producto necesita frío, la fecha de salida importa tanto como el precio. Ensayamos una compra antes y otra después de la hora de corte para mostrar la fecha que admite el transportista.
 
 Si quieres una web corporativa a la altura, cuidamos el [diseño web](/tienda/web), y si tu volumen de consultas crece, un [agente de IA](/tienda/agente-ia) puede atender a tus clientes en gallego y castellano a cualquier hora.`,
   },
   {
     service: 'tienda-online',
     citySlug: 'granada',
-    updatedAt: '2026-10-02',
-    title: 'Tienda online en Granada · 24-48h | Latech',
+    updatedAt: '2026-12-18',
+    title: 'Tienda online en Granada con catálogo | Latech',
     description:
-      'Tiendas online a medida para empresas de Granada: artesanía, gourmet de la Alpujarra y turismo. Pago Stripe y Bizum. Remoto, 24-48h y sin permanencia.',
+      'Tiendas online a medida para empresas de Granada: artesanía, gourmet de la Alpujarra y turismo. Pago Stripe y Bizum. Sin permanencia.',
     h1: 'Tiendas online a medida en Granada',
     intro:
-      'Granada vive del turismo, la universidad y un producto con mucho encanto: la artesanía (taracea, cerámica de Fajalauza, marroquinería del Albaicín), el jamón de Trevélez, el gourmet de la Alpujarra y el vino de altura. Mucho de eso se vende solo a quien pasa por la ciudad, perdiendo al cliente que lo compraría desde casa. Una tienda online propia te lleva ese mercado nacional todo el año. Te la montamos a medida, con Stripe y Bizum, en remoto desde Extremadura, en 24-48h y sin permanencia.',
+      'Granada vive del turismo, la universidad y un producto con mucho encanto: la artesanía (taracea, cerámica de Fajalauza, marroquinería del Albaicín), el jamón de Trevélez, el gourmet de la Alpujarra y el vino de altura. Mucho de eso se vende solo a quien pasa por la ciudad, perdiendo al cliente que lo compraría desde casa. Una tienda online propia te lleva ese mercado nacional todo el año. Te la montamos a medida, con Stripe y Bizum, en remoto desde Extremadura y sin permanencia.',
     sectores: [
       { nombre: 'Artesanía granadina', gancho: 'Taracea, cerámica de Fajalauza y cuero del Albaicín con fichas que cuentan el oficio.' },
       { nombre: 'Gourmet de la Alpujarra', gancho: 'Jamón de Trevélez, embutido, miel y producto de montaña con envío a toda España.' },
@@ -696,26 +695,26 @@ La artesanía granadina vive del producto único y del encargo: montamos fichas 
 
 Por Granada pasa cliente de todo el mundo. Si te interesa, montamos la tienda multiidioma con SEO por idioma, y Stripe se encarga de los pagos con tarjeta internacional, Apple Pay y Google Pay. Bizum cubre al cliente español. Cuantos menos obstáculos, más conversión.
 
-## Trabajar en remoto, sin el recargo de oficina
+## Un recuerdo que viaja por separado
 
-Somos un equipo de Extremadura, vecinos de Andalucía, que trabaja para empresas de toda Granada por videollamada. No pagas la estructura de una agencia local: misma calidad, entrega en 24-48h, precio ajustado y sin permanencia. Para un artesano, un productor de la Alpujarra o un negocio turístico, eso es dejar de depender del turista presencial y vender todo el año.
+Una pieza de artesanía frágil puede necesitar su propia caja. Preparamos una cesta mixta y comprobamos cómo se suman los gastos y qué verá el comprador cuando parte del pedido salga del taller más tarde.
 
 Si quieres una web de marca a la altura, cuidamos el [diseño web](/tienda/web), y si recibes muchas consultas de pedidos y reservas, un [agente de IA](/tienda/agente-ia) puede atenderlas por ti a cualquier hora.`,
   },
   {
     service: 'tienda-online',
     citySlug: 'a-coruna',
-    updatedAt: '2026-10-02',
-    title: 'Tienda online en A Coruña · 24-48h | Latech',
+    updatedAt: '2026-12-18',
+    title: 'Tienda online en A Coruña con catálogo | Latech',
     description:
-      'Tiendas online a medida para empresas de A Coruña: moda, conservas gourmet y producto del mar. Pago Stripe y Bizum. Remoto, 24-48h y sin permanencia.',
+      'Tiendas online a medida para empresas de A Coruña: moda, conservas gourmet y producto del mar. Pago Stripe y Bizum. Sin permanencia.',
     h1: 'Tiendas online profesionales en A Coruña',
     intro:
-      'A Coruña es la cuna de la moda española: aquí nació Inditex y aquí late un ecosistema textil y de diseño que entiende de tendencias y de venta. A eso se suma la conserva gourmet, el producto del mar y un comercio inquieto. Pocas ciudades respiran tanto el negocio de vender ropa y producto con marca. Te montamos una tienda a medida, visual y rápida, con Stripe y Bizum, en remoto desde Extremadura, en 24-48h y sin permanencia.',
+      'A Coruña es la cuna de la moda española: aquí nació Inditex y aquí late un ecosistema textil y de diseño que entiende de tendencias y de venta. A eso se suma la conserva gourmet, el producto del mar y un comercio inquieto. Pocas ciudades respiran tanto el negocio de vender ropa y producto con marca. Te montamos una tienda a medida, visual y rápida, con Stripe y Bizum, en remoto desde Extremadura y sin permanencia.',
     sectores: [
       { nombre: 'Moda y textil', gancho: 'Catálogo visual con tallas, lookbooks y checkout rápido, en la ciudad que sabe de moda.' },
       { nombre: 'Conservas y gourmet del mar', gancho: 'Producto del Atlántico por lote y suscripción, fácil de enviar a toda España.' },
-      { nombre: 'Producto del mar fresco', gancho: 'Marisco y pescado con envío en 24-48h y cadena de frío garantizada.' },
+      { nombre: 'Producto del mar fresco', gancho: 'Marisco y pescado con envío en 24-48h según las condiciones del transportista.' },
       { nombre: 'Diseño y producto de autor', gancho: 'Marcas con identidad que necesitan una tienda a su altura.' },
     ],
     faq: [
@@ -750,22 +749,22 @@ En moda, la conversión se gana o se pierde en tres cosas: una buena foto, una g
 
 La conserva gallega es un producto ideal para vender online: no perecedero, regalable y de alto valor percibido. Funciona muy bien por lote, en cestas y con suscripción. Y si vendes marisco o pescado fresco, configuramos la cadena de frío y el envío en 24-48h para que llegue impecable.
 
-## Trabajar en remoto, sin el recargo de oficina
+## Una reserva para el próximo envío
 
-Somos un equipo de Extremadura que trabaja para empresas de toda Galicia por videollamada. No pagas la estructura de una agencia con oficina en A Coruña: misma calidad, entrega en 24-48h, precio ajustado y sin permanencia. Para una marca de moda, una conservera o un comercio coruñés, eso es lanzar la tienda con el nivel que la ciudad de la moda exige, ya.
+Con producto fresco, el día de recepción condiciona la compra. Probamos un pedido con un festivo entre medias y revisamos contigo qué destinos y fechas admite la agencia.
 
 Si quieres una web de marca a la altura, cuidamos el [diseño web](/tienda/web), y si tu volumen de consultas crece, un [agente de IA](/tienda/agente-ia) puede atender a tus clientes a cualquier hora.`,
   },
   {
     service: 'tienda-online',
     citySlug: 'badajoz',
-    updatedAt: '2026-10-02',
-    title: 'Tienda online en Badajoz · 24-48h | Latech',
+    updatedAt: '2026-12-18',
+    title: 'Tienda online en Badajoz con catálogo | Latech',
     description:
-      'Tiendas online a medida para empresas de Badajoz: ibéricos, gourmet extremeño y vino. Pago Stripe y Bizum. Remoto, entrega 24-48h y sin permanencia.',
+      'Tiendas online a medida para empresas de Badajoz: ibéricos, gourmet extremeño y vino. Pago Stripe y Bizum. Sin permanencia.',
     h1: 'Tiendas online a medida en Badajoz',
     intro:
-      'Badajoz y la dehesa extremeña son sinónimo de producto de primera: jamón ibérico de bellota, embutidos, queso, vino de Ribera del Guadiana, aceite, miel y corcho. Es producto de altísima calidad que muchas veces se vende fuera con la marca de otro. Como agencia extremeña, lo tenemos claro: este producto merece su propio canal de venta. Te montamos la tienda online a medida, con Stripe y Bizum, en remoto y en 24-48h, sin permanencia.',
+      'Badajoz y la dehesa extremeña son sinónimo de producto de primera: jamón ibérico de bellota, embutidos, queso, vino de Ribera del Guadiana, aceite, miel y corcho. Es producto de altísima calidad que muchas veces se vende fuera con la marca de otro. Como agencia extremeña, lo tenemos claro: este producto merece su propio canal de venta. Te montamos la tienda online a medida, con Stripe y Bizum, en remoto, sin permanencia.',
     sectores: [
       { nombre: 'Ibéricos de bellota', gancho: 'Jamón, paleta y embutido de la dehesa con loncheado, piezas y envío a toda España.' },
       { nombre: 'Gourmet extremeño', gancho: 'Queso, aceite, miel y pimentón con venta por lote, cesta y suscripción.' },
@@ -804,9 +803,9 @@ El ibérico es un producto perfecto para vender online si la logística se monta
 
 En Extremadura mucho producto sale de cooperativas y pequeños productores. Montamos catálogos que pueden reunir varias referencias o productores, con una zona B2B para hostelería y mayorista, y la venta al público a la vez. Un canal directo de verdad, sin liarte la gestión.
 
-## Cerca de ti, trabajando en remoto
+## Recoger en tienda o pedir a domicilio
 
-Somos un equipo de Extremadura: tu tierra es la nuestra. Trabajamos para empresas de toda la provincia de Badajoz por videollamada, sin el sobrecoste de una oficina: misma calidad, entrega en 24-48h, precio ajustado y sin permanencia. Para un productor de ibéricos, una bodega o una cooperativa pacense, eso es por fin vender con tu marca y tu margen, sin intermediarios.
+Desde Puebla de la Calzada podemos revisar contigo una compra recogida en mostrador y otra que sale a otra provincia. Comprobamos en qué momento se reserva la última unidad y qué aviso recibe el equipo.
 
 Si quieres una web de marca a la altura del producto, cuidamos el [diseño web](/tienda/web), y si recibes muchas consultas de pedidos y campañas, un [agente de IA](/tienda/agente-ia) puede atenderlas por ti.`,
   },

@@ -19,10 +19,10 @@ describe('Public project selection', () => {
       'colegio-santo-tomas', 'granja-orea', 'f5-arquitectos', 'quality-homes', 'megias-frutas',
       'zonasport', 'panelex', 'monopatinmonkey', 'toldos-noa',
       'autoescuela-agora', 'precios-locos', 'los-leones-nuptiae', 'my-special-hair', 'gigantes-street-food',
-      'autos-rs-montijo', 'jdc-gallery',
+      'autos-rs-montijo', 'jdc-gallery', '05-maquinaria', 'gonzalez-del-viejo',
     ]);
     assert.deepEqual(projects.filter(project => new URL(project.url).hostname.endsWith('.vercel.app'))
-      .map(project => project.id).sort(), ['zonasport']);
+      .map(project => project.id).sort(), ['gonzalez-del-viejo', 'zonasport']);
     assert.equal(projects.find(project => project.id === 'megias-frutas')?.url, 'https://frutasmegias.com/');
     assert.equal(new Set(projects.map(project => project.id)).size, projects.length);
   });
@@ -38,6 +38,14 @@ describe('Public project selection', () => {
     assert.ok(html.includes('https://jdcgallery.com/'));
     assert.ok(html.includes('JDC Gallery'));
     assert.ok(html.includes('jdc-gallery.webp'));
+    assert.ok(html.includes('https://05maquinaria.com/'));
+    assert.ok(html.includes('05 Maquinaria'));
+    assert.ok(html.includes('05-maquinaria.webp'));
+    const tools = projects.find(p => p.id === 'gonzalez-del-viejo');
+    assert.equal(tools?.domain, 'gonzalezdelviejo.com');
+    assert.equal(tools?.url, 'https://ferreteria-gonzalez-del-viejo.vercel.app/');
+    assert.ok(html.includes('gonzalez-del-viejo.webp'));
+    assert.ok(html.includes(tools.url));
     assert.equal(featuredProjects.length, 3);
   });
 

@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useRef, useState, type MutableRefObject } from 'react';
+import LocalArcadeControls, { useTouchPad } from './LocalArcadeControls';
 import { consumeInput, type RemoteInput } from '@/lib/arcade-peer';
 import { newPlatformWorld, setPlatformCoop, stepPlatform, PLATFORM_HEIGHT, PLATFORM_WIDTH } from '@/lib/platform-engine';
 import styles from './Arcade.module.css';
@@ -8,6 +9,7 @@ import {arcadeFrameProbe,recordArcade} from '@/lib/arcade-diagnostics';
 const CROPS = [[49,87,298,339],[440,102,350,328],[854,70,355,340],[58,536,324,290],[508,493,287,322],[918,498,270,311],[80,890,275,270],[405,943,437,215],[883,850,338,332]];
 export default function PlatformGame({ remote, pairedSecond = false,pauseSignal=0,onFinished,onRestart }: { remote: MutableRefObject<[RemoteInput, RemoteInput]>; pairedSecond?: boolean;pauseSignal?:number;onFinished?:()=>void;onRestart?:()=>void }) {
   const canvas = useRef<HTMLCanvasElement>(null); const world = useRef(newPlatformWorld()); const keyboard = useRef<[number,number]>([0,0]);
+  const touch=useTouchPad();
   const [localCoop, setCoop] = useState(pairedSecond);const coop=pairedSecond||localCoop; const coopRef = useRef(coop);
   const [hud, setHud] = useState(()=>({ score: 0, lives: 3, level: 1, title: newPlatformWorld().title, state: 'playing', combo: 0, waiting: false, relics: 0, totalRelics: 4, dashes: [true], time: 0 }));
   const [paused, setPaused] = useState(false); const pausedRef = useRef(false); const [artError, setArtError] = useState(false);
@@ -16,10 +18,18 @@ export default function PlatformGame({ remote, pairedSecond = false,pauseSignal=
   const previousPause=useRef(pauseSignal);useEffect(()=>{if(previousPause.current!==pauseSignal)setPaused(true);previousPause.current=pauseSignal;},[pauseSignal]);
   useEffect(()=>{if(hud.state==='dead'||hud.state==='complete'&&hud.level===4)onFinished?.();},[hud.state,hud.level,onFinished]);
   useEffect(() => { coopRef.current = coop; setPlatformCoop(world.current, coop); keyboard.current = [0,0]; }, [coop]);
-  useEffect(() => { introRef.current = intro; }, [intro]);
+  useEffect(() => {
+    introRef.current = intro;
+    if (!intro || loading || artError || paused) return;
+    const timeout = setTimeout(() => setIntro(false), 1200);
+    return () => clearTimeout(timeout);
+  }, [intro, loading, artError, paused]);
+  useEffect(() => {
+    if (!loading && !intro && !paused && hud.state==='playing') canvas.current?.focus({preventScroll:true});
+  }, [intro, loading, paused, hud.state]);
   useEffect(() => {
     const element = canvas.current; const ctx = element?.getContext('2d'); if (!element || !ctx) return;
-    let frame = 0; let disposed = false; let last = performance.now(); let accumulator = 0; let lastHud = 0; let heard=0; let introTimer: ReturnType<typeof setTimeout>;const probe=arcadeFrameProbe('platform');
+    let frame = 0; let disposed = false; let last = performance.now(); let accumulator = 0; let lastHud = 0; let heard=0; const probe=arcadeFrameProbe('platform');
     const backdrops = [1,2,3,4].map(level => { const image = new Image(); image.src = `/arcade/platform-world${level === 1 ? '' : `-${level}`}.webp`; return image; });
     const sprites = new Image(); sprites.src = '/arcade/platform-sprites.webp';
     const mapping: Record<string, [number,number]> = { KeyA:[0,1],KeyD:[0,2],Space:[0,4],KeyW:[0,4],ShiftLeft:[0,8],KeyF:[0,16],ArrowLeft:[1,1],ArrowRight:[1,2],ArrowUp:[1,4],ShiftRight:[1,8],ArrowDown:[1,16] };
@@ -39,7 +49,7 @@ export default function PlatformGame({ remote, pairedSecond = false,pauseSignal=
       if (disposed) return;probe(now); const elapsed = Math.min((now-last)/1000,.05); last=now; const w=world.current; const context=ctx!;
       if (!pausedRef.current && !introRef.current && !document.hidden) {
         accumulator+=elapsed;
-        while(accumulator>=1/120) { stepPlatform(w,[keyboard.current[0]|consumeInput(remote.current[0],now),keyboard.current[1]|consumeInput(remote.current[1],now)],1/120); accumulator-=1/120; }
+        while(accumulator>=1/120) { stepPlatform(w,[keyboard.current[0]|touch.read()|consumeInput(remote.current[0],now),keyboard.current[1]|consumeInput(remote.current[1],now)],1/120); accumulator-=1/120; }
       } else accumulator=0;
       context.clearRect(0,0,PLATFORM_WIDTH,PLATFORM_HEIGHT);
       const pan=w.camera*.025;
@@ -86,14 +96,15 @@ export default function PlatformGame({ remote, pairedSecond = false,pauseSignal=
       if(now-lastHud>100) {setHud({score:w.score,lives:w.lives,level:w.level,title:w.title,state:w.state,combo:w.combo,waiting:w.waiting,relics:w.relics.filter(r=>r.taken).length,totalRelics:w.relics.length,dashes:w.players.map(p=>p.dashCooldown===0),time:Math.floor(w.time)});lastHud=now;}
       frame=requestAnimationFrame(draw);
     }
-    Promise.all([...backdrops.map(image=>image.decode()),sprites.decode()]).then(()=>{if(!disposed){recordArcade('platform:ready');setLoading(false);last=performance.now();frame=requestAnimationFrame(draw);introTimer=setTimeout(()=>setIntro(false),1200);}}).catch(()=>{if(!disposed){recordArcade('platform:asset-error');setLoading(false);setArtError(true);}});
-    return()=>{disposed=true;cancelAnimationFrame(frame);clearTimeout(introTimer);window.removeEventListener('keydown',down);window.removeEventListener('keyup',up);window.removeEventListener('blur',blur);document.removeEventListener('visibilitychange',blur);keyboard.current=[0,0];};
-  },[remote]);
+    Promise.all([...backdrops.map(image=>image.decode()),sprites.decode()]).then(()=>{if(!disposed){recordArcade('platform:ready');setLoading(false);last=performance.now();frame=requestAnimationFrame(draw);}}).catch(()=>{if(!disposed){recordArcade('platform:asset-error');setLoading(false);setArtError(true);}});
+    return()=>{disposed=true;cancelAnimationFrame(frame);window.removeEventListener('keydown',down);window.removeEventListener('keyup',up);window.removeEventListener('blur',blur);document.removeEventListener('visibilitychange',blur);keyboard.current=[0,0];};
+  },[remote,touch]);
   function restart(next:boolean) {if(!next&&onRestart){onRestart();return;}const old=world.current;world.current=newPlatformWorld(next?old.level+1:1,next?old.score:0,next?Math.min(6,old.lives+1):3);setPlatformCoop(world.current,coop);setPaused(false);setIntro(true);canvas.current?.focus();}
-  return <div className={styles.platform}><canvas ref={canvas} className={styles.canvas} width={PLATFORM_WIDTH} height={PLATFORM_HEIGHT} aria-label="Salto Zero cooperativo. Jugador uno: A, D, W y Shift izquierdo. F impulso. Jugador dos: flechas y Shift derecho. Flecha abajo impulso. Pulsa salto de nuevo para doble salto. P pausa." tabIndex={0}/>
+  return <div className={styles.platform} data-portable="platform"><canvas ref={canvas} className={styles.canvas} width={PLATFORM_WIDTH} height={PLATFORM_HEIGHT} aria-label="Salto Zero cooperativo. Jugador uno: A, D, W y Shift izquierdo. F impulso. Jugador dos: flechas y Shift derecho. Flecha abajo impulso. Pulsa salto de nuevo para doble salto. P pausa." tabIndex={0}/>
     <div className={styles.runnerHud}><span>0{hud.level} / {hud.title}</span><span>★ {hud.score.toLocaleString('es-ES')} · ♥ {hud.lives}{hud.combo>=5?` · CADENA ×${Math.min(4,1+Math.floor((hud.combo-1)/5))}`:''}</span></div>
-    <div className={styles.runnerHelp}>{coop?'J1 · A D W + SHIFT / F IMPULSO · J2 · FLECHAS + SHIFT / ↓ IMPULSO':'A D / ← → · ESPACIO salta · SHIFT corre · F impulso'}<br/>◆ {hud.relics}/{hud.totalRelics} RELIQUIAS · {hud.dashes.map((ready,i)=>`J${i+1} ${ready?'IMPULSO LISTO':'RECARGANDO'}`).join(' / ')} {hud.waiting?'· ESPERA A TU COMPAÑERO':''}</div>
-    <div className={styles.gameActions}><button className={styles.button} onClick={()=>setCoop(value=>!value)} disabled={pairedSecond}>{coop?'2 jugadores':'Activar 2 jugadores'}</button><button className={styles.button} onClick={()=>setPaused(value=>!value)}>{paused?'Continuar':'Pausa'}</button></div>
+    <div className={styles.runnerHelp}><span>{coop?'J1 · A D W + SHIFT / F IMPULSO · J2 · FLECHAS + SHIFT / ↓ IMPULSO':'A D / ← → · ESPACIO salta · SHIFT corre · F impulso'}<br/></span>◆ {hud.relics}/{hud.totalRelics} RELIQUIAS · {hud.dashes.map((ready,i)=>`J${i+1} ${ready?'IMPULSO LISTO':'RECARGANDO'}`).join(' / ')} {hud.waiting?'· ESPERA A TU COMPAÑERO':''}</div>
+    <LocalArcadeControls mode="platform" disabled={loading||intro||paused||hud.state!=='playing'||artError} input={touch}/>
+    <div className={styles.gameActions}><button className={styles.button} aria-pressed={coop} onClick={()=>{setCoop(value=>!value);canvas.current?.focus();}} disabled={pairedSecond}>{coop?'2 jugadores':'Activar 2 jugadores'}</button><button className={styles.button} onClick={()=>setPaused(value=>!value)}>{paused?'Continuar':'Pausa'}</button></div>
     {(loading||intro)&&!artError&&<div className={styles.gameIntro}><small>SALTO ZERO / MUNDO 0{hud.level}</small><h3>{hud.title}</h3><p>{loading?'Preparando el mundo…':'Doble salto, impulso y caminos secretos. Busca las cuatro reliquias.'}</p>{!loading&&<button className={styles.button} onClick={()=>{setIntro(false);canvas.current?.focus();}}>Entrar en el mundo →</button>}</div>}
     {(paused||hud.state!=='playing'||artError)&&<div className={styles.result}><h3>{artError?'El mundo no ha cargado.':paused?'Toma aire.':hud.state==='dead'?'Otra vida. Otra idea.':hud.level<4?'Un salto más lejos.':'Habéis roto el molde.'}</h3><p>{artError?'Comprueba la conexión y vuelve a abrir el juego.':`Puntuación: ${hud.score.toLocaleString('es-ES')} · Nivel ${hud.level} / 4`}</p>{paused?<button className={styles.button} onClick={()=>{setPaused(false);canvas.current?.focus();}}>Seguir jugando</button>:!artError&&<button className={styles.button} onClick={()=>restart(hud.state==='complete'&&hud.level<4)}>{hud.state==='complete'&&hud.level<4?'Siguiente mundo →':'Volver a empezar'}</button>}</div>}
   </div>;

@@ -1,18 +1,16 @@
 import type { LocalLanding } from './types';
 
-// 15 ciudades con contenido único por ciudad (Opus 4.8 + ultrathink, Plan Task 4).
-// Cada intro y bodyMarkdown está anclado al tejido de servicios real de la zona.
 export const landings: LocalLanding[] = [
   {
     service: 'agente-ia',
-    updatedAt: '2026-09-29',
+    updatedAt: '2026-12-18',
     citySlug: 'madrid',
-    title: 'Agente de IA en Madrid · 24-48h | Latech',
+    title: 'Agente de IA en Madrid para empresas | Latech',
     description:
-      'Agente de IA para empresas de Madrid: atiende llamadas y WhatsApp, agenda citas y reduce llamadas perdidas. En remoto, entrega en 24-48h y sin permanencia.',
+      'Agente de IA para empresas de Madrid: atiende llamadas y WhatsApp, agenda citas y reduce llamadas perdidas. Trabajo en remoto sin permanencia.',
     h1: 'Agente de IA para empresas de Madrid',
     intro:
-      'En Madrid el teléfono no para: clínicas, despachos y consultoras reciben decenas de llamadas al día y cada una que se queda sin contestar es un cliente que llama al siguiente de la lista. Un agente de IA atiende esas llamadas y los mensajes de WhatsApp cuando tu equipo está ocupado o fuera de horario, filtra urgencias, agenda citas y deja la información lista para tu gente. Lo montamos en remoto desde Extremadura, con entrega en 24-48h y sin permanencia.',
+      'En Madrid el teléfono no para: clínicas, despachos y consultoras reciben decenas de llamadas al día y cada una que se queda sin contestar es un cliente que llama al siguiente de la lista. Un agente de IA atiende esas llamadas y los mensajes de WhatsApp cuando tu equipo está ocupado o fuera de horario, filtra urgencias, agenda citas y deja la información lista para tu gente. Lo montamos en remoto desde Extremadura y sin permanencia.',
     sectores: [
       { nombre: 'Clínicas y centros médicos', gancho: 'Gestionan reservas y recordatorios de cita sin saturar a recepción ni perder pacientes nuevos.' },
       { nombre: 'Despachos y consultoras', gancho: 'Filtran consultas, cualifican al cliente y agendan reuniones sin interrumpir el trabajo facturable.' },
@@ -49,7 +47,7 @@ Más allá de atender, automatizamos el flujo completo. Con n8n conectamos el ag
 
 ## La ventaja de trabajar en remoto
 
-No necesitas una agencia con oficina en el centro de Madrid para tener tecnología de primer nivel. Somos un equipo de Extremadura que trabaja para empresas de toda España por videollamada. Eso significa el mismo resultado sin el recargo de una gran estructura, con entrega en 24-48h y sin permanencia. La puesta en marcha es sencilla: una reunión para entender tu negocio, configuramos el agente con tu información y tus procesos, lo conectamos a tu número y a tu WhatsApp, y empieza a trabajar.
+No necesitas una agencia con oficina en el centro de Madrid para tener tecnología de primer nivel. Somos un equipo de Extremadura que trabaja para empresas de toda España por videollamada. Eso significa el mismo resultado sin el recargo de una gran estructura y sin permanencia. La puesta en marcha es sencilla: una reunión para entender tu negocio, configuramos el agente con tu información y tus procesos, lo conectamos a tu número y a tu WhatsApp, y empieza a trabajar.
 
 ## Cómo empezamos
 
@@ -59,14 +57,14 @@ Cuéntanos tu caso y te decimos, sin humo, qué puede automatizar un agente de I
   },
   {
     service: 'agente-ia',
-    updatedAt: '2026-09-29',
+    updatedAt: '2026-12-18',
     citySlug: 'barcelona',
-    title: 'Agente de IA en Barcelona · 24-48h | Latech',
+    title: 'Agente de IA en Barcelona para empresas | Latech',
     description:
-      'Agente de IA para empresas de Barcelona: atiende llamadas y WhatsApp, gestiona reservas y automatiza la atención. En remoto, en 24-48h y sin permanencia.',
+      'Agente de IA para empresas de Barcelona: atiende llamadas y WhatsApp, gestiona reservas y automatiza la atención. Trabajo en remoto sin permanencia.',
     h1: 'Agente de IA para negocios de Barcelona',
     intro:
-      'Barcelona vive de un ritmo alto: clínicas estéticas y dentales, restauración, ecommerce y despachos manejan un flujo constante de reservas y consultas, muchas en varios idiomas y a deshora por el turismo. Un agente de IA atiende el teléfono y el WhatsApp cuando tu equipo está al límite, gestiona las reservas y responde lo repetitivo sin dejar a nadie esperando. Lo desarrollamos en remoto desde Extremadura, con entrega en 24-48h y sin permanencia.',
+      'Barcelona vive de un ritmo alto: clínicas estéticas y dentales, restauración, ecommerce y despachos manejan un flujo constante de reservas y consultas, muchas en varios idiomas y a deshora por el turismo. Un agente de IA atiende el teléfono y el WhatsApp cuando tu equipo está al límite, gestiona las reservas y responde lo repetitivo sin dejar a nadie esperando. Lo desarrollamos en remoto desde Extremadura y sin permanencia.',
     sectores: [
       { nombre: 'Clínicas estéticas y dentales', gancho: 'Reservan tratamientos y resuelven dudas de precio y disponibilidad sin colapsar recepción.' },
       { nombre: 'Restauración y ocio', gancho: 'Gestionan reservas de mesa y grupos por WhatsApp, incluso en plena hora punta.' },
@@ -102,7 +100,7 @@ No nos quedamos en contestar. Con n8n conectamos el agente a tu motor de reserva
 
 ## Remoto, sin el recargo de una gran agencia
 
-Trabajamos para empresas de toda España desde Extremadura, por videollamada. En una ciudad cara como Barcelona, eso se nota: tecnología de primer nivel sin pagar la estructura de una agencia con oficina en pleno centro. Entrega en 24-48h, sin permanencia y con una puesta en marcha sencilla. Te escuchamos, configuramos el agente con tu información y tus procesos, lo conectamos a tu número y a tu WhatsApp, y empieza a atender.
+Trabajamos para empresas de toda España desde Extremadura, por videollamada. En una ciudad cara como Barcelona, eso se nota: tecnología de primer nivel sin pagar la estructura de una agencia con oficina en pleno centro. Sin permanencia y con una puesta en marcha sencilla. Te escuchamos, configuramos el agente con tu información y tus procesos, lo conectamos a tu número y a tu WhatsApp, y empieza a atender.
 
 ## Empezamos por tus puntos de fuga
 
@@ -112,14 +110,14 @@ Escríbenos y te explicamos, con franqueza, qué puede automatizar un agente de 
   },
   {
     service: 'agente-ia',
-    updatedAt: '2026-09-29',
+    updatedAt: '2026-12-18',
     citySlug: 'valencia',
-    title: 'Agente de IA en Valencia · 24-48h | Latech',
+    title: 'Agente de IA en Valencia para empresas | Latech',
     description:
-      'Agente de IA para empresas de Valencia: atiende llamadas y WhatsApp, gestiona pedidos y citas y automatiza con n8n. En remoto, en 24-48h y sin permanencia.',
+      'Agente de IA para empresas de Valencia: atiende llamadas y WhatsApp, gestiona pedidos y citas y automatiza con n8n. Trabajo en remoto sin permanencia.',
     h1: 'Agente de IA para empresas de Valencia',
     intro:
-      'Valencia mezcla agroexportación de cítricos, logística de puerto, hostelería y un comercio muy vivo, sectores donde el teléfono y el WhatsApp deciden pedidos, cargas y reservas a todas horas. Un agente de IA atiende esas llamadas y mensajes cuando tu equipo está en faena, recoge pedidos, agenda citas y automatiza la coordinación con n8n. Lo montamos en remoto desde Extremadura, con entrega en 24-48h y sin permanencia.',
+      'Valencia mezcla agroexportación de cítricos, logística de puerto, hostelería y un comercio muy vivo, sectores donde el teléfono y el WhatsApp deciden pedidos, cargas y reservas a todas horas. Un agente de IA atiende esas llamadas y mensajes cuando tu equipo está en faena, recoge pedidos, agenda citas y automatiza la coordinación con n8n. Lo montamos en remoto desde Extremadura y sin permanencia.',
     sectores: [
       { nombre: 'Agroalimentario y exportación', gancho: 'Atienden pedidos y consultas de clientes nacionales y de exportación sin parar la actividad del almacén.' },
       { nombre: 'Logística y transporte', gancho: 'Coordinan recogidas, entregas y avisos sin que el teléfono frene la operativa.' },
@@ -155,7 +153,7 @@ Atender es solo la mitad. Con n8n conectamos el agente a tu ERP, tu CRM o tu age
 
 ## Remoto, con la misma cercanía
 
-Somos un equipo de Extremadura que trabaja para empresas de toda España por videollamada. Para una pyme valenciana eso significa tecnología de primer nivel sin pagar la estructura de una agencia grande, con entrega en 24-48h y sin permanencia. La puesta en marcha es directa: te escuchamos, configuramos el agente con tu información y tus procesos, lo conectamos a tu número y a tu WhatsApp, y empieza a trabajar.
+Somos un equipo de Extremadura que trabaja para empresas de toda España por videollamada. Para una pyme valenciana eso significa tecnología de primer nivel sin pagar la estructura de una agencia grande y sin permanencia. La puesta en marcha es directa: te escuchamos, configuramos el agente con tu información y tus procesos, lo conectamos a tu número y a tu WhatsApp, y empieza a trabajar.
 
 ## Empezamos por donde pierdes clientes
 
@@ -165,14 +163,14 @@ Cuéntanos tu caso y te decimos, sin humo, qué puede automatizar un agente de I
   },
   {
     service: 'agente-ia',
-    updatedAt: '2026-09-29',
+    updatedAt: '2026-12-18',
     citySlug: 'sevilla',
-    title: 'Agente de IA en Sevilla · 24-48h | Latech',
+    title: 'Agente de IA en Sevilla para empresas | Latech',
     description:
-      'Agente de IA para empresas de Sevilla: atiende llamadas y WhatsApp, gestiona reservas y citas y automatiza con n8n. En remoto, en 24-48h y sin permanencia.',
+      'Agente de IA para empresas de Sevilla: atiende llamadas y WhatsApp, gestiona reservas y citas y automatiza con n8n. Trabajo en remoto sin permanencia.',
     h1: 'Agente de IA para negocios de Sevilla',
     intro:
-      'Sevilla vive del turismo, la hostelería, los eventos y un sector servicios muy estacional: en feria, congresos o puente, las consultas y reservas se disparan y el teléfono se colapsa. Un agente de IA atiende esas llamadas y mensajes de WhatsApp cuando tu equipo no da abasto, gestiona reservas, resuelve dudas y deja la información lista. Lo desarrollamos en remoto desde Extremadura, con entrega en 24-48h y sin permanencia.',
+      'Sevilla vive del turismo, la hostelería, los eventos y un sector servicios muy estacional: en feria, congresos o puente, las consultas y reservas se disparan y el teléfono se colapsa. Un agente de IA atiende esas llamadas y mensajes de WhatsApp cuando tu equipo no da abasto, gestiona reservas, resuelve dudas y deja la información lista. Lo desarrollamos en remoto desde Extremadura y sin permanencia.',
     sectores: [
       { nombre: 'Hostelería y restauración', gancho: 'Gestionan reservas por WhatsApp en feria, puentes y horas punta sin perder mesas.' },
       { nombre: 'Turismo y eventos', gancho: 'Atienden consultas de visitantes, bodas y celebraciones a cualquier hora y en varios idiomas.' },
@@ -208,7 +206,7 @@ Más allá de contestar, automatizamos el flujo completo. Con n8n conectamos el 
 
 ## Remoto, con resultado de agencia grande
 
-Trabajamos para empresas de toda España desde Extremadura, por videollamada. Para un negocio sevillano eso significa la misma calidad sin pagar la estructura de una agencia con oficina, con entrega en 24-48h y sin permanencia. La puesta en marcha es sencilla: te escuchamos, configuramos el agente con tu información y tus procesos, lo conectamos a tu número y a tu WhatsApp, y empieza a atender.
+Trabajamos para empresas de toda España desde Extremadura, por videollamada. Para un negocio sevillano eso significa la misma calidad sin pagar la estructura de una agencia con oficina y sin permanencia. La puesta en marcha es sencilla: te escuchamos, configuramos el agente con tu información y tus procesos, lo conectamos a tu número y a tu WhatsApp, y empieza a atender.
 
 ## Empezamos antes de la próxima oleada
 
@@ -218,14 +216,14 @@ Escríbenos y te contamos, sin humo, qué puede automatizar un agente de IA en t
   },
   {
     service: 'agente-ia',
-    updatedAt: '2026-09-29',
+    updatedAt: '2026-12-18',
     citySlug: 'malaga',
-    title: 'Agente de IA en Málaga · 24-48h | Latech',
+    title: 'Agente de IA en Málaga para empresas | Latech',
     description:
-      'Agente de IA para empresas de Málaga: atiende llamadas y WhatsApp en varios idiomas, gestiona reservas y automatiza con n8n. En remoto, en 24-48h, sin permanencia.',
+      'Agente de IA para empresas de Málaga: atiende llamadas y WhatsApp en varios idiomas, gestiona reservas y automatiza con n8n. Sin permanencia.',
     h1: 'Agente de IA para empresas de Málaga',
     intro:
-      'Málaga vive del turismo intensivo de la Costa del Sol, una hostelería que no descansa, inmobiliarias con mucho cliente internacional y un polo tecnológico al alza. Aquí las consultas llegan a todas horas y en varios idiomas. Un agente de IA atiende llamadas y WhatsApp cuando tu equipo está al límite, gestiona reservas y responde en el idioma del cliente. Lo montamos en remoto desde Extremadura, con entrega en 24-48h y sin permanencia.',
+      'Málaga vive del turismo intensivo de la Costa del Sol, una hostelería que no descansa, inmobiliarias con mucho cliente internacional y un polo tecnológico al alza. Aquí las consultas llegan a todas horas y en varios idiomas. Un agente de IA atiende llamadas y WhatsApp cuando tu equipo está al límite, gestiona reservas y responde en el idioma del cliente. Lo montamos en remoto desde Extremadura y sin permanencia.',
     sectores: [
       { nombre: 'Hostelería y turismo', gancho: 'Gestionan reservas y consultas de visitantes en varios idiomas, todo el año.' },
       { nombre: 'Inmobiliarias y alquiler vacacional', gancho: 'Responden al instante a leads internacionales y reservan visitas antes que nadie.' },
@@ -261,7 +259,7 @@ No nos quedamos en contestar. Con n8n conectamos el agente a tu motor de reserva
 
 ## Remoto, sin el recargo de la zona turística
 
-Somos un equipo de Extremadura que trabaja para empresas de toda España por videollamada. En una plaza con costes al alza como Málaga, eso se nota: tecnología de primer nivel sin pagar una estructura cara, con entrega en 24-48h y sin permanencia. La puesta en marcha es directa: te escuchamos, configuramos el agente con tu información y tus idiomas, lo conectamos a tu número y a tu WhatsApp, y empieza a atender.
+Somos un equipo de Extremadura que trabaja para empresas de toda España por videollamada. En una plaza con costes al alza como Málaga, eso se nota: tecnología de primer nivel sin pagar una estructura cara y sin permanencia. La puesta en marcha es directa: te escuchamos, configuramos el agente con tu información y tus idiomas, lo conectamos a tu número y a tu WhatsApp, y empieza a atender.
 
 ## Empezamos por tu temporada alta
 
@@ -271,14 +269,14 @@ Cuéntanos tu caso y te decimos, sin humo, qué puede automatizar un agente de I
   },
   {
     service: 'agente-ia',
-    updatedAt: '2026-09-29',
+    updatedAt: '2026-12-18',
     citySlug: 'zaragoza',
-    title: 'Agente de IA en Zaragoza · 24-48h | Latech',
+    title: 'Agente de IA en Zaragoza para empresas | Latech',
     description:
-      'Agente de IA para empresas de Zaragoza: atiende llamadas y WhatsApp, recoge pedidos y citas y automatiza con n8n. En remoto, en 24-48h y sin permanencia.',
+      'Agente de IA para empresas de Zaragoza: atiende llamadas y WhatsApp, recoge pedidos y citas y automatiza con n8n. Trabajo en remoto sin permanencia.',
     h1: 'Agente de IA para empresas de Zaragoza',
     intro:
-      'Zaragoza es nudo logístico de España y tiene un fuerte peso industrial, agroalimentario y de talleres y despachos. Son negocios donde el equipo está en planta o en ruta y no puede parar para coger el teléfono. Un agente de IA atiende esas llamadas y mensajes de WhatsApp, recoge pedidos, agenda citas y coordina avisos con n8n. Lo desarrollamos en remoto desde Extremadura, con entrega en 24-48h y sin permanencia.',
+      'Zaragoza es nudo logístico de España y tiene un fuerte peso industrial, agroalimentario y de talleres y despachos. Son negocios donde el equipo está en planta o en ruta y no puede parar para coger el teléfono. Un agente de IA atiende esas llamadas y mensajes de WhatsApp, recoge pedidos, agenda citas y coordina avisos con n8n. Lo desarrollamos en remoto desde Extremadura y sin permanencia.',
     sectores: [
       { nombre: 'Logística y transporte', gancho: 'Coordinan recogidas, entregas y avisos sin que el teléfono frene la operativa.' },
       { nombre: 'Industria y talleres', gancho: 'Recogen peticiones y agendan trabajos sin parar la actividad de planta o taller.' },
@@ -314,7 +312,7 @@ Atender es solo el principio. Con n8n conectamos el agente a tu ERP, tu CRM o tu
 
 ## Remoto, con la misma cercanía
 
-Somos un equipo de Extremadura que trabaja para empresas de toda España por videollamada. Para una empresa zaragozana eso significa tecnología de primer nivel sin pagar la estructura de una agencia grande, con entrega en 24-48h y sin permanencia. La puesta en marcha es directa: te escuchamos, configuramos el agente con tu información y tus procesos, lo conectamos a tu número y a tu WhatsApp, y empieza a trabajar.
+Somos un equipo de Extremadura que trabaja para empresas de toda España por videollamada. Para una empresa zaragozana eso significa tecnología de primer nivel sin pagar la estructura de una agencia grande y sin permanencia. La puesta en marcha es directa: te escuchamos, configuramos el agente con tu información y tus procesos, lo conectamos a tu número y a tu WhatsApp, y empieza a trabajar.
 
 ## Empezamos por tu cuello de botella
 
@@ -324,14 +322,14 @@ Cuéntanos tu caso y te decimos, sin humo, qué puede automatizar un agente de I
   },
   {
     service: 'agente-ia',
-    updatedAt: '2026-09-29',
+    updatedAt: '2026-12-18',
     citySlug: 'murcia',
-    title: 'Agente de IA en Murcia · 24-48h | Latech',
+    title: 'Agente de IA en Murcia para empresas | Latech',
     description:
-      'Agente de IA para empresas de Murcia: atiende llamadas y WhatsApp, recoge pedidos y citas y automatiza con n8n. En remoto, en 24-48h y sin permanencia.',
+      'Agente de IA para empresas de Murcia: atiende llamadas y WhatsApp, recoge pedidos y citas y automatiza con n8n. Trabajo en remoto sin permanencia.',
     h1: 'Agente de IA para empresas de Murcia',
     intro:
-      'Murcia es la huerta de Europa: agroexportación intensiva, conserveras, logística del frío y comercio mueven un volumen enorme de pedidos y consultas, muchas con clientes de fuera y a deshora. Cuando el equipo está en el campo, el almacén o el taller, el teléfono se queda sin contestar. Un agente de IA atiende llamadas y WhatsApp, recoge pedidos y coordina con n8n. Lo montamos en remoto desde Extremadura, con entrega en 24-48h y sin permanencia.',
+      'Murcia es la huerta de Europa: agroexportación intensiva, conserveras, logística del frío y comercio mueven un volumen enorme de pedidos y consultas, muchas con clientes de fuera y a deshora. Cuando el equipo está en el campo, el almacén o el taller, el teléfono se queda sin contestar. Un agente de IA atiende llamadas y WhatsApp, recoge pedidos y coordina con n8n. Lo montamos en remoto desde Extremadura y sin permanencia.',
     sectores: [
       { nombre: 'Agroalimentario y exportación', gancho: 'Atienden pedidos y consultas de clientes nacionales y de exportación sin parar el almacén.' },
       { nombre: 'Logística y transporte', gancho: 'Coordinan recogidas y entregas de producto perecedero sin bloquear la línea.' },
@@ -367,7 +365,7 @@ Atender es solo la mitad. Con n8n conectamos el agente a tu ERP, tu CRM o tu age
 
 ## Remoto, con la misma cercanía
 
-Somos un equipo de Extremadura que trabaja para empresas de toda España por videollamada. Para una empresa murciana eso significa tecnología de primer nivel sin pagar la estructura de una agencia grande, con entrega en 24-48h y sin permanencia. La puesta en marcha es directa: te escuchamos, configuramos el agente con tu información y tus procesos, lo conectamos a tu número y a tu WhatsApp, y empieza a trabajar.
+Somos un equipo de Extremadura que trabaja para empresas de toda España por videollamada. Para una empresa murciana eso significa tecnología de primer nivel sin pagar la estructura de una agencia grande y sin permanencia. La puesta en marcha es directa: te escuchamos, configuramos el agente con tu información y tus procesos, lo conectamos a tu número y a tu WhatsApp, y empieza a trabajar.
 
 ## Empezamos por tu campaña
 
@@ -377,14 +375,14 @@ Cuéntanos tu caso y te decimos, sin humo, qué puede automatizar un agente de I
   },
   {
     service: 'agente-ia',
-    updatedAt: '2026-09-29',
+    updatedAt: '2026-12-18',
     citySlug: 'bilbao',
-    title: 'Agente de IA en Bilbao · 24-48h | Latech',
+    title: 'Agente de IA en Bilbao para empresas | Latech',
     description:
-      'Agente de IA para empresas de Bilbao: atiende llamadas y WhatsApp, agenda citas y automatiza con n8n. En remoto, entrega en 24-48h y sin permanencia.',
+      'Agente de IA para empresas de Bilbao: atiende llamadas y WhatsApp, agenda citas y automatiza con n8n. Trabajo en remoto sin permanencia.',
     h1: 'Agente de IA para empresas de Bilbao',
     intro:
-      'Bilbao combina industria e ingeniería de peso con un sector servicios potente: despachos, clínicas, hostelería de pintxos y comercio. Son negocios B2B y de atención donde el equipo está en proyecto, en consulta o en la barra y el teléfono se queda sin contestar. Un agente de IA atiende llamadas y WhatsApp, filtra consultas, agenda citas y automatiza con n8n. Lo desarrollamos en remoto desde Extremadura, con entrega en 24-48h y sin permanencia.',
+      'Bilbao combina industria e ingeniería de peso con un sector servicios potente: despachos, clínicas, hostelería de pintxos y comercio. Son negocios B2B y de atención donde el equipo está en proyecto, en consulta o en la barra y el teléfono se queda sin contestar. Un agente de IA atiende llamadas y WhatsApp, filtra consultas, agenda citas y automatiza con n8n. Lo desarrollamos en remoto desde Extremadura y sin permanencia.',
     sectores: [
       { nombre: 'Industria e ingeniería', gancho: 'Filtran consultas técnicas y comerciales y agendan reuniones sin parar el proyecto.' },
       { nombre: 'Despachos y consultoras', gancho: 'Cualifican al cliente y agendan citas mientras el equipo factura.' },
@@ -419,7 +417,7 @@ Más allá de contestar, automatizamos el flujo. Con n8n conectamos el agente a 
 
 ## Remoto, sin el recargo de una gran agencia
 
-Somos un equipo de Extremadura que trabaja para empresas de toda España por videollamada. Para una empresa bilbaína eso significa tecnología de primer nivel sin pagar una estructura cara, con entrega en 24-48h y sin permanencia. La puesta en marcha es directa: te escuchamos, configuramos el agente con tu información y tus procesos, lo conectamos a tu número y a tu WhatsApp, y empieza a trabajar.
+Somos un equipo de Extremadura que trabaja para empresas de toda España por videollamada. Para una empresa bilbaína eso significa tecnología de primer nivel sin pagar una estructura cara y sin permanencia. La puesta en marcha es directa: te escuchamos, configuramos el agente con tu información y tus procesos, lo conectamos a tu número y a tu WhatsApp, y empieza a trabajar.
 
 ## Empezamos por tus consultas
 
@@ -429,14 +427,14 @@ Cuéntanos tu caso y te decimos, sin humo, qué puede automatizar un agente de I
   },
   {
     service: 'agente-ia',
-    updatedAt: '2026-09-29',
+    updatedAt: '2026-12-18',
     citySlug: 'alicante',
-    title: 'Agente de IA en Alicante · 24-48h | Latech',
+    title: 'Agente de IA en Alicante para empresas | Latech',
     description:
-      'Agente de IA para empresas de Alicante: atiende llamadas y WhatsApp en varios idiomas, gestiona reservas y automatiza con n8n. En remoto, en 24-48h, sin permanencia.',
+      'Agente de IA para empresas de Alicante: atiende llamadas y WhatsApp en varios idiomas, gestiona reservas y automatiza con n8n. Sin permanencia.',
     h1: 'Agente de IA para negocios de Alicante',
     intro:
-      'Alicante vive de la Costa Blanca: turismo, hostelería, inmobiliarias con mucho cliente extranjero y un comercio y una industria del calzado con tradición exportadora. Aquí las consultas llegan a todas horas y en varios idiomas. Un agente de IA atiende llamadas y WhatsApp cuando tu equipo no da abasto, gestiona reservas y responde en el idioma del cliente. Lo montamos en remoto desde Extremadura, con entrega en 24-48h y sin permanencia.',
+      'Alicante vive de la Costa Blanca: turismo, hostelería, inmobiliarias con mucho cliente extranjero y un comercio y una industria del calzado con tradición exportadora. Aquí las consultas llegan a todas horas y en varios idiomas. Un agente de IA atiende llamadas y WhatsApp cuando tu equipo no da abasto, gestiona reservas y responde en el idioma del cliente. Lo montamos en remoto desde Extremadura y sin permanencia.',
     sectores: [
       { nombre: 'Hostelería y turismo', gancho: 'Gestionan reservas y consultas de visitantes en varios idiomas durante toda la temporada.' },
       { nombre: 'Inmobiliarias y alquiler vacacional', gancho: 'Responden al instante a leads internacionales y reservan visitas antes que la competencia.' },
@@ -471,7 +469,7 @@ No nos quedamos en contestar. Con n8n conectamos el agente a tu motor de reserva
 
 ## Remoto, sin el recargo de la zona turística
 
-Somos un equipo de Extremadura que trabaja para empresas de toda España por videollamada. En una plaza turística como Alicante, eso se nota: tecnología de primer nivel sin pagar una estructura cara, con entrega en 24-48h y sin permanencia. La puesta en marcha es directa: te escuchamos, configuramos el agente con tu información y tus idiomas, lo conectamos a tu número y a tu WhatsApp, y empieza a atender.
+Somos un equipo de Extremadura que trabaja para empresas de toda España por videollamada. En una plaza turística como Alicante, eso se nota: tecnología de primer nivel sin pagar una estructura cara y sin permanencia. La puesta en marcha es directa: te escuchamos, configuramos el agente con tu información y tus idiomas, lo conectamos a tu número y a tu WhatsApp, y empieza a atender.
 
 ## Empezamos por tu temporada alta
 
@@ -481,14 +479,14 @@ Cuéntanos tu caso y te decimos, sin humo, qué puede automatizar un agente de I
   },
   {
     service: 'agente-ia',
-    updatedAt: '2026-09-29',
+    updatedAt: '2026-12-18',
     citySlug: 'cordoba',
-    title: 'Agente de IA en Córdoba · 24-48h | Latech',
+    title: 'Agente de IA en Córdoba para empresas | Latech',
     description:
-      'Agente de IA para empresas de Córdoba: atiende llamadas y WhatsApp, gestiona reservas y citas y automatiza con n8n. En remoto, en 24-48h y sin permanencia.',
+      'Agente de IA para empresas de Córdoba: atiende llamadas y WhatsApp, gestiona reservas y citas y automatiza con n8n. Trabajo en remoto sin permanencia.',
     h1: 'Agente de IA para negocios de Córdoba',
     intro:
-      'Córdoba combina turismo de patrimonio, hostelería, una joyería con tradición exportadora y un agro del olivar de gran peso. Son negocios donde las consultas y reservas llegan a oleadas, en feria o temporada alta, y el teléfono se colapsa. Un agente de IA atiende llamadas y WhatsApp cuando tu equipo no da abasto, gestiona reservas y responde lo repetitivo. Lo desarrollamos en remoto desde Extremadura, con entrega en 24-48h y sin permanencia.',
+      'Córdoba combina turismo de patrimonio, hostelería, una joyería con tradición exportadora y un agro del olivar de gran peso. Son negocios donde las consultas y reservas llegan a oleadas, en feria o temporada alta, y el teléfono se colapsa. Un agente de IA atiende llamadas y WhatsApp cuando tu equipo no da abasto, gestiona reservas y responde lo repetitivo. Lo desarrollamos en remoto desde Extremadura y sin permanencia.',
     sectores: [
       { nombre: 'Hostelería y turismo', gancho: 'Gestionan reservas por WhatsApp en feria y temporada alta sin perder mesas ni visitas.' },
       { nombre: 'Joyería y comercio', gancho: 'Atienden consultas y pedidos, también de fuera, sin saturar al mostrador.' },
@@ -524,7 +522,7 @@ Más allá de contestar, automatizamos el flujo. Con n8n conectamos el agente a 
 
 ## Remoto, con resultado de agencia grande
 
-Somos un equipo de Extremadura, vecinos de Andalucía, que trabaja para empresas de toda España por videollamada. Para un negocio cordobés eso significa la misma calidad sin pagar la estructura de una agencia con oficina, con entrega en 24-48h y sin permanencia. La puesta en marcha es sencilla: te escuchamos, configuramos el agente con tu información, lo conectamos a tu número y a tu WhatsApp, y empieza a atender.
+Somos un equipo de Extremadura, vecinos de Andalucía, que trabaja para empresas de toda España por videollamada. Para un negocio cordobés eso significa la misma calidad sin pagar la estructura de una agencia con oficina y sin permanencia. La puesta en marcha es sencilla: te escuchamos, configuramos el agente con tu información, lo conectamos a tu número y a tu WhatsApp, y empieza a atender.
 
 ## Empezamos antes de la próxima oleada
 
@@ -534,14 +532,14 @@ Escríbenos y te contamos, sin humo, qué puede automatizar un agente de IA en t
   },
   {
     service: 'agente-ia',
-    updatedAt: '2026-09-29',
+    updatedAt: '2026-12-18',
     citySlug: 'valladolid',
-    title: 'Agente de IA en Valladolid · 24-48h | Latech',
+    title: 'Agente de IA en Valladolid para empresas | Latech',
     description:
-      'Agente de IA para empresas de Valladolid: atiende llamadas y WhatsApp, recoge pedidos y citas y automatiza con n8n. En remoto, en 24-48h y sin permanencia.',
+      'Agente de IA para empresas de Valladolid: atiende llamadas y WhatsApp, recoge pedidos y citas y automatiza con n8n. Trabajo en remoto sin permanencia.',
     h1: 'Agente de IA para empresas de Valladolid',
     intro:
-      'Valladolid tiene un fuerte peso industrial y de automoción, un agroalimentario de prestigio (con la vitivinicultura de Ribera y Rueda cerca) y un sector servicios consolidado de despachos y comercio. Son negocios donde el equipo está en planta, en bodega o en consulta y el teléfono se queda sin contestar. Un agente de IA atiende llamadas y WhatsApp, recoge pedidos y agenda citas con n8n. Lo montamos en remoto desde Extremadura, con entrega en 24-48h y sin permanencia.',
+      'Valladolid tiene un fuerte peso industrial y de automoción, un agroalimentario de prestigio (con la vitivinicultura de Ribera y Rueda cerca) y un sector servicios consolidado de despachos y comercio. Son negocios donde el equipo está en planta, en bodega o en consulta y el teléfono se queda sin contestar. Un agente de IA atiende llamadas y WhatsApp, recoge pedidos y agenda citas con n8n. Lo montamos en remoto desde Extremadura y sin permanencia.',
     sectores: [
       { nombre: 'Industria y automoción', gancho: 'Filtran consultas comerciales y de proveedores sin parar la actividad de planta.' },
       { nombre: 'Agroalimentario y vino', gancho: 'Atienden pedidos, visitas a bodega y consultas de distribución sin saturar a la oficina.' },
@@ -577,7 +575,7 @@ Más allá de contestar, automatizamos el flujo. Con n8n conectamos el agente a 
 
 ## Remoto, con la misma cercanía
 
-Somos un equipo de Extremadura que trabaja para empresas de toda España por videollamada. Para una empresa vallisoletana eso significa tecnología de primer nivel sin pagar la estructura de una agencia grande, con entrega en 24-48h y sin permanencia. La puesta en marcha es directa: te escuchamos, configuramos el agente con tu información y tus procesos, lo conectamos a tu número y a tu WhatsApp, y empieza a trabajar.
+Somos un equipo de Extremadura que trabaja para empresas de toda España por videollamada. Para una empresa vallisoletana eso significa tecnología de primer nivel sin pagar la estructura de una agencia grande y sin permanencia. La puesta en marcha es directa: te escuchamos, configuramos el agente con tu información y tus procesos, lo conectamos a tu número y a tu WhatsApp, y empieza a trabajar.
 
 ## Empezamos por tu cuello de botella
 
@@ -587,14 +585,14 @@ Cuéntanos tu caso y te decimos, sin humo, qué puede automatizar un agente de I
   },
   {
     service: 'agente-ia',
-    updatedAt: '2026-09-29',
+    updatedAt: '2026-12-18',
     citySlug: 'vigo',
-    title: 'Agente de IA en Vigo · 24-48h | Latech',
+    title: 'Agente de IA en Vigo para empresas | Latech',
     description:
-      'Agente de IA para empresas de Vigo: atiende llamadas y WhatsApp, recoge pedidos y citas y automatiza con n8n. En remoto, en 24-48h y sin permanencia.',
+      'Agente de IA para empresas de Vigo: atiende llamadas y WhatsApp, recoge pedidos y citas y automatiza con n8n. Trabajo en remoto sin permanencia.',
     h1: 'Agente de IA para empresas de Vigo',
     intro:
-      'Vigo es motor industrial de Galicia: automoción, naval, pesca y conserva mueven mucho B2B, junto a un comercio y una hostelería potentes. Son negocios donde el equipo está en planta, en muelle o en ruta y el teléfono se queda sin contestar. Un agente de IA atiende llamadas y WhatsApp, recoge pedidos, agenda citas y coordina con n8n. Lo desarrollamos en remoto desde Extremadura, con entrega en 24-48h y sin permanencia.',
+      'Vigo es motor industrial de Galicia: automoción, naval, pesca y conserva mueven mucho B2B, junto a un comercio y una hostelería potentes. Son negocios donde el equipo está en planta, en muelle o en ruta y el teléfono se queda sin contestar. Un agente de IA atiende llamadas y WhatsApp, recoge pedidos, agenda citas y coordina con n8n. Lo desarrollamos en remoto desde Extremadura y sin permanencia.',
     sectores: [
       { nombre: 'Automoción e industria', gancho: 'Filtran consultas comerciales y de proveedores sin parar la actividad de planta.' },
       { nombre: 'Pesca, naval y conserva', gancho: 'Atienden pedidos y avisos de distribución sin bloquear la operativa.' },
@@ -630,7 +628,7 @@ Atender es solo el principio. Con n8n conectamos el agente a tu ERP, tu CRM o tu
 
 ## Remoto, con la misma cercanía
 
-Somos un equipo de Extremadura que trabaja para empresas de toda España por videollamada. Para una empresa viguesa eso significa tecnología de primer nivel sin pagar la estructura de una agencia grande, con entrega en 24-48h y sin permanencia. La puesta en marcha es directa: te escuchamos, configuramos el agente con tu información y tus procesos, lo conectamos a tu número y a tu WhatsApp, y empieza a trabajar.
+Somos un equipo de Extremadura que trabaja para empresas de toda España por videollamada. Para una empresa viguesa eso significa tecnología de primer nivel sin pagar la estructura de una agencia grande y sin permanencia. La puesta en marcha es directa: te escuchamos, configuramos el agente con tu información y tus procesos, lo conectamos a tu número y a tu WhatsApp, y empieza a trabajar.
 
 ## Empezamos por tu cuello de botella
 
@@ -640,14 +638,14 @@ Cuéntanos tu caso y te decimos, sin humo, qué puede automatizar un agente de I
   },
   {
     service: 'agente-ia',
-    updatedAt: '2026-09-29',
+    updatedAt: '2026-12-18',
     citySlug: 'granada',
-    title: 'Agente de IA en Granada · 24-48h | Latech',
+    title: 'Agente de IA en Granada para empresas | Latech',
     description:
-      'Agente de IA para empresas de Granada: atiende llamadas y WhatsApp, gestiona reservas y citas y automatiza con n8n. En remoto, en 24-48h y sin permanencia.',
+      'Agente de IA para empresas de Granada: atiende llamadas y WhatsApp, gestiona reservas y citas y automatiza con n8n. Trabajo en remoto sin permanencia.',
     h1: 'Agente de IA para negocios de Granada',
     intro:
-      'Granada vive del turismo de la Alhambra, una hostelería de tapeo muy viva, una gran universidad y un sector de clínicas y comercio en su entorno. Las consultas y reservas llegan a todas horas y en varios idiomas, y el teléfono se colapsa en temporada alta. Un agente de IA atiende llamadas y WhatsApp cuando tu equipo no da abasto, gestiona reservas y responde en el idioma del cliente. Lo montamos en remoto desde Extremadura, con entrega en 24-48h y sin permanencia.',
+      'Granada vive del turismo de la Alhambra, una hostelería de tapeo muy viva, una gran universidad y un sector de clínicas y comercio en su entorno. Las consultas y reservas llegan a todas horas y en varios idiomas, y el teléfono se colapsa en temporada alta. Un agente de IA atiende llamadas y WhatsApp cuando tu equipo no da abasto, gestiona reservas y responde en el idioma del cliente. Lo montamos en remoto desde Extremadura y sin permanencia.',
     sectores: [
       { nombre: 'Hostelería y tapeo', gancho: 'Gestionan reservas por WhatsApp en hora punta y temporada alta sin perder mesas.' },
       { nombre: 'Turismo y alojamiento', gancho: 'Atienden consultas de visitantes a cualquier hora y en varios idiomas.' },
@@ -682,7 +680,7 @@ Más allá de contestar, automatizamos el flujo. Con n8n conectamos el agente a 
 
 ## Remoto, con resultado de agencia grande
 
-Somos un equipo de Extremadura, vecinos de Andalucía, que trabaja para empresas de toda España por videollamada. Para un negocio granadino eso significa la misma calidad sin pagar la estructura de una agencia con oficina, con entrega en 24-48h y sin permanencia. La puesta en marcha es sencilla: te escuchamos, configuramos el agente con tu información, lo conectamos a tu número y a tu WhatsApp, y empieza a atender.
+Somos un equipo de Extremadura, vecinos de Andalucía, que trabaja para empresas de toda España por videollamada. Para un negocio granadino eso significa la misma calidad sin pagar la estructura de una agencia con oficina y sin permanencia. La puesta en marcha es sencilla: te escuchamos, configuramos el agente con tu información, lo conectamos a tu número y a tu WhatsApp, y empieza a atender.
 
 ## Empezamos antes de la próxima oleada
 
@@ -692,14 +690,14 @@ Escríbenos y te contamos, sin humo, qué puede automatizar un agente de IA en t
   },
   {
     service: 'agente-ia',
-    updatedAt: '2026-09-29',
+    updatedAt: '2026-12-18',
     citySlug: 'a-coruna',
-    title: 'Agente de IA en A Coruña · 24-48h | Latech',
+    title: 'Agente de IA en A Coruña para empresas | Latech',
     description:
-      'Agente de IA para empresas de A Coruña: atiende llamadas y WhatsApp, gestiona pedidos y citas y automatiza con n8n. En remoto, en 24-48h y sin permanencia.',
+      'Agente de IA para empresas de A Coruña: atiende llamadas y WhatsApp, gestiona pedidos y citas y automatiza con n8n. Trabajo en remoto sin permanencia.',
     h1: 'Agente de IA para empresas de A Coruña',
     intro:
-      'A Coruña tiene un comercio y un retail muy fuertes (es cuna del textil), junto a pesca, servicios y una hostelería viva. Son negocios donde la atención al cliente y los pedidos no paran, pero el equipo está en tienda, en muelle o atendiendo y el teléfono se queda sin contestar. Un agente de IA atiende llamadas y WhatsApp, gestiona pedidos y citas y automatiza con n8n. Lo desarrollamos en remoto desde Extremadura, con entrega en 24-48h y sin permanencia.',
+      'A Coruña tiene un comercio y un retail muy fuertes (es cuna del textil), junto a pesca, servicios y una hostelería viva. Son negocios donde la atención al cliente y los pedidos no paran, pero el equipo está en tienda, en muelle o atendiendo y el teléfono se queda sin contestar. Un agente de IA atiende llamadas y WhatsApp, gestiona pedidos y citas y automatiza con n8n. Lo desarrollamos en remoto desde Extremadura y sin permanencia.',
     sectores: [
       { nombre: 'Comercio y retail', gancho: 'Resuelven dudas de disponibilidad, cambios y pedidos sin saturar al equipo de tienda.' },
       { nombre: 'Pesca y distribución', gancho: 'Atienden pedidos y avisos de producto sin bloquear la operativa.' },
@@ -735,7 +733,7 @@ Más allá de contestar, automatizamos el flujo. Con n8n conectamos el agente a 
 
 ## Remoto, con la misma cercanía
 
-Somos un equipo de Extremadura que trabaja para empresas de toda España por videollamada. Para una empresa coruñesa eso significa tecnología de primer nivel sin pagar la estructura de una agencia grande, con entrega en 24-48h y sin permanencia. La puesta en marcha es directa: te escuchamos, configuramos el agente con tu información y tus procesos, lo conectamos a tu número y a tu WhatsApp, y empieza a trabajar.
+Somos un equipo de Extremadura que trabaja para empresas de toda España por videollamada. Para una empresa coruñesa eso significa tecnología de primer nivel sin pagar la estructura de una agencia grande y sin permanencia. La puesta en marcha es directa: te escuchamos, configuramos el agente con tu información y tus procesos, lo conectamos a tu número y a tu WhatsApp, y empieza a trabajar.
 
 ## Empezamos por tu atención
 
@@ -745,14 +743,14 @@ Cuéntanos tu caso y te decimos, sin humo, qué puede automatizar un agente de I
   },
   {
     service: 'agente-ia',
-    updatedAt: '2026-09-29',
+    updatedAt: '2026-12-18',
     citySlug: 'badajoz',
-    title: 'Agente de IA en Badajoz · 24-48h | Latech',
+    title: 'Agente de IA en Badajoz para empresas | Latech',
     description:
-      'Agente de IA para empresas de Badajoz: atiende llamadas y WhatsApp, recoge pedidos y citas y automatiza con n8n. Somos de Extremadura. En 24-48h, sin permanencia.',
+      'Agente de IA para empresas de Badajoz: atiende llamadas y WhatsApp, recoge pedidos y citas y automatiza con n8n. Somos de Extremadura. Sin permanencia.',
     h1: 'Agente de IA para empresas de Badajoz',
     intro:
-      'Badajoz es nuestra tierra: aquí trabajamos y conocemos su tejido de cerca. Agroalimentario de la dehesa y el ibérico, comercio, servicios y negocios con un pie en la frontera de Portugal mueven pedidos y consultas a todas horas, mientras el equipo está en faena. Un agente de IA atiende llamadas y WhatsApp, recoge pedidos y agenda citas con n8n. Lo desarrollamos en remoto, con entrega en 24-48h y sin permanencia.',
+      'Badajoz es nuestra tierra: aquí trabajamos y conocemos su tejido de cerca. Agroalimentario de la dehesa y el ibérico, comercio, servicios y negocios con un pie en la frontera de Portugal mueven pedidos y consultas a todas horas, mientras el equipo está en faena. Un agente de IA atiende llamadas y WhatsApp, recoge pedidos y agenda citas con n8n. Lo desarrollamos en remoto y sin permanencia.',
     sectores: [
       { nombre: 'Agroalimentario y dehesa', gancho: 'Atienden pedidos y consultas de ibérico y producto, también de Portugal, sin parar la actividad.' },
       { nombre: 'Comercio y servicios', gancho: 'Resuelven dudas de disponibilidad, horario y pedidos sin saturar al mostrador.' },
@@ -788,7 +786,7 @@ Más allá de contestar, automatizamos el flujo. Con n8n conectamos el agente a 
 
 ## Cercanía de verdad, no solo remoto
 
-Trabajamos en remoto para toda España, pero en Badajoz jugamos en casa: si quieres vernos en persona, podemos. Eso significa tecnología de primer nivel con trato cercano, entrega en 24-48h y sin permanencia. La puesta en marcha es directa: te escuchamos, configuramos el agente con tu información y tus procesos, lo conectamos a tu número y a tu WhatsApp, y empieza a trabajar.
+Trabajamos en remoto para toda España, pero en Badajoz jugamos en casa: si quieres vernos en persona, podemos. Eso significa tecnología de primer nivel con trato cercano y sin permanencia. La puesta en marcha es directa: te escuchamos, configuramos el agente con tu información y tus procesos, lo conectamos a tu número y a tu WhatsApp, y empieza a trabajar.
 
 ## Empezamos por tu día a día
 

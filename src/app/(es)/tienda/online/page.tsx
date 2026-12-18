@@ -17,11 +17,11 @@ import Breadcrumbs from '@/components/seo/Breadcrumbs';
 import { serviceJsonLd, faqJsonLd, breadcrumbJsonLd } from '@/lib/seo';
 
 export const metadata: Metadata = {
-  title: 'Crear tienda online profesional · lista en 48h',
+  title: 'Crear tienda online profesional a medida',
   description: 'Tienda online con Stripe, Bizum, transferencia, SEO de productos y analítica integrada. Propuesta a medida por WhatsApp. Para toda España.',
   alternates: { canonical: '/tienda/online', languages: equivalents('shop'), },
   openGraph: {
-    title: 'Crear tienda online profesional · lista en 48h · Latech',
+    title: 'Crear tienda online profesional a medida · Latech',
     description: 'E-commerce con Stripe y Bizum, SEO de productos y analítica. Propuesta a medida por WhatsApp. Sin permanencia.',
     url: '/tienda/online',
     siteName: 'Latech',
@@ -42,7 +42,7 @@ const FEATURES = [
   { icon: Package, title: 'Catálogo profesional', desc: 'Gestión de productos, variantes, stock y categorías. Subida en bulk si tienes muchos.' },
   { icon: BarChart3, title: 'Analítica integrada', desc: 'GA4 + Meta Pixel listos. Embudo de conversión, abandono de carrito, ROAS de anuncios.' },
   { icon: ShieldCheck, title: 'Seguridad PCI', desc: 'Las tarjetas nunca tocan tu servidor. Stripe Level 1, RGPD por defecto.' },
-  { icon: TrendingUp, title: 'SEO de productos', desc: 'URLs limpias, schema Product, sitemaps de productos y categorías. Vendes desde Google.' },
+  { icon: TrendingUp, title: 'SEO de productos', desc: 'URLs limpias, schema Product, sitemaps de productos y categorías. Ayudamos a que Google encuentre cada ficha.' },
   { icon: ShoppingBag, title: 'UX optimizada', desc: 'Carrito persistente, checkout en 3 pasos, gestión de cupones y emails automáticos.' },
 ];
 
@@ -96,13 +96,13 @@ export default function OnlinePlanPage() {
                 ● PLAN TIENDA
               </span>
               <h1 className="mt-7 font-display text-balance text-5xl md:text-7xl" style={{ letterSpacing: '-0.04em', fontWeight: 800, lineHeight: 1 }}>
-                Tu tienda online<br />
-                <GradientText as="span">lista para vender</GradientText><br />
-                en 48 horas.
+                Tu tienda online,<br />
+                <GradientText as="span">del catálogo</GradientText><br />
+                al pedido.
               </h1>
               <p className="mx-auto mt-7 max-w-2xl text-base leading-relaxed text-white/65">
                 Catálogo, pasarelas seguras, SEO de productos y analítica integrada.
-                Empieza a cobrar pasado mañana.
+                El plazo depende del catálogo, el contenido y las integraciones.
               </p>
             </Reveal>
           </div>

@@ -48,7 +48,7 @@ export default function PlaygroundSection() {
       <Tabs.Root value={tab} onValueChange={(value) => { suspendGames(); setTab(value); if (value === 'drawing') setDrawingVisited(true); if (value === 'runner') setRunnerVisited(true); }}>
         <Tabs.List className="lab-tabs" aria-label="Elige una experiencia">
           <Tabs.Trigger value="rank"><TrendingUp size={16} /> Rank Rush</Tabs.Trigger>
-          <Tabs.Trigger value="runner"><Gamepad2 size={16} /> Orbit Runner</Tabs.Trigger>
+          <Tabs.Trigger value="runner"><Gamepad2 size={16} /> Latech Runner</Tabs.Trigger>
           <Tabs.Trigger value="drawing"><Pencil size={16} /> Lienzo libre</Tabs.Trigger>
         </Tabs.List>
         <div className="lab-frame" data-escape-origin>
@@ -64,7 +64,7 @@ export default function PlaygroundSection() {
         <button onClick={() => { suspendGames(); setXray(true); }}><ScanLine size={15} /> Visión de rayos X</button>
       </div>
       <p className="lab-hint">Sí, el juego puede escaparse de su caja. Dale a «Romper la cuarta pared».</p>
-      <div className="mt-8 flex flex-wrap gap-x-8 gap-y-3"><Link href="/lab" className="text-button">Laboratorio completo ↗</Link><Link href="/lab/trazo" className="text-button">Tu trazo, un mundo ↗</Link><Link href="/lab/misterios" className="text-button">Los tres misterios ↗</Link></div>
+      <div className="mt-8 flex flex-wrap gap-x-8 gap-y-3"><Link href="/lab" className="text-button">Laboratorio completo ↗</Link><Link href="/lab/trazo" className="text-button">Tu trazo, un mundo ↗</Link><Link href="/lab/misterios" className="text-button">Los tres misterios ↗</Link><Link href="/lab/eco" className="text-button">El fantasma de ayer ↗</Link></div>
     </div>
     {escape && <EscapeGame open onClose={() => setEscape(false)} />}
     {hood && <HoodReveal open onClose={() => setHood(false)} />}

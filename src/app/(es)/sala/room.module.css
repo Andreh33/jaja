@@ -1,0 +1,15 @@
+.wrap{max-width:1390px;padding:125px 5vw 55px;margin:auto;display:grid;grid-template-columns:1fr 1.38fr;align-items:center;gap:6vw;min-height:100svh}
+.copy,.set{min-width:0}.copy{display:flex;flex-direction:column;align-items:flex-start;gap:20px}
+.copy h1{font:650 clamp(42px,5vw,79px)/.98 var(--font-display);letter-spacing:-.07em}
+.copy p{color:#c1d3df;font-size:16px;line-height:1.55}.copy p.fine{font-size:13px;color:#99b2bf}
+.copy button,.copy a,.role button{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:44px;font-weight:550;font-size:14px}
+.copy a{color:#8ae8fa}
+.copy .action{background:#52d9f5;color:#061a21;padding:12px 19px;border-radius:7px}
+.status{color:#a7eecf;font:12px var(--font-mono)}.copy p[role=alert]{color:#ffb093}
+.screen{height:clamp(395px,37vw,665px);overflow:hidden;border:10px solid #264861;border-radius:24px;box-shadow:0 12px 75px #5edbff1d,inset 0 2px 3px #fff}
+.role{display:flex;margin-bottom:12px;gap:22px;justify-content:center}
+.role button{border-bottom:2px solid transparent}.role button[aria-pressed=true]{color:#72ebff;border-color:#72ebff}
+.actions{display:flex;gap:15px;flex-wrap:wrap}
+.invite{width:100%;font-size:12px;padding:8px 0;color:#a6bbc9;overflow:hidden;text-overflow:ellipsis}
+.close{color:#e5b3aa}
+@media(max-width:850px){.wrap{max-width:650px;grid-template-columns:1fr;gap:35px;padding:106px 5vw 50px}.copy{gap:14px}.copy h1{font-size:45px}.screen{height:min(420px,95vw)}.set{grid-row:1}}

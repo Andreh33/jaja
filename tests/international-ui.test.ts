@@ -19,8 +19,8 @@ function anchors(html: string) {
   }));
 }
 
-test('every localized home and portfolio renders all sixteen real projects as image and text links', () => {
-  assert.equal(projects.length, 16);
+test('every localized home and portfolio renders all eighteen real projects as image and text links', () => {
+  assert.equal(projects.length, 18);
   for (const locale of locales) {
     for (const key of ['home', 'projects'] as const) {
       const html = render(locale, { key });
@@ -28,6 +28,8 @@ test('every localized home and portfolio renders all sixteen real projects as im
       const portfolio = links.filter(link => projects.some(project => project.url === link.href));
       assert.equal(new Set(portfolio.map(link => link.href)).size, projects.length, `${locale}/${key}: incomplete portfolio`);
       for (const project of projects) {
+        const copy = dictionaries[locale].projectCopy?.[project.id];
+        assert.ok(copy?.sector && copy.summary, locale+'/'+key+': missing localized project copy for '+project.name);
         const link = portfolio.find(link => link.href === project.url && link.content.includes('<h3>'));
         assert.ok(link, `${locale}/${key}: missing text link for ${project.name}`);
         assert.ok(link.content.includes('<img '), `${locale}/${key}: missing image for ${project.name}`);

@@ -9,7 +9,6 @@ type RunnerOptions = {
   surfaceRef: RefObject<HTMLDivElement | null>;
   sessionRef: RefObject<GameSession | null>;
   jumpRef: RefObject<() => void>;
-  reduceRef: RefObject<boolean>;
   stateRef: RefObject<RunnerStatus>;
   bestRef: RefObject<number>;
   game: RefObject<RunnerState>;
@@ -22,7 +21,7 @@ type RunnerOptions = {
 };
 
 export function createRunnerEngine(options: RunnerOptions) {
-  const { canvasRef, surfaceRef, sessionRef, jumpRef, reduceRef, stateRef, bestRef, game, setPauseReasons, setCoins, setScore, setBest, setIsRecord, setState } = options;
+  const { canvasRef, surfaceRef, sessionRef, jumpRef, stateRef, bestRef, game, setPauseReasons, setCoins, setScore, setBest, setIsRecord, setState } = options;
   const canvas = canvasRef.current!;
   const ctx = canvas.getContext('2d')!;
   let playerX = PLAYER_X;
@@ -146,7 +145,7 @@ export function createRunnerEngine(options: RunnerOptions) {
       gameStorage.setItem('latech-runner-best', String(finalScore));
       setBest(finalScore);
       setIsRecord(true);
-      if (prevBest > 0 && !reduceRef.current) {
+      if (prevBest > 0) {
         confetti({ particleCount: 90, spread: 75, origin: { y: 0.6 }, colors: ['#3b82f6', '#93c5fd', '#67c4ff', '#c5eaff'] });
       }
     } else {
@@ -687,7 +686,7 @@ export function createRunnerEngine(options: RunnerOptions) {
     drawBackground(gy);
 
     ctx.save();
-    if (g.shake > 0 && !reduceRef.current) {
+    if (g.shake > 0) {
       ctx.translate((Math.random() - 0.5) * g.shake * 26, (Math.random() - 0.5) * g.shake * 26);
     }
 
@@ -808,7 +807,7 @@ export function createRunnerEngine(options: RunnerOptions) {
     ctx.restore();
 
     // destello dorado al recoger monedas (sobre todo, sin shake)
-    if (g.flash > 0 && !reduceRef.current) {
+    if (g.flash > 0) {
       ctx.globalAlpha = g.flash * 0.5;
       const fl = ctx.createRadialGradient(playerX, gy - 30, 4, playerX, gy - 30, 160);
       fl.addColorStop(0, 'rgba(197,234,255,0.5)');

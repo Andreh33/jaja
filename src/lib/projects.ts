@@ -199,4 +199,29 @@ export const projects: Project[] = [
     image: '/proyectos/jdc-gallery.webp',
     services: ['Diseño y desarrollo', 'Catálogo de moda', 'Contenido editorial'],
   },
+  {
+    id: '05-maquinaria',
+    name: '05 Maquinaria',
+    url: 'https://05maquinaria.com/',
+    domain: '05maquinaria.com',
+    sector: 'Maquinaria forestal, agrícola y de jardín',
+    location: 'Montijo (Badajoz)',
+    description:
+      'Una tienda online para quien busca una máquina y para quien necesita una pieza concreta. El buscador admite referencias, el comparador reúne las prestaciones de varios modelos y las fichas detallan las especificaciones. El catálogo de recambios y las guías de campo conectan la compra online con la tienda y el taller de Montijo.',
+    image: '/proyectos/05-maquinaria.webp',
+    services: ['Tienda online', 'Buscador de recambios', 'Comparador de maquinaria'],
+  },
+  {
+    id: 'gonzalez-del-viejo',
+    name: 'Ferretería González del Viejo',
+    // Temporary destination until the shop switches its domain. All project links read this URL.
+    url: 'https://ferreteria-gonzalez-del-viejo.vercel.app/',
+    domain: 'gonzalezdelviejo.com',
+    sector: 'Ferretería, bricolaje y hogar',
+    location: 'Montijo (Badajoz)',
+    description:
+      'Las tiendas de Sánchez Rivera y Avenida de Colón comparten un catálogo online. El buscador localiza artículos por nombre o referencia. Las guías de bricolaje explican qué hace falta para cada tarea y enlazan con las herramientas. El pedido se puede recibir en casa o recoger en Montijo.',
+    image: '/proyectos/gonzalez-del-viejo.webp',
+    services: ['Tienda online', 'Buscador por referencia', 'Guías de bricolaje'],
+  },
 ];

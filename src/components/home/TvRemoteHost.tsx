@@ -12,8 +12,9 @@ import styles from './TvRemote.module.css';
 import ArcadeSoundToggle from '../arcade/ArcadeSoundToggle';
 import {playArcadeSound} from '@/lib/arcade-audio';
 import TvPhotoBooth from './TvPhotoBooth';
+import SignalPortal from './playground/SignalPortal';
 
-export default function TvRemoteHost({ studio }: { studio: StudioExperience }) {
+export default function TvRemoteHost({ studio, onTune }: { studio: StudioExperience; onTune?: () => void }) {
   const [open, setOpen] = useState(false);
   const [keyboard, setKeyboard] = useState(false);
   const [credentials, setCredentials] = useState<RemoteCredentials | null>(null);
@@ -25,6 +26,7 @@ export default function TvRemoteHost({ studio }: { studio: StudioExperience }) {
   useEffect(() => { latest.current = studio; });
   const channel = studio.teletext?'teletext':studio.browsing ? tvProjects[studio.project].slug : 'studio';
   function select(id: string) {
+    onTune?.();
     const current = latest.current;
     playArcadeSound('select');current.setPhoto(null);current.setTeletext(id==='teletext');if(id==='teletext')return;
     if (id === 'studio') { current.setBrowsing(false); current.navigate('home'); }
@@ -50,7 +52,10 @@ export default function TvRemoteHost({ studio }: { studio: StudioExperience }) {
           const shownChannel = current.teletext?'teletext':current.browsing ? tvProjects[current.project].slug : 'studio';
           if (result.channel !== shownChannel) selectRef.current(result.channel);
           if (result.expanded !== current.expanded) current.setExpanded(result.expanded);
-          if (result.lastAction.startsWith('scroll-')) {
+          if (result.lastAction.startsWith('signal-')) {
+            const [command, frequency, phase] = result.lastAction.split(':');
+            window.dispatchEvent(new CustomEvent('latech:signal-remote', { detail: { action: command.slice(7), ...(command === 'signal-tune' ? { tuning: { frequency: Number(frequency), phase: Number(phase) } } : {}) } }));
+          } else if (result.lastAction.startsWith('scroll-')) {
             scrollRemoteView(result.lastAction === 'scroll-up' ? -1 : 1, result.expanded);
           } else if (result.lastAction.startsWith('visit-')) {
             requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -101,6 +106,7 @@ export default function TvRemoteHost({ studio }: { studio: StudioExperience }) {
   const expired = !!state && !state.paired && now >= state.inviteExpiresAt;
   const remaining = state ? Math.max(0, Math.ceil(((state.paired ? state.expiresAt : state.inviteExpiresAt) - now) / 1000)) : 0;
   return <div className={styles.hostTools}>
+    <SignalPortal />
     <TvChannelGuide channel={channel} onSelect={select} />
     <ArcadeSoundToggle className={styles.guideTrigger}/>
     <TvPhotoBooth studio={studio}/>
@@ -108,7 +114,7 @@ export default function TvRemoteHost({ studio }: { studio: StudioExperience }) {
       <Dialog.Trigger className={styles.remoteTrigger} onClick={event => setKeyboard(event.detail === 0)}><Smartphone size={17} /><span>{state?.paired ? 'Mando conectado' : 'Usa tu móvil de mando'}</span>{state?.paired && <i className={styles.led} />}</Dialog.Trigger>
       <Dialog.Portal><Dialog.Overlay data-keyboard={keyboard} className={styles.overlay} /><Dialog.Content data-keyboard={keyboard} className={`${styles.dialog} ${styles.pairDialog}`}>
         <div className={styles.dialogHeading}><div><p className={styles.eyebrow}>LATECH / REMOTE CONTROL</p><Dialog.Title>La tele aquí.<br />El mando en tu mano.</Dialog.Title></div><Dialog.Close className={styles.close} aria-label="Cerrar conexión del mando"><X size={20} /></Dialog.Close></div>
-        <Dialog.Description className={styles.description}>Escanea con la cámara de tu móvil. Conecta al instante y cambia de canal desde el sofá.</Dialog.Description>
+        <Dialog.Description className={styles.description}>{process.env.NEXT_PUBLIC_LATECH_PREVIEW === '1' ? 'En esta vista local abre el enlace en otra pestaña del mismo ordenador para usarla como mando.' : 'Escanea el código con la cámara de tu móvil para cambiar de canal.'}</Dialog.Description>
         {state?.paired ? <div className={styles.paired}><Check size={32} /><strong>{state.controllerOnline ? 'Tu móvil tiene el control.' : 'Esperando a tu móvil…'}</strong><p>Sesión temporal · {Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, '0')} restantes</p><button type="button" className={styles.primary} onClick={() => setOpen(false)}>Seguir explorando</button><button type="button" className={styles.disconnect} disabled={busy} onClick={disconnect}><Power size={16} />Desconectar mando</button></div> : <>
           {link && !expired ? <div className={styles.pairing}><div className={styles.qr}>{qr ? <img src={qr} alt="QR para conectar el mando de esta televisión" width={260} height={260} /> : <QrCode size={80} />}</div><div><span className={styles.signalLabel}>SEÑAL ABIERTA</span><strong>{Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, '0')}</strong><p>Un QR. Un móvil.<br />20 minutos para explorarlo todo.</p><button type="button" className={styles.copy} onClick={async () => { try { await navigator.clipboard.writeText(link); setCopied(true); } catch { setError('No se pudo copiar. Escanea el QR con la cámara.'); } }}>{copied ? <Check size={15} /> : <Copy size={15} />}{copied ? 'Copiado' : 'Copiar enlace'}</button></div></div> : <div className={styles.pairIntro}><QrCode size={52} strokeWidth={1.3} /><p>{expired ? 'La señal ha caducado. Genera un QR nuevo.' : 'Sintoniza proyectos, amplía la pantalla y recorre la web sin tocar el ordenador.'}</p><button type="button" className={styles.primary} disabled={busy} onClick={create}>{busy ? 'Abriendo señal…' : expired ? 'Generar otro QR' : 'Generar mi QR'}<RefreshCw size={16} /></button></div>}
           {link && !expired && <><a className={styles.copy} href={link} target="_blank" rel="noreferrer">Abrir enlace del mando ↗</a><button type="button" className={styles.disconnect} disabled={busy} onClick={disconnect}>Cancelar conexión</button></>}

@@ -11,19 +11,18 @@ import ProjectInquiryForm from '@/components/shared/ProjectInquiryForm';
 import GradientText from '@/components/effects/GradientText';
 import MagneticButton from '@/components/effects/MagneticButton';
 import { whatsappLink } from '@/lib/stripe-links';
-import NumberFlow from '@/components/effects/NumberFlow';
 import Link from 'next/link';
 import JsonLd from '@/components/seo/JsonLd';
 import Breadcrumbs from '@/components/seo/Breadcrumbs';
 import { serviceJsonLd, faqJsonLd, breadcrumbJsonLd } from '@/lib/seo';
 
 export const metadata: Metadata = {
-  title: 'Diseño web profesional para empresas en 48h',
-  description: 'Página web profesional con SEO técnico, optimización móvil y entrega en 24-48h. Propuesta a medida por WhatsApp. Sin permanencia. Para toda España.',
+  title: 'Diseño web profesional para empresas',
+  description: 'Página web profesional con SEO técnico, optimización móvil y diseño a medida. Propuesta a medida por WhatsApp. Sin permanencia. Para toda España.',
   alternates: { canonical: '/tienda/web', languages: equivalents('web'), },
   openGraph: {
-    title: 'Diseño web profesional para empresas en 48h · Latech',
-    description: 'Web profesional con SEO técnico y entrega en 24-48h. Propuesta a medida por WhatsApp. Sin permanencia.',
+    title: 'Diseño web profesional para empresas · Latech',
+    description: 'Web profesional con SEO técnico y diseño a medida. Propuesta a medida por WhatsApp. Sin permanencia.',
     url: '/tienda/web',
     siteName: 'Latech',
     locale: 'es_ES',
@@ -48,7 +47,7 @@ const FEATURES = [
 ];
 
 const FAQS = [
-  { q: '¿En cuánto tiempo está lista?', a: '24-48h desde que recibimos textos, fotos y logo. Si tienes prisa, podemos priorizar.' },
+  { q: '¿En cuánto tiempo está lista?', a: 'Para una web sencilla estimamos de 24 a 48 horas con el alcance aprobado y los materiales listos. Acordamos el plazo de los proyectos a medida antes de empezar.' },
   { q: '¿Puedo añadir secciones después?', a: 'Sí. Cambios menores incluidos cada mes. Secciones grandes son proyectos adicionales con presupuesto previo.' },
   { q: '¿Y si quiero cambiar de hosting?', a: 'Puedes. Te transferimos el código y el dominio sin problemas. Sin permanencia, sin candados.' },
   { q: '¿Está optimizada para Google?', a: 'Sí. Cada web sale con auditoría SEO técnica, palabras clave locales y schema markup correctamente implementado.' },
@@ -61,7 +60,7 @@ export default function WebPlanPage() {
         data={serviceJsonLd({
           name: 'Diseño web profesional',
           description:
-            'Página web profesional a medida con SEO técnico, optimización móvil y entrega en 24-48h. Para empresas de toda España.',
+            'Página web profesional a medida con SEO técnico, optimización móvil y diseño a medida. Para empresas de toda España.',
           path: '/tienda/web',
         })}
       />
@@ -98,8 +97,8 @@ export default function WebPlanPage() {
               </span>
               <h1 className="mt-7 font-display text-balance text-5xl md:text-7xl" style={{ letterSpacing: '-0.04em', fontWeight: 800, lineHeight: 1 }}>
                 Una web profesional,<br />
-                <GradientText as="span">optimizada y entregada</GradientText><br />
-                en 48 horas.
+                <GradientText as="span">pensada para</GradientText><br />
+                tus clientes.
               </h1>
               <p className="mx-auto mt-7 max-w-2xl text-base leading-relaxed text-white/65">
                 Diseño adaptado a tu marca, SEO técnico, mobile-first y todas las medidas de seguridad activadas
@@ -151,38 +150,12 @@ export default function WebPlanPage() {
           </div>
         </section>
 
-        <section className="py-24">
-          <div className="mx-auto max-w-7xl px-6">
-            <Reveal>
-              <div className="grid items-center gap-10 md:grid-cols-2">
-                <div>
-                  <p className="mb-4 text-xs font-semibold uppercase tracking-[0.2em] text-white/40">Resultados</p>
-                  <h2 className="font-display text-4xl md:text-5xl" style={{ letterSpacing: '-0.04em', fontWeight: 800 }}>
-                    Datos típicos<br />
-                    <span style={{ color: 'var(--accent-web)' }}>tras 60 días.</span>
-                  </h2>
-                  <p className="mt-5 max-w-md text-sm leading-relaxed text-white/60">
-                    Los números reales de webs entregadas en el último año, después de dos meses de actividad.
-                  </p>
-                </div>
-                <div className="grid grid-cols-2 gap-4">
-                  {[
-                    { v: 200, sf: '%', l: 'Aumento velocidad' },
-                    { v: 5, sf: '★', l: 'Posición media local' },
-                    { v: 95, sf: '+', l: 'Lighthouse score' },
-                    { v: 60, sf: '%', l: '+ leads generados' },
-                  ].map((s) => (
-                    <div key={s.l} className="rounded-2xl glass p-6">
-                      <div className="font-display text-4xl tabular-nums leading-none text-white">
-                        <NumberFlow value={s.v} suffix={s.sf} />
-                      </div>
-                      <div className="mt-2 text-xs uppercase tracking-wider text-white/50">{s.l}</div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </Reveal>
-          </div>
+        <section className="py-24 site-container">
+          <Reveal><h2 className="font-display text-4xl md:text-5xl tracking-tight">Así lo resolvimos.</h2>
+          <div className="mt-10 grid gap-9 md:grid-cols-2">
+           <Link className="border-t border-white/25 py-6" href="/proyectos/autos-rs-montijo"><h3 className="text-2xl mb-3">Autos RS Montijo ↗</h3><p className="text-white/75">Filtrar el catálogo, guardar vehículos y comparar dos modelos sin perder la selección.</p></Link>
+           <Link className="border-t border-white/25 py-6" href="/proyectos/granja-orea"><h3 className="text-2xl mb-3">Granja Orea ↗</h3><p className="text-white/75">Descubrir el campamento desde casa y usar la web como guía mediante códigos QR al llegar.</p></Link>
+          </div></Reveal>
         </section>
 
         <section className="py-24">
@@ -260,7 +233,7 @@ export default function WebPlanPage() {
             <Reveal>
               <h2 className="font-display text-4xl md:text-6xl" style={{ letterSpacing: '-0.04em', fontWeight: 800 }}>
                 Empieza tu web hoy.<br />
-                <span style={{ color: 'var(--accent-web)' }}>Estará lista pasado mañana.</span>
+                <span style={{ color: 'var(--accent-web)' }}>Acordemos una fecha.</span>
               </h2>
               <div className="mt-10 flex flex-wrap justify-center gap-4">
                 <MagneticButton href="#proyecto" accent="blue">

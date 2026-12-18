@@ -46,3 +46,10 @@
 .brandConcept[data-direction] .conceptHero>h4{font-size:clamp(14px,8cqw,58px)}
 @container(max-width:350px){.brand>span{display:none}.brand img{width:28px}.nav nav>button{font-size:8px}.nav nav{gap:9px}.labTeaser{padding:18px}.labTeaser strong{font-size:18px}.labTeaser>span{font-size:6px}.labTeaser>span:last-child{font-size:9px}.worldHeading>strong{font-size:21px}.worldHeading>i{font-size:38px}.projectWorld>h4{font-size:19px}}
 @container(min-width:760px){.creatorWorkspace{display:grid;grid-template-columns:.9fr 1.1fr;gap:25px;align-items:start}.creatorWorkspace .brandConcept{position:sticky;top:20px;container-type:inline-size}.creatorWorkspace .conceptHero>h4{font-size:clamp(27px,8cqw,40px)}.creatorWorkspace .conceptHero>p{font-size:12px}.creatorWorkspace .conceptNav>strong{font-size:17px}.creatorWorkspace .conceptNav>span{font-size:6px}.creatorWorkspace .conceptFoot{font-size:6px}.creatorWorkspace .conceptHero{padding:30px 20px 150px}}
+
+/* Reserve the physical case and console in the first viewport. */
+@media(min-width:768px){.preview[data-expanded=false]{--studio-screen-height:clamp(240px,calc(100svh - 570px),500px)}}
+@media(min-width:1801px){.preview[data-expanded=false]{--studio-screen-height:clamp(380px,calc(100svh - 670px),650px)}}
+
+.preview[data-expanded=false] .content h3:not(.compact){font-size:clamp(27px,11cqw,76px)}
+@media(min-width:768px) and (max-width:1023px){.preview[data-expanded=false]{--studio-screen-height:clamp(300px,32svh,380px)}}

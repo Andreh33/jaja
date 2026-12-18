@@ -1,4 +1,6 @@
-import { internationalSitemap, INTERNATIONAL_UPDATE_DATE, equivalents, dictionaries, type PageKey } from '@/lib/international';
+import {projects} from '@/lib/projects';
+import {casePath} from '@/lib/project-stories';
+import { internationalSitemap, INTERNATIONAL_UPDATE_DATE, STUDIO_UPDATE_DATE, pageUpdate, equivalents, dictionaries, type PageKey } from '@/lib/international';
 import type { MetadataRoute } from 'next';
 import { MYSTERIES } from '@/lib/lab-mysteries';
 import { experiments } from './(es)/lab/_lib/experiments';
@@ -23,18 +25,19 @@ export const revalidate = 900;
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const base = 'https://serviciosonlineweb.com';
   const fixed = [
+    '/distrito', '/tienda/seo', ...projects.map(casePath),
     '', '/sobre-nosotros', '/blog', '/tienda', '/tienda/web', '/tienda/online', '/tienda/agente-ia', '/proyectos', '/empleo', '/contacto', '/cobertura', '/terminos', '/privacidad',
   ];
   const fixedEntries: MetadataRoute.Sitemap = fixed.map((p) => ({
     url: `${base}${p}`,
-    lastModified: SEO_UPDATED_ROUTES.has(p) ? new Date('2026-10-02') : UPDATED_ROUTES.has(p) ? RELEASE_UPDATE : SITE_LAST_UPDATE,
+    lastModified: ['/distrito', '/tienda/seo', '/cobertura'].includes(p) || p.startsWith('/proyectos/') ? STUDIO_UPDATE_DATE : SEO_UPDATED_ROUTES.has(p) ? new Date('2026-10-02') : UPDATED_ROUTES.has(p) ? RELEASE_UPDATE : SITE_LAST_UPDATE,
     changeFrequency: 'weekly' as const,
     priority: p === '' ? 1.0 : 0.7,
   }));
 
   const landingEntries: MetadataRoute.Sitemap = allLandings().map((l) => ({
     url: `${base}/${l.service}/${l.citySlug}`,
-    lastModified: new Date(l.updatedAt ?? SITE_LAST_UPDATE),
+    lastModified: new Date(STUDIO_UPDATE_DATE),
     changeFrequency: 'monthly' as const,
     priority: 0.7,
   }));
@@ -99,12 +102,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const labEntries: MetadataRoute.Sitemap = [
     '/lab', ...experiments.map((experiment) => `/lab/${experiment.slug}`),
     '/lab/misterios', ...MYSTERIES.map((episode) => `/lab/misterios/${episode.slug}`),
-    '/lab/trazo', '/briefing',
-  ].map((path) => ({ url: `${base}${path}`, lastModified: RELEASE_UPDATE, changeFrequency: 'monthly' as const, priority: .6 }));
+    '/lab/trazo', '/lab/senal', '/lab/eco', '/briefing',
+  ].map((path) => ({ url: `${base}${path}`, lastModified: ['/lab','/lab/senal','/lab/eco'].includes(path) ? STUDIO_UPDATE_DATE : RELEASE_UPDATE, changeFrequency: 'monthly' as const, priority: .6 }));
   const spanishKeys: Record<string, PageKey> = { '': 'home', '/tienda': 'services', '/tienda/web': 'web', '/tienda/online': 'shop', '/tienda/agente-ia': 'ai', '/sobre-nosotros': 'about', '/proyectos': 'projects', '/contacto': 'contact', '/blog': 'blog' };
   for (const entry of fixedEntries) {
     const key = spanishKeys[entry.url.slice(base.length)];
-    if (key) { entry.alternates = { languages: equivalents(key) }; entry.lastModified = INTERNATIONAL_UPDATE_DATE; }
+    if (key) { entry.alternates = { languages: equivalents(key) }; if (key !== "blog" || !entry.lastModified || new Date(entry.lastModified) < new Date(pageUpdate(key))) entry.lastModified = pageUpdate(key); }
   }
   for (const entry of postEntries) {
     const article = dictionaries.es.articles.find(a => entry.url.endsWith('/blog/' + a.slug));
@@ -112,3 +115,4 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   }
   return [...internationalSitemap(), ...fixedEntries, ...landingEntries, ...categoryEntries, ...postEntries, ...offerEntries, ...labEntries];
 }
+

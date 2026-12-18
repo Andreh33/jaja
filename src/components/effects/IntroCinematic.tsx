@@ -1,134 +1,128 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Image from 'next/image';
-import * as Dialog from '@radix-ui/react-dialog';
 import styles from './IntroCinematic.module.css';
 import { crtCameraFrames } from './crt-projection';
-import { SERVER_POSTER } from '../home/server-atmosphere';
 
-const SEEN_KEY = 'latech-brand-opening-v4';
-const OPENING_DURATION_MS = 4000;
-const PRELOAD_DEADLINE_MS = 4200;
-const CAMERA_DURATION_MS = 1250;
+import { INTRO_SEEN_KEY } from './intro-bootstrap';
+const IGNITION_MS = 910;
+const CAMERA_MS = 760;
 
-/** First-visit desktop opening with real asset warm-up. Mobile enters immediately. */
+/** A short, server-rendered ignition. No resource counter, scroll lock or audio. */
 export default function IntroCinematic() {
-  const [show, setShow] = useState(false);
+  const [show, setShow] = useState(true);
   const [ready, setReady] = useState(false);
-  const [resources, setResources] = useState({ done: 0, total: 0 });
   const screen = useRef<HTMLDivElement>(null);
   const backdrop = useRef<HTMLDivElement>(null);
-  const dismiss = useCallback(() => setShow(false), []);
-
-  useEffect(() => {
-    if (window.matchMedia('(max-width:767px)').matches) return;
-    if (window.location.hash || window.scrollY > 20) return;
-    try {
-      if (sessionStorage.getItem(SEEN_KEY)) return;
-    } catch { return; }
-    const frame = requestAnimationFrame(() => {
-      if (window.matchMedia('(max-width:767px)').matches) return;
-      try { sessionStorage.setItem(SEEN_KEY, '1'); } catch { return; }
-      setShow(true);
-    });
-    return () => cancelAnimationFrame(frame);
+  const root = useRef<HTMLDivElement>(null);
+  const dismissed = useRef(false);
+  const eligible = useRef<boolean | null>(null);
+  const dismiss = useCallback(() => {
+    dismissed.current = true;
+    if (root.current?.contains(document.activeElement)) document.getElementById('main-content')?.focus({ preventScroll: true });
+    setShow(false);
   }, []);
 
-  // Real resource completion gates the exit. Network failure can never trap the visitor.
   useEffect(() => {
+    const replay = () => {
+      eligible.current = true;
+      dismissed.current = false;
+      delete document.documentElement.dataset.skipBrandOpening;
+      setReady(false);
+      setShow(true);
+    };
+    window.addEventListener('latech:replay-intro', replay);
+    return () => window.removeEventListener('latech:replay-intro', replay);
+  }, []);
+
+  useLayoutEffect(() => {
     if (!show) return;
+    let seen = false;
+    try { seen = !!sessionStorage.getItem(INTRO_SEEN_KEY); } catch { /* Storage is optional. */ }
+    if (eligible.current === null) eligible.current = !(seen || window.location.hash || window.scrollY > 20 || document.documentElement.dataset.skipBrandOpening === 'true');
+    if (!eligible.current) {
+      dismiss();
+      return;
+    }
+    try { sessionStorage.setItem(INTRO_SEEN_KEY, '1'); } catch { /* Never block entry. */ }
     document.documentElement.dataset.brandOpening = 'loading';
     let active = true;
-    let release: () => void;
-    const started = performance.now();
     const animations: Animation[] = [];
     const timers: ReturnType<typeof setTimeout>[] = [];
-    const mediaCleanup: (() => void)[] = [];
-    const urls = new Set(['/brand/latech-logo.webp', SERVER_POSTER]);
-    urls.add('/textures/crt-aged-plastic.webp');
-    document.querySelectorAll<HTMLImageElement>('main img').forEach(image => {
-      const url = image.currentSrc || image.src;
-      if (url && new URL(url, location.href).origin === location.origin) urls.add(url);
-    });
-    const video = document.querySelector<HTMLVideoElement>('[data-hero-server-video]');
-    const warmVideo = video?.getAttribute('src') ? new Promise<void>(resolve => {
-      // Only the first decodable frame, never the complete decorative film.
-      if (video.readyState >= 2 || video.error) { resolve(); return; }
-      const finish = () => { video.removeEventListener('loadeddata', finish); video.removeEventListener('error', finish); resolve(); };
-      video.addEventListener('loadeddata', finish, { once: true });
-      video.addEventListener('error', finish, { once: true });
-      mediaCleanup.push(finish);
-      timers.push(setTimeout(finish, 1200));
-    }) : null;
-    const total = urls.size + 1 + (warmVideo ? 1 : 0);
-    let done = 0;
-    const settled = () => { done++; if (active) setResources({ done, total }); };
-    const warmImages = [...urls].map(url => new Promise<void>(resolve => {
-      const image = new window.Image();
-      image.onload = () => { image.decode().catch(() => {}).finally(resolve); };
-      image.onerror = () => resolve();
-      image.src = url;
-    }).finally(settled));
-    const fonts = document.fonts.ready.then(() => {}).finally(settled);
-    const initialResources = [...warmImages, fonts];
-    if (warmVideo) initialResources.push(warmVideo.finally(settled));
-    const deadline = new Promise<void>(resolve => { release = resolve; timers.push(setTimeout(resolve, PRELOAD_DEADLINE_MS)); });
-    const minimum = new Promise<void>(resolve => { timers.push(setTimeout(resolve, OPENING_DURATION_MS - CAMERA_DURATION_MS)); });
-
-    async function enter() {
-      await Promise.all([Promise.race([Promise.allSettled(initialResources), deadline]), minimum]);
-      if (!active) return;
-      document.documentElement.dataset.brandOpening = 'revealing';
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape' || event.key === 'Tab') dismiss(); };
+    // Any navigation intent wins over the presentation, including touch scrolling.
+    const onIntent = () => dismiss();
+    const onVisibility = () => { if (document.hidden) dismiss(); };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('wheel', onIntent, { passive: true });
+    window.addEventListener('touchmove', onIntent, { passive: true });
+    window.addEventListener('resize', onIntent);
+    window.addEventListener('scroll', onIntent, { passive: true });
+    document.addEventListener('visibilitychange', onVisibility);
+    timers.push(setTimeout(async () => {
+      if (!active || dismissed.current) return;
       setReady(true);
-      const corners = [...document.querySelectorAll<HTMLElement>('[data-crt-corner]')].map(element => {
-        const rect = element.getBoundingClientRect();
-        return { x: rect.x, y: rect.y };
-      });
-      const frames = crtCameraFrames(window.innerWidth, window.innerHeight, corners);
-      if (!screen.current || !frames) { dismiss(); return; }
-      const flight = screen.current.animate(frames, { duration: CAMERA_DURATION_MS, easing: 'cubic-bezier(.77,0,.175,1)', fill: 'forwards' });
-      animations.push(flight);
-      if (backdrop.current) animations.push(backdrop.current.animate([{ opacity: 1 }, { opacity: 0 }], { duration: CAMERA_DURATION_MS * .65, easing: 'cubic-bezier(.23,1,.32,1)', fill: 'forwards' }));
-      try { await flight.finished; if (active) dismiss(); } catch { /* Skip, resize or route unmount. */ }
-    }
-    void enter();
-    timers.push(setTimeout(dismiss, PRELOAD_DEADLINE_MS + OPENING_DURATION_MS + 300));
-    const onResize = () => { if (performance.now() - started > 80) dismiss(); };
-    window.addEventListener('resize', onResize);
-    return () => { active = false; delete document.documentElement.dataset.brandOpening; release?.(); mediaCleanup.forEach(cleanup => cleanup()); timers.forEach(clearTimeout); animations.forEach(animation => animation.cancel()); window.removeEventListener('resize', onResize); };
-  }, [show, dismiss]);
+      document.documentElement.dataset.brandOpening = 'revealing';
+      const corners = [...document.querySelectorAll<HTMLElement>('[data-crt-corner]')]
+        .sort((a, b) => Number(a.dataset.crtCorner) - Number(b.dataset.crtCorner))
+        .map(element => { const r = element.getBoundingClientRect(); return { x: r.x, y: r.y }; });
+      const usable = corners.length === 4 && corners.every(p => p.x >= -16 && p.x <= innerWidth+16 && p.y >= 0) && Math.min(...corners.map(p => p.y)) < innerHeight - 100;
+      const frames = usable ? crtCameraFrames(innerWidth, innerHeight, corners) : null;
+      if (!screen.current) { dismiss(); return; }
+      try {
+        const flight = screen.current.animate(frames ?? [{ opacity: 1 }, { opacity: 0 }], {
+          duration: frames ? CAMERA_MS : 400, easing: 'cubic-bezier(.76,0,.24,1)', fill: 'forwards',
+        });
+        animations.push(flight);
+        if (backdrop.current) animations.push(backdrop.current.animate([{ opacity: 1 }, { opacity: 0 }], {
+          duration: frames ? CAMERA_MS * .85 : 400, easing: 'ease-in-out', fill: 'forwards',
+        }));
+        await flight.finished;
+        if (active) dismiss();
+      } catch { if (active) dismiss(); }
+    }, IGNITION_MS));
+    timers.push(setTimeout(dismiss, IGNITION_MS + CAMERA_MS + 300));
+    return () => {
+      active = false;
+      delete document.documentElement.dataset.brandOpening;
+      timers.forEach(clearTimeout);
+      animations.forEach(animation => animation.cancel());
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('wheel', onIntent);
+      window.removeEventListener('touchmove', onIntent);
+      window.removeEventListener('resize', onIntent);
+      window.removeEventListener('scroll', onIntent);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [dismiss, show]);
 
-  return <Dialog.Root open={show} onOpenChange={(open) => { if (!open) dismiss(); }}>
-    <Dialog.Portal>
-      <Dialog.Content className={styles.opening} data-desktop="true" data-ready={ready} onCloseAutoFocus={(event) => {
-        event.preventDefault();
-        document.getElementById('main-content')?.focus({ preventScroll: true });
-      }}>
-        <Dialog.Title className="sr-only">Latech. Tu imaginación es nuestro límite.</Dialog.Title>
-        <Dialog.Description className="sr-only">Preparando las imágenes y fuentes del inicio. Una breve presentación de nuestra marca que puedes saltar o cerrar con Escape.</Dialog.Description>
-        <div className={styles.stage} aria-hidden="true">
-          <div ref={backdrop} className={styles.cameraBackdrop} />
-          <div ref={screen} className={styles.cameraScreen}>
-            <div className={styles.halo} />
-            <div className={styles.grid} />
-            <div className={styles.flare} />
-            <span className={styles.wordmark}>LATECH</span>
-            <div className={styles.emblem}>
-              <div className={styles.logo}>
-                <Image src="/brand/latech-logo.webp" alt="" width={512} height={264} unoptimized loading="eager" />
-                <div className={styles.logoShine} />
-              </div>
-              <span>Tu imaginación es nuestro límite.</span>
+  // Keep the first paint charcoal, including while client chunks are arriving.
+  // CSS releases the cover independently if hydration cannot complete.
+  if (!show) return null;
+  return <div ref={root} className={styles.opening} data-ready={ready} role="region" aria-label="Presentación de Latech">
+    <div className={styles.stage} aria-hidden="true">
+      <div ref={backdrop} className={styles.cameraBackdrop} />
+      <div ref={screen} className={styles.cameraScreen}>
+        <div className={styles.phosphor}>
+          <div className={styles.halo} />
+          <div className={styles.emblem}>
+            <div className={styles.logo}>
+              <Image src="/brand/latech-logo.webp" alt="" width={512} height={264} unoptimized loading="eager" />
+              <div className={styles.logoShine} />
             </div>
-            <span className={styles.coordinate}>DISEÑADO PARA DEJAR HUELLA.</span>
-            <span className={styles.signature}>ESTUDIO DIGITAL / ESPAÑA</span>
-            <div className={styles.tubeLines} /><div className={styles.tubeBeam} /><div className={styles.tubeVignette} />
+            <span>Tu imaginación es nuestro límite.</span>
           </div>
+          <div className={styles.tubeLines} />
+          <div className={styles.reflection} />
+          <div className={styles.tubeVignette} />
         </div>
-        <div className={styles.preload} role="status"><i aria-hidden="true" /><span>{ready ? 'ENTRANDO EN EL ESTUDIO' : 'PREPARANDO LA EXPERIENCIA'}</span>{!ready && resources.total > 0 && <span aria-hidden="true">{resources.done} / {resources.total}</span>}</div>
-        <Dialog.Close className={styles.skip}>Saltar entrada <span aria-hidden>↗</span></Dialog.Close>
-      </Dialog.Content>
-    </Dialog.Portal>
-  </Dialog.Root>;
+        <div className={styles.ignition} />
+      </div>
+    </div>
+    <button type="button" className={styles.skip} onClick={dismiss}>Saltar entrada <span aria-hidden="true">↗</span></button>
+  </div>;
 }
+
+
+

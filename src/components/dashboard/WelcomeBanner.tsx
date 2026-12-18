@@ -1,6 +1,6 @@
 'use client';
 
-import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import { useState, useSyncExternalStore } from 'react';
 import { X, Sparkles } from 'lucide-react';
 
@@ -17,7 +17,7 @@ const serverWelcome = () => false;
 export default function WelcomeBanner({ name }: { name?: string }) {
   const [dismissed, setDismissed] = useState(false);
   const show = useSyncExternalStore(subscribe, shouldWelcome, serverWelcome) && !dismissed;
-  const reduced = useReducedMotion();
+
 
   const dismiss = () => {
     try { localStorage.setItem(KEY, '1'); } catch { /* Dismiss still works in this visit. */ }
@@ -28,9 +28,9 @@ export default function WelcomeBanner({ name }: { name?: string }) {
     <AnimatePresence>
       {show && (
         <motion.div
-          initial={reduced ? false : { opacity: 0, y: -16 }}
+          initial={{ opacity: 0, y: -16 }}
           animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: reduced ? 0 : -16 }}
+          exit={{ opacity: 0, y: -16 }}
           className="relative mb-6 overflow-hidden rounded-2xl border p-5 md:p-6"
           style={{
             background: 'linear-gradient(135deg, rgba(59,130,246,0.10) 0%, rgba(103,196,255,0.06) 100%)',

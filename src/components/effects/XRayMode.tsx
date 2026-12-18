@@ -1,82 +1,168 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
-import { X, Layers, RotateCcw, ArrowLeft, ArrowRight, ArrowUp, ArrowDown, List } from 'lucide-react';
+import { X, Layers, RotateCcw, ArrowLeft, ArrowRight, ArrowUp, ArrowDown, List, ArrowDownToLine } from 'lucide-react';
+import styles from './XRayMode.module.css';
 
-type Layer = { label: string; tag: string };
+type Marker = { type: 'text'|'visual'|'action'; x: number; y: number; w: number; h: number };
+type Layer = { node: HTMLElement; label: string; tag: string; markers: Marker[]; actions: number; visuals: number };
+
+function describe(section: HTMLElement, index: number): Layer {
+  const box = section.getBoundingClientRect();
+  const heading = section.querySelector<HTMLElement>('h1, h2, h3');
+  const label = (heading?.innerText || section.getAttribute('aria-label') || 'Sección ' + (index + 1)).replace(/([.?!])(?=[A-ZÁÉÍÓÚ])/g,'$1 ').replace(/\s+/g,' ').trim().slice(0,84);
+  const markers: Marker[] = [];
+  let visuals = 0, actions = 0;
+  for (const element of section.querySelectorAll('h1,h2,h3,p,a,button,video,img,canvas,svg,form,input')) {
+    if (element.closest('[inert],[hidden],[aria-hidden=true]:not([data-aria-hidden])')) continue;
+    const rect = element.getBoundingClientRect();
+    if (!rect.width || !rect.height) continue;
+    const type = element.matches('video,img,canvas,svg') ? 'visual' : element.matches('a,button,form,input') ? 'action' : 'text';
+    if (type === 'visual') visuals++;
+    if (type === 'action') actions++;
+    if (markers.length < 70) markers.push({
+      type, x: (rect.left-box.left)*100 / box.width, y:(rect.top-box.top)*60 / box.height,
+      w: Math.max(2, rect.width*100/box.width), h: Math.max(.8, rect.height*60/box.height),
+    });
+  }
+  return { node: section, label, markers, actions, visuals, tag: section.tagName.toLowerCase() };
+}
+
+const start = { x: 63, z: -24 };
+const pad = (i: number) => String(i).padStart(2, '0');
 
 export default function XRayMode({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [layers, setLayers] = useState<Layer[]>([]);
   const [list, setList] = useState(false);
-  const stageRef = useRef<HTMLDivElement>(null);
+  const [selected, setSelected] = useState(0);
+  const [depth, setDepth] = useState(82);
+  const stage = useRef<HTMLDivElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
-  const rotation = useRef({ x: -14, y: -26 });
+  const target = useRef<HTMLElement | null>(null);
+  const rotation = useRef(start);
   const pointer = useRef<{ id: number; x: number; y: number } | null>(null);
+  const active = layers[selected];
 
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
-    const found = Array.from(document.querySelectorAll<HTMLElement>('main section'))
-      .filter((section) => !section.closest('.escape-overlay, .xray-overlay'))
-      .slice(0, 9)
-      .map((section, index) => ({
-        label: (section.querySelector('h1, h2, h3')?.textContent || `Sección ${index + 1}`).replace(/\s+/g, ' ').trim().slice(0, 70),
-        tag: '<section>',
-      }));
-    queueMicrotask(() => {
-      if (!cancelled) setLayers(found.length ? found : [{ label: 'Latech', tag: '<main>' }]);
-    });
-    rotation.current = { x: -14, y: -26 };
-    return () => { cancelled = true; pointer.current = null; };
+    const inspect = () => {
+      const area = document.querySelector<HTMLElement>('main');
+      if (!area || cancelled) return;
+      const sections = Array.from(area.querySelectorAll<HTMLElement>('section'))
+        .filter(node => node.offsetWidth && node.offsetHeight && !node.closest('[inert],[hidden],.escape-overlay,[data-live-preview]'));
+      const measured = (sections.length ? sections : [area]).map(describe);
+      setLayers(measured);
+      setSelected(index => Math.min(index, measured.length-1));
+    };
+    const frame = requestAnimationFrame(inspect);
+    let resize: number;
+    const resized = () => { cancelAnimationFrame(resize); resize = requestAnimationFrame(inspect); };
+    window.addEventListener('resize',resized);
+    return () => { cancelled = true; pointer.current = null; window.removeEventListener('resize',resized); cancelAnimationFrame(frame); cancelAnimationFrame(resize); };
   }, [open]);
 
-  function turn(x: number, y: number) {
-    rotation.current = { x: Math.max(-65, Math.min(35, rotation.current.x + x)), y: rotation.current.y + y };
-    if (stageRef.current) stageRef.current.style.transform = `rotateX(${rotation.current.x}deg) rotateY(${rotation.current.y}deg)`;
+  function turn(x: number, z: number) {
+    rotation.current = { x: Math.max(15, Math.min(83, rotation.current.x + x)), z: rotation.current.z + z };
+    if (stage.current) stage.current.style.transform = `translate(-50%,-50%) rotateX(${rotation.current.x}deg) rotateZ(${rotation.current.z}deg)`;
   }
-  const buttonClass = 'flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-full border border-white/20 bg-[#071323] px-3 text-sm text-white/85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-300';
+  function visit() {
+    target.current = active.node;
+    onClose();
+  }
+  function advance(by: number) {
+    if (!layers.length) return;
+    setSelected(value => (value + by + layers.length) % layers.length);
+  }
 
-  return (
-    <Dialog.Root open={open} onOpenChange={(value) => { if (!value) onClose(); }}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-[10000] bg-[#05040c]/95" />
-        <Dialog.Content
-          onOpenAutoFocus={() => { returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; }}
-          onCloseAutoFocus={(event) => { event.preventDefault(); if (returnFocus.current?.isConnected) returnFocus.current.focus({ preventScroll: true }); }}
-          className="latech-demo-dialog xray-overlay fixed inset-0 z-[10001] flex flex-col overflow-y-auto px-5 py-6 outline-none sm:px-8" style={{ background: 'radial-gradient(ellipse at center, rgba(20,12,40,.8), transparent)' }}>
-          <div className="relative z-10 mx-auto w-full max-w-4xl pr-12">
-            <Dialog.Title className="flex items-center gap-2 font-display text-xl font-bold text-white"><Layers size={20} className="text-purple-300" aria-hidden /> Rayos X · la web por dentro</Dialog.Title>
-            <Dialog.Description className="mt-2 max-w-2xl text-sm leading-relaxed text-white/65">Una representación de las secciones de esta página. Las capas muestran su orden y sus títulos; no reproducen la geometría completa del DOM.</Dialog.Description>
+  return <Dialog.Root open={open} onOpenChange={value => { if (!value) onClose(); }}>
+    <Dialog.Portal>
+      <Dialog.Overlay className={styles.overlay}/>
+      <Dialog.Content className={styles.xray}
+        onOpenAutoFocus={() => { returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; }}
+        onCloseAutoFocus={event => {
+          event.preventDefault();
+          const node = target.current;
+          if (!node?.isConnected) { if (returnFocus.current?.isConnected) returnFocus.current.focus({ preventScroll: true }); return; }
+          requestAnimationFrame(() => {
+            const focus = node.querySelector<HTMLElement>('h1,h2,h3') || node;
+            if (!focus.hasAttribute('tabindex')) {
+              focus.setAttribute('tabindex','-1');
+              focus.addEventListener('blur', () => focus.removeAttribute('tabindex'), { once: true });
+            }
+            focus.focus({ preventScroll: true });
+            window.scrollTo({ top: window.scrollY + node.getBoundingClientRect().top - 95, behavior:'smooth' });
+          });
+        }}
+        onKeyDown={event => {
+          if (event.target instanceof HTMLInputElement) return;
+          const keys: Record<string,()=>void> = { ArrowUp: () => advance(-1), ArrowDown: () => advance(1), ArrowLeft: () => turn(0,-12), ArrowRight: () => turn(0,12) };
+          if (keys[event.key]) { event.preventDefault(); keys[event.key](); }
+        }}>
+        <div className={styles.top}>
+          <div>
+            <Dialog.Title>Rayos X</Dialog.Title>
+            <Dialog.Description>Gira la web con el dedo o el ratón. Elige una capa y descubre cómo está hecha.</Dialog.Description>
           </div>
-          <div className="xray-controls relative z-10 mx-auto mt-5 flex flex-wrap justify-center gap-2">
-            <button type="button" className={buttonClass} aria-label="Girar a la izquierda" onClick={() => turn(0, -15)}><ArrowLeft size={18} /></button>
-            <button type="button" className={buttonClass} aria-label="Girar a la derecha" onClick={() => turn(0, 15)}><ArrowRight size={18} /></button>
-            <button type="button" className={buttonClass} aria-label="Inclinar hacia arriba" onClick={() => turn(-10, 0)}><ArrowUp size={18} /></button>
-            <button type="button" className={buttonClass} aria-label="Inclinar hacia abajo" onClick={() => turn(10, 0)}><ArrowDown size={18} /></button>
-            <button type="button" className={buttonClass} aria-label="Restablecer perspectiva" onClick={() => { rotation.current = { x: -14, y: -26 }; turn(0, 0); }}><RotateCcw size={17} /></button>
-            <button type="button" className={buttonClass} aria-pressed={list} onClick={() => setList((value) => !value)}><List size={17} /> {list ? 'Ver capas' : 'Ver lista'}</button>
-          </div>
-          <div className={`xray-stage min-h-[480px] flex-1 ${list ? 'hidden' : 'flex'}`} aria-hidden style={{ perspective: '1400px', touchAction: 'none', cursor: 'grab' }}
-            onPointerDown={(event) => { if (!event.isPrimary || event.button !== 0) return; pointer.current = { id: event.pointerId, x: event.clientX, y: event.clientY }; event.currentTarget.setPointerCapture(event.pointerId); }}
-            onPointerMove={(event) => { const previous = pointer.current; if (!previous || previous.id !== event.pointerId) return; turn(-(event.clientY - previous.y) * .3, (event.clientX - previous.x) * .4); pointer.current = { id: event.pointerId, x: event.clientX, y: event.clientY }; }}
-            onPointerUp={() => { pointer.current = null; }} onPointerCancel={() => { pointer.current = null; }} onLostPointerCapture={() => { pointer.current = null; }}>
-            <div ref={stageRef} className="relative m-auto" style={{ transformStyle: 'preserve-3d', transform: 'rotateX(-14deg) rotateY(-26deg)' }}>
-              {layers.map((layer, i) => <div key={`${layer.label}-${i}`} className="absolute left-1/2 top-1/2 flex h-[150px] w-[380px] flex-col justify-between rounded-2xl border border-purple-300/50 p-4"
-                style={{ transform: `translate(-50%, -50%) translateZ(${(i - (layers.length - 1) / 2) * 100}px)`, backfaceVisibility: 'hidden', background: 'linear-gradient(135deg, rgba(59,130,246,.28), rgba(103,196,255,.06))', boxShadow: '0 0 40px -8px rgba(59,130,246,.35)' }}>
-                <span className="font-display text-sm font-semibold text-white">{layer.label}</span>
-                <span className="font-mono text-xs text-purple-200">{String(i + 1).padStart(2, '0')} · {layer.tag}</span>
-                <span className="h-1.5 w-2/3 rounded-full bg-white/20" />
+          <button type="button" className={styles.view} aria-pressed={list} onClick={() => setList(value => !value)}>
+            {list ? <Layers size={17}/> : <List size={17}/>} {list ? 'Ver capas' : 'Ver lista'}
+          </button>
+          <Dialog.Close aria-label="Cerrar Rayos X"><X size={20}/></Dialog.Close>
+        </div>
+        <div className={styles.workspace}>
+          <div className={styles.stage} hidden={list}
+            onPointerDown={event => {
+              if (!event.isPrimary || event.button) return;
+              pointer.current = { id:event.pointerId, x:event.clientX, y:event.clientY };
+              event.currentTarget.setPointerCapture(event.pointerId);
+            }}
+            onPointerMove={event => {
+              const previous = pointer.current;
+              if (!previous || previous.id !== event.pointerId) return;
+              turn((event.clientY-previous.y)*.25,(event.clientX-previous.x)*.42);
+              pointer.current = { id:event.pointerId, x:event.clientX, y:event.clientY };
+            }}
+            onLostPointerCapture={() => { pointer.current = null; }}>
+            <div className={styles.stack} ref={stage} aria-hidden="true">
+              {layers.map((layer, i) => <div key={i} className={styles.sheet} data-active={selected===i}
+                style={{ '--i': i, '--z': (1 - 2*i / Math.max(1,layers.length-1)) * depth / 100 } as CSSProperties}>
+                <span>{pad(i+1)} / &lt;{layer.tag}&gt;</span>
+                <svg viewBox="0 0 100 60" preserveAspectRatio="none">
+                  {layer.markers.map((mark, m) => <rect key={m} x={mark.x} y={mark.y} width={mark.w} height={mark.h} rx=".4" data-type={mark.type}/>)}
+                </svg>
               </div>)}
             </div>
+            <span className={styles.axis}>X&nbsp; / &nbsp;Y&nbsp; / &nbsp;Z</span>
+            <div className={styles.glow} aria-hidden />
           </div>
-          <ol className={`xray-list mx-auto my-6 w-full max-w-3xl space-y-3 ${list ? '' : 'sr-only'}`}>
-            {layers.map((layer, i) => <li key={`${layer.label}-${i}`} className="rounded-2xl border border-purple-300/25 bg-white/[.04] p-5"><span className="mr-3 font-mono text-xs text-purple-300">{String(i + 1).padStart(2, '0')}</span><span className="font-display text-base font-semibold">{layer.label}</span><p className="mt-2 text-xs text-white/55">Sección HTML · {layer.tag}</p></li>)}
+          <ol className={styles.list} hidden={!list}>
+            {layers.map((layer, i) => <li key={i}><button type="button" aria-pressed={i===selected} onClick={()=>setSelected(i)}><span>{pad(i+1)}</span> {layer.label}</button></li>)}
           </ol>
-          <p className="relative z-10 mx-auto mt-auto max-w-3xl rounded-xl bg-[#0c0815]/90 p-3 text-center text-xs leading-relaxed text-white/65">{layers.length} secciones representadas. En escritorio puedes arrastrar o usar los botones. En móvil y con movimiento reducido tienes una lista completa.</p>
-          <Dialog.Close className={`${buttonClass} absolute right-4 top-4 z-20`} aria-label="Cerrar Rayos X"><X size={18} /></Dialog.Close>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
-  );
+          <section className={styles.info}>
+            <div className={styles.track}>
+              <span>CAPA &nbsp; {pad(selected+1)} / {pad(layers.length)}</span>
+              <button onClick={()=>advance(-1)} aria-label="Capa anterior"><ArrowUp size={18}/></button>
+              <button onClick={()=>advance(1)} aria-label="Capa siguiente"><ArrowDown size={18}/></button>
+            </div>
+            {active && <div key={selected} className={styles.metadata} aria-live="polite">
+              <h3>{active.label}</h3>
+              <p><i/> {active.actions} {active.actions === 1 ? 'control' : 'controles'} <i/> {active.visuals} {active.visuals === 1 ? 'recurso visual' : 'recursos visuales'}</p>
+              <button onClick={visit}><ArrowDownToLine size={17}/> Ir a esta sección</button>
+            </div>}
+            <div className={styles.tools} hidden={list}>
+              <label>Separación <input aria-label="Separación entre capas" value={depth} min={10} max={100} type="range" onChange={event => setDepth(Number(event.target.value))}/></label>
+              <div>
+                <button aria-label="Girar a la izquierda" onClick={()=>turn(0,-15)}><ArrowLeft size={18}/></button>
+                <button aria-label="Girar a la derecha" onClick={()=>turn(0,15)}><ArrowRight size={18}/></button>
+                <button aria-label="Inclinar hacia arriba" onClick={()=>turn(-10,0)}><ArrowUp size={18}/></button>
+                <button aria-label="Inclinar hacia abajo" onClick={()=>turn(10,0)}><ArrowDown size={18}/></button>
+                <button aria-label="Restablecer perspectiva" onClick={()=>{rotation.current=start;turn(0,0);setDepth(82);}}><RotateCcw size={17}/></button>
+              </div>
+            </div>
+          </section>
+        </div>
+      </Dialog.Content>
+    </Dialog.Portal>
+  </Dialog.Root>;
 }

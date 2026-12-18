@@ -1,8 +1,8 @@
-/* Mobile remains the original browser: no second Studio and no hidden active controls. */
+/* One live Studio, wrapped in the same physical set at every size. */
 .television{display:contents}
 .halo,.shadow,.rear,.top,.side,.foot,.body,.bezel,.glass,.controls{display:none}
 
-@media(min-width:768px){
+@media(min-width:0px){
   .television{display:block;position:relative;transform-style:preserve-3d;--case-edge:32px;--case-bottom:76px;--case-depth:240px;--tube-radius:5% / 6%}
   .halo,.shadow,.rear,.top,.side,.foot,.body,.bezel,.glass{display:block;position:absolute;pointer-events:none}
   .halo{inset:-19% -23% -26%;transform:translateZ(-145px);filter:blur(18px);transition:opacity 1250ms var(--ease-out)}
@@ -44,7 +44,7 @@
   .reflection::before{content:'';position:absolute;top:9px;left:8%;width:43%;height:5px;border-radius:50%;background:linear-gradient(90deg,transparent,#fff8,transparent);filter:blur(2px);transform:rotate(-2deg)}
   .reflection::after{content:'';position:absolute;top:2%;left:2%;width:85%;height:18%;border-radius:50%;border-top:1px solid #f7fdff33;transform:rotate(-6deg);filter:blur(.6px);mask-image:linear-gradient(90deg,transparent,#000 15% 38%,transparent 80%)}
   .movingReflection{inset:-10%!important;background:linear-gradient(110deg,transparent 14%,#f3f6fa0a 24%,#edfbff1d 26%,#f5fdff08 29%,transparent 39% 65%,#f3f6fa08 74%,transparent 84%);opacity:.65;filter:blur(3px);will-change:transform}
-  .glass .channelReadout{inset:26px 28px auto auto;display:grid;gap:5px;min-width:114px;padding:12px 15px;border:1px solid #adffe044;border-radius:3px;background:#012a42e8;color:#bdfbd7;text-shadow:0 0 6px #7effb33d;box-shadow:0 4px 16px #080c1226;font-family:var(--font-mono);opacity:0;transform:translateY(-3px);transition:opacity 160ms var(--ease-out),transform 160ms var(--ease-out)}
+  .glass .channelReadout{inset:16px 16px auto auto;display:grid;gap:5px;min-width:114px;padding:12px 15px;border:1px solid #adffe044;border-radius:3px;background:#012a42e8;color:#bdfbd7;text-shadow:0 0 6px #7effb33d;box-shadow:0 4px 16px #080c1226;font-family:var(--font-mono);opacity:0;transform:translateY(-3px);transition:opacity 160ms var(--ease-out),transform 160ms var(--ease-out)}
   .channelReadout b{font-size:20px;line-height:1.1;letter-spacing:.03em}.channelReadout small{font-size:8px;text-transform:uppercase;letter-spacing:.12em}.channelReadout i{font-size:6px;font-style:normal;opacity:.6;letter-spacing:.08em}
   .channelReadout[data-visible=true]{opacity:1;transform:translateY(0)}
   .controls{display:flex;align-items:center;gap:16px;position:absolute;top:calc(100% + 17px);left:0;right:0;height:44px;transform:translateZ(3px);color:#f3f6fa}
@@ -85,3 +85,13 @@
 }
 @keyframes tubeSweep{to{transform:translateY(100%)}}
 @keyframes scanDrift{to{transform:translateY(3px)}}
+
+@media(max-width:767px){
+ .television{--case-edge:17px;--case-bottom:65px;--case-depth:65px}
+ .rear{inset:-12px -10px -54px}.top{border-radius:8px}.side{bottom:-54px}
+ .body{border-radius:22px}.bezel{inset:-7px}.glass{border-radius:12px}
+ .controls{top:calc(100% + 10px);gap:5px}.speaker,.jack{display:none}
+ .badge b{font-size:11px}.badge span{font-size:4px;letter-spacing:.04em}.channels{gap:0}.channels button{width:30px}
+ .powerGroup{gap:5px;margin-left:2px}.power{width:40px;height:40px}.foot{bottom:-74px}.caseSeam{bottom:56px}
+ .shadow{bottom:-100px;height:40px}.channelReadout{transform:scale(.75);transform-origin:top right}
+}

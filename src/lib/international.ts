@@ -1,3 +1,4 @@
+import { selectGuides } from "@/components/international/related-guides";
 import { locales, pageKeys, pagePath, isLocale, routes, seoLanguage, localeNames, type Locale, type PageKey } from './international-routes';
 export { locales, pageKeys, pagePath, isLocale, htmlLanguage, seoLanguage, contentLanguage, localeNames, type Locale, type PageKey } from './international-routes';
 import type { Metadata, MetadataRoute } from 'next';
@@ -84,17 +85,23 @@ export function internationalMetadata(locale: Locale, page: ResolvedPage): Metad
     twitter: { card: 'summary_large_image', title, description, images: [`${SITE}${locale === 'es' ? '' : `/${locale}`}/opengraph-image`] },
   };
 }
+/** Commercial pages revised independently of article publication dates. */
+export const STUDIO_UPDATE_DATE = '2026-12-18';
+export function pageUpdate(key:PageKey) {
+  return ['home','services','web','shop','ai','projects','contact','about'].includes(key) ? STUDIO_UPDATE_DATE : INTERNATIONAL_UPDATE_DATE;
+}
 export function internationalSitemap(): MetadataRoute.Sitemap {
   return locales.filter(l => l !== 'es').flatMap(locale => [
-    ...pageKeys.map(key => ({ url: `${SITE}${pagePath(locale, key)}`, lastModified: INTERNATIONAL_UPDATE_DATE, alternates: { languages: equivalents(key) } })),
+    ...pageKeys.map(key => ({ url: `${SITE}${pagePath(locale, key)}`, lastModified: pageUpdate(key), alternates: { languages: equivalents(key) } })),
     ...dictionaries[locale].articles.map(a => ({ url: `${SITE}${articlePath(locale, a.id)}`, lastModified: INTERNATIONAL_UPDATE_DATE, alternates: { languages: equivalents('article', a.id) } })),
   ]);
 }
 export const spanishArticles = dictionaries.es.articles.map(a => {
   const service: PageKey = a.id === 'online-store' ? 'shop' : a.id === 'ai-automation' ? 'ai' : 'web';
+  const localGuide = ['seo-audit','local-seo','search-intent','international-seo','technical-indexing','search-console-leads','content-clusters','image-seo','seo-content-maintenance','seo-titles-clicks'].includes(a.id);
   const content = [...a.intro, ...a.sections.flatMap(s => [`## ${s.title}`, ...s.paragraphs]), '## Lista de comprobación', a.checklist.map(item => `- ${item}`).join('\n'), a.conclusion,
-    `Consulta nuestro servicio de [${dictionaries.es.services.find(s => s.id === service)!.title}](${pagePath('es', service)}) y [cuéntanos tu proyecto](/contacto).`,
-    '## Guías relacionadas', dictionaries.es.articles.filter(other => other.id !== a.id).slice(0, 3).map(other => `- [${other.title}](${articlePath('es', other.id)})`).join('\n'),
+    localGuide ? "Consulta el [servicio de posicionamiento SEO](/tienda/seo) o [cuéntanos cómo te buscan tus clientes](/contacto)." : `Consulta nuestro servicio de [${dictionaries.es.services.find(s => s.id === service)!.title}](${pagePath('es', service)}) y [cuéntanos tu proyecto](/contacto).`,
+    '## Guías relacionadas', selectGuides(dictionaries.es.articles, a.id, a.id).map(other => `- [${other.title}](${articlePath('es', other.id)})`).join('\n'),
     '## Fuentes para profundizar', '[Google Search Central: SEO](https://developers.google.com/search/docs/fundamentals/seo-starter-guide?hl=es) · [web.dev: rendimiento](https://web.dev/learn/performance?hl=es)',
   ].join('\n\n');
   return { id: `international-20261025-${a.id}`, slug: a.slug, title: a.title, excerpt: a.description, content, category: 'SEO', author: 'Equipo Latech', cover: null, published: true, publishedAt: new Date(articleDate('es', a.id)), readingMinutes: Math.ceil(content.split(/\s+/).length / 200) };

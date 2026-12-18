@@ -1,18 +1,18 @@
+import { regionalWeb } from "./web-regional";
 import type { LocalLanding } from './types';
 
-// NOTA: 'madrid' es el piloto verificado. Las 14 ciudades restantes las generan
-// subagentes Opus 4.8 + ultrathink (Plan Task 4) con contenido único por ciudad.
 export const landings: LocalLanding[] = [
+  ...regionalWeb,
   {
     service: 'diseno-web',
     citySlug: 'madrid',
-    updatedAt: '2026-10-02',
-    title: 'Diseño web en Madrid · entrega 24-48h | Latech',
+    updatedAt: '2026-12-18',
+    title: 'Diseño web en Madrid a medida | Latech',
     description:
-      'Diseño web profesional para empresas de Madrid: webs rápidas, optimizadas para Google y sin permanencia. Trabajamos en remoto con entrega en 24-48h.',
+      'Diseño web profesional para empresas de Madrid: webs rápidas, optimizadas para Google y sin permanencia. Trabajamos en remoto con plazos acordados.',
     h1: 'Diseño web profesional en Madrid',
     intro:
-      'En Madrid compites con webs potentes: cadenas, franquicias y agencias con presupuestos enormes. Una web lenta o anticuada te deja fuera antes de la primera llamada. Diseñamos webs rápidas, claras y pensadas para convertir, sin que pagues la oficina cara de una agencia del centro: somos un equipo de Extremadura que trabaja para toda España por videollamada, con entrega en 24-48h y sin permanencia.',
+      'En Madrid compites con webs potentes: cadenas, franquicias y agencias con presupuestos enormes. Una web lenta o anticuada te deja fuera antes de la primera llamada. Diseñamos webs rápidas, claras y pensadas para convertir, sin que pagues la oficina cara de una agencia del centro: somos un equipo de Extremadura que trabaja para toda España por videollamada y sin permanencia.',
     sectores: [
       { nombre: 'Servicios profesionales', gancho: 'Despachos, consultoras y clínicas que necesitan transmitir autoridad y captar por Google.' },
       { nombre: 'Hostelería y comercio', gancho: 'Cartas, reservas y SEO local para destacar en un mercado saturado.' },
@@ -21,7 +21,7 @@ export const landings: LocalLanding[] = [
     ],
     faq: [
       { q: '¿Trabajáis con empresas de Madrid sin estar allí físicamente?', a: 'Sí. Trabajamos 100% en remoto por videollamada con clientes de todo Madrid y de toda España. Te ahorras el sobrecoste de una agencia con oficina en el centro y ganas la misma cercanía: reuniones por videollamada y respuesta rápida.' },
-      { q: '¿Cuánto tardáis en entregar una web en Madrid?', a: 'La mayoría de proyectos se entregan en 24-48h una vez tenemos tus contenidos. Para webs más grandes, definimos un calendario claro desde el primer día.' },
+      { q: '¿Cuánto tardáis en entregar una web en Madrid?', a: 'Para una web sencilla estimamos de 24 a 48 horas a partir de la aprobación del alcance y la entrega del material completo. Para webs más grandes, definimos un calendario claro desde el primer día.' },
       { q: '¿La web estará optimizada para posicionar en Google en Madrid?', a: 'Sí. Cada web se entrega con SEO técnico, velocidad optimizada (Core Web Vitals), datos estructurados y enfoque en las búsquedas locales de Madrid relevantes para tu sector.' },
       { q: '¿Hay permanencia o cuotas obligatorias?', a: 'Sin permanencia. Cuéntanos tu proyecto por WhatsApp y acordamos las funciones, el mantenimiento y el presupuesto antes de empezar.' },
     ],
@@ -41,9 +41,9 @@ Nuestro enfoque es simple: una web que **carga al instante, se entiende en cinco
 
 Mira los servicios y propuestas en [diseño web](/tienda/web), o cuéntanos tu caso y te asesoramos sin compromiso.
 
-## La ventaja de trabajar en remoto
+## Pide cita desde una página interior
 
-No necesitas pagar la estructura de una agencia con oficina en plena Gran Vía. Somos un equipo de Extremadura que trabaja para empresas de toda España: misma calidad, reuniones por videollamada, entrega en 24-48h y un precio sin el recargo de la oficina cara. Para muchas pymes de Madrid, esa es la diferencia entre tener una web profesional ya o seguir aplazándola.
+Prueba con una clínica que atiende en dos consultas. Si entras buscando una especialidad, deberías poder escoger la sede y llegar al formulario sin volver al inicio. En la revisión en remoto recorremos juntos ese camino desde el móvil.
 
 Si además quieres vender online o automatizar la atención al cliente, podemos sumar una [tienda online](/tienda/online) o un [agente de IA](/tienda/agente-ia) que atienda llamadas y mensajes por ti.`,
   },
@@ -102,13 +102,13 @@ Antes de decidir, recorre los [proyectos de Latech](/proyectos) desde tu móvil.
   {
     service: 'diseno-web',
     citySlug: 'valencia',
-    updatedAt: '2026-10-02',
-    title: 'Diseño web en Valencia · 24-48h | Latech',
+    updatedAt: '2026-12-18',
+    title: 'Diseño web en Valencia a medida | Latech',
     description:
       'Diseño web profesional para empresas de Valencia: agroalimentario, cerámica, mueble, comercio y exportación. Webs rápidas y sin permanencia.',
     h1: 'Diseño web profesional en Valencia',
     intro:
-      'Valencia mueve agro y cítricos, cerámica y azulejo, mueble, hábitat y un comercio muy vivo, con un puerto que es puerta de exportación al Mediterráneo. Mucha de esa actividad es exportadora y B2B, donde el cliente te juzga por tu web antes de descolgar el teléfono. Diseñamos webs rápidas, en castellano y valenciano si lo necesitas, orientadas a generar confianza y pedidos. En remoto, entrega en 24-48h y sin permanencia.',
+      'Valencia mueve agro y cítricos, cerámica y azulejo, mueble, hábitat y un comercio muy vivo, con un puerto que es puerta de exportación al Mediterráneo. Mucha de esa actividad es exportadora y B2B, donde el cliente te juzga por tu web antes de descolgar el teléfono. Diseñamos webs rápidas, en castellano y valenciano si lo necesitas, orientadas a generar confianza y pedidos. Trabajo en remoto sin permanencia.',
     sectores: [
       { nombre: 'Agroalimentario y cítricos', gancho: 'Cooperativas, exportadoras y marcas de producto que necesitan transmitir calidad y origen.' },
       { nombre: 'Cerámica, azulejo y hábitat', gancho: 'Empresas de azulejo, mueble e iluminación que venden a distribuidores y estudios de toda Europa.' },
@@ -120,7 +120,7 @@ Antes de decidir, recorre los [proyectos de Latech](/proyectos) desde tu móvil.
       { q: '¿Trabajáis con empresas de Valencia sin estar allí?', a: 'Sí. Trabajamos 100% en remoto por videollamada con clientes de Valencia y de toda la Comunidad Valenciana. Te ahorras el coste de una agencia con oficina y mantienes la cercanía y la rapidez.' },
       { q: '¿Podéis hacer la web bilingüe en valenciano y castellano?', a: 'Sí, y también en inglés u otros idiomas si exportas. Preparamos versiones bien estructuradas para SEO con hreflang.' },
       { q: '¿Sirve para empresas exportadoras y B2B?', a: 'Sí. Muchas empresas valencianas venden a distribuidores y mercados exteriores. Diseñamos webs que transmiten solvencia, con catálogo, fichas técnicas y formularios de contacto claros para captar pedidos.' },
-      { q: '¿Cuánto tardáis en entregar?', a: 'La mayoría de webs se entregan en 24-48h una vez tenemos tus contenidos. Para catálogos grandes definimos un calendario.' },
+      { q: '¿Cuánto tardáis en entregar?', a: 'Para una web sencilla estimamos de 24 a 48 horas a partir de la aprobación del alcance y la entrega del material completo. Para catálogos grandes definimos un calendario.' },
       { q: '¿Hay permanencia?', a: 'Sin permanencia. Cuéntanos tu proyecto por WhatsApp y acordamos las funciones, el mantenimiento y el presupuesto antes de empezar.' },
     ],
     bodyMarkdown: `## Valencia: web para una economía exportadora
@@ -150,22 +150,22 @@ Del centro de Valencia a la zona de playa, los negocios locales compiten en Goog
 
 Conoce las opciones de [diseño web](/tienda/web) o cuéntanos tu caso sin compromiso.
 
-## La ventaja de trabajar en remoto
+## Una muestra que conserva su referencia
 
-No pagas la estructura de una agencia con oficina en el centro de Valencia. Somos un equipo de Extremadura que trabaja para toda España: reuniones por videollamada, entrega en 24-48h y un precio ajustado. Para una pyme exportadora valenciana, eso significa tener ya una web a la altura de su producto.
+El arquitecto que pregunta por una pieza de cerámica puede haber mirado seis acabados de la misma serie. Preparamos la consulta con colección, formato y acabado para que el almacén sepa qué muestra tiene que buscar.
 
 Si quieres vender directamente o automatizar el contacto comercial, podemos sumar una [tienda online](/tienda/online) o un [agente de IA](/tienda/agente-ia).`,
   },
   {
     service: 'diseno-web',
     citySlug: 'sevilla',
-    updatedAt: '2026-10-02',
-    title: 'Diseño web en Sevilla · 24-48h | Latech',
+    updatedAt: '2026-12-18',
+    title: 'Diseño web en Sevilla a medida | Latech',
     description:
       'Diseño web profesional para empresas de Sevilla: turismo, aeronáutica, agroalimentario y servicios. Webs rápidas, optimizadas y sin permanencia.',
     h1: 'Diseño web profesional en Sevilla',
     intro:
-      'Sevilla combina un turismo que no para con un tejido industrial potente alrededor de la aeronáutica del polígono Aerópolis, el agroalimentario y un sector servicios que crece como capital de Andalucía. Es una ciudad donde conviven la pyme tradicional y la empresa tecnológica, y todas necesitan una web que cargue rápido y transmita seriedad. La diseñamos en remoto, con entrega en 24-48h y sin permanencia.',
+      'Sevilla combina un turismo que no para con un tejido industrial potente alrededor de la aeronáutica del polígono Aerópolis, el agroalimentario y un sector servicios que crece como capital de Andalucía. Es una ciudad donde conviven la pyme tradicional y la empresa tecnológica, y todas necesitan una web que cargue rápido y transmita seriedad. La diseñamos en remoto y sin permanencia.',
     sectores: [
       { nombre: 'Turismo y hostelería', gancho: 'Hoteles, restaurantes y experiencias del casco histórico que necesitan reservas directas y SEO local.' },
       { nombre: 'Aeronáutica e industria', gancho: 'Empresas y auxiliares del clúster de Aerópolis que venden B2B y necesitan transmitir rigor técnico.' },
@@ -177,7 +177,7 @@ Si quieres vender directamente o automatizar el contacto comercial, podemos suma
       { q: '¿Trabajáis con empresas de Sevilla en remoto?', a: 'Sí. Trabajamos 100% por videollamada con clientes de Sevilla y de toda Andalucía. Te ahorras el coste de una agencia con oficina y mantienes la cercanía.' },
       { q: '¿Sirve para empresas industriales y aeronáuticas B2B?', a: 'Sí. Para el tejido de Aerópolis y la industria auxiliar diseñamos webs que transmiten rigor técnico, con catálogo, certificaciones y fichas claras para captar clientes profesionales.' },
       { q: '¿Optimizáis para el turismo y la hostelería?', a: 'Sí. Trabajamos reserva directa y SEO local para que un hotel o restaurante del centro de Sevilla aparezca cuando alguien busca dónde dormir o comer en la ciudad.' },
-      { q: '¿Cuánto tardáis?', a: 'La mayoría de webs en 24-48h una vez tenemos tus contenidos. Para proyectos grandes fijamos un calendario.' },
+      { q: '¿Cuánto tardáis?', a: 'Para una web sencilla estimamos de 24 a 48 horas a partir de la aprobación del alcance y la entrega del material completo. Para proyectos grandes fijamos un calendario.' },
       { q: '¿Hay permanencia?', a: 'Sin permanencia. Cuéntanos tu proyecto por WhatsApp y acordamos las funciones, el mantenimiento y el presupuesto antes de empezar.' },
     ],
     bodyMarkdown: `## Sevilla: dos economías, una misma necesidad
@@ -207,22 +207,22 @@ El aceite y los productos de la campiña sevillana se venden por origen y calida
 
 Mira servicios y propuestas en [diseño web](/tienda/web) o cuéntanos tu caso sin compromiso.
 
-## La ventaja de trabajar en remoto
+## De la carta a la reserva
 
-No pagas la estructura de una agencia con oficina en el centro de Sevilla. Somos un equipo de Extremadura, vecinos del oeste, que trabaja para empresas de toda España y Andalucía: reuniones por videollamada, entrega en 24-48h y precio sin recargo de oficina.
+Una pareja consulta la carta un sábado desde el teléfono. Comprobamos contigo si desde el plato que está viendo puede consultar alérgenos, encontrar la dirección y reservar mesa sin perder de vista el restaurante elegido.
 
 Si quieres vender online o automatizar reservas y consultas, podemos sumar una [tienda online](/tienda/online) o un [agente de IA](/tienda/agente-ia).`,
   },
   {
     service: 'diseno-web',
     citySlug: 'malaga',
-    updatedAt: '2026-10-02',
-    title: 'Diseño web en Málaga · 24-48h | Latech',
+    updatedAt: '2026-12-18',
+    title: 'Diseño web en Málaga a medida | Latech',
     description:
       'Diseño web profesional para empresas de Málaga: turismo, hostelería, startups del PTA e inmobiliario. Webs rápidas, multilingües y sin permanencia.',
     h1: 'Diseño web profesional en Málaga',
     intro:
-      'Málaga vive un momento dulce: turismo de Costa del Sol todo el año, un Parque Tecnológico de Andalucía que atrae startups y multinacionales tech, un sector inmobiliario muy internacional y una hostelería en plena ebullición. Es una ciudad donde mucho cliente llega de fuera y en otro idioma. Diseñamos webs rápidas y multilingües, en remoto, con entrega en 24-48h y sin permanencia.',
+      'Málaga vive un momento dulce: turismo de Costa del Sol todo el año, un Parque Tecnológico de Andalucía que atrae startups y multinacionales tech, un sector inmobiliario muy internacional y una hostelería en plena ebullición. Es una ciudad donde mucho cliente llega de fuera y en otro idioma. Diseñamos webs rápidas y multilingües, en remoto y sin permanencia.',
     sectores: [
       { nombre: 'Turismo y hostelería', gancho: 'Hoteles, chiringuitos y restaurantes de la Costa del Sol que necesitan reservas directas y SEO local.' },
       { nombre: 'Startups y tecnología del PTA', gancho: 'Landings rápidas para el ecosistema del Parque Tecnológico que convierten tráfico en clientes.' },
@@ -234,7 +234,7 @@ Si quieres vender online o automatizar reservas y consultas, podemos sumar una [
       { q: '¿Trabajáis con empresas de Málaga en remoto?', a: 'Sí. Trabajamos 100% por videollamada con clientes de Málaga y de toda la Costa del Sol. Te ahorras el coste de una agencia con oficina y mantienes la cercanía.' },
       { q: '¿Podéis hacer webs multilingües para comprador extranjero?', a: 'Sí. En Málaga es clave. Preparamos webs en inglés, alemán y otros idiomas, bien estructuradas para SEO con hreflang, ideales para inmobiliarias y turismo.' },
       { q: '¿Sirve para una startup del Parque Tecnológico?', a: 'Sí. Diseñamos landings rápidas y medibles, pensadas para convertir tráfico de campañas e inversión en clientes reales.' },
-      { q: '¿Cuánto tardáis?', a: 'La mayoría de webs en 24-48h una vez tenemos tus contenidos. Para proyectos con buscador de propiedades o varios idiomas, fijamos calendario.' },
+      { q: '¿Cuánto tardáis?', a: 'Para una web sencilla estimamos de 24 a 48 horas a partir de la aprobación del alcance y la entrega del material completo. Para proyectos con buscador de propiedades o varios idiomas, fijamos calendario.' },
       { q: '¿Hay permanencia?', a: 'Sin permanencia. Cuéntanos tu proyecto por WhatsApp y acordamos las funciones, el mantenimiento y el presupuesto antes de empezar.' },
     ],
     bodyMarkdown: `## Málaga: una ciudad que mira al mundo
@@ -264,22 +264,22 @@ Vender una propiedad a un comprador alemán o británico exige una web en su idi
 
 Conoce las opciones de [diseño web](/tienda/web) o cuéntanos tu caso sin compromiso.
 
-## La ventaja de trabajar en remoto
+## El enlace que se comparte con otra persona
 
-No pagas la estructura de una agencia con oficina en el centro de Málaga o en la zona del PTA. Somos un equipo de Extremadura que trabaja para toda España: reuniones por videollamada, entrega en 24-48h y precio sin recargo de oficina.
+Quien visita una vivienda suele pasarle la ficha a alguien. Abrimos el enlace compartido en otro móvil y comprobamos que conserva el inmueble y el idioma y que el comercial recibe su referencia al pedir la visita.
 
 Si quieres vender online o automatizar reservas y consultas en varios idiomas, podemos sumar una [tienda online](/tienda/online) o un [agente de IA](/tienda/agente-ia).`,
   },
   {
     service: 'diseno-web',
     citySlug: 'zaragoza',
-    updatedAt: '2026-10-02',
-    title: 'Diseño web en Zaragoza · 24-48h | Latech',
+    updatedAt: '2026-12-18',
+    title: 'Diseño web en Zaragoza a medida | Latech',
     description:
       'Diseño web profesional para empresas de Zaragoza: logística, automoción, industria y agroalimentario. Webs rápidas, B2B y sin permanencia.',
     h1: 'Diseño web profesional en Zaragoza',
     intro:
-      'Zaragoza es un nudo logístico e industrial de primer orden: la plataforma PLAZA, la automoción de Figueruelas, la industria del metal y el agroalimentario aragonés. Su posición entre Madrid, Barcelona, Bilbao y Valencia la convierte en un punto estratégico para empresas B2B que mueven mercancía y maquinaria. Diseñamos webs que transmiten solvencia industrial y captan pedidos, en remoto y con entrega en 24-48h, sin permanencia.',
+      'Zaragoza es un nudo logístico e industrial de primer orden: la plataforma PLAZA, la automoción de Figueruelas, la industria del metal y el agroalimentario aragonés. Su posición entre Madrid, Barcelona, Bilbao y Valencia la convierte en un punto estratégico para empresas B2B que mueven mercancía y maquinaria. Diseñamos webs que transmiten solvencia industrial y captan pedidos, en remoto y sin permanencia.',
     sectores: [
       { nombre: 'Logística y transporte', gancho: 'Operadores ligados a PLAZA que necesitan una web seria para clientes nacionales e internacionales.' },
       { nombre: 'Automoción e industria auxiliar', gancho: 'Proveedores del entorno de Figueruelas que venden B2B y necesitan transmitir capacidad técnica.' },
@@ -291,7 +291,7 @@ Si quieres vender online o automatizar reservas y consultas en varios idiomas, p
       { q: '¿Trabajáis con empresas de Zaragoza en remoto?', a: 'Sí. Trabajamos 100% por videollamada con clientes de Zaragoza y de todo Aragón. Te ahorras el coste de una agencia con oficina y mantienes la cercanía.' },
       { q: '¿Sirve para una empresa industrial o logística B2B?', a: 'Sí. Es nuestro fuerte. Diseñamos webs que transmiten capacidad y solvencia, con catálogo, capacidades técnicas, certificaciones y formularios de presupuesto claros para captar clientes profesionales.' },
       { q: '¿La web posicionará en Google?', a: 'Sí. Trabajamos SEO técnico, velocidad y datos estructurados, orientados a las búsquedas de tu sector industrial o de servicios.' },
-      { q: '¿Cuánto tardáis?', a: 'La mayoría de webs en 24-48h una vez tenemos tus contenidos. Para catálogos grandes fijamos calendario.' },
+      { q: '¿Cuánto tardáis?', a: 'Para una web sencilla estimamos de 24 a 48 horas a partir de la aprobación del alcance y la entrega del material completo. Para catálogos grandes fijamos calendario.' },
       { q: '¿Hay permanencia?', a: 'Sin permanencia. Cuéntanos tu proyecto por WhatsApp y acordamos las funciones, el mantenimiento y el presupuesto antes de empezar.' },
     ],
     bodyMarkdown: `## Zaragoza: web para el nudo logístico e industrial de España
@@ -321,22 +321,22 @@ Del taller del metal a la cooperativa agroalimentaria, todos necesitan que un cl
 
 Conoce las opciones de [diseño web](/tienda/web) o cuéntanos tu caso sin compromiso.
 
-## La ventaja de trabajar en remoto
+## De una ficha técnica a una oferta
 
-No pagas la estructura de una agencia con oficina en el centro de Zaragoza. Somos un equipo de Extremadura que trabaja para toda España: reuniones por videollamada, entrega en 24-48h y precio ajustado. Para una pyme industrial aragonesa, eso es tener ya una web a la altura de su capacidad.
+Si dos piezas se distinguen en un solo diámetro, esa medida debe leerse bien en el móvil. Durante la primera revisión elegimos dos referencias del catálogo y preparamos una consulta con la cantidad y el destino del pedido.
 
 Si quieres vender online o automatizar la atención comercial, podemos sumar una [tienda online](/tienda/online) o un [agente de IA](/tienda/agente-ia).`,
   },
   {
     service: 'diseno-web',
     citySlug: 'murcia',
-    updatedAt: '2026-10-02',
-    title: 'Diseño web en Murcia · 24-48h | Latech',
+    updatedAt: '2026-12-18',
+    title: 'Diseño web en Murcia a medida | Latech',
     description:
       'Diseño web profesional para empresas de Murcia: agroalimentario, exportación hortofrutícola, conservas e industria auxiliar. Webs rápidas y sin permanencia.',
     h1: 'Diseño web profesional en Murcia',
     intro:
-      'Murcia es la huerta de Europa: agroalimentario, exportación hortofrutícola, conservas y toda la industria auxiliar que gira alrededor (riego, packaging, maquinaria agrícola). Buena parte de esa actividad vende a cadenas y distribuidores europeos que exigen seriedad y trazabilidad. Diseñamos webs que transmiten calidad y profesionalidad exportadora, en remoto, con entrega en 24-48h y sin permanencia.',
+      'Murcia es la huerta de Europa: agroalimentario, exportación hortofrutícola, conservas y toda la industria auxiliar que gira alrededor (riego, packaging, maquinaria agrícola). Buena parte de esa actividad vende a cadenas y distribuidores europeos que exigen seriedad y trazabilidad. Diseñamos webs que transmiten calidad y profesionalidad exportadora, en remoto y sin permanencia.',
     sectores: [
       { nombre: 'Agroalimentario y hortofrutícola', gancho: 'Productores y exportadores que venden a cadenas europeas y necesitan transmitir calidad y trazabilidad.' },
       { nombre: 'Conservas y transformados', gancho: 'Marcas de conserva y cuarta gama que cuentan origen y procesos a distribuidores.' },
@@ -348,7 +348,7 @@ Si quieres vender online o automatizar la atención comercial, podemos sumar una
       { q: '¿Trabajáis con empresas de Murcia en remoto?', a: 'Sí. Trabajamos 100% por videollamada con clientes de Murcia y de toda la Región. Te ahorras el coste de una agencia con oficina y mantienes la cercanía.' },
       { q: '¿Sirve para una exportadora hortofrutícola?', a: 'Sí, es uno de nuestros casos típicos. Diseñamos webs multilingües que transmiten calidad, certificaciones y trazabilidad, con catálogo de producto y contacto claro para compradores europeos.' },
       { q: '¿Podéis hacer la web en inglés y otros idiomas?', a: 'Sí. Para exportación preparamos versiones en inglés, francés, alemán u otros, bien estructuradas para SEO con hreflang.' },
-      { q: '¿Cuánto tardáis?', a: 'La mayoría de webs en 24-48h una vez tenemos tus contenidos. Para catálogos amplios fijamos calendario.' },
+      { q: '¿Cuánto tardáis?', a: 'Para una web sencilla estimamos de 24 a 48 horas a partir de la aprobación del alcance y la entrega del material completo. Para catálogos amplios fijamos calendario.' },
       { q: '¿Hay permanencia?', a: 'Sin permanencia. Cuéntanos tu proyecto por WhatsApp y acordamos las funciones, el mantenimiento y el presupuesto antes de empezar.' },
     ],
     bodyMarkdown: `## Murcia: web para la huerta de Europa
@@ -378,9 +378,9 @@ Riego, invernaderos, packaging y maquinaria son negocios B2B donde manda la fich
 
 Conoce las opciones de [diseño web](/tienda/web) o cuéntanos tu caso sin compromiso.
 
-## La ventaja de trabajar en remoto
+## Una campaña tiene principio y final
 
-No pagas la estructura de una agencia con oficina en el centro de Murcia. Somos un equipo de Extremadura, región igualmente agroalimentaria, que entiende bien tu sector y trabaja para toda España: reuniones por videollamada, entrega en 24-48h y precio ajustado.
+En una web agrícola merece la pena decidir qué ocurre con la ficha cuando se acaba la temporada. Podemos conservar la información de la variedad y ofrecer al distribuidor una consulta sobre la siguiente campaña.
 
 Si quieres vender directamente o automatizar el contacto con compradores en varios idiomas, podemos sumar una [tienda online](/tienda/online) o un [agente de IA](/tienda/agente-ia).`,
   },
@@ -440,13 +440,13 @@ Compara esos ejemplos con tu necesidad: claridad de la oferta, orden del catálo
   {
     service: 'diseno-web',
     citySlug: 'alicante',
-    updatedAt: '2026-10-02',
-    title: 'Diseño web en Alicante · 24-48h | Latech',
+    updatedAt: '2026-12-18',
+    title: 'Diseño web en Alicante a medida | Latech',
     description:
       'Diseño web profesional para empresas de Alicante: turismo, calzado, comercio e inmobiliario de costa. Webs rápidas, multilingües y sin permanencia.',
     h1: 'Diseño web profesional en Alicante',
     intro:
-      'Alicante combina el turismo de la Costa Blanca con un tejido industrial cercano muy potente: el calzado de Elche y Elda, el juguete, el textil y el comercio. A eso se suma un inmobiliario muy internacional. Es una provincia donde conviven la marca exportadora y el negocio de playa, y todas necesitan una web rápida y, a menudo, multilingüe. La diseñamos en remoto, con entrega en 24-48h y sin permanencia.',
+      'Alicante combina el turismo de la Costa Blanca con un tejido industrial cercano muy potente: el calzado de Elche y Elda, el juguete, el textil y el comercio. A eso se suma un inmobiliario muy internacional. Es una provincia donde conviven la marca exportadora y el negocio de playa, y todas necesitan una web rápida y, a menudo, multilingüe. La diseñamos en remoto y sin permanencia.',
     sectores: [
       { nombre: 'Turismo y hostelería', gancho: 'Hoteles, apartamentos y restaurantes de la Costa Blanca que necesitan reservas directas y SEO local.' },
       { nombre: 'Calzado y textil', gancho: 'Marcas y fabricantes del entorno de Elche y Elda que venden a distribuidores y exportan.' },
@@ -458,7 +458,7 @@ Compara esos ejemplos con tu necesidad: claridad de la oferta, orden del catálo
       { q: '¿Trabajáis con empresas de Alicante en remoto?', a: 'Sí. Trabajamos 100% por videollamada con clientes de Alicante y de toda la provincia. Te ahorras el coste de una agencia con oficina y mantienes la cercanía.' },
       { q: '¿Sirve para una marca de calzado o textil que exporta?', a: 'Sí. Diseñamos webs multilingües con catálogo de producto, fichas y contacto para distribuidores, pensadas para abrir mercado fuera de España.' },
       { q: '¿Hacéis webs multilingües para el inmobiliario de costa?', a: 'Sí. Para comprador extranjero preparamos versiones en inglés, alemán u otros idiomas con buscador de propiedades, bien estructuradas para SEO con hreflang.' },
-      { q: '¿Cuánto tardáis?', a: 'La mayoría de webs en 24-48h una vez tenemos tus contenidos. Para catálogos o buscadores fijamos calendario.' },
+      { q: '¿Cuánto tardáis?', a: 'Para una web sencilla estimamos de 24 a 48 horas a partir de la aprobación del alcance y la entrega del material completo. Para catálogos o buscadores fijamos calendario.' },
       { q: '¿Hay permanencia?', a: 'Sin permanencia. Cuéntanos tu proyecto por WhatsApp y acordamos las funciones, el mantenimiento y el presupuesto antes de empezar.' },
     ],
     bodyMarkdown: `## Alicante: turismo de costa e industria exportadora
@@ -488,22 +488,22 @@ Vender a un comprador británico, belga o noruego exige una web en su idioma, co
 
 Conoce las opciones de [diseño web](/tienda/web) o cuéntanos tu caso sin compromiso.
 
-## La ventaja de trabajar en remoto
+## Moverse entre colecciones
 
-No pagas la estructura de una agencia con oficina en el centro de Alicante. Somos un equipo de Extremadura que trabaja para toda España: reuniones por videollamada, entrega en 24-48h y precio ajustado.
+En una web de calzado, probamos el recorrido de una tienda que busca un modelo de la temporada pasada. La referencia original puede llevarla al nuevo muestrario o al contacto del equipo comercial.
 
 Si quieres vender online o automatizar reservas y consultas en varios idiomas, podemos sumar una [tienda online](/tienda/online) o un [agente de IA](/tienda/agente-ia).`,
   },
   {
     service: 'diseno-web',
     citySlug: 'cordoba',
-    updatedAt: '2026-10-02',
-    title: 'Diseño web en Córdoba · 24-48h | Latech',
+    updatedAt: '2026-12-18',
+    title: 'Diseño web en Córdoba a medida | Latech',
     description:
       'Diseño web profesional para empresas de Córdoba: joyería, agroalimentario, aceite y turismo patrimonial. Webs rápidas, cuidadas y sin permanencia.',
     h1: 'Diseño web profesional en Córdoba',
     intro:
-      'Córdoba tiene una economía con sello propio: la joyería y la platería que la han hecho referente, el agroalimentario y el aceite de la campiña, y un turismo patrimonial que atrae visitantes de todo el mundo a la Mezquita y el casco histórico. Son sectores donde la imagen y la artesanía pesan mucho. Diseñamos webs cuidadas que hacen justicia a tu producto, en remoto, con entrega en 24-48h y sin permanencia.',
+      'Córdoba tiene una economía con sello propio: la joyería y la platería que la han hecho referente, el agroalimentario y el aceite de la campiña, y un turismo patrimonial que atrae visitantes de todo el mundo a la Mezquita y el casco histórico. Son sectores donde la imagen y la artesanía pesan mucho. Diseñamos webs cuidadas que hacen justicia a tu producto, en remoto y sin permanencia.',
     sectores: [
       { nombre: 'Joyería y platería', gancho: 'Talleres y marcas del sector joyero que necesitan una web tan cuidada como sus piezas.' },
       { nombre: 'Agroalimentario y aceite', gancho: 'Almazaras y marcas que cuentan origen, denominación y calidad para vender dentro y fuera.' },
@@ -515,7 +515,7 @@ Si quieres vender online o automatizar reservas y consultas en varios idiomas, p
       { q: '¿Trabajáis con empresas de Córdoba en remoto?', a: 'Sí. Trabajamos 100% por videollamada con clientes de Córdoba y de toda la provincia. Te ahorras el coste de una agencia con oficina y mantienes la cercanía.' },
       { q: '¿Sirve para un taller de joyería o una marca artesana?', a: 'Sí. Cuidamos especialmente la fotografía y el diseño para que las piezas luzcan, con catálogo y venta online si quieres, sin sacrificar la velocidad de carga.' },
       { q: '¿Podéis hacer la web de una almazara o marca de aceite?', a: 'Sí. Diseñamos webs que cuentan origen, denominación y proceso, con tienda online si vendes directo y versión en inglés para exportar.' },
-      { q: '¿Cuánto tardáis?', a: 'La mayoría de webs en 24-48h una vez tenemos tus contenidos. Para catálogos o tienda fijamos calendario.' },
+      { q: '¿Cuánto tardáis?', a: 'Para una web sencilla estimamos de 24 a 48 horas a partir de la aprobación del alcance y la entrega del material completo. Para catálogos o tienda fijamos calendario.' },
       { q: '¿Hay permanencia?', a: 'Sin permanencia. Cuéntanos tu proyecto por WhatsApp y acordamos las funciones, el mantenimiento y el presupuesto antes de empezar.' },
     ],
     bodyMarkdown: `## Córdoba: web para una economía con sello artesano
@@ -545,22 +545,22 @@ Un alojamiento o restaurante del casco histórico vive de aparecer cuando alguie
 
 Conoce las opciones de [diseño web](/tienda/web) o cuéntanos tu caso sin compromiso.
 
-## La ventaja de trabajar en remoto
+## Pedir una pieza por encargo
 
-No pagas la estructura de una agencia con oficina en el centro de Córdoba. Somos un equipo de Extremadura, vecinos y también tierra de aceite y producto, que trabaja para toda España: reuniones por videollamada, entrega en 24-48h y precio ajustado.
+Un joyero reconoce una pieza en una foto. Para el cliente es más fácil pulsar en esa pieza y enviar su referencia. En la primera revisión vemos juntos qué datos deben acompañar la consulta para que el taller pueda responder.
 
 Si quieres vender tus piezas o tu aceite directamente, podemos sumar una [tienda online](/tienda/online), o automatizar las consultas con un [agente de IA](/tienda/agente-ia).`,
   },
   {
     service: 'diseno-web',
     citySlug: 'valladolid',
-    updatedAt: '2026-10-02',
-    title: 'Diseño web en Valladolid · 24-48h | Latech',
+    updatedAt: '2026-12-18',
+    title: 'Diseño web en Valladolid a medida | Latech',
     description:
       'Diseño web profesional para empresas de Valladolid: automoción, agroalimentario, vino e industria. Webs rápidas, B2B y sin permanencia.',
     h1: 'Diseño web profesional en Valladolid',
     intro:
-      'Valladolid es uno de los grandes motores industriales de Castilla y León: la automoción de Renault e Iveco y su industria auxiliar, un agroalimentario fuerte y la cercanía de los vinos de Ribera del Duero, Rueda y Cigales. Es una economía B2B y de marca de producto, donde la web tiene que transmitir seriedad o vender bien una denominación. La diseñamos en remoto, con entrega en 24-48h y sin permanencia.',
+      'Valladolid es uno de los grandes motores industriales de Castilla y León: la automoción de Renault e Iveco y su industria auxiliar, un agroalimentario fuerte y la cercanía de los vinos de Ribera del Duero, Rueda y Cigales. Es una economía B2B y de marca de producto, donde la web tiene que transmitir seriedad o vender bien una denominación. La diseñamos en remoto y sin permanencia.',
     sectores: [
       { nombre: 'Automoción e industria auxiliar', gancho: 'Proveedores del entorno de Renault e Iveco que venden B2B y necesitan transmitir capacidad técnica.' },
       { nombre: 'Vino y bodegas', gancho: 'Bodegas de Ribera, Rueda y Cigales que venden marca, enoturismo y club de vino.' },
@@ -572,7 +572,7 @@ Si quieres vender tus piezas o tu aceite directamente, podemos sumar una [tienda
       { q: '¿Trabajáis con empresas de Valladolid en remoto?', a: 'Sí. Trabajamos 100% por videollamada con clientes de Valladolid y de toda Castilla y León. Te ahorras el coste de una agencia con oficina y mantienes la cercanía.' },
       { q: '¿Sirve para un proveedor de automoción B2B?', a: 'Sí. Diseñamos webs que transmiten capacidad técnica y solvencia, con capacidades productivas, certificaciones y un contacto claro para captar clientes industriales.' },
       { q: '¿Podéis hacer la web de una bodega con enoturismo y venta?', a: 'Sí. Combinamos imagen de marca, reserva de visitas de enoturismo y tienda online o club de vino para vender directo dentro y fuera de España.' },
-      { q: '¿Cuánto tardáis?', a: 'La mayoría de webs en 24-48h una vez tenemos tus contenidos. Para tienda o catálogos amplios fijamos calendario.' },
+      { q: '¿Cuánto tardáis?', a: 'Para una web sencilla estimamos de 24 a 48 horas a partir de la aprobación del alcance y la entrega del material completo. Para tienda o catálogos amplios fijamos calendario.' },
       { q: '¿Hay permanencia?', a: 'Sin permanencia. Cuéntanos tu proyecto por WhatsApp y acordamos las funciones, el mantenimiento y el presupuesto antes de empezar.' },
     ],
     bodyMarkdown: `## Valladolid: web para industria y marca de producto
@@ -602,22 +602,22 @@ Marcas y cooperativas de Castilla que necesitan contar origen y calidad para abr
 
 Conoce las opciones de [diseño web](/tienda/web) o cuéntanos tu caso sin compromiso.
 
-## La ventaja de trabajar en remoto
+## Una visita a la bodega
 
-No pagas la estructura de una agencia con oficina en el centro de Valladolid. Somos un equipo de Extremadura que trabaja para toda España: reuniones por videollamada, entrega en 24-48h y precio ajustado.
+Comprobamos si quien llega desde el buscador a una cata concreta encuentra la duración de la visita, la ubicación de salida y las opciones de reserva. Revisamos ese recorrido contigo por videollamada.
 
 Si quieres vender tu vino o tu producto directamente o automatizar reservas y consultas, podemos sumar una [tienda online](/tienda/online) o un [agente de IA](/tienda/agente-ia).`,
   },
   {
     service: 'diseno-web',
     citySlug: 'vigo',
-    updatedAt: '2026-10-02',
-    title: 'Diseño web en Vigo · 24-48h | Latech',
+    updatedAt: '2026-12-18',
+    title: 'Diseño web en Vigo a medida | Latech',
     description:
       'Diseño web profesional para empresas de Vigo: pesca, conserva, naval y automoción. Webs rápidas, B2B, multilingües y sin permanencia.',
     h1: 'Diseño web profesional en Vigo',
     intro:
-      'Vigo es la ciudad más industrial de Galicia: el mayor puerto pesquero, la conserva, el sector naval con sus astilleros y una potente automoción alrededor de la planta de Stellantis. Es una economía exportadora y B2B, muy ligada al mar y a la fabricación, donde la web tiene que hablar el idioma del cliente internacional. La diseñamos en remoto, con entrega en 24-48h y sin permanencia.',
+      'Vigo es la ciudad más industrial de Galicia: el mayor puerto pesquero, la conserva, el sector naval con sus astilleros y una potente automoción alrededor de la planta de Stellantis. Es una economía exportadora y B2B, muy ligada al mar y a la fabricación, donde la web tiene que hablar el idioma del cliente internacional. La diseñamos en remoto y sin permanencia.',
     sectores: [
       { nombre: 'Pesca y producto del mar', gancho: 'Empresas pesqueras y comercializadoras que venden a mercados de toda Europa.' },
       { nombre: 'Conserva y transformados', gancho: 'Marcas de conserva que cuentan origen, calidad y proceso a distribuidores y consumidor.' },
@@ -629,7 +629,7 @@ Si quieres vender tu vino o tu producto directamente o automatizar reservas y co
       { q: '¿Trabajáis con empresas de Vigo en remoto?', a: 'Sí. Trabajamos 100% por videollamada con clientes de Vigo y de toda Galicia. Te ahorras el coste de una agencia con oficina y mantienes la cercanía.' },
       { q: '¿Sirve para una empresa pesquera o conservera exportadora?', a: 'Sí. Diseñamos webs multilingües que transmiten calidad, certificaciones y trazabilidad, con catálogo de producto y contacto claro para compradores internacionales.' },
       { q: '¿Podéis hacer la web en gallego, castellano e inglés?', a: 'Sí. Preparamos webs multilingües bien estructuradas para SEO con hreflang, habituales en empresas viguesas con mercado exterior.' },
-      { q: '¿Cuánto tardáis?', a: 'La mayoría de webs en 24-48h una vez tenemos tus contenidos. Para catálogos técnicos fijamos calendario.' },
+      { q: '¿Cuánto tardáis?', a: 'Para una web sencilla estimamos de 24 a 48 horas a partir de la aprobación del alcance y la entrega del material completo. Para catálogos técnicos fijamos calendario.' },
       { q: '¿Hay permanencia?', a: 'Sin permanencia. Cuéntanos tu proyecto por WhatsApp y acordamos las funciones, el mantenimiento y el presupuesto antes de empezar.' },
     ],
     bodyMarkdown: `## Vigo: web para la ciudad industrial de Galicia
@@ -659,22 +659,22 @@ Astilleros, ingeniería y proveedores de automoción se contratan por capacidad 
 
 Conoce las opciones de [diseño web](/tienda/web) o cuéntanos tu caso sin compromiso.
 
-## La ventaja de trabajar en remoto
+## Solicitar una pieza desde el muelle
 
-No pagas la estructura de una agencia con oficina en el centro de Vigo. Somos un equipo de Extremadura que trabaja para toda España: reuniones por videollamada, entrega en 24-48h y precio ajustado. Para una empresa viguesa exportadora, eso es una web a la altura de su producto sin pagar de más.
+Una consulta técnica puede empezar con la foto de una placa. Revisamos qué referencia necesita el taller, si conviene admitir una imagen y quién atiende las solicitudes que entran desde el teléfono.
 
 Si quieres vender tu producto del mar directamente o automatizar el contacto internacional, podemos sumar una [tienda online](/tienda/online) o un [agente de IA](/tienda/agente-ia).`,
   },
   {
     service: 'diseno-web',
     citySlug: 'granada',
-    updatedAt: '2026-10-02',
-    title: 'Diseño web en Granada · 24-48h | Latech',
+    updatedAt: '2026-12-18',
+    title: 'Diseño web en Granada a medida | Latech',
     description:
       'Diseño web profesional para empresas de Granada: turismo, universidad, tecnología y salud del PTS. Webs rápidas, multilingües y sin permanencia.',
     h1: 'Diseño web profesional en Granada',
     intro:
-      'Granada vive del turismo de la Alhambra y el casco histórico, de una de las universidades más grandes de España que llena la ciudad de estudiantes, y de un creciente polo de tecnología y salud en torno al Parque Tecnológico de la Salud (PTS). Es una economía donde conviven la hostelería, el conocimiento y la innovación. Diseñamos webs rápidas y multilingües que conectan con cada público, en remoto, con entrega en 24-48h y sin permanencia.',
+      'Granada vive del turismo de la Alhambra y el casco histórico, de una de las universidades más grandes de España que llena la ciudad de estudiantes, y de un creciente polo de tecnología y salud en torno al Parque Tecnológico de la Salud (PTS). Es una economía donde conviven la hostelería, el conocimiento y la innovación. Diseñamos webs rápidas y multilingües que conectan con cada público, en remoto y sin permanencia.',
     sectores: [
       { nombre: 'Turismo y hostelería', gancho: 'Alojamientos y restaurantes del entorno de la Alhambra que necesitan reservas directas y SEO local.' },
       { nombre: 'Tecnología y salud (PTS)', gancho: 'Empresas biotech, salud y tecnología que necesitan webs serias y medibles.' },
@@ -686,7 +686,7 @@ Si quieres vender tu producto del mar directamente o automatizar el contacto int
       { q: '¿Trabajáis con empresas de Granada en remoto?', a: 'Sí. Trabajamos 100% por videollamada con clientes de Granada y de toda la provincia. Te ahorras el coste de una agencia con oficina y mantienes la cercanía.' },
       { q: '¿Hacéis webs multilingües para el turismo de la Alhambra?', a: 'Sí. Para un público tan internacional preparamos webs en inglés y otros idiomas, con reserva directa y bien estructuradas para SEO con hreflang.' },
       { q: '¿Sirve para una empresa del PTS o de salud?', a: 'Sí. Diseñamos webs serias y medibles, con la información técnica y de confianza que necesita un sector tan exigente como el sanitario y biotech.' },
-      { q: '¿Cuánto tardáis?', a: 'La mayoría de webs en 24-48h una vez tenemos tus contenidos. Para proyectos con varios idiomas fijamos calendario.' },
+      { q: '¿Cuánto tardáis?', a: 'Para una web sencilla estimamos de 24 a 48 horas a partir de la aprobación del alcance y la entrega del material completo. Para proyectos con varios idiomas fijamos calendario.' },
       { q: '¿Hay permanencia?', a: 'Sin permanencia. Cuéntanos tu proyecto por WhatsApp y acordamos las funciones, el mantenimiento y el presupuesto antes de empezar.' },
     ],
     bodyMarkdown: `## Granada: turismo, universidad y conocimiento
@@ -716,22 +716,22 @@ Academias, centros de idiomas y servicios para estudiantes captan matrícula por
 
 Conoce las opciones de [diseño web](/tienda/web) o cuéntanos tu caso sin compromiso.
 
-## La ventaja de trabajar en remoto
+## Elegir una visita durante la estancia
 
-No pagas la estructura de una agencia con oficina en el centro de Granada. Somos un equipo de Extremadura que trabaja para toda España: reuniones por videollamada, entrega en 24-48h y precio ajustado.
+Para una actividad con varios pases probamos el enlace que recibe el viajero en el hotel. Fecha, idioma, punto de encuentro y plazas disponibles tienen que corresponder al mismo turno.
 
 Si quieres vender online o automatizar reservas, matrículas y consultas, podemos sumar una [tienda online](/tienda/online) o un [agente de IA](/tienda/agente-ia) que atienda en varios idiomas.`,
   },
   {
     service: 'diseno-web',
     citySlug: 'a-coruna',
-    updatedAt: '2026-10-02',
-    title: 'Diseño web en A Coruña · 24-48h | Latech',
+    updatedAt: '2026-12-18',
+    title: 'Diseño web en A Coruña a medida | Latech',
     description:
       'Diseño web profesional para empresas de A Coruña: textil y moda, pesca, banca y comercio. Webs rápidas, cuidadas y sin permanencia.',
     h1: 'Diseño web profesional en A Coruña',
     intro:
-      'A Coruña es la ciudad del textil y la moda por excelencia (Inditex y todo su ecosistema de proveedores nació aquí), con un puerto pesquero importante, sector servicios, banca y seguros, y un comercio muy activo. Es una economía con cultura de marca y de imagen cuidada, donde una web mediocre desentona. Diseñamos webs rápidas y bien diseñadas, en remoto, con entrega en 24-48h y sin permanencia.',
+      'A Coruña es la ciudad del textil y la moda por excelencia (Inditex y todo su ecosistema de proveedores nació aquí), con un puerto pesquero importante, sector servicios, banca y seguros, y un comercio muy activo. Es una economía con cultura de marca y de imagen cuidada, donde una web mediocre desentona. Diseñamos webs rápidas y bien diseñadas, en remoto y sin permanencia.',
     sectores: [
       { nombre: 'Textil, moda y complementos', gancho: 'Marcas, talleres y proveedores del ecosistema textil que necesitan una web a la altura de su producto.' },
       { nombre: 'Pesca y producto del mar', gancho: 'Empresas del puerto que venden a distribución y mercados de toda Europa.' },
@@ -743,7 +743,7 @@ Si quieres vender online o automatizar reservas, matrículas y consultas, podemo
       { q: '¿Trabajáis con empresas de A Coruña en remoto?', a: 'Sí. Trabajamos 100% por videollamada con clientes de A Coruña y de toda Galicia. Te ahorras el coste de una agencia con oficina y mantienes la cercanía.' },
       { q: '¿Sirve para una marca de moda o un proveedor textil?', a: 'Sí. Cuidamos especialmente la imagen, la fotografía y el ritmo visual para que tu marca luzca, con catálogo o tienda online y sin sacrificar la velocidad de carga.' },
       { q: '¿Podéis hacer la web en gallego, castellano e inglés?', a: 'Sí. Preparamos webs multilingües bien estructuradas para SEO con hreflang, útiles si vendes o exportas fuera de Galicia.' },
-      { q: '¿Cuánto tardáis?', a: 'La mayoría de webs en 24-48h una vez tenemos tus contenidos. Para tienda o catálogos amplios fijamos calendario.' },
+      { q: '¿Cuánto tardáis?', a: 'Para una web sencilla estimamos de 24 a 48 horas a partir de la aprobación del alcance y la entrega del material completo. Para tienda o catálogos amplios fijamos calendario.' },
       { q: '¿Hay permanencia?', a: 'Sin permanencia. Cuéntanos tu proyecto por WhatsApp y acordamos las funciones, el mantenimiento y el presupuesto antes de empezar.' },
     ],
     bodyMarkdown: `## A Coruña: web para una ciudad con cultura de marca
@@ -773,9 +773,9 @@ Despachos, consultoras y servicios financieros se contratan por confianza. Una w
 
 Conoce las opciones de [diseño web](/tienda/web) o cuéntanos tu caso sin compromiso.
 
-## La ventaja de trabajar en remoto
+## La siguiente colección
 
-No pagas la estructura de una agencia con oficina en el centro de A Coruña. Somos un equipo de Extremadura que trabaja para toda España: reuniones por videollamada, entrega en 24-48h y precio ajustado, con un nivel de diseño a la altura de una ciudad acostumbrada a la buena imagen.
+Abrimos una prenda de la temporada anterior desde un enlace guardado. Si el diseño ya se ha retirado, la web puede indicar qué colección ocupa ahora su lugar y cómo localizar un punto de venta.
 
 Si quieres vender online o automatizar la atención al cliente, podemos sumar una [tienda online](/tienda/online) o un [agente de IA](/tienda/agente-ia).`,
   },
@@ -833,13 +833,13 @@ El SEO técnico forma parte de la base, pero no equivale a prometer posiciones. 
   {
     service: 'diseno-web',
     citySlug: 'merida',
-    updatedAt: '2026-10-02',
-    title: 'Diseño web en Mérida · 24-48h | Latech',
+    updatedAt: '2026-12-18',
+    title: 'Diseño web en Mérida a medida | Latech',
     description:
       'Diseño y desarrollo web para empresas de Mérida: servicios y administración, turismo y patrimonio, hostelería y agroalimentario. Webs y apps rápidas, sin permanencia.',
     h1: 'Diseño y desarrollo web en Mérida',
     intro:
-      'Mérida es la capital de Extremadura y la tenemos al lado: nuestro equipo trabaja a quince minutos, en Puebla de la Calzada. Conocemos su tejido: la administración y los servicios que giran alrededor de la Junta, el turismo y la hostelería que viven del mayor conjunto romano de España, el comercio del centro y el agroalimentario de la Vega del Guadiana. Diseñamos y desarrollamos webs y aplicaciones a medida que convierten ese movimiento en clientes, con entrega en 24-48h y sin permanencia.',
+      'Mérida es la capital de Extremadura y la tenemos al lado: nuestro equipo trabaja a quince minutos, en Puebla de la Calzada. Conocemos su tejido: la administración y los servicios que giran alrededor de la Junta, el turismo y la hostelería que viven del mayor conjunto romano de España, el comercio del centro y el agroalimentario de la Vega del Guadiana. Diseñamos y desarrollamos webs y aplicaciones a medida que convierten ese movimiento en clientes y sin permanencia.',
     sectores: [
       { nombre: 'Servicios, gestorías y consultoría', gancho: 'Despachos, asesorías y empresas de servicios que orbitan la capital autonómica y captan clientes por Google.' },
       { nombre: 'Turismo, cultura y patrimonio', gancho: 'Alojamientos, visitas guiadas, restauración y comercio que viven del Teatro Romano y el Festival de Mérida.' },
@@ -848,11 +848,11 @@ El SEO técnico forma parte de la base, pero no equivale a prometer posiciones. 
       { nombre: 'Administración y empresas tecnológicas', gancho: 'Proyectos que necesitan desarrollo web a medida, apps y automatización con IA conectada a sus sistemas.' },
     ],
     faq: [
-      { q: '¿Estáis cerca de Mérida?', a: 'Muchísimo. Somos un equipo de Extremadura, en Puebla de la Calzada, a unos quince minutos de Mérida. Trabajamos por videollamada con la cercanía de quien es de aquí, con entrega en 24-48h.' },
+      { q: '¿Estáis cerca de Mérida?', a: 'Muchísimo. Somos un equipo de Extremadura, en Puebla de la Calzada, a unos quince minutos de Mérida. Trabajamos por videollamada con la cercanía de quien es de aquí, con plazos acordados.' },
       { q: '¿Hacéis solo diseño web o también desarrollo a medida y apps?', a: 'Las dos cosas. Además de diseño web, programamos aplicaciones y desarrollo a medida desde cero, y agentes de IA conectados a tus sistemas. No usamos plantillas.' },
       { q: '¿Sirve para un negocio de turismo o restauración de Mérida?', a: 'Sí. Diseñamos webs con reservas, carta digital y SEO local para que te encuentren los visitantes del Teatro Romano y del Festival de Mérida, y los vecinos de la ciudad.' },
       { q: '¿Podéis integrar reservas, pagos o citas online?', a: 'Sí. Integramos reservas, pagos con Stripe o Bizum, citas y formularios avanzados según lo que necesite tu negocio.' },
-      { q: '¿Cuánto tardáis?', a: 'La mayoría de webs en 24-48h una vez tenemos tus contenidos. Para tienda online o desarrollo a medida fijamos calendario.' },
+      { q: '¿Cuánto tardáis?', a: 'Para una web sencilla estimamos de 24 a 48 horas a partir de la aprobación del alcance y la entrega del material completo. Para tienda online o desarrollo a medida fijamos calendario.' },
       { q: '¿Hay permanencia?', a: 'Sin permanencia. Cuéntanos tu proyecto por WhatsApp y acordamos las funciones, el mantenimiento y el presupuesto antes de empezar.' },
     ],
     bodyMarkdown: `## ¿Cuánto cuesta una página web en Mérida?
@@ -892,9 +892,9 @@ Cuando un proyecto necesita más que una web, lo programamos: **desarrollo web a
 
 Conoce las opciones de [diseño web](/tienda/web) o cuéntanos tu proyecto sin compromiso.
 
-## La ventaja de tenernos al lado y trabajar en remoto
+## Una ruta con punto de salida
 
-No hace falta una oficina cara para estar cerca de ti: **estamos a quince minutos de Mérida**. Trabajamos por videollamada con la cercanía de quien conoce la ciudad y la región, con entrega en 24-48h y sin permanencia. Para una empresa de Mérida, eso es tener a mano a un equipo que entiende su mercado.
+En una visita guiada el punto de encuentro puede estar lejos de la oficina. Antes de publicar abrimos el enlace de la actividad en un teléfono y comprobamos que conduce al lugar donde empezará la ruta.
 
 Si además quieres vender online, podemos sumar una [tienda online](/tienda/online), o automatizar reservas, citas y consultas con un [agente de IA](/tienda/agente-ia).`,
   },

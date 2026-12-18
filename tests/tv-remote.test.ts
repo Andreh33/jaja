@@ -26,6 +26,31 @@ before(async () => {
 });
 after(() => client.close());
 describe('Temporary TV remote', () => {
+  it('carries absolute signal tuning through stale polls without changing TV channels', async () => {
+    const { host, controller } = await pair();
+    const ctx = { ...context(), token: controller };
+    const opened = await execute({ action: 'command', id: host.id, command: 'signal-open' }, ctx);
+    assert.equal(opened.channel, 'studio');
+    now += 200;
+    const tuned = await execute({ action: 'command', id: host.id, command: 'signal-tune', tuning: { frequency: 73, phase: 91 } }, ctx);
+    assert.equal(tuned.lastAction, 'signal-tune:73:91');
+    const stale = await execute({ action: 'poll', id: host.id, role: 'host', appliedVersion: opened.commandVersion, channel: 'studio', expanded: false }, { ...context(), token: host.token });
+    assert.equal(stale.lastAction, tuned.lastAction);
+    assert.equal(stale.commandVersion, tuned.commandVersion);
+    const ack = await execute({ action: 'poll', id: host.id, role: 'host', appliedVersion: tuned.commandVersion, channel: 'studio', expanded: false }, { ...context(), token: host.token });
+    assert.equal(ack.appliedVersion, tuned.commandVersion);
+    now += 200;
+    const closed = await execute({ action: 'command', id: host.id, command: 'signal-close' }, ctx);
+    assert.equal(closed.channel, 'studio');
+    now += 200;
+    const normal = await execute({ action: 'command', id: host.id, command: 'next' }, ctx);
+    assert.equal(normal.channel, tvChannels[1].id);
+  });
+  it('rejects missing or unbounded signal tuning and unrelated tuning payloads', () => {
+    const base = { action: 'command', id: crypto.randomUUID(), command: 'signal-tune' };
+    for (const tuning of [undefined, { frequency: -1, phase: 0 }, { frequency: 50, phase: 100 }, { frequency: 50.5, phase: 3 }]) assert.equal(remoteRequestSchema.safeParse({ ...base, tuning }).success, false);
+    assert.equal(remoteRequestSchema.safeParse({ ...base, command: 'next', tuning: { frequency: 50, phase: 3 } }).success, false);
+  });
   it('stores only hashes and pairs automatically once, with idempotent retries', async () => {
     const { host, controller } = await pair();
     const again = await execute({ action: 'join', id: host.id, invite: host.invite, controller }, context());
@@ -103,11 +128,13 @@ describe('Temporary TV remote', () => {
     assert.equal(measurementPath('/mando'), null);
   });
   it('offers retained projects and teletext while preserving framing exclusions', () => {
-    assert.equal(tvProjects.length, 11);
+    assert.equal(tvProjects.length, 12);
     assert.ok(tvProjects.some(project => project.id === 'gigantes-street-food'));
     assert.ok(tvProjects.some(project => project.id === 'autos-rs-montijo'));
     assert.ok(tvProjects.some(project => project.id === 'jdc-gallery'));
-    assert.equal(tvChannels.length, 13);
+    assert.ok(tvProjects.some(project => project.id === '05-maquinaria'));
+    assert.ok(!tvProjects.some(project => project.id === 'gonzalez-del-viejo'));
+    assert.equal(tvChannels.length, 14);
     assert.ok(tvChannels.some(channel => channel.id === 'teletext'));
     assert.ok(tvChannels.some(channel => channel.id === 'megias-frutas'));
     assert.equal(tvProjects[0].slug, 'monkey');

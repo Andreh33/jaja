@@ -4,14 +4,12 @@ import Navbar from '@/components/layout/Navbar';
 import Footer from '@/components/layout/Footer';
 import Hero from '@/components/home/Hero';
 import IntroCinematic from '@/components/effects/IntroCinematic';
-import TechMarquee from '@/components/home/TechMarquee';
 import ServicesGrid from '@/components/home/ServicesGrid';
 import PricingBand from '@/components/home/PricingBand';
 import ProcessSection from '@/components/home/ProcessSection';
 import SelectedProjects from '@/components/home/SelectedProjects';
 import FAQSection from '@/components/home/FAQSection';
 import CTABanner from '@/components/home/CTABanner';
-import WordPressCompareSection from '@/components/home/WordPressCompareSection';
 import PlaygroundSection from '@/components/home/playground/PlaygroundSection';
 import JsonLd from '@/components/seo/JsonLd';
 import { FAQS } from '@/components/home/faq-data';
@@ -33,12 +31,10 @@ export default function Home() {
       <Navbar />
       <main id="main-content" tabIndex={-1} className="relative">
         <Hero />
-        <TechMarquee />
         <SelectedProjects />
-        <WordPressCompareSection />
         <ServicesGrid />
-        <PricingBand />
         <ProcessSection />
+        <PricingBand />
         <PlaygroundSection />
         <FAQSection />
         <CTABanner />

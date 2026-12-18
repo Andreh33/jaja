@@ -15,7 +15,6 @@ export default function StumbleRunner() {
   const sessionRef = useRef<GameSession | null>(null);
   const jumpRef = useRef<() => void>(() => {});
   const [pauseReasons, setPauseReasons] = useState<PauseReason[]>([]);
-  const reduceRef = useRef(false);
   const [state, setState] = useState<'idle' | 'playing' | 'over'>('idle');
   const [score, setScore] = useState(0);
   const [coins, setCoins] = useState(0);
@@ -34,7 +33,7 @@ export default function StumbleRunner() {
   }, []);
 
   useEffect(() => createRunnerEngine({
-    canvasRef, surfaceRef, sessionRef, jumpRef, reduceRef, stateRef, bestRef, game, setPauseReasons, setCoins, setScore, setBest, setIsRecord, setState
+    canvasRef, surfaceRef, sessionRef, jumpRef, stateRef, bestRef, game, setPauseReasons, setCoins, setScore, setBest, setIsRecord, setState
   }), []);
 
   const start = () => {

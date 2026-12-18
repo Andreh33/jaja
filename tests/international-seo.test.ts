@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import originalRoutes from './fixtures/international-original-routes.json';
 import { test } from 'node:test';
-import { locales, dictionaries, pagePath, resolvePage, equivalents, internationalSitemap, spanishArticles, articlePath, seoLanguage, htmlLanguage, internationalMetadata, languageLinks, articleDate, INTERNATIONAL_UPDATE_DATE } from '../src/lib/international';
+import { locales, dictionaries, pagePath, resolvePage, equivalents, internationalSitemap, spanishArticles, articlePath, seoLanguage, htmlLanguage, internationalMetadata, languageLinks, articleDate, INTERNATIONAL_UPDATE_DATE, STUDIO_UPDATE_DATE } from '../src/lib/international';
 import { measurementPath, sanitizeMeasurementUrl, commercialDestination } from '../src/lib/measurement';
 import { articleRegistry } from '../src/lib/international-routes';
 
@@ -153,5 +153,12 @@ test('original 54 publication dates remain stable and 193 expansion articles use
   }
   assert.equal(originalCount, 54);
   assert.equal(expansionCount, 193);
-  assert.ok(internationalSitemap().every(entry => entry.lastModified === INTERNATIONAL_UPDATE_DATE));
+  assert.equal(STUDIO_UPDATE_DATE, '2026-12-18');
+  for(const entry of internationalSitemap()) {
+    const [locale,...parts] = new URL(entry.url).pathname.split('/').filter(Boolean);
+    const resolved = resolvePage(locale, parts);
+    assert.ok(resolved);
+    const editorial = resolved.key === 'article' || resolved.key === 'blog';
+    assert.equal(entry.lastModified,editorial ? INTERNATIONAL_UPDATE_DATE : STUDIO_UPDATE_DATE,entry.url);
+  }
 });

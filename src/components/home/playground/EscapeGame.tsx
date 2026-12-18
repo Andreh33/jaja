@@ -147,14 +147,33 @@ function EscapeExperience({ onClose }: { onClose: () => void }) {
       {(!started || paused || over) && <div className={styles.escapeCurtain}>
         <section className={styles.escapeCard} aria-label={!started ? 'Cómo jugar a Escape' : paused ? 'Partida pausada' : 'Resultado de la partida'}>
           {!started && <>
-            <span className={styles.gameEyebrow}>Tu web se convierte en el escenario.</span>
-            <h3 className={styles.escapeCardTitle}>Sal de lo establecido.</h3>
-            <p className={styles.escapeCopy}>Salta sobre los componentes, recoge monedas y vence a los cuatro jefes. Un juego hecho con la propia web.</p>
-            <div className={styles.escapeTutorial}>
-              <p><strong>01 · Salta</strong>Toca o pulsa espacio. Mantén para subir más; repite en el aire para un doble salto.</p>
+            <span className={styles.gameEyebrow}>LATECH / JUEGO DE PLATAFORMAS</span>
+            <h3 className={styles.escapeCardTitle}>Escapa de la web.</h3>
+            <p className={styles.escapeCopy}>Salta entre tarjetas, recoge monedas y derrota a los cuatro jefes de esta página.</p>
+            <div className={styles.escapePreview} aria-hidden>
+              <svg viewBox="0 0 360 82" width="360" height="82" fill="none">
+                <path d="M0 65H97M150 53H219M274 41H360" stroke="#77e6ef" strokeWidth="2"/>
+                <path d="M0 70H97M150 58H219M274 46H360" stroke="#477982" strokeWidth="3" strokeDasharray="3 4"/>
+                <path d="M63 53Q110 -16 170 41M196 41Q235 -10 280 30" stroke="#83abae" strokeDasharray="2 3"/>
+                {[128,154,225,249].map((x,i)=><g key={x} className={styles.escapeCoin}>
+                  <circle cx={x} cy={i<2?14:11} r="5" fill="#ec8c48" stroke="#ffce76" strokeWidth="2"/>
+                  <path d={`M${x} ${i<2?12:9}v4`} stroke="#fff1ba" strokeWidth="1.5"/>
+                </g>)}
+                <g className={styles.escapeBean} transform="translate(48 36)">
+                  <path d="M4 23V12a10 10 0 0120 0v11" fill="#5bdeea" stroke="#d1fbff" strokeWidth="1.6"/>
+                  <rect x="4" y="12" width="20" height="14" rx="4" fill="#57d8ed"/>
+                  <rect x="10" y="9" width="15" height="9" rx="4" fill="#032037"/>
+                  <path d="M15 12v3M21 12v3" stroke="#d5fbff" strokeWidth="1.5"/>
+                  <path d="M7 25v3h5m8-3v3h5" stroke="#71e8ee" strokeWidth="2.6"/>
+                </g>
+                <path d="m306 39 9-16 9 16 9-16 9 16" stroke="#ed914c" strokeWidth="2.5"/>
+              </svg>
+            </div>
+            <details className={styles.escapeTutorial}><summary>Cómo jugar</summary>
+              <p><strong>01 · Salta</strong>Toca o pulsa espacio. Mantén pulsado para subir más. Repite en el aire para un doble salto.</p>
               <p><strong>02 · Impúlsate</strong>Dash te protege y rompe obstáculos. Se recarga cada 2,4 segundos.</p>
               <p><strong>03 · Lee al rival</strong>Pisa la W y a los jefes desde arriba, o usa dash. Puedes aterrizar encima de las tarjetas.</p>
-            </div>
+            </details>
             <fieldset className={styles.escapeChoice}><legend>Tu recorrido</legend>
               {(['campana', 'infinito'] as const).map((value) => <button type="button" key={value} aria-pressed={gameMode === value} onClick={() => chooseGameMode(value)}>{value === 'campana' ? 'Campaña · 4 actos' : 'Infinito · tu récord'}</button>)}
             </fieldset>
@@ -162,7 +181,7 @@ function EscapeExperience({ onClose }: { onClose: () => void }) {
               {(['facil', 'normal'] as const).map((value) => <button type="button" key={value} aria-pressed={mode === value} onClick={() => chooseMode(value)}>{value === 'facil' ? 'Fácil · vida y escudo' : 'Normal · un intento'}</button>)}
             </fieldset>
             <label className={styles.escapeEffects}><input type="checkbox" checked={lowEffects}
-              onChange={(event) => { setLowEffects(event.target.checked); gameStorage.setItem('latech-escape-low-effects', String(event.target.checked)); }} /> Efectos suaves · sin destellos ni sacudidas</label>
+              onChange={(event) => { setLowEffects(event.target.checked); gameStorage.setItem('latech-escape-low-effects', String(event.target.checked)); }} /> Evitar destellos y sacudidas</label>
             <button type="button" className={styles.primaryButton} onClick={() => start()}><Play size={17} /> Jugar</button>
             {gameMode === 'campana' && checkpoint > 0 && <button type="button" className={styles.secondaryButton} onClick={() => start(true)}>Continuar acto {checkpoint + 1} · entrenamiento</button>}
             <p className={styles.escapeFine}>Sin registro. El sonido empieza desactivado. Tú decides si publicas tu puntuación.</p>

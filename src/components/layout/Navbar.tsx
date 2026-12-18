@@ -17,6 +17,7 @@ const NAV = [
   { href: '/blog', label: 'Ideas' },
   { href: '/lab', label: 'Laboratorio' },
   { href: '/contacto', label: 'Contacto' },
+  { href: '/distrito', label: 'Distrito 3D' },
 ];
 
 const PRIMARY_NAV = [NAV[1], NAV[2], NAV[3], NAV[5]];
@@ -108,7 +109,7 @@ export default function Navbar() {
               </Link>
             ))}
             <Link href="/empleo" onClick={close} aria-current={active('/empleo') ? 'page' : undefined}>
-              <span className={styles.linkNumber} aria-hidden="true">08</span><span>Trabaja con nosotros</span><ArrowUpRight size={19} aria-hidden="true" />
+              <span className={styles.linkNumber} aria-hidden="true">09</span><span>Trabaja con nosotros</span><ArrowUpRight size={19} aria-hidden="true" />
             </Link>
           </nav>
           <div className={styles.panelFooter}>

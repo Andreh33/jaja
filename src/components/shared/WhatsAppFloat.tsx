@@ -3,12 +3,13 @@
 import { motion, AnimatePresence } from 'framer-motion';
 import { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
-import { whatsappLink } from '@/lib/stripe-links';
+import {useContactIntent} from './useContactIntent';
 
 export default function WhatsAppFloat() {
   const [show, setShow] = useState(false);
   const pathname = usePathname();
-  const hide = pathname?.startsWith('/admin') || pathname?.startsWith('/dashboard') || pathname?.startsWith('/lab') || pathname === '/briefing' || pathname === '/contacto' || pathname?.startsWith('/mando');
+  const contact = useContactIntent(pathname);
+  const hide = /^\/(propuesta|distrito|sala|cursos|demo|vista-local)(?:\/|$)/.test(pathname) || pathname?.startsWith('/admin') || pathname?.startsWith('/dashboard') || pathname?.startsWith('/lab') || pathname === '/briefing' || pathname === '/contacto' || pathname?.startsWith('/mando');
 
   useEffect(() => {
     const t = setTimeout(() => setShow(true), 2200);
@@ -24,7 +25,7 @@ export default function WhatsAppFloat() {
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.95 }}
           transition={{ type: 'spring', stiffness: 220, damping: 26 }}
-          href={whatsappLink('Hola, me gustaría saber más sobre Latech')}
+          href={contact}
           target="_blank"
           rel="noreferrer"
           aria-label="Contacto por WhatsApp"

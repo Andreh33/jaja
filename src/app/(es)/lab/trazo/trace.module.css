@@ -8,45 +8,45 @@
 .experience { display: grid; gap: 20px; }
 .steps { display: flex; justify-content: space-between; border-top: 1px solid var(--border-strong); padding: 17px 0 0; color: var(--text-secondary); font-size: 12px; }
 .steps [aria-current='step'] { color: #c5eaff; }
-.editor, .player { border: 1px solid var(--border-strong); border-radius: 26px; background: #100a1c; overflow: hidden; }
+.editor, .player { border: 1px solid var(--border-strong); border-radius: 26px; background: #0a1a24; overflow: hidden; }
 .editor { padding: 28px; display: flex; flex-direction: column; gap: 23px; }
 .editorTitle { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .editorTitle h2 { margin-top: 6px; font-family: var(--font-syne), sans-serif; font-weight: 700; font-size: 28px; letter-spacing: -.035em; }
 .drawingArea { position: relative; border: 1px dashed rgba(147,197,253,.3); border-radius: 18px; background-color: #06101e; background-image: radial-gradient(rgba(147,197,253,.18) 1px, transparent 1px); background-size: 24px 24px; }
 .drawCanvas { display: block; width: 100%; height: 280px; touch-action: none; cursor: crosshair; }
-.drawHint { position: absolute; inset: 0; pointer-events: none; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 15px; padding: 20px; color: #bdafd0; text-align: center; font-size: 18px; }
-.drawHint span { color: #9988ad; font-size: 12px; }
+.drawHint { position: absolute; inset: 0; pointer-events: none; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 15px; padding: 20px; color: #adc9d5; text-align: center; font-size: 18px; }
+.drawHint span { color: #89adbc; font-size: 12px; }
 .presets { display: flex; align-items: center; justify-content: space-between; gap: 15px; font-size: 12px; color: var(--text-secondary); }
 .presets > div { display: flex; flex-wrap: wrap; gap: 8px; }
 .primary, .secondary, .smallButton { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: 999px; min-height: 46px; padding: 11px 21px; font-size: 12px; font-weight: 600; }
-.primary { color: #fff; background: #2563eb; border: 1px solid #a78bfa; }
-.secondary { color: #e4d9f8; background: #1c112e; border: 1px solid var(--border-strong); }
-.smallButton { color: #c8bddb; border: 1px solid var(--border-strong); padding: 8px 12px; min-height: 40px; font-size: 11px; }
+.primary { color: #032030; background: #7edeed; border: 1px solid #8cf1fc; }
+.secondary { color: #e2f6ff; background: #0f2835; border: 1px solid var(--border-strong); }
+.smallButton { color: #c4dbe8; border: 1px solid var(--border-strong); padding: 8px 12px; min-height: 40px; font-size: 11px; }
 .experience button:disabled { opacity: .45; cursor: default; }
 .experience button:focus-visible, .experience a:focus-visible, .experience canvas:focus-visible, .experience input:focus-visible { outline: 2px solid #bfdbfe; outline-offset: 3px; }
 .gameHeader { padding: 17px 22px; display: flex; align-items: center; justify-content: space-between; gap: 15px; font-size: 13px; }
 .gameHeader > span > span { color: #67c4ff; margin-left: 8px; }
 .scene { position: relative; height: 400px; }
 .gameCanvas { display: block; width: 100%; height: 100%; touch-action: none; }
-.gameOverlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 17px; padding: 25px; overflow-y: auto; text-align: center; background: rgba(8,5,16,.86); }
+.gameOverlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 17px; padding: 25px; overflow-y: auto; text-align: center; background: rgba(3,14,22,.86); }
 .gameOverlay h2 { font-family: var(--font-syne), sans-serif; font-size: clamp(27px, 5vw, 42px); font-weight: 700; line-height: 1.1; letter-spacing: -.045em; }
-.gameOverlay p { max-width: 440px; color: #c8bddb; font-size: 13px; line-height: 1.6; }
-.progress { padding: 14px 22px 0; display: flex; align-items: center; gap: 10px; color: #ab9bbe; font-size: 10px; }
-.progress progress { width: 100%; height: 5px; appearance: none; border: 0; background: #312044; border-radius: 99px; overflow: hidden; }
-.progress progress::-webkit-progress-bar { background: #312044; }
-.progress progress::-webkit-progress-value { background: #a78bfa; }
-.progress progress::-moz-progress-bar { background: #a78bfa; }
+.gameOverlay p { max-width: 440px; color: #c4dbe8; font-size: 13px; line-height: 1.6; }
+.progress { padding: 14px 22px 0; display: flex; align-items: center; gap: 10px; color: #91b2c4; font-size: 10px; }
+.progress progress { width: 100%; height: 5px; appearance: none; border: 0; background: #244753; border-radius: 99px; overflow: hidden; }
+.progress progress::-webkit-progress-bar { background: #244753; }
+.progress progress::-webkit-progress-value { background: #8cf1fc; }
+.progress progress::-moz-progress-bar { background: #8cf1fc; }
 .gameControls { padding: 16px 22px 9px; display: flex; gap: 10px; }
 .gameControls > button:first-child { flex: 1; }
 .gameControls .primary > span { font-weight: 400; font-size: 10px; opacity: .8; }
-.fine { padding: 0 22px 18px; color: #ab9bbe; font-size: 10px; line-height: 1.5; }
+.fine { padding: 0 22px 18px; color: #91b2c4; font-size: 10px; line-height: 1.5; }
 .shareActions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 8px 0; }
 .shareActions > div { flex: 1; min-width: 230px; }
 .shareActions h3, .explanation h3 { font-family: var(--font-syne), sans-serif; font-weight: 700; font-size: 19px; }
 .shareActions p { margin-top: 5px; color: var(--text-secondary); font-size: 12px; line-height: 1.6; }
-.shareLink { display: grid; gap: 8px; color: #c8bddb; font-size: 12px; }
-.shareLink input { width: 100%; min-width: 0; border: 1px solid var(--border-strong); border-radius: 10px; padding: 12px; background: #06101e; color: #e4d9f8; font-size: 14px; }
-.status { min-height: 40px; color: #c8bddb; font-size: 12px; line-height: 1.6; }
+.shareLink { display: grid; gap: 8px; color: #c4dbe8; font-size: 12px; }
+.shareLink input { width: 100%; min-width: 0; border: 1px solid var(--border-strong); border-radius: 10px; padding: 12px; background: #06101e; color: #e2f6ff; font-size: 14px; }
+.status { min-height: 40px; color: #c4dbe8; font-size: 12px; line-height: 1.6; }
 .explanation { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; border-top: 1px solid var(--border-strong); padding: 34px 0; }
 .explanation p { margin-top: 10px; color: var(--text-secondary); font-size: 13px; line-height: 1.75; }
 .project { display: flex; align-items: center; justify-content: space-between; gap: 20px; border-top: 1px solid var(--border-strong); padding: 24px 0; font-family: var(--font-syne), sans-serif; font-size: 21px; }
@@ -73,3 +73,7 @@
 }
 .primary, .secondary, .smallButton { transition: transform 160ms cubic-bezier(.23,1,.32,1), background-color 160ms ease-out; }
 .primary:active, .secondary:active, .smallButton:active { transform: scale(.97); }
+.primary,.secondary,.smallButton{touch-action:manipulation;cursor:pointer}
+@media (max-width:380px){.shareActions{gap:7px}.shareActions button{font-size:11px;padding-inline:12px}.gameControls button{font-size:12px}.gameControls .primary>span{display:none}}
+.experience button{touch-action:manipulation;}
+

@@ -1,3 +1,6 @@
+import {portfolioLanguage} from './portfolio-language';
+import {selectedWork} from '@/lib/project-selection';
+import {stories} from '@/lib/project-stories';
 import Link from 'next/link';
 import Image from 'next/image';
 import { ArrowUpRight, MessageCircle } from 'lucide-react';
@@ -18,7 +21,7 @@ function Languages({ locale, page, expanded = false }: { locale: Locale; page: R
 }
 function Action({ locale, subject, secondary = false }: { locale: Locale; subject?: string; secondary?: boolean }) {
   const d = dictionaries[locale];
-  const message = `${text(d, 'whatsappMessage')}${subject ? `\n\n${subject}` : ''}`;
+  const message = `${portfolioLanguage(locale).greeting}${subject ? `\n\n${subject}` : ''}`;
   return <a className={secondary ? 'intl-action intl-action-secondary' : 'intl-action'} href={whatsappLink(message)} target="_blank" rel="noreferrer"><MessageCircle size={18} aria-hidden="true" />{text(d, 'whatsapp')}<ArrowUpRight size={17} aria-hidden="true" /></a>;
 }
 function ArticleList({ locale, articles }: { locale: Locale; articles: InternationalArticle[] }) {
@@ -31,9 +34,10 @@ function Services({ locale }: { locale: Locale }) {
 }
 function Projects({ locale }: { locale: Locale }) {
   const d = dictionaries[locale];
-  return <div className="intl-projects">{projects.map(p => {
+  const writing=portfolioLanguage(locale);
+  return <div className="intl-projects">{[...projects].reverse().map(p => {
     const copy = d.projectCopy?.[p.id];
-    return <article key={p.id}><a href={p.url} target="_blank" rel="noreferrer" aria-label={`${p.name} · ${p.domain}`}><div className="intl-project-image"><Image src={p.image} alt={p.name} width={960} height={640} sizes="(max-width: 600px) 100vw, (max-width: 1000px) 50vw, 33vw" /></div><div className="intl-project-caption"><h3>{p.name}<ArrowUpRight size={19} aria-hidden="true" /></h3><span>{copy?.sector ?? p.domain}</span></div></a>{copy && <p>{copy.summary}</p>}</article>;
+    return <article key={p.id}><a href={p.url} target="_blank" rel="noreferrer" aria-label={`${p.name} · ${p.domain}`}><div className="intl-project-image"><Image src={p.image} alt={p.name} width={960} height={640} sizes="(max-width: 600px) 100vw, (max-width: 1000px) 50vw, 33vw" /></div><div className="intl-project-caption"><h3>{p.name}<ArrowUpRight size={19} aria-hidden="true" /></h3><span>{copy?.sector ?? p.domain}</span></div></a>{copy && <p>{copy.summary}</p>}<a className="intl-project-link" href={whatsappLink(writing.reference.replace('{name}',p.name))} target="_blank" rel="noreferrer" aria-label={writing.discuss+' · '+p.name}><MessageCircle size={16}/> {writing.discuss}</a></article>;
   })}</div>;
 }
 function SearchSection({ d }: { d: Dictionary }) {
@@ -57,7 +61,7 @@ export default function InternationalPage({ locale, page }: { locale: Locale; pa
   const relevantService: PageKey = page.article?.id === 'online-store' ? 'shop' : page.article?.id === 'ai-automation' ? 'ai' : 'web';
   const schema = page.article ? {
     '@context': 'https://schema.org', '@type': 'BlogPosting', '@id': `${url}#article`, headline: page.article.title, description: page.article.description, inLanguage: htmlLanguage(locale), url, datePublished: articleDate(locale, page.article.id), dateModified: INTERNATIONAL_UPDATE_DATE, author: ORG_REF, publisher: ORG_REF, image: `${SITE}${locale === 'es' ? '' : `/${locale}`}/opengraph-image`, mainEntityOfPage: url,
-  } : { '@context': 'https://schema.org', '@type': service ? 'Service' : 'WebPage', '@id': `${url}#${service ? 'service' : 'page'}`, name: title, description: intro, inLanguage: htmlLanguage(locale), url, ...(service ? { provider: ORG_REF, serviceType: service.title, availableChannel: { '@type': 'ServiceChannel', serviceUrl: pagePath(locale, 'contact') } } : { about: { '@id': ORG_ID } }) };
+  } : { '@context': 'https://schema.org', '@type': service ? 'Service' : 'WebPage', '@id': `${url}#${service ? 'service' : 'page'}`, name: title, description: intro, inLanguage: htmlLanguage(locale), url, ...(service ? { provider: ORG_REF, serviceType: service.title, availableChannel: { '@type': 'ServiceChannel', serviceUrl: SITE+pagePath(locale, 'contact') } } : { about: { '@id': ORG_ID } }) };
   return <>
     <JsonLd data={schema} />
     <JsonLd data={{ '@context': 'https://schema.org', ...ORG_REF, address: { '@type': 'PostalAddress', addressLocality: 'Puebla de la Calzada', addressRegion: 'Badajoz', addressCountry: 'ES' }, telephone: '+34684739091' }} />
@@ -70,19 +74,19 @@ export default function InternationalPage({ locale, page }: { locale: Locale; pa
         {!page.article && <p className="intl-lead">{intro}</p>}
         {page.article && <><p className="intl-lead">{page.article.description}</p><p className="intl-byline">{t('author')} · <time dateTime={articleDate(locale, page.article.id)}>{new Intl.DateTimeFormat(htmlLanguage(locale), { dateStyle: 'long', timeZone: 'Europe/Madrid' }).format(new Date(articleDate(locale, page.article.id)))}</time></p></>}
         {!page.article && <div className="intl-actions"><Action locale={locale} subject={service?.title} />{page.key === 'home' && <Link href={pagePath(locale, 'projects')} className="intl-text-link">{t('projects')} <ArrowUpRight size={17} aria-hidden="true" /></Link>}</div>}
-        </div>{page.key === 'home' && <PortfolioScene projects={projects.filter(p => ['monopatinmonkey', 'colegio-santo-tomas', 'f5-arquitectos'].includes(p.id)).map(p => ({ id: p.id, name: p.name, image: p.image, url: p.url, domain: p.domain }))} label={t('projects')} />}
+        </div>{page.key === 'home' && <PortfolioScene locale={locale} projects={selectedWork('home').map(({id,name,image,url,domain})=>({id,name,image,url,domain,film:stories[id].film,sector:d.projectCopy?.[id]?.sector??domain}))} label={t('projects')} />}
       </section>
 
       {page.key === 'home' && <>
         <section className="intl-section"><div className="intl-two-column"><h2>{t('services')}</h2><div>{d.home.body.map(p => <p key={p}>{p}</p>)}</div></div><Services locale={locale} /></section>
-        <section className="intl-section"><h2>{t('projects')}</h2><p className="intl-section-intro">{t('projectsIntro')}</p><Projects locale={locale} /></section>
+        <section className="intl-section"><h2>{t('projects')}</h2><p className="intl-section-intro">{portfolioLanguage(locale).intro}</p><Projects locale={locale} /></section>
         <section className="intl-section intl-two-column"><h2>{t('processTitle')}</h2><ol className="intl-process">{d.ui.processSteps.map(step => <li key={step}>{step}</li>)}</ol></section>
         <section className="intl-section"><h2>{t('blog')}</h2><p className="intl-section-intro">{t('articlesIntro')}</p><ArticleList locale={locale} articles={selectGuides(d.articles, 'home')} /><Link className="intl-text-link" href={pagePath(locale, 'blog')}>{t('allArticles')} <ArrowUpRight size={16} aria-hidden="true" /></Link></section>
       </>}
       {page.key === 'services' && <section className="intl-section"><p className="intl-section-intro">{t('serviceIntro')}</p><Services locale={locale} /></section>}
-      {service && <><div className="intl-proof-strip">{projects.slice(0, 3).map(p => <a href={p.url} target="_blank" rel="noreferrer" key={p.id}><Image src={p.image} alt={p.name} width={640} height={400} sizes="(max-width: 600px) 70vw, 30vw" /><span>{p.name}<ArrowUpRight size={16} aria-hidden="true" /></span></a>)}</div><section className="intl-prose intl-section">{service.sections.map(s => <section key={s.title}><h2>{s.title}</h2>{s.paragraphs.map(p => <p key={p}>{p}</p>)}</section>)}<Action locale={locale} subject={service.title} /></section><section className="intl-section"><h2>{t('related')}</h2><ArticleList locale={locale} articles={selectGuides(d.articles, service.id)} /></section></>}
+      {service && <><div className="intl-proof-strip">{selectedWork(service.id).map(p => <a href={p.url} target="_blank" rel="noreferrer" key={p.id}><Image src={p.image} alt={p.name} width={640} height={400} sizes="(max-width: 600px) 70vw, 30vw" /><span>{p.name}<ArrowUpRight size={16} aria-hidden="true" /></span></a>)}</div><section className="intl-prose intl-section">{service.sections.map(s => <section key={s.title}><h2>{s.title}</h2>{s.paragraphs.map(p => <p key={p}>{p}</p>)}</section>)}<Action locale={locale} subject={service.title} /></section><section className="intl-section"><h2>{t('related')}</h2><ArticleList locale={locale} articles={selectGuides(d.articles, service.id)} /></section></>}
       {page.key === 'about' && <section className="intl-section intl-prose">{d.ui.aboutBody.map(p => <p key={p}>{p}</p>)}<Link className="intl-text-link" href={pagePath(locale, 'projects')}>{t('projects')} <ArrowUpRight size={16} aria-hidden="true" /></Link></section>}
-      {page.key === 'projects' && <section className="intl-section"><Projects locale={locale} /></section>}
+      {page.key === 'projects' && <section className="intl-section"><p className="intl-section-intro">{portfolioLanguage(locale).intro}</p><Projects locale={locale} /></section>}
       {page.key === 'contact' && <section className="intl-section intl-two-column"><div><h2>{t('contactDetails')}</h2><p>{t('remote')}</p><p>Calle Puente 3<br />06490 Puebla de la Calzada · Badajoz · {new Intl.DisplayNames([htmlLanguage(locale)], { type: 'region' }).of('ES')}</p></div><address className="intl-contact"><a href="tel:+34684739091">+34 684 73 90 91</a><Action locale={locale} /></address></section>}
       {page.key === 'blog' && <section className="intl-section"><p className="intl-section-intro">{t('articlesIntro')}</p><ArticleList locale={locale} articles={d.articles} /></section>}
       {page.article && <><article className="intl-prose intl-article">{page.article.intro.map(p => <p key={p}>{p}</p>)}{page.article.sections.map(s => <section key={s.title}><h2>{s.title}</h2>{s.paragraphs.map(p => <p key={p}>{p}</p>)}</section>)}<ul>{page.article.checklist.map(item => <li key={item}>{item}</li>)}</ul><p>{page.article.conclusion}</p><div className="intl-article-action"><Link className="intl-text-link" href={pagePath(locale, relevantService)}>{d.services.find(s => s.id === relevantService)!.title} <ArrowUpRight size={16} aria-hidden="true" /></Link><Action locale={locale} subject={`${page.article.title}\n${url}`} /></div><p className="intl-sources"><a href={`https://developers.google.com/search/docs/fundamentals/seo-starter-guide?hl=${contentLanguage(locale)}`} target="_blank" rel="noreferrer">Google Search Central</a> · <a href={`https://web.dev/learn/performance?hl=${contentLanguage(locale)}`} target="_blank" rel="noreferrer">web.dev</a></p></article><section className="intl-section"><h2>{t('related')}</h2><ArticleList locale={locale} articles={related} /></section></>}

@@ -6,7 +6,9 @@ export function measurementPath(pathname: string): string | null {
   if (['admin', 'dashboard', 'api', 'login', 'checkout', 'registro', 'recuperar', 'reset-password', 'cuenta', 'mando', 'pago'].includes(publicParts[0])) return null;
   if (knownInternationalPath(pathname)) return pathname;
   if (/^\/(admin|dashboard|cursos?|login|registro|recuperar|reset-password|checkout|pago|cuenta|mando)(\/|$)/.test(pathname)) return null;
-  const fixed = ['/', '/blog', '/lab', '/briefing', '/contacto', '/proyectos', '/sobre-nosotros', '/tienda', '/tienda/web', '/tienda/online', '/tienda/agente-ia', '/tienda/calculadora', '/cobertura'];
+  if (/^\/(demo|sala|vista-local)(\/|$)/.test(pathname)) return null;
+  if (/^\/proyectos\/[a-z0-9-]+$/.test(pathname)) return pathname;
+  const fixed = ['/distrito', '/propuesta', '/', '/blog', '/lab', '/briefing', '/contacto', '/proyectos', '/sobre-nosotros', '/tienda', '/tienda/web', '/tienda/online', '/tienda/seo', '/tienda/agente-ia', '/tienda/calculadora', '/cobertura'];
   if (fixed.includes(pathname)) return pathname;
   if (/^\/blog\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(pathname)) return pathname;
   if (pathname.startsWith('/blog/')) return '/blog/articulo';

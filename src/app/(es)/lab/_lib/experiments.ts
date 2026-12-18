@@ -37,12 +37,12 @@ export const experiments = [
   },
   {
     slug: 'capo', title: 'Abre el capó', category: 'Explora', number: '05',
-    description: 'Mira un ejemplo de las piezas que dan vida a Latech: páginas, contenido e interacción. Una visita guiada a nuestra forma de construir.',
-    short: 'Lo que hace posible lo que ves.',
+    description: '¿Cómo se anima una medusa con código? Cambia el impulso, la resistencia del agua y el pulso de una de las protagonistas del juego El fantasma de ayer.',
+    short: 'Entra en la animación de una medusa y modifica cómo nada.',
     action: 'Abrir el capó',
-    controls: ['Abre el ejemplo y recorre las piezas de la página.', 'En una pantalla pequeña puedes desplazar el código horizontalmente.', 'Cierra con el botón de cierre o con Escape.'],
-    detail: 'Una explicación visual de cómo se conectan el diseño, el contenido y la interacción. El código que aparece es una ilustración simplificada.',
-    privacy: 'El ejemplo no muestra código privado, credenciales ni datos de clientes. No es un inspector en tiempo real ni una prueba de rendimiento.',
+    controls: ['Arrastra la línea naranja de lado a lado o pulsa Cambiar rumbo.', 'Ajusta los tres controles y pulsa Ver nodos para explorar el movimiento de los tentáculos.', 'Cierra con el botón de cierre o con Escape.'],
+    detail: 'La medusa usa el mismo movimiento que en El fantasma de ayer. Bajo los controles verás una versión simplificada de las ecuaciones que la mueven.',
+    privacy: 'Los cambios se aplican en tu dispositivo y desaparecen al cerrar el experimento.',
   },
   {
     slug: 'rayos-x', title: 'Rayos X', category: 'Explora', number: '06',

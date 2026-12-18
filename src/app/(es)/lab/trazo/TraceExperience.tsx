@@ -94,6 +94,19 @@ export default function TraceExperience({ sharedToken }: { sharedToken?: string 
   const drawCanvas = useRef<HTMLCanvasElement>(null);
   const activePointer = useRef<number | null>(null);
   const recordedSharedOpen = useRef(false);
+  const surface=useRef<HTMLDivElement>(null);
+  const previous=useRef(level);
+  useEffect(()=>{
+    if(previous.current===level)return;
+    previous.current=level;
+    const frame=requestAnimationFrame(()=>{
+      if(!surface.current)return;
+      const top=surface.current.getBoundingClientRect().top + window.scrollY - 94;
+      window.scrollTo({top,behavior:'smooth'});
+      surface.current.querySelector<HTMLButtonElement>('button:not([disabled])')?.focus({preventScroll:true});
+    });
+    return ()=>cancelAnimationFrame(frame);
+  },[level]);
   useEffect(() => {
     if (sharedToken && !recordedSharedOpen.current) {
       recordedSharedOpen.current = true;
@@ -158,7 +171,7 @@ export default function TraceExperience({ sharedToken }: { sharedToken?: string 
     }, 'image/png');
   };
 
-  return <div className={styles.experience}>
+  return <div ref={surface} className={styles.experience}>
     <div className={styles.steps} aria-label="Pasos de la experiencia"><span aria-current={!level ? 'step' : undefined}>01 · Traza</span><span aria-current={level && completed === null ? 'step' : undefined}>02 · Juega</span><span aria-current={completed !== null ? 'step' : undefined}>03 · Comparte</span></div>
     {!level ? <section className={styles.editor} aria-labelledby="trace-draw-title">
       <div className={styles.editorTitle}><div><p className={styles.eyebrow}>El lápiz lo tienes tú</p><h2 id="trace-draw-title">Empieza con una línea.</h2></div><button type="button" className={styles.smallButton} disabled={!points.length} onClick={() => { setPoints([]); setMessage('Lienzo preparado. Dibuja una línea de izquierda a derecha.'); }}><RotateCcw size={15} /> Limpiar</button></div>
@@ -169,7 +182,7 @@ export default function TraceExperience({ sharedToken }: { sharedToken?: string 
           onPointerUp={finishPointer} onPointerCancel={finishPointer} onLostPointerCapture={finishPointer} />
         {!points.length && <p className={styles.drawHint}>Tu imaginación, nuestro límite.<span>Traza por aquí →</span></p>}
       </div>
-      <div className={styles.presets}><span>O empieza con una forma:</span><div>{TRACE_PRESETS.map((preset) => <button type="button" className={styles.secondary} key={preset.id} onClick={() => selectPreset(preset.samples)}>{preset.name}</button>)}</div></div>
+      <div className={styles.presets}><span>Elige una forma</span><div>{TRACE_PRESETS.map((preset) => <button type="button" className={styles.secondary} key={preset.id} onClick={() => selectPreset(preset.samples)}>{preset.name}</button>)}</div></div>
       <button type="button" className={styles.primary} disabled={points.length < 2} onClick={create}>Convertir en un mundo <ArrowUpRight size={18} /></button>
     </section> : <>
       <TracePlayer key={level.token} level={level} onEdit={() => { setPoints(level.samples.map((y, i) => ({ x: i / 15, y: y / 31 }))); setLevel(null); setCompleted(null); setMessage('Este es el perfil de tu recorrido. Elige otra forma o dibuja de nuevo.'); }} onComplete={(time) => { setCompleted(time); trackTraceEvent('trace_finish'); }} />

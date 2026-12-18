@@ -106,8 +106,8 @@ export default function CrtTelevision({ children, paused, channel = crtChannel('
         <div className={styles.speaker} aria-hidden="true" />
         <div className={styles.badge} aria-hidden="true"><b>LATECH</b><span>COLOUR / STUDIO</span></div>
         <div className={styles.channels}>
-          <button type="button" onClick={event => { onNavigate('home', event.detail === 0); if (event.detail > 0) tune(); }} aria-label="Canal 01: inicio de Latech Studio" title="Inicio de Latech Studio"><Home size={12} /><span>01</span></button>
-          <button type="button" onClick={event => { onNavigate('projects', event.detail === 0); if (event.detail > 0) tune(); }} aria-label="Canal 02: proyectos de Latech Studio" title="Proyectos en Latech Studio"><FolderOpen size={12} /><span>02</span></button>
+          <button type="button" onClick={event => { onNavigate('home', event.detail === 0); if (event.detail > 0) tune(); }} aria-label="Abrir Latech Studio" title="Inicio de Latech Studio"><Home size={12} /><span>00</span></button>
+          <button type="button" onClick={event => { onNavigate('projects', event.detail === 0); if (event.detail > 0) tune(); }} aria-label="Explorar los proyectos de Studio" title="Proyectos en Latech Studio"><FolderOpen size={12} /><span>PR</span></button>
           <button type="button" onClick={event => onExpand(event.currentTarget)} aria-label="Ampliar la pantalla de la televisión" title="Ampliar la pantalla"><Maximize2 size={12} /><span>AV</span></button>
         </div>
         <div className={styles.powerGroup}>

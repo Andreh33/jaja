@@ -69,7 +69,8 @@ export function createTvRemoteService<TSchema extends Record<string, unknown>>(d
           : request.command === 'previous' ? tvChannelIds[(current - 1 + tvChannelIds.length) % tvChannelIds.length]
           : request.command === 'channel' ? request.channel : row.channel;
         changes.expanded = request.command === 'expand' ? !row.expanded : request.command.startsWith('visit-') ? false : row.expanded;
-        changes.commandVersion = row.commandVersion + 1; changes.lastAction = request.command;
+        // Absolute dial positions survive coalescing and independent serverless polls.
+        changes.commandVersion = row.commandVersion + 1; changes.lastAction = request.command === 'signal-tune' && request.tuning ? `signal-tune:${request.tuning.frequency}:${request.tuning.phase}` : request.command;
         changes.lastCommandAt = now; changes.commandCount = row.commandCount + 1;
       } else if (role === 'host' && request.appliedVersion !== undefined && request.appliedVersion <= row.commandVersion && request.appliedVersion >= row.appliedVersion) {
         if (request.appliedVersion !== row.appliedVersion) changes.appliedVersion = request.appliedVersion;

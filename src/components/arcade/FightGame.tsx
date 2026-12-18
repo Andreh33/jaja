@@ -1,5 +1,6 @@
 'use client';
 import {useEffect,useRef,useState,type MutableRefObject} from 'react';
+import LocalArcadeControls, { useTouchPad } from './LocalArcadeControls';
 import {consumeInput,type RemoteInput} from '@/lib/arcade-peer';
 import {newFightWorld,stepFight,fightComputerInput,FIGHT_FLOOR} from '@/lib/fight-engine';
 import styles from './Arcade.module.css';
@@ -9,10 +10,15 @@ const CROPS=[[50,18,287,352],[408,22,281,352],[790,16,276,322],[40,374,344,342],
 export default function FightGame({remote,pauseSignal=0,onFinished,onRestart,demo=false,pairedSecond=false}:{remote:MutableRefObject<[RemoteInput,RemoteInput]>;pauseSignal?:number;onFinished?:()=>void;onRestart?:()=>void;demo?:boolean;pairedSecond?:boolean}){
   const canvas=useRef<HTMLCanvasElement>(null);const world=useRef(newFightWorld());const keys=useRef<[number,number]>([0,0]);
   const [ready,setReady]=useState(false);const[error,setError]=useState(false);const[paused,setPaused]=useState(false);const pause=useRef(false);
-  const[training,setTraining]=useState(false);const trainingRef=useRef(false);
+  const touch=useTouchPad();
+  const [waiting,setWaiting]=useState(()=>!demo && !pairedSecond && typeof window!=='undefined' && window.matchMedia('(pointer:coarse)').matches);
+  const[training,setTraining]=useState(waiting);const trainingRef=useRef(waiting);
   useEffect(()=>{trainingRef.current=training&&!pairedSecond;},[training,pairedSecond]);
   const[hud,setHud]=useState(()=>({health:[100,100],energy:[35,35],guard:[100,100],wins:[0,0],clock:60,round:1,phase:'intro',winner:null as number|string|null}));
-  useEffect(()=>{pause.current=paused;},[paused]);
+  useEffect(()=>{pause.current=paused||(waiting&&!pairedSecond);},[paused,waiting,pairedSecond]);
+  useEffect(()=>{
+    if(ready&&!demo&&!paused&&(!waiting||pairedSecond))canvas.current?.focus({preventScroll:true});
+  },[ready,demo,paused,waiting,pairedSecond]);
   const previousPause=useRef(pauseSignal);useEffect(()=>{if(previousPause.current!==pauseSignal)setPaused(true);previousPause.current=pauseSignal;},[pauseSignal]);
   useEffect(()=>{if(hud.phase==='complete')onFinished?.();},[hud.phase,onFinished]);
   useEffect(()=>{
@@ -26,7 +32,7 @@ export default function FightGame({remote,pauseSignal=0,onFinished,onRestart,dem
     window.addEventListener('keydown',down);window.addEventListener('keyup',up);window.addEventListener('blur',blur);document.addEventListener('visibilitychange',blur);
     function draw(now:number){
       if(disposed)return;probe(now);const elapsed=Math.min(.05,(now-last)/1000);last=now;const w=world.current;const c=ctx!;
-      if(!pause.current&&!document.hidden){accumulator+=elapsed;while(accumulator>=1/120){const input:[number,number]=[keys.current[0]|consumeInput(remote.current[0],now),keys.current[1]|consumeInput(remote.current[1],now)];if(demo){input[0]=fightComputerInput(w,0);input[1]=fightComputerInput(w,1);}else if(trainingRef.current)input[1]=fightComputerInput(w,1);stepFight(w,input,1/120);accumulator-=1/120;}if(demo&&w.phase==='complete'&&w.time%3<.025)world.current=newFightWorld();}else accumulator=0;
+      if(!pause.current&&!document.hidden){accumulator+=elapsed;while(accumulator>=1/120){const input:[number,number]=[keys.current[0]|touch.read()|consumeInput(remote.current[0],now),keys.current[1]|consumeInput(remote.current[1],now)];if(demo){input[0]=fightComputerInput(w,0);input[1]=fightComputerInput(w,1);}else if(trainingRef.current)input[1]=fightComputerInput(w,1);stepFight(w,input,1/120);accumulator-=1/120;}if(demo&&w.phase==='complete'&&w.time%3<.025)world.current=newFightWorld();}else accumulator=0;
       c.clearRect(0,0,1024,576);c.save();c.translate(Math.sin(w.time*133)*w.shake,Math.cos(w.time*117)*w.shake*.5);
       c.drawImage(stage,0,0,1024,576);c.fillStyle='rgba(2,12,28,.15)';c.fillRect(0,0,1024,576);
       const health=w.fighters[0].health+w.fighters[1].health;if(health<oldHealth&&!demo)playArcadeSound('hit');oldHealth=health;
@@ -60,11 +66,18 @@ export default function FightGame({remote,pauseSignal=0,onFinished,onRestart,dem
     }
     Promise.all([stage.decode(),atlas.decode()]).then(()=>{if(!disposed){recordArcade('fight:ready');setReady(true);last=performance.now();frame=requestAnimationFrame(draw);}}).catch(()=>{if(!disposed){recordArcade('fight:asset-error');setError(true);}});
     return()=>{disposed=true;cancelAnimationFrame(frame);window.removeEventListener('keydown',down);window.removeEventListener('keyup',up);window.removeEventListener('blur',blur);document.removeEventListener('visibilitychange',blur);};
-  },[remote,demo]);
-  return <div className={styles.platform}><canvas ref={canvas} className={styles.canvas} width={1024} height={576} tabIndex={0} aria-label="Neon Clash, lucha para dos. Jugador uno A D W, F puño G patada H bloqueo R especial Q esquiva. Jugador dos flechas, J puño K patada L bloqueo O especial U esquiva. P pausa."/>
+  },[remote,demo,touch]);
+  return <div className={styles.platform} data-portable={demo?undefined:'fight'}><canvas ref={canvas} className={styles.canvas} width={1024} height={576} tabIndex={0} aria-label="Neon Clash, lucha para dos. Jugador uno A D W, F puño G patada H bloqueo R especial Q esquiva. Jugador dos flechas, J puño K patada L bloqueo O especial U esquiva. P pausa."/>
     <div className={styles.fightHud}>{[0,1].map(slot=><div key={slot} className={styles.fighterHud} data-player={slot}><div><b>{slot?training&&!pairedSecond?'EMBER / CPU':'EMBER':'VOLT'}</b><span>{'●'.repeat(hud.wins[slot])}{'○'.repeat(2-hud.wins[slot])}</span></div><progress aria-label={`Salud jugador ${slot+1}`} max={100} value={hud.health[slot]}/><meter aria-label={`Energía jugador ${slot+1}`} min={0} max={100} low={60} high={60} optimum={100} value={hud.energy[slot]}/><small>{hud.energy[slot]>=60?'ESPECIAL LISTO':'CARGANDO ESPECIAL'} · GUARDIA {Math.ceil(hud.guard[slot])}%</small></div>)}<b className={styles.fightClock}>{hud.clock}</b></div>
     <div className={styles.runnerHelp}>J1 · A D W / F G H R · Q ESQUIVA<br/>J2 · FLECHAS / J K L O · U ESQUIVA · ENLAZA PUÑO → PATADA → ESPECIAL</div>
-    <div className={styles.gameActions}><button className={styles.button} disabled={pairedSecond} onClick={()=>{setTraining(p=>!p);canvas.current?.focus();}}>{training&&!pairedSecond?'Rival CPU':'Entrenar con CPU'}</button><button className={styles.button} onClick={()=>setPaused(p=>!p)}>{paused?'Continuar':'Pausa'}</button></div>
+    {!demo && <LocalArcadeControls mode="fight" disabled={!ready||paused||hud.phase==='complete'||(waiting&&!pairedSecond)} input={touch}/>}
+    <div className={styles.gameActions}><button className={styles.button} disabled={pairedSecond} aria-pressed={training&&!pairedSecond} onClick={()=>{setTraining(p=>!p);canvas.current?.focus();}}>{training&&!pairedSecond?'Rival · CPU':'Entrenar con CPU'}</button><button className={styles.button} onClick={()=>setPaused(p=>!p)}>{paused?'Continuar':'Pausa'}</button></div>
+    {ready&&waiting&&!pairedSecond&&!paused&&<div className={styles.gameIntro}>
+      <small>NEON CLASH / JUGADOR 1</small><h3>Tu turno, Volt.</h3>
+      <p>Acércate y encadena un puño y una patada. Con la barra de energía llena, remata con tu especial.</p>
+      <button className={styles.button} onClick={()=>{setTraining(true);setWaiting(false);}}>Jugar contra la CPU</button>
+      <button className={styles.button} onClick={()=>{setTraining(false);setWaiting(false);}}>Practicar sin rival activo</button>
+    </div>}
     {!ready&&<div className={styles.gameIntro}><small>NEON CLASH / DOS JUGADORES</small><h3>{error?'La señal no ha llegado.':'La azotea os espera.'}</h3><p>{error?'Reabre el juego para volver a cargar el escenario.':'Cargando escenario y luchadores…'}</p></div>}
     {(paused||hud.phase==='complete')&&<div className={styles.result}><small>NEON CLASH</small><h3>{paused?'Tiempo muerto.':`${hud.winner===0?'Volt':'Ember'} gana.`}</h3><p>{paused?'La partida espera a los dos jugadores.':`${hud.wins[0]} — ${hud.wins[1]} · Una revancha lo cambia todo.`}</p><button className={styles.button} onClick={()=>{if(!paused){if(onRestart){onRestart();return;}world.current=newFightWorld();}setPaused(false);canvas.current?.focus();}}>{paused?'Continuar combate':'Revancha →'}</button></div>}
   </div>;

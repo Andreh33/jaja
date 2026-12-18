@@ -70,7 +70,7 @@ export default function DrawingBoard() {
   const boardRef = useRef<HTMLCanvasElement | null>(null);
   const operations = useRef<Operation[]>([]);
   const redo = useRef<Operation[]>([]);
-  const [color, setColor] = useState(COLORS[0].value);
+  const [color, setColor] = useState(COLORS[4].value);
   const [size, setSize] = useState(6);
   const [erase, setErase] = useState(false);
   const options = useRef({ color, size, erase });
@@ -100,7 +100,18 @@ export default function DrawingBoard() {
       const view = canvas.getContext('2d')!;
       view.clearRect(0, 0, canvas.width, canvas.height);
       const scale = Math.min(canvas.width / WIDTH, canvas.height / HEIGHT);
-      view.drawImage(board, (canvas.width - WIDTH * scale) / 2, (canvas.height - HEIGHT * scale) / 2, WIDTH * scale, HEIGHT * scale);
+      const left = (canvas.width - WIDTH * scale) / 2;
+      const top = (canvas.height - HEIGHT * scale) / 2;
+      view.fillStyle = '#071621';
+      view.fillRect(left,top,WIDTH*scale,HEIGHT*scale);
+      view.fillStyle = '#40617388';
+      const radius = Math.max(1, scale*2.7);
+      for(let y=50;y<HEIGHT;y+=100)for(let x=50;x<WIDTH;x+=100){
+        view.fillRect(left+x*scale-radius*.5,top+y*scale-radius*.5,radius,radius);
+      }
+      view.strokeStyle='#315265';view.lineWidth=1;
+      view.strokeRect(left,top,WIDTH*scale,HEIGHT*scale);
+      view.drawImage(board,left,top,WIDTH*scale,HEIGHT*scale);
       if (keyboardMode) {
         const x = (canvas.width - WIDTH * scale) / 2 + keyboardPoint.x * scale;
         const y = (canvas.height - HEIGHT * scale) / 2 + keyboardPoint.y * scale;
@@ -158,6 +169,12 @@ export default function DrawingBoard() {
     };
     const down = (event: PointerEvent) => {
       if (pointer !== null || event.button !== 0) return;
+      const bounds=canvas.getBoundingClientRect();
+      if(event.clientX < bounds.left+offsetX || event.clientX > bounds.right-offsetX ||
+         event.clientY < bounds.top+offsetY || event.clientY > bounds.bottom-offsetY){
+        setStatus('Dibuja dentro del recuadro de puntos.');
+        return;
+      }
       if (operations.current.length >= MAX_OPERATIONS) {
         setStatus('El lienzo está lleno. Descárgalo o deshaz trazos antes de continuar.');
         return;
@@ -246,6 +263,8 @@ export default function DrawingBoard() {
     canvas.addEventListener('pointercancel', end);
     canvas.addEventListener('lostpointercapture', end);
     canvas.addEventListener('keydown', key);
+    // A keyboard stroke ends when the pencil loses focus, just like lifting it.
+    canvas.addEventListener('blur', finish);
     return () => {
       finish();
       clearTimeout(saveTimer);
@@ -258,6 +277,7 @@ export default function DrawingBoard() {
       canvas.removeEventListener('pointercancel', end);
       canvas.removeEventListener('lostpointercapture', end);
       canvas.removeEventListener('keydown', key);
+      canvas.removeEventListener('blur', finish);
     };
   }, []);
 
@@ -268,7 +288,7 @@ export default function DrawingBoard() {
     output.width = WIDTH;
     output.height = HEIGHT;
     const ctx = output.getContext('2d')!;
-    ctx.fillStyle = '#0B0716';
+    ctx.fillStyle = '#071621';
     ctx.fillRect(0, 0, WIDTH, HEIGHT);
     ctx.drawImage(board, 0, 0);
     output.toBlob((blob) => {

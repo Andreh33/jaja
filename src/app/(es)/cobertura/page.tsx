@@ -16,7 +16,7 @@ export const metadata: Metadata = {
   // Distinto del title del home para no competir por la misma búsqueda.
   title: 'Cobertura: diseño web y tiendas online por ciudades',
   description:
-    'Elige tu ciudad y tu servicio: diseño web, tienda online o agente de IA en Madrid, Barcelona, Valencia, Sevilla y toda España. En remoto, en 24-48h.',
+    'Elige tu ciudad y tu servicio: diseño web, tienda online o agente de IA en Madrid, Barcelona, Valencia, Sevilla y toda España. Desde Extremadura.',
   alternates: { canonical: `${SITE_URL}/cobertura` },
 };
 
@@ -77,7 +77,7 @@ export default function CoberturaPage() {
               </h1>
               <p className="mt-6 max-w-2xl text-lg leading-relaxed text-white/65">
                 Somos un equipo de Extremadura que diseña webs, tiendas online y agentes de IA en
-                remoto, por videollamada, con entrega en 24-48h y sin permanencia. Elige tu ciudad y
+                remoto, por videollamada y sin permanencia. Elige tu ciudad y
                 tu servicio.
               </p>
             </Reveal>

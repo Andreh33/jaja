@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { INTRO_BOOTSTRAP } from '@/components/effects/intro-bootstrap';
 import { Geist, Geist_Mono } from 'next/font/google';
 import PublicAnalytics from '@/components/shared/PublicAnalytics';
 import '../globals.css';
@@ -48,7 +49,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: 'Latech · Diseño web, tiendas online y agentes IA',
     description:
-      'Webs, tiendas online y agentes de IA para empresas de toda España. Entrega 24-48h. Sin permanencia.',
+      'Webs, tiendas online y agentes de IA para empresas de toda España. Proyectos a medida. Sin permanencia.',
     url: 'https://serviciosonlineweb.com',
     siteName: 'Latech',
     locale: 'es_ES',
@@ -57,7 +58,7 @@ export const metadata: Metadata = {
   twitter: {
     card: 'summary_large_image',
     title: 'Latech · Diseño web, tiendas online y agentes IA',
-    description: 'Webs, tiendas online y agentes de IA para toda España en 24-48h.',
+    description: 'Webs, tiendas online y agentes de IA a medida para toda España.',
   },
   robots: {
     index: true,
@@ -78,7 +79,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       className={`${geist.variable} ${geistMono.variable}`}
       suppressHydrationWarning
     >
-      <head><link rel="preload" href="/fonts/syne/latin.woff2" as="font" type="font/woff2" crossOrigin="anonymous" /></head>
+      <head><script dangerouslySetInnerHTML={{ __html: INTRO_BOOTSTRAP }} /><noscript><style>{`[aria-label="Presentación de Latech"]{display:none!important}`}</style></noscript><link rel="preload" href="/fonts/syne/latin.woff2" as="font" type="font/woff2" crossOrigin="anonymous" /></head>
       <body className="min-h-screen antialiased">
         <JsonLd data={SITE_GRAPH_JSONLD} />
         <ScrollProgress />
@@ -106,3 +107,4 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     </html>
   );
 }
+

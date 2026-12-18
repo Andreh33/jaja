@@ -2,17 +2,18 @@
 
 import { usePathname } from 'next/navigation';
 import { Phone, MessageCircle } from 'lucide-react';
-import { whatsappLink } from '@/lib/stripe-links';
+import {useContactIntent} from './useContactIntent';
 import styles from '../layout/public-mobile.module.css';
 
 /** Focused flows already provide their own actions or fixed summary. */
 const HIDDEN_PREFIXES = [
-  '/admin', '/dashboard', '/cursos', '/login', '/registro', '/recuperar', '/mando',
+  '/propuesta', '/distrito', '/sala', '/demo', '/vista-local', '/admin', '/dashboard', '/cursos', '/login', '/registro', '/recuperar', '/mando',
   '/reset-password', '/lab', '/briefing', '/contacto', '/checkout', '/pago', '/cuenta',
 ];
 
 export default function MobileCtaBar() {
   const pathname = usePathname();
+  const contact = useContactIntent(pathname);
   if (HIDDEN_PREFIXES.some((prefix) => pathname === prefix || pathname?.startsWith(`${prefix}/`))) return null;
 
   return (
@@ -24,7 +25,7 @@ export default function MobileCtaBar() {
         <span>Llamar</span>
       </a>
       <a
-        href={whatsappLink('Hola, quiero información sobre Latech')}
+        href={contact}
         target="_blank"
         rel="noreferrer"
         className={styles.contactWhatsapp}

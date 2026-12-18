@@ -6,13 +6,13 @@ export const TV_OFFLINE_MS = 18_000;
 export const tokenSchema = z.string().regex(/^[a-f0-9]{64}$/);
 const id = z.string().uuid();
 const channel = z.string().max(50).refine(isTvChannel);
-export const remoteCommands = ['next', 'previous', 'channel', 'expand', 'scroll-up', 'scroll-down', 'visit-home', 'visit-projects', 'visit-lab', 'visit-contact'] as const;
+export const remoteCommands = ['next', 'previous', 'channel', 'expand', 'scroll-up', 'scroll-down', 'visit-home', 'visit-projects', 'visit-lab', 'visit-contact', 'signal-open', 'signal-close', 'signal-tune', 'signal-capture', 'signal-reset'] as const;
 export type RemoteCommand = (typeof remoteCommands)[number];
 export const remoteRequestSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('create'), channel, expanded: z.boolean() }).strict(),
   z.object({ action: z.literal('join'), id, invite: tokenSchema, controller: tokenSchema }).strict(),
   z.object({ action: z.literal('poll'), id, role: z.enum(['host', 'controller']), appliedVersion: z.number().int().min(-1).max(1_000_000).optional(), channel: channel.optional(), expanded: z.boolean().optional() }).strict(),
-  z.object({ action: z.literal('command'), id, command: z.enum(remoteCommands), channel: channel.optional() }).strict().refine(value => value.command !== 'channel' || !!value.channel),
+  z.object({ action: z.literal('command'), id, command: z.enum(remoteCommands), channel: channel.optional(), tuning: z.object({ frequency: z.number().int().min(0).max(100), phase: z.number().int().min(0).max(99) }).strict().optional() }).strict().refine(value => (value.command !== 'channel' || !!value.channel) && (value.command === 'signal-tune' ? !!value.tuning : !value.tuning)),
   z.object({ action: z.literal('disconnect'), id, role: z.enum(['host', 'controller']) }).strict(),
 ]);
 export type RemoteRequest = z.infer<typeof remoteRequestSchema>;

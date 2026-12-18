@@ -1,4 +1,5 @@
 'use client';
+import { collections, scenes, type Scene } from '@/lib/showroom';
 import { track } from '@vercel/analytics';
 import { useEffect, useReducer, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, RotateCcw } from 'lucide-react';
@@ -29,6 +30,11 @@ export default function CalculadoraClient() {
   useEffect(() => {
     const restored = loadFromStorage();
     if (restored) rawDispatch({ type: 'HYDRATE', state: restored });
+    const sector=window.location.hash.slice(1) as Scene;
+    if(scenes.includes(sector)){
+      rawDispatch({type:'GOTO',step:1});
+      rawDispatch({type:'SET_CONTACT',patch:{notes:'Vi la demostración de '+collections[sector].title.toLowerCase()+'. Quiero que mis clientes puedan '+collections[sector].ask+'. Necesito valorar esta función aparte.'}});
+    }
     // Browser-only recovery must finish before writing the initial server-rendered defaults.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setHydrated(true);
@@ -58,6 +64,7 @@ export default function CalculadoraClient() {
   const reset = () => { clearStorage(); started.current = false; recordedSteps.current.clear(); shouldFocus.current = true; dispatch({ type: 'RESET' }); setConfirmReset(false); setNotice('Presupuesto reiniciado.'); };
   const cart = buildCart(state);
   return <div ref={workspace} className={styles.workspace}>
+    {state.contact.notes && state.step < 4 && <p className="mb-5 text-sm text-cyan-100 max-w-2xl">{state.contact.notes}</p>}
     <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_340px] xl:gap-12"><div className="min-w-0"><ProgressBar step={state.step} onSelect={goTo} /><section aria-labelledby="quote-step-title" className={`${styles.panel} mt-6 p-5 sm:p-8 lg:p-9`}>
       {state.step === 1 && <StepProject state={state} dispatch={dispatch} />}{state.step === 2 && <StepServices state={state} dispatch={dispatch} />}{state.step === 3 && <StepContent state={state} dispatch={dispatch} />}{state.step === 4 && <StepContact state={state} dispatch={dispatch} />}{state.step === 5 && <StepReview state={state} cart={cart} onEdit={goTo} />}
       <p role="status" className="mt-4 text-sm text-amber-200">{notice}</p>

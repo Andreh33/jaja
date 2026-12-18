@@ -5,8 +5,9 @@ import Image from 'next/image';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { ArrowLeft, ArrowUpRight, Check, Download, Maximize2, Menu, Share2, X } from 'lucide-react';
+import { projects } from '@/lib/projects';
 import { whatsappLink } from '@/lib/stripe-links';
-import { tvProjects as featuredProjects } from '@/lib/tv-channels';
+import { channelNumber, excludedTvProjects, tvProjects as featuredProjects } from '@/lib/tv-channels';
 import { accents, directions, directionLabels, sectors, sectorCopy, studioBrief, studioHash, studioPages, type StudioPage } from './studio-model';
 import type { StudioExperience } from './useStudioExperience';
 import StudioShowcase from './StudioShowcase';
@@ -15,6 +16,7 @@ import styles from './HeroPreview.module.css';
 import TvTeletext from './TvTeletext';
 import TvPhotoScreen from './TvPhotoScreen';
 
+const externalProjects=projects.filter(item=>excludedTvProjects.some(key=>key===item.id)).reverse();
 const StudioGravity = dynamic(() => import('./StudioGravity'), { loading: () => <p className={styles.loading}>Preparando el escenario…</p> });
 const StudioActivate = dynamic(() => import('./StudioActivate'), { loading: () => <p className={styles.loading} role="status">Preparando tu transformación…</p> });
 const services = [
@@ -30,6 +32,7 @@ export default function HeroPreview({ blueprint, expanded = false, active = true
   const { page, project, settings } = studio;
   const [menu, setMenu] = useState(false);
   const [keyboard, setKeyboard] = useState(false);
+  const [trial,setTrial]=useState('');
   const [liked, setLiked] = useState(false);
   const [status, setStatus] = useState('');
   const [exporting, setExporting] = useState(false);
@@ -96,27 +99,34 @@ export default function HeroPreview({ blueprint, expanded = false, active = true
           <p className={styles.copy}>Entra. Cambia las reglas. Pon tu marca aquí.{' '}<br />Esto es una pequeña muestra de lo que podemos crear contigo.</p>
           <div className={styles.actionRow}><button type="button" className={styles.cta} onClick={event => navigate('activate', event.detail === 0)}>Activa Latech <ArrowUpRight size={14} /></button><button type="button" className={styles.textLink} onClick={event => navigate('create', event.detail === 0)}>Hazlo tuyo ↗</button></div>
           <StudioShowcase viewport={viewport} onOpen={openProject} />
-          <div className={styles.sectionTitle}><span>01 / TRABAJO REAL</span><button type="button" onClick={event => navigate('projects', event.detail === 0)}>Ver todos ↗</button></div>
+          <div className={styles.sectionTitle}><span>01 / TRABAJO REAL</span><button type="button" onClick={event => navigate('projects', event.detail === 0)}>Ver canales ↗</button></div>
           {featuredProjects.slice(0, 3).map((item, index) => <button key={item.name} className={styles.projectRow} type="button" onClick={() => openProject(index)}><Image src={item.image} alt="" width={150} height={100} sizes="100px" /><span><small>{item.category}</small><strong>{item.name}</strong></span><ArrowUpRight size={17} /></button>)}
           <button type="button" className={styles.labTeaser} onClick={event => navigate('play', event.detail === 0)}><svg className={styles.labMark} viewBox="0 0 100 100" fill="none" aria-hidden="true" focusable="false"><path d="M50 3v94M3 50h94M17 17l66 66M17 83l66-66" stroke="currentColor" strokeWidth="13" /></svg><span>02 / ENSAYO SIN LÍMITES</span><strong>Aquí, ni la gravedad{' '}<br />es obligatoria.</strong><span>Entra al laboratorio <ArrowUpRight size={16} /></span></button>
           <div className={styles.manifesto}><span>BUEN DISEÑO.</span><span>BUENAS IDEAS.</span><em>CERO INDIFERENCIA.</em></div>
         </>}
         {page === 'projects' && <>
-          {intro(`${featuredProjects.length} PROYECTOS. CAMBIA DE UNIVERSO.`, 'No lo imagines.', 'Míralo.')}
-          <label className={styles.projectSelector}>GUÍA DE PROYECTOS<select aria-label="Elegir proyecto en Studio" value={project} onChange={event => studio.setProject(Number(event.target.value))}>{featuredProjects.map((item,index) => <option key={item.id} value={index}>{String(index + 1).padStart(2, '0')} · {item.name}</option>)}</select></label>
+          {intro(`${featuredProjects.length} PROYECTOS INTERACTIVOS.`, 'No lo imagines.', 'Míralo.')}
+          <label className={styles.projectSelector}>GUÍA DE PROYECTOS<select aria-label="Elegir proyecto en Studio" value={project} onChange={event => studio.setProject(Number(event.target.value))}>{featuredProjects.map((item,index) => <option key={item.id} value={index}>{channelNumber(item.slug)} · {item.name}</option>)}</select></label>
           <div className={styles.projectWorld} data-world={project}>
-            <div className={styles.worldHeading}><span>{String(project + 1).padStart(2, '0')} / {selected.category}</span><strong>{selected.name}</strong><i aria-hidden="true">↗</i></div>
+            <div className={styles.worldHeading}><span>{channelNumber(selected.slug)} / {selected.category}</span><strong>{selected.name}</strong><i aria-hidden="true">↗</i></div>
             <button type="button" className={styles.feature} onClick={() => openProject(project)} aria-label={`Abrir ${selected.name} dentro de Latech Studio`}><Image src={selected.image} alt={`Vista de ${selected.name}`} width={800} height={500} sizes="(max-width: 767px) 350px, 650px" /><span>Explorar aquí <ArrowUpRight size={17} /></span></button>
             <h4>{selected.sector}</h4><p>{selected.description}</p>
             <div className={styles.tags}><span>{selected.location}</span><span>Web interactiva</span></div>
           </div>
-          <p className={styles.copy}>Un mismo cuidado por el detalle. Una dirección distinta para cada negocio.</p>
-          <Link className={styles.textLink} href="/proyectos">El portfolio completo <ArrowUpRight size={13} /></Link>
+          <div className={styles.sectionTitle}><span>EN UNA PESTAÑA NUEVA</span></div>
+          {externalProjects.map(item=><a key={item.id} className={styles.projectRow} href={item.url} title={item.domain} target="_blank" rel="noreferrer">
+            <Image src={item.image} alt="" width={150} height={100} sizes="100px"/>
+            <span><small>{item.sector}</small><strong>{item.name}</strong></span><ArrowUpRight size={17} />
+          </a>)}
+          <Link className={styles.textLink} href="/proyectos">Ver los {projects.length} proyectos <ArrowUpRight size={13} /></Link>
           <button type="button" className={styles.cta} onClick={event => navigate('create', event.detail === 0)}>Ahora imagina tu marca <ArrowUpRight size={13} /></button>
         </>}
         {page === 'activate' && <>
           <div className={styles.activationIntro}>{intro('EL MISMO NEGOCIO. OTRA FORMA DE PRESENTARSE.', 'Activa', 'Latech.')}</div>
-          <StudioActivate state={studio.activation} dispatch={studio.dispatchActivation} active={active && !menu} viewport={viewport} expanded={expanded} onExpand={() => studio.setExpanded(true)} onInterest={() => { studio.setSettings(value => ({ ...value, sector: studio.activation.business === 'restaurant' ? 'Restauración' : studio.activation.business === 'shop' ? 'Comercio' : 'Servicios' })); navigate('contact', true); }} />
+          <StudioActivate state={studio.activation} dispatch={studio.dispatchActivation} active={active && !menu} viewport={viewport} expanded={expanded} onExpand={() => studio.setExpanded(true)} onInterest={() => {
+              const demo=studio.activation;
+              setTrial('Hola, Latech. Me ha interesado '+(demo.business==='restaurant'?'una web con reservas para mi restaurante':demo.business==='shop'?'una tienda con catálogo y carrito':'una web para recibir solicitudes de servicios')+'. ¿Cómo funcionaría en mi negocio?');
+              studio.setSettings(value => ({ ...value, sector: studio.activation.business === 'restaurant' ? 'Restauración' : studio.activation.business === 'shop' ? 'Comercio' : 'Servicios' })); navigate('contact', true); }} />
         </>}
         {page === 'create' && <>
           <div className={styles.creatorIntro}>{intro('UN PUNTO DE PARTIDA PARA TU PROYECTO.', 'Tu marca.', 'Tu estilo.')}<p className={styles.copy}>Ponle nombre y prueba cómo cambia su personalidad. Una idea visual para empezar a hablar, no una web generada.</p></div>
@@ -164,7 +174,7 @@ export default function HeroPreview({ blueprint, expanded = false, active = true
           {intro('DE LA PRUEBA A TU PRÓXIMO PROYECTO.', 'Vamos a', 'hacerlo real.')}
           <p className={styles.copy}>Una marca con personalidad empieza con una buena conversación. Cuéntanos qué quieres crear, para quién y qué debería sentirse al entrar.</p>
           {settings.name && <div className={styles.ideaReceipt}><small>LA IDEA QUE HAS EXPLORADO</small><strong>{settings.name}</strong><span>{settings.sector} · {directionLabels[settings.direction]}</span><button type="button" onClick={event => navigate('create', event.detail === 0)}>Seguir dándole forma ↗</button></div>}
-          <a href={whatsappLink(studioBrief(settings))} className={styles.cta} target="_blank" rel="noopener noreferrer">Contaros mi idea <ArrowUpRight size={14} /></a>
+          <a href={whatsappLink(studio.history.at(-1)==='activate' && trial ? trial : studioBrief(settings))} className={styles.cta} target="_blank" rel="noopener noreferrer">Contaros mi idea <ArrowUpRight size={14} /></a>
           <Link href="/contacto#proyecto" className={styles.textLink}>Prefiero contaros mi proyecto <ArrowUpRight size={13} /></Link>
           <Link href="/contacto" className={styles.textLink}>Ver todas las formas de contacto <ArrowUpRight size={13} /></Link>
           <div className={styles.contactNotes}><p><Check size={14} /> Conversación directa con el equipo.</p><p><Check size={14} /> Alcance y precio claros antes de empezar.</p><p><Check size={14} /> Una dirección propia para tu negocio.</p></div>

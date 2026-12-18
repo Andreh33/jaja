@@ -7,6 +7,8 @@ import { channelNumber, tvChannels } from '@/lib/tv-channels';
 import { remoteFetch, RemoteHttpError, tokenSchema, type RemoteCommand, type RemoteCredentials, type RemoteState } from '@/lib/tv-remote-protocol';
 import TvChannelGuide from './TvChannelGuide';
 import styles from './TvRemote.module.css';
+import SignalRemoteControls from './playground/SignalRemoteControls';
+import type { SignalTuning } from './playground/signal-model';
 
 const storageKey = 'latech-tv-controller-v1';
 type Saved = RemoteCredentials & { invite?: string };
@@ -77,11 +79,11 @@ export default function TvRemoteController() {
     void poll(); return () => { stopped = true; wakePoll.current = null; clearTimeout(timer); abort.abort(); };
   }, [credentials]);
 
-  async function command(action: RemoteCommand, channel?: string) {
+  async function command(action: RemoteCommand, channel?: string, tuning?: SignalTuning) {
     if (!credentials || pending.current) return;
     pending.current = true; setSending(true); setError('');
     try {
-      const result = await remoteFetch({ action: 'command', id: credentials.id, command: action, ...(channel ? { channel } : {}) }, credentials.token);
+      const result = await remoteFetch({ action: 'command', id: credentials.id, command: action, ...(channel ? { channel } : {}), ...(tuning ? { tuning } : {}) }, credentials.token);
       latestVersion.current = result.commandVersion; setState(result); setNetwork(true); awaitingAck.current = true; wakePoll.current?.();
       if (navigator.vibrate) navigator.vibrate(12);
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'No se pudo enviar la señal.'); }
@@ -110,6 +112,7 @@ export default function TvRemoteController() {
       <div className={styles.remoteShortcuts}><button type="button" disabled={disabled} onClick={() => command('channel', 'studio')}><Home size={17} /><span>STUDIO</span></button><button type="button" disabled={disabled} onClick={() => command('expand')}><Expand size={17} /><span>{state?.expanded ? 'REDUCIR' : 'AMPLIAR'}</span></button></div>
       <div className={styles.keypad}>{tvChannels.map(item => <button type="button" key={item.id} disabled={disabled} aria-label={`Canal ${channelNumber(item.id)}: ${item.name}`} aria-pressed={state?.displayedChannel === item.id} onClick={() => command('channel', item.id)}>{channelNumber(item.id)}<small>{item.id === 'studio' ? 'LATECH' : item.name.replace('Monopatín ', '').slice(0, 14)}</small></button>)}</div>
       <TvChannelGuide channel={state?.displayedChannel ?? ''} disabled={disabled} onSelect={id => command('channel', id)} />
+      {state?.paired && <SignalRemoteControls disabled={disabled} send={(action, tuning) => command(action, undefined, tuning)} />}
       <div className={styles.controlLabel}>{state?.expanded ? 'LA PANTALLA / RECORRIDO' : 'LA WEB / RECORRIDO'}</div>
       <div className={styles.scrollPad}><button type="button" disabled={disabled} onClick={() => command('scroll-up')} aria-label="Subir en la web"><ArrowUp size={23} /><span>SUBIR</span></button><button type="button" disabled={disabled} onClick={() => command('scroll-down')} aria-label="Bajar en la web"><ArrowDown size={23} /><span>BAJAR</span></button></div>
       <div className={styles.colorKeys}>{(['visit-home', 'visit-projects', 'visit-lab', 'visit-contact'] as const).map((action, index) => <button type="button" key={action} disabled={disabled} onClick={() => command(action)}><i /><span>{['INICIO', 'TRABAJO', 'JUEGOS', 'HABLEMOS'][index]}</span></button>)}</div>

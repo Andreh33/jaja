@@ -3,7 +3,7 @@ import Link from 'next/link';
 
 import { useId, useState } from 'react';
 import { track } from '@vercel/analytics';
-import { ArrowUpRight, Globe2, ShoppingBag } from 'lucide-react';
+import { ArrowUpRight, Globe2, ShoppingBag, Search, MessagesSquare, Code2, Compass } from 'lucide-react';
 import { whatsappLink } from '@/lib/stripe-links';
 import { projectInquiryMessage, type ProjectInquiry, type ProjectType } from '@/lib/project-inquiry';
 import { measurementPath } from '@/lib/measurement';
@@ -32,7 +32,11 @@ export default function ProjectInquiryForm({ initialType = 'web' }: { initialTyp
     window.open(href, '_blank', 'noopener,noreferrer');
   }}>
     <fieldset className={styles.choices}><legend>¿Qué necesitas?</legend>
-      {([{ value: 'web', label: 'Página web', detail: 'Presenta tu negocio y consigue contactos.', Icon: Globe2 }, { value: 'tienda', label: 'Tienda online', detail: 'Muestra tus productos y vende por internet.', Icon: ShoppingBag }] as const).map(({ value, label, detail, Icon }) => <label key={value} className={styles.choice}>
+      {([{ value: 'web', label: 'Página web', detail: 'Presenta tu negocio y consigue contactos.', Icon: Globe2 }, { value: 'tienda', label: 'Tienda online', detail: 'Muestra tus productos y vende por internet.', Icon: ShoppingBag },
+        { value:'seo', label:'SEO', detail:'Mejora tu presencia en buscadores.', Icon:Search },
+        { value:'ia', label:'Asistente IA', detail:'Atiende consultas y reservas.', Icon:MessagesSquare },
+        { value:'medida',label:'A medida',detail:'Conecta tus herramientas o crea una experiencia.',Icon:Code2 },
+        { value:'otro',label:'Necesito ayuda',detail:'Explícanos el problema que quieres resolver.',Icon:Compass }] as const).map(({ value, label, detail, Icon }) => <label key={value} className={styles.choice}>
         <input type="radio" name={`${id}-project`} value={value} checked={form.type === value} onChange={() => update('type', value)} />
         <span><Icon size={22} aria-hidden="true" /><strong>{label}</strong><small>{detail}</small></span>
       </label>)}

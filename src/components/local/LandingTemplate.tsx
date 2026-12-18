@@ -1,4 +1,8 @@
 import Link from 'next/link';
+import Image from 'next/image';
+import { selectedWork } from '@/lib/project-selection';
+import { casePath } from '@/lib/project-stories';
+import css from './work.module.css';
 import { ArrowRight, MessageCircle, MapPin } from 'lucide-react';
 import AuroraBackground from '@/components/effects/AuroraBackground';
 import MouseGlow from '@/components/effects/MouseGlow';
@@ -36,14 +40,9 @@ const SERVICE_GUIDES: Record<string, { href: string; label: string }[]> = {
   ],
 };
 
-/** Proyectos reales como prueba social en las landing locales. */
-const PROOF_PROJECTS = [
-  { name: 'Zona Sport', detail: 'tienda de deportes con catálogo online (Badajoz)' },
-  { name: 'Panelex', detail: 'web industrial B2B que capta leads en toda España' },
-  { name: 'Toldos Noa', detail: 'servicios con presupuestos por WhatsApp (Madrid y Tarragona)' },
-];
 
 export default function LandingTemplate({ landing }: { landing: LocalLanding }) {
+  const examples = selectedWork(landing.service, landing.citySlug);
   const city = getCity(landing.citySlug)!;
   const path = `/${landing.service}/${landing.citySlug}`;
   const html = renderMarkdown(landing.bodyMarkdown);
@@ -133,25 +132,23 @@ export default function LandingTemplate({ landing }: { landing: LocalLanding }) 
           </div>
         </section>
 
-        <section className="pb-14">
-          <div className="mx-auto max-w-3xl px-6">
-            <div className="rounded-3xl glass p-6 md:p-8">
-              <h2 className="font-display text-2xl" style={{ letterSpacing: '-0.03em', fontWeight: 800 }}>
-                Proyectos reales, no promesas
+        <section className="site-container pb-20">
+          <div>
+            <div>
+              <h2 className="font-display text-3xl text-balance tracking-tight md:text-5xl">
+                {landing.service==='agente-ia'?'Cómo llegan las consultas a un negocio':'Mira cómo lo hemos resuelto'}
               </h2>
-              <ul className="mt-4 space-y-2 text-sm text-white/65">
-                {PROOF_PROJECTS.map((pr) => (
-                  <li key={pr.name}>
-                    <strong className="text-white">{pr.name}</strong> — {pr.detail}
-                  </li>
-                ))}
+              {landing.service==='agente-ia' && <p className="mt-4 text-white/75">Estos trabajos muestran recorridos de contacto y gestión. Podemos estudiar contigo dónde encajaría un asistente.</p>}
+              <ul className={css.strip}>
+                {examples.map((pr) => <li key={pr.id}>
+                  <Link href={casePath(pr)} className={css.item}>
+                    <figure><Image src={pr.image} alt="" fill sizes="(max-width:730px) 90vw, 29vw"/></figure>
+                    <strong>{pr.name}<ArrowRight size={19}/></strong>
+                    <p>{pr.sector} · {pr.location}</p>
+                  </Link>
+                </li>)}
               </ul>
-              <p className="mt-4 text-sm text-white/65">
-                <Link href="/proyectos" className="text-white/80 underline hover:text-white">
-                  Ver todos los proyectos en producción
-                </Link>{' '}
-                y comprueba cómo trabajamos antes de decidir.
-              </p>
+              <Link href="/proyectos#indice" className="text-button mt-5">Ver todos los proyectos ↗</Link>
               {SERVICE_GUIDES[landing.service] && (
                 <div className="mt-5 border-t pt-4 text-sm text-white/55" style={{ borderColor: 'var(--border-subtle)' }}>
                   <span className="text-xs font-semibold uppercase tracking-widest text-white/40">Guías útiles: </span>

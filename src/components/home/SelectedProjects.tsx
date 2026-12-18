@@ -1,67 +1,75 @@
 'use client';
-
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState, type CSSProperties } from 'react';
+import { motion, useScroll, useTransform } from 'framer-motion';
 import Image from 'next/image';
 import Link from 'next/link';
-import { motion, useScroll, useTransform, useMotionValueEvent } from 'framer-motion';
-import { ArrowDown, ArrowUpRight } from 'lucide-react';
-import { projects as allProjects } from '@/lib/projects';
+import { ArrowDown, ArrowUpRight, ArrowRight, Map, Search, X } from 'lucide-react';
+import { projects } from '@/lib/projects';
+import { casePath, stories, concerns, type Concern } from '@/lib/project-stories';
+import District from '@/components/district/District';
 import styles from './SelectedProjects.module.css';
-import { featuredProjects as projects } from './featured-projects';
 
-export default function SelectedProjects() {
-  const ref = useRef<HTMLElement>(null);
-  const [enhanced, setEnhanced] = useState(false);
-  const [active, setActive] = useState(0);
-  const [intro, setIntro] = useState(true);
-  const firstProject = useRef<HTMLAnchorElement>(null);
-  const { scrollYProgress } = useScroll({ target: ref, offset: ['start start', 'end end'] });
-  // Explicit piecewise transforms keep the intro clamped when the viewport resizes.
-  const upper = useTransform(() => `translateX(${-110 * Math.min(1, scrollYProgress.get() / .22)}%)`);
-  const lower = useTransform(() => `translateX(${110 * Math.min(1, scrollYProgress.get() / .22)}%)`);
-  const track = useTransform(() => `translateX(${-160 * Math.max(0, Math.min(1, (scrollYProgress.get() - .2) / .74))}vw)`);
-  const reveal = useTransform(() => { const p = Math.min(1, scrollYProgress.get() / .2); return `perspective(1400px) rotateX(${16 * (1 - p)}deg) scale(${.8 + .2 * p})`; });
-  const line = useTransform(scrollYProgress, [0, 1], ['scaleX(0)', 'scaleX(1)']);
+const ordered=[...projects].reverse();
+const plain=(text:string)=>text.normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
 
-  useEffect(() => {
-    const media = window.matchMedia('(min-width: 900px) and (min-height: 650px)');
-    const sync = () => setEnhanced(media.matches);
-    sync(); media.addEventListener('change', sync);
-    return () => media.removeEventListener('change', sync);
-  }, []);
-  useMotionValueEvent(scrollYProgress, 'change', progress => {
-    setActive(progress < .385 ? 0 : progress < .755 ? 1 : 2);
-    setIntro(progress < .2);
-  });
-
-  function selectProject(index: number, keyboard = false) {
-    const element = ref.current;
-    if (!element) return;
-    const start = element.getBoundingClientRect().top + window.scrollY;
-    window.scrollTo({ top: start + Math.max(0, element.offsetHeight - window.innerHeight) * [.22, .57, .94][index], behavior: keyboard ? 'instant' : 'smooth' });
-  }
-
-  return <><section ref={ref} id="proyectos" className={styles.section} data-enhanced={enhanced} aria-labelledby="work-heading">
-    <div className={styles.sticky}>
-      <div className={styles.topline} inert={enhanced && intro}><div><p className="eyebrow">01 / TRABAJO SELECCIONADO</p><h2 id="work-heading">No lo imagines. <span>Míralo.</span></h2></div><Link href="/proyectos" className="text-button">Todos los proyectos <ArrowUpRight size={17} /></Link></div>
-      <motion.div className={styles.viewport} inert={enhanced && intro} style={{ transform: enhanced ? reveal : 'none' }}>
-        <motion.div className={styles.track} style={{ transform: enhanced ? track : 'none' }}>
-          {projects.map((project, index) => <article key={project.name} className={styles.project}>
-            <a ref={index === 0 ? firstProject : undefined} href={project.url} target="_blank" rel="noopener noreferrer" className={styles.imageLink} tabIndex={enhanced && active !== index ? -1 : 0} aria-label={`Visitar ${project.name} en una pestaña nueva`}>
-              <div className={styles.browserBar}><span><i /><i /><i /></span><span>{new URL(project.url).hostname}</span><ArrowUpRight size={13} /></div>
-              <div className={styles.image}><Image src={project.image} alt={`Web de ${project.name}, proyecto de Latech`} fill sizes="(min-width: 900px) 74vw, 92vw" className="object-cover object-top" /></div>
-              <span className={styles.visit}>Entrar en su mundo <ArrowUpRight size={20} /></span>
-            </a>
-            <div className={styles.caption}><div><p className="eyebrow">0{index + 1} / {project.category}</p><h3>{project.name}<span style={{ color: project.color }}>↗</span></h3></div><div><p>{project.caption}</p><span>{project.detail}</span></div></div>
-          </article>)}
-        </motion.div>
-      </motion.div>
-      {enhanced && <>
-        <div className={styles.controls} inert={intro} aria-label="Seleccionar proyecto destacado">{projects.map((project, index) => <button type="button" key={project.name} onClick={event => selectProject(index, event.detail === 0)} aria-current={active === index ? 'true' : undefined}><span>0{index + 1}</span>{project.name}</button>)}<span className={styles.scrollLabel}>SIGUE EXPLORANDO <ArrowDown size={13} /></span></div>
-        <div className={styles.progress} aria-hidden="true"><motion.div style={{ transform: line }} /></div>
-        <div className={styles.shutters} aria-hidden="true"><motion.div className={styles.upper} style={{ transform: upper }}><span>FUERA</span></motion.div><motion.div className={styles.lower} style={{ transform: lower }}><span>DEL MOLDE<span className={styles.dot}>.</span></span><small>SCROLL PARA ROMPERLO ↘</small></motion.div></div>
-        {intro && <button className={styles.skip} type="button" onClick={event => { const keyboard = event.detail === 0; selectProject(0, keyboard); if (keyboard) { setIntro(false); requestAnimationFrame(() => firstProject.current?.focus({ preventScroll: true })); } }}>Ver los proyectos <ArrowUpRight size={15} /></button>}
-      </>}
+export default function SelectedProjects({catalog=false}:{catalog?:boolean}) {
+  const view=useRef<HTMLDivElement>(null);
+  const {scrollYProgress}=useScroll({target:view,offset:['start end','center center']});
+  const inset=useTransform(scrollYProgress,[0,.86,1],catalog?[0,0,0]:[13,1,0]);
+  const clipPath=useTransform(inset,p=>'inset(0 '+p+'% round '+Math.round(p*1.6)+'px)');
+  const [filter,setFilter]=useState<Concern|'Todos'>('Todos');
+  const [query,setQuery]=useState('');
+  const list=ordered.filter(p=>(filter==='Todos'||stories[p.id].focus.includes(filter))&&plain([p.name,p.sector,p.location,...stories[p.id].focus,stories[p.id].request].join(' ')).includes(plain(query)));
+  const Heading=catalog?'h1':'h2';
+  return <section className={styles.work} data-catalog={catalog} id="proyectos" aria-labelledby="project-title">
+    <div className={styles.intro}>
+      <div>
+        <Heading id="project-title">{catalog?'Proyectos.':'Distrito Latech.'}</Heading>
+        <p>{catalog?'De Montijo a Ciudad Real. Entra en cada local o busca el proyecto por nombre, ciudad o función.':'Una calle hecha con los negocios que nos han abierto sus puertas. Entra donde quieras.'}</p>
+      </div>
+      <div className={styles.shortcuts}>
+        <Link href="/distrito"><Map size={19}/> Recorrer el distrito <ArrowUpRight size={17}/></Link>
+        {catalog ? <a href="#indice">Ver los {projects.length} casos <ArrowDown size={16}/></a>:<Link href="/proyectos#indice">Índice de proyectos <ArrowRight size={16}/></Link>}
+      </div>
     </div>
-  </section><section className={styles.archive} aria-labelledby="all-projects-heading"><div className={styles.archiveHeading}><h2 id="all-projects-heading">Cada negocio, <span>su propio mundo.</span></h2><p>Explora todos nuestros proyectos. Diseño, desarrollo y una identidad que se reconoce.</p></div><div className={styles.archiveGrid}>{allProjects.map(project => <article key={project.id}><a href={project.url} target="_blank" rel="noopener noreferrer"><div className={styles.archiveImage}><Image src={project.image} alt={`Web de ${project.name}`} width={720} height={480} sizes="(max-width: 600px) 90vw, (max-width: 1000px) 45vw, 30vw" /></div><h3>{project.name}<ArrowUpRight size={18} aria-hidden="true" /></h3><p>{project.sector}</p></a></article>)}</div><Link href="/proyectos" className="text-button">Conoce cada proyecto <ArrowUpRight size={17} /></Link></section></>;
+    <div ref={view} className={styles.panorama}>
+      <motion.div style={{clipPath}} className={styles.window}><District compact/></motion.div>
+    </div>
+    <div id="indice" className={styles.index}>
+      {catalog ? <>
+        <div className={styles.head}>
+          <h2>Los trabajos.</h2>
+          <label className={styles.search}><Search size={17}/><input aria-label="Buscar proyectos" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Buscar por nombre o ciudad"/>
+          {query && <button type="button" aria-label="Borrar búsqueda" onClick={()=>setQuery('')}><X size={15}/></button>}</label>
+        </div>
+        <div className={styles.filters} aria-label="Filtrar por función">{(['Todos',...concerns] as const).map(f=><button type="button" key={f} onClick={()=>setFilter(f)} aria-pressed={filter===f}>{f}</button>)}
+          <span aria-live="polite">{list.length} {list.length===1?'proyecto':'proyectos'}</span>
+        </div>
+        {list.length===0 && <button className={styles.reset} onClick={()=>{setFilter('Todos');setQuery('')}}>No hay coincidencias. Volver a ver todos los proyectos.</button>}
+        <div className={styles.collection}>{list.map(project=>{
+          const story=stories[project.id];
+          return <article className={styles.project} key={project.id} style={{'--case-color':story.hue} as CSSProperties}>
+            <Link href={casePath(project)}>
+              <div className={styles.preview}>
+                <Image src={project.image} alt={'Portada de '+project.name} fill sizes="(max-width:740px) 94vw, 46vw"/>
+                <div className={styles.open}><ArrowUpRight size={26}/></div>
+              </div>
+              <div className={styles.name}><h3>{project.name}</h3><span>{project.location}</span></div>
+              <p>{story.lead}</p>
+            </Link>
+            <div className={styles.links}>
+              <Link href={casePath(project)}>Cómo se hizo <ArrowRight size={15}/></Link>
+              <a href={project.url} target="_blank" rel="noreferrer">Visitar web <ArrowUpRight size={14}/></a>
+            </div>
+          </article>;
+        })}</div>
+      </> : <details className={styles.roll}>
+        <summary>Los {projects.length} proyectos <span>Desplegar índice</span></summary>
+        <div>{ordered.map(p=><article key={p.id}>
+          <Link href={casePath(p)}><Image src={p.image} alt="" width={86} height={54} sizes="70px"/><h3>{p.name}</h3></Link>
+          <a href={p.url} aria-label={'Visitar la web de '+p.name} target="_blank" rel="noreferrer"><ArrowUpRight size={19}/></a>
+        </article>)}</div>
+      </details>}
+    </div>
+  </section>;
 }

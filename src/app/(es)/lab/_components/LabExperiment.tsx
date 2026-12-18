@@ -25,12 +25,22 @@ class ExperimentBoundary extends Component<{ children: ReactNode }, { failed: bo
 
 export default function LabExperiment({ kind, action, children }: { kind: ExperimentSlug; action: string; children: ReactNode }) {
   const [active, setActive] = useState(false);
+  const stage = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
   const closer = useRef<HTMLButtonElement>(null);
   const inline = kind === 'runner' || kind === 'lienzo' || kind === 'rank-rush';
-  useEffect(() => { if (active && inline) closer.current?.focus(); }, [active, inline]);
+  useEffect(() => {
+    if (!active || !inline) return;
+    closer.current?.focus({preventScroll:true});
+    const frame=requestAnimationFrame(()=>{
+      if(!stage.current)return;
+      const top=stage.current.getBoundingClientRect().top + window.scrollY - 94;
+      window.scrollTo({top,behavior:'smooth'});
+    });
+    return ()=>cancelAnimationFrame(frame);
+  }, [active, inline]);
   function close() { setActive(false); requestAnimationFrame(() => opener.current?.focus()); }
-  return <div className={styles.experimentStage} data-escape-origin>
+  return <div ref={stage} className={styles.experimentStage} data-escape-origin>
     {(!active || !inline) && <div className={styles.launcher}>{children}<div className={styles.launchControls}><button ref={opener} type="button" className={styles.button} onClick={() => active ? close() : setActive(true)}><Play size={18} aria-hidden />{active ? 'Cerrar experimento' : action}</button><p>Se carga al abrirlo. Tú decides cuándo empezar.</p></div></div>}
     {active && <ExperimentBoundary>
       {inline && <div className={styles.closeRow}><span>{kind === 'rank-rush' ? 'Rank Rush' : kind === 'runner' ? 'Latech Runner' : 'Lienzo libre'}</span><button ref={closer} type="button" onClick={close} className={styles.closeButton}><X size={17} aria-hidden /> Cerrar experimento</button></div>}

@@ -1,5 +1,5 @@
 export const FAQS = [
-  { q: '¿Cuánto tarda en estar lista mi web?', a: 'Entre 24 y 48 horas desde que recibimos toda la información (textos, fotos, logo, datos de contacto). En proyectos más grandes (tiendas con catálogo extenso) puede llegar a 72h.' },
+  { q: '¿Cuánto tarda en estar lista mi web?', a: 'En una web sencilla, la referencia es de 24 a 48 horas una vez aprobados el alcance y todos los materiales. Para tiendas, integraciones o experiencias 3D acordamos un calendario específico.' },
   { q: '¿Hay permanencia?', a: 'No. Nunca. Puedes dejar el servicio cuando quieras. Si te vas, te llevas tu código, tu dominio y todos tus datos sin trabas.' },
   { q: '¿Qué incluye el SEO?', a: 'Estudiamos cómo buscan tus clientes y cómo se presenta tu competencia. Organizamos el contenido y preparamos la web para que los buscadores la entiendan. Es una base para crecer: las posiciones dependen también del contenido, la competencia y el trabajo continuo.' },
   { q: '¿Y el dominio? ¿Hay que comprarlo aparte?', a: 'Te asesoramos en la elección y configuración del dominio. Si ya lo tienes, nosotros lo configuramos. Si no, te ayudamos a comprarlo (suele costar 10-15€/año aparte).' },

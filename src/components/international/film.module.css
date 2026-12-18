@@ -1,0 +1,27 @@
+.player{width:100%;min-width:0;position:relative;animation:open .95s cubic-bezier(.15,.83,.3,1) both}
+.well{position:relative;perspective:1150px;touch-action:pan-y pinch-zoom}
+.strip{position:relative;aspect-ratio:1.24;transform:rotateY(var(--tilt,-3deg)) rotateX(var(--slope,1deg));transition:transform .35s ease-out;box-shadow:0 27px 43px -16px #000b;border-radius:4px;overflow:hidden;background:#07101b}
+.picture{position:absolute;inset:0;animation:cut .68s cubic-bezier(.3,.78,.26,1) both}
+.picture video,.picture img{width:100%;height:100%;display:block;object-fit:cover}
+.picture img{object-position:center top;animation:pan 12s ease-in-out alternate infinite}
+.title{position:absolute;inset:25% 0 0;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;color:white;padding:5.8%;background:linear-gradient(transparent,#020710e5);text-wrap:balance}
+.title span{font-size:clamp(.85rem,1.1vw,1.12rem);line-height:1.35;color:#e3eefa;margin-bottom:.75rem}
+.title a{display:inline-flex;align-items:center;gap:.45em;font:650 clamp(1.63rem,3vw,3.8rem)/1.08 var(--font-syne),sans-serif;letter-spacing:-.055em}
+.title a:hover svg{transform:translate(4px,-4px)}
+.title a svg{flex:none;transition:transform .32s ease-out}
+.pause{position:absolute;top:16px;right:16px;width:44px;height:44px;border:1px solid #fff4;display:grid;place-items:center;background:#10171ecc;color:white;cursor:pointer;border-radius:50%}
+.hair{position:absolute;top:0;bottom:0;left:0;width:1px;box-shadow:-12px 0 65px 8px #fff9;background:#fff;animation:splice .88s ease-out both;pointer-events:none}
+.filmstrip{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-block:1.15rem}
+.filmstrip button{display:flex;align-items:center;justify-content:flex-start;gap:.6rem;min-height:44px;padding:.7rem 0;border-bottom:1px solid #455360;text-align:left;cursor:pointer;font-size:clamp(12px,.91vw,15px);line-height:1.25;color:#a6b0bd;overflow-wrap:anywhere;position:relative}
+.filmstrip button::after{content:'';position:absolute;bottom:-1px;left:0;height:2px;background:#80e7ff;width:100%;transform-origin:left center;transform:scaleX(0);transition:transform .6s cubic-bezier(.18,.85,.25,1)}
+.filmstrip button[aria-pressed=true]::after{transform:scaleX(1)}
+.filmstrip button[aria-pressed=true],.filmstrip button:hover{color:white}
+.filmstrip img{width:clamp(36px,3.6vw,65px);height:auto;aspect-ratio:1.4;object-fit:cover;filter:saturate(.6);opacity:.66}
+.filmstrip button[aria-pressed=true] img,.filmstrip button:hover img{opacity:1;filter:none}
+.talk{display:inline-flex;gap:.6rem;align-items:center;min-height:44px;color:var(--intl-signal);font-size:.92rem;font-weight:550}
+@keyframes open{from{transform:translateY(25px);opacity:0}}
+@keyframes cut{from{clip-path:inset(0 95% 0 0)}to{clip-path:inset(0)}}
+@keyframes splice{from{left:0;opacity:.5}to{left:110%;opacity:0}}
+@keyframes pan{to{transform:scale(1.075)}}
+@media(max-width:1220px){.filmstrip button{flex-direction:column;align-items:stretch}.filmstrip img{width:100%;aspect-ratio:2.7;object-position:top}.filmstrip{align-items:stretch}.title a{font-size:clamp(1.4rem,3.7vw,2.4rem)}}
+@media(max-width:800px){.strip{transform:none;aspect-ratio:1.32}.filmstrip{margin-block:.4rem}.title a{font-size:clamp(1.25rem,6.6vw,2.5rem)}.title span{font-size:.85rem}.pause{top:10px;right:10px}.filmstrip button{font-size:.78rem}.title a svg{width:19px}}
