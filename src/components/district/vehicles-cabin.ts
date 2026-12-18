@@ -1,152 +1,363 @@
 import { CylinderGeometry, DoubleSide, Group, MeshStandardMaterial, SphereGeometry, TorusGeometry } from 'three';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { Coachwork, type XYZ, mix, PI, TAU, cosine, sine, points } from './vehicles-kit';
+import { ovalScript } from './vehicles-markings';
 import { type Measures, type Finishes, carbon, nickel, piano, SIDES, silver } from './vehicles-body';
 
-function stool(c:Coachwork,f:Finishes,golf:boolean,rear:boolean,d:number){
-  const z=(rear?.442:.469)*d;
-  const x=rear?-1.078:-.137;
-  const y=(golf?.908:.986)+(rear?.046:0);
-  const tilt=rear?.197:.213;
-  const leather='#2d3138',fabric=golf?'#464c55':'#454248';
-  const thread=golf?'#b8b6b5':'#a83932';
-  const width=rear?.312:.292;
-  const rise=rear?.494:.623;
-  const point=(u:number,v:number,raise=0):XYZ=>{
-    const col=2*u-1;
-    const rib=.058*Math.pow(Math.abs(col),3);
-    const padding=.015*sine(PI*v);
-    return [x+.088-.5*tilt*(2*v-1)+rib+padding+raise,y+(v-.5)*rise,z+col*width*(1-.18*v)];
+function stool(c: Coachwork, f: Finishes, golf: boolean, rear: boolean, d: number) {
+  const z = (rear ? 0.442 : 0.469) * d;
+  const x = rear ? -1.078 : -0.278;
+  const y = (golf ? 0.908 : 0.986) + (rear ? 0.046 : 0);
+  const tilt = rear ? 0.197 : 0.213;
+  const leather = golf ? '#11151a' : '#17191d',
+    fabric = golf ? '#252529' : '#2e2d31';
+  const thread = golf ? '#b8b6b5' : '#a83932';
+  const width = rear ? 0.312 : 0.292;
+  const rise = rear ? 0.494 : 0.623;
+  const point = (u: number, v: number, raise = 0): XYZ => {
+    const col = 2 * u - 1;
+    const rib = 0.058 * Math.pow(Math.abs(col), 3);
+    const padding = 0.015 * sine(PI * v);
+    return [
+      x + 0.088 - 0.5 * tilt * (2 * v - 1) + rib + padding + raise,
+      y + (v - 0.5) * rise,
+      z + col * width * (1 - 0.18 * v),
+    ];
   };
-  c.mesh(f.dark,new RoundedBoxGeometry(.194,rise,.51,2,.079),[x,y,z],[0,0,tilt],[1,1,1],leather);
-  c.patch(f.dark,8,7,(u,v)=>point(u,v),false,leather);
-  c.patch(f.dark,6,6,(u,v)=>point(.184+u*.631,.051+v*.834,.004),false,fabric);
-  for(const k of SIDES){
-    c.mesh(f.dark,new RoundedBoxGeometry(.211,rise*.873,.097,1,.047),[x+.015,y-.009,z+k*width*.844],[0,0,tilt],[1,1,1],leather);
-    if(!rear)c.line(f.trim,points(6,u=>point(.501+k*.346,.103+u*.793,.012)),.0025,7,false,thread);
+  c.rounded(f.dark, [0.194, rise, 0.51], 2, 0.079, [x, y, z], [0, 0, tilt], leather);
+  c.patch(f.dark, 8, 7, (u, v) => point(u, v), false, leather);
+  c.patch(f.dark, 6, 6, (u, v) => point(0.184 + u * 0.631, 0.051 + v * 0.834, 0.004), false, fabric);
+  for (const k of SIDES) {
+    c.rounded(
+      f.dark,
+      [0.211, rise * 0.873, 0.097],
+      1,
+      0.047,
+      [x + 0.015, y - 0.009, z + k * width * 0.844],
+      [0, 0, tilt],
+      leather,
+    );
+    if (!rear)
+      c.line(
+        f.trim,
+        points(6, (u) => point(0.501 + k * 0.346, 0.103 + u * 0.793, 0.012)),
+        0.0025,
+        7,
+        false,
+        thread,
+      );
   }
-  for(const v of [.201,.348,.51,.685,.82]){
-    c.patch(f.trim,5,1,(u,t)=>point(.184+.631*u,v+.006*t,.005),false,carbon);
+  for (const v of [0.201, 0.348, 0.51, 0.685, 0.82]) {
+    c.patch(f.trim, 5, 1, (u, t) => point(0.184 + 0.631 * u, v + 0.006 * t, 0.005), false, carbon);
   }
-  if(!rear)c.mesh(f.dark,new RoundedBoxGeometry(.584,.168,.573,1,.074),[x+.21,y-.297,z],[0,0,.079],[1,1,1],leather);
-  const headY=rear?y+.351:y+.465;
-  const headX=x-(rear?.069:.129);
-  for(const k of SIDES)c.mesh(f.bright,new CylinderGeometry(.011,.011,.147,8),[headX,headY-.145,z+k*.081],[0,0,tilt],[1,1,1],nickel);
-  c.mesh(f.trim,new RoundedBoxGeometry(.173,rear?.192:.23,.304,2,.068),[headX,headY,z],[0,0,-.039],[1,1,1],leather);
-  if(!rear){
-    const seam=points(22,t=>{
-      const a=TAU*t;
-      const sq=(a:number)=>Math.sign(a)*Math.abs(a)**.534;
-      return [headX+.067,headY+.095*sq(sine(a)),z+.131*sq(cosine(a))];
-    });
-    c.line(f.dark,seam.slice(0,-1),.0025,22,true,'#141921');
-  }
+  if (!rear)
+    c.rounded(f.dark, [0.584, 0.168, 0.573], 1, 0.074, [x + 0.238, y - 0.297, z], [0, 0, 0.079], leather);
+  const headY = rear ? y + 0.338 : y + 0.447;
+  const headX = x - (rear ? 0.069 : 0.129);
+  for (const k of SIDES)
+    c.mesh(
+      f.bright,
+      new CylinderGeometry(0.011, 0.011, 0.147, 8),
+      [headX, headY - 0.145, z + k * 0.081],
+      [0, 0, tilt],
+      [1, 1, 1],
+      nickel,
+    );
+  const pad = (u: number, v: number, extra = 0): XYZ => {
+    const a = TAU * u,
+      t = PI * (v - 0.5);
+    const sq = (b: number) => Math.sign(b) * Math.abs(b) ** 0.531;
+    const dy = sq(sine(t));
+    const dx = sq(cosine(t));
+    return [
+      headX + 0.036 * dy + dx * sq(cosine(a)) * (0.089 + extra),
+      headY + dy * ((rear ? 0.099 : 0.124) + extra),
+      z + dx * sq(sine(a)) * (0.147 + extra) * (1 - 0.085 * dy),
+    ];
+  };
+  c.patch(f.dark, 18, 8, pad, false, leather);
+  if (!rear)
+    for (const d of SIDES) {
+      c.line(
+        f.dark,
+        points(10, (u) => pad(0.5 + d * 0.319, u, 0.0015)),
+        0.0025,
+        10,
+        false,
+        '#222327',
+      );
+      c.line(
+        f.trim,
+        points(10, (u) => pad(0.5 + d * 0.339, u, 0.0017)),
+        0.001,
+        10,
+        false,
+        golf ? '#37383d' : '#731f1c',
+      );
+    }
 }
 
-function screen(c:Coachwork,golf:boolean) {
-  return c.studio.material('vehicle/console/'+golf,()=>{
-    const map=c.studio.texture('veh/console/'+golf,256,144,ctx=>{
-      ctx.fillStyle='#06102b';ctx.fillRect(0,0,256,144);
-      if(golf){
-        for(let i=0;i<6;i++) {
-          ctx.fillStyle=['#0994cb','#2f99a1','#e9922f','#e94632','#1c9587','#2769b5'][i];
-          ctx.fillRect(19+(i%3)*78,13+Math.floor(i/3)*63,64,49);
-          ctx.fillStyle='#f0f3f5';ctx.fillRect(31+(i%3)*78,51+Math.floor(i/3)*63,37,2);
+function screen(c: Coachwork, golf: boolean) {
+  return c.studio.material('vehicle/console/' + golf, () => {
+    const map = c.studio.texture('veh/console/' + golf, 256, 144, (ctx) => {
+      ctx.fillStyle = '#06102b';
+      ctx.fillRect(0, 0, 256, 144);
+      if (golf) {
+        for (let i = 0; i < 6; i++) {
+          ctx.fillStyle = ['#0994cb', '#2f99a1', '#e9922f', '#e94632', '#1c9587', '#2769b5'][i];
+          ctx.fillRect(19 + (i % 3) * 78, 13 + Math.floor(i / 3) * 63, 64, 49);
+          ctx.fillStyle = '#f0f3f5';
+          ctx.fillRect(31 + (i % 3) * 78, 51 + Math.floor(i / 3) * 63, 37, 2);
         }
       } else {
-        const bloom=ctx.createRadialGradient(122,76,5,122,76,116);
-        bloom.addColorStop(0,'#5087dc');bloom.addColorStop(1,'#111a47');
-        ctx.fillStyle=bloom;ctx.fillRect(0,0,256,144);
-        ctx.strokeStyle='#fffded';ctx.lineWidth=3;
-        ctx.beginPath();ctx.ellipse(128,74,63,29,0,0,TAU);ctx.stroke();
-        ctx.fillStyle='#fffded';ctx.font='italic 600 39px Georgia';ctx.textAlign='center';ctx.fillText('Ford',128,85);
+        const bloom = ctx.createRadialGradient(122, 76, 5, 122, 76, 116);
+        bloom.addColorStop(0, '#5087dc');
+        bloom.addColorStop(1, '#111a47');
+        ctx.fillStyle = bloom;
+        ctx.fillRect(0, 0, 256, 144);
+        ctx.strokeStyle = '#fffded';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.ellipse(128, 74, 63, 29, 0, 0, TAU);
+        ctx.stroke();
+        ovalScript(ctx, 128, 74, 114);
       }
     });
-    return new MeshStandardMaterial({map,emissive:'#ffffff',emissiveMap:map,emissiveIntensity:1.04,side:DoubleSide});
+    return new MeshStandardMaterial({
+      map,
+      emissive: '#ffffff',
+      emissiveMap: map,
+      emissiveIntensity: 1.04,
+      side: DoubleSide,
+    });
   });
 }
 
-function dashboard(c:Coachwork,m:Measures,f:Finishes){
-  const {golf}=m;
-  const y=golf?.952:1.007;
-  const top=(z:number)=>y+.046-.041*z*z+.077*Math.exp(-Math.pow((z+.464)*4.91,2));
-  const dash=(u:number,v:number,r=0):XYZ=>{
-    const z=(u-.5)*1.749;
-    return [.475+.06*v+.037*z*z-r,y-.212+v*(top(z)-y+.212),z];
+function dashboard(c: Coachwork, m: Measures, f: Finishes) {
+  const { golf } = m;
+  const y = golf ? 0.952 : 1.007;
+  const top = (z: number) => y + 0.046 - 0.041 * z * z + 0.077 * Math.exp(-Math.pow((z + 0.464) * 4.91, 2));
+  const dash = (u: number, v: number, r = 0): XYZ => {
+    const z = (u - 0.5) * 1.749;
+    return [0.475 + 0.06 * v + 0.037 * z * z - r, y - 0.212 + v * (top(z) - y + 0.212), z];
   };
-  c.patch(f.trim,22,4,(u,v)=>dash(u,v),true,'#20242c');
-  c.patch(f.dark,22,4,(u,v)=>{
-    const start=dash(u,1);
-    return [mix(start[0],1.254,v),start[1]-.028*v,start[2]];
-  },false,'#30353d');
-  c.patch(f.bright,22,1,(u,v)=>dash(u,.582+.042*v,.005),true,'#a4a8a9');
-  for(const k of SIDES){
-    for(let i=0;i<4;i++)c.patch(f.trim,5,1,(u,v)=>dash(.5+k*.387+.08*(u-.5),.628+.067*i+.045*v,.008),true,piano);
-    c.mesh(f.trim,new RoundedBoxGeometry(.081,.182,.098,1,.018),[.497,y+.003,k*.163],[0,0,0],[1,1,1],piano);
-    for(let j=0;j<3;j++){
-      c.line(f.bright,[[.448,y+.058*j-.056,k*.114],[.448,y+.058*j-.056,k*.213]],.005,2,false,nickel);
+  c.patch(f.trim, 22, 4, (u, v) => dash(u, v), true, '#20242c');
+  c.patch(
+    f.dark,
+    22,
+    4,
+    (u, v) => {
+      const start = dash(u, 1);
+      return [mix(start[0], 1.254, v), start[1] - 0.028 * v, start[2]];
+    },
+    false,
+    '#30353d',
+  );
+  c.patch(f.bright, 22, 1, (u, v) => dash(u, 0.582 + 0.042 * v, 0.005), true, '#a4a8a9');
+  for (const k of SIDES) {
+    for (let i = 0; i < 4; i++)
+      c.patch(
+        f.trim,
+        5,
+        1,
+        (u, v) => dash(0.5 + k * 0.387 + 0.08 * (u - 0.5), 0.628 + 0.067 * i + 0.045 * v, 0.008),
+        true,
+        piano,
+      );
+    c.rounded(f.trim, [0.081, 0.182, 0.098], 1, 0.018, [0.497, y + 0.003, k * 0.163], [0, 0, 0], piano);
+    for (let j = 0; j < 3; j++) {
+      c.line(
+        f.bright,
+        [
+          [0.448, y + 0.058 * j - 0.056, k * 0.114],
+          [0.448, y + 0.058 * j - 0.056, k * 0.213],
+        ],
+        0.005,
+        2,
+        false,
+        nickel,
+      );
     }
-    const a=2.21*k;
-    c.mesh(f.bright,new CylinderGeometry(.024,.024,.022,12),[.442,y-.106,k*.119],[0,0,PI/2],[1,1,1],silver);
-    c.mesh(f.trim,new CylinderGeometry(.017,.017,.024,12),[.439,y-.106,k*.119],[0,0,PI/2],[1,1,1],piano);
-    c.line(f.lamp,[[.421,y-.106+.017*sine(a),k*.119+.017*cosine(a)],[.421,y-.106+.011*sine(a),k*.119+.011*cosine(a)]],.0025,1);
+    const a = 2.21 * k;
+    c.mesh(
+      f.bright,
+      new CylinderGeometry(0.024, 0.024, 0.022, 12),
+      [0.442, y - 0.106, k * 0.119],
+      [0, 0, PI / 2],
+      [1, 1, 1],
+      silver,
+    );
+    c.mesh(
+      f.trim,
+      new CylinderGeometry(0.017, 0.017, 0.024, 12),
+      [0.439, y - 0.106, k * 0.119],
+      [0, 0, PI / 2],
+      [1, 1, 1],
+      piano,
+    );
+    c.line(
+      f.lamp,
+      [
+        [0.421, y - 0.106 + 0.017 * sine(a), k * 0.119 + 0.017 * cosine(a)],
+        [0.421, y - 0.106 + 0.011 * sine(a), k * 0.119 + 0.011 * cosine(a)],
+      ],
+      0.0025,
+      1,
+    );
   }
-  for(const d of SIDES){
-    const cx=.519,cy=y-.006,z=-.472+d*.081;
-    c.mesh(f.trim,new CylinderGeometry(.075,.075,.025,20),[cx,cy,z],[0,0,PI/2],[1,1,1],'#132953');
-    c.mesh(f.bright,new TorusGeometry(.075,.005,4,24),[cx-.018,cy,z],[0,PI/2,0],[1,1,1],nickel);
-    for(let i=0;i<12;i++){
-      const a=i/12*TAU;
-      c.patch(f.lamp,1,1,(u,v)=>[cx-.022,cy+(.054+v*.011)*sine(a+.065*u),z+(.054+v*.011)*cosine(a+.065*u)]);
+  for (const d of SIDES) {
+    const cx = 0.519,
+      cy = y - 0.006,
+      z = -0.472 + d * 0.081;
+    c.mesh(
+      f.trim,
+      new CylinderGeometry(0.075, 0.075, 0.025, 20),
+      [cx, cy, z],
+      [0, 0, PI / 2],
+      [1, 1, 1],
+      '#132953',
+    );
+    c.mesh(
+      f.bright,
+      new TorusGeometry(0.075, 0.005, 4, 24),
+      [cx - 0.018, cy, z],
+      [0, PI / 2, 0],
+      [1, 1, 1],
+      nickel,
+    );
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * TAU;
+      c.patch(f.lamp, 1, 1, (u, v) => [
+        cx - 0.022,
+        cy + (0.054 + v * 0.011) * sine(a + 0.065 * u),
+        z + (0.054 + v * 0.011) * cosine(a + 0.065 * u),
+      ]);
     }
-    c.line(f.red,[[cx-.021,cy,z],[cx-.021,cy+.031,z+d*.041]],.003,2);
+    c.line(
+      f.red,
+      [
+        [cx - 0.021, cy, z],
+        [cx - 0.021, cy + 0.031, z + d * 0.041],
+      ],
+      0.003,
+      2,
+    );
   }
-  const screenY=golf?y-.047:y+.091,sx=golf?.414:.471;
-  c.mesh(f.trim,new RoundedBoxGeometry(.047,.151,.277,1,.017),[sx,screenY,0],[0,0,.122],[1,1,1],piano);
-  c.patch(screen(c,golf),2,2,(u,v)=>[sx-.03-(v-.5)*.021,screenY+(v-.5)*.13,(u-.5)*.245]);
-  c.mesh(f.trim,new RoundedBoxGeometry(.754,.205,.28,1,.055),[.07,.57,0],[0,0,.069],[1,1,1],'#292e35');
-  c.mesh(f.bright,new RoundedBoxGeometry(.236,.035,.191,1,.023),[.203,.684,0],[0,0,.068],[1,1,1],nickel);
-  c.mesh(f.trim,new CylinderGeometry(.024,.065,.132,10),[.203,.749,0],[0,0,.155],[1,1,1],piano);
-  c.mesh(f.bright,new SphereGeometry(.041,10,7),[.194,.82,0],[0,0,0],[1,1.3,1],nickel);
+  const screenY = golf ? y - 0.047 : y + 0.091,
+    sx = golf ? 0.414 : 0.471;
+  c.rounded(f.trim, [0.047, 0.151, 0.277], 1, 0.017, [sx, screenY, 0], [0, 0, 0.122], piano);
+  c.patch(screen(c, golf), 2, 2, (u, v) => [
+    sx - 0.03 - (v - 0.5) * 0.021,
+    screenY + (v - 0.5) * 0.13,
+    (u - 0.5) * 0.245,
+  ]);
+  c.rounded(f.trim, [0.754, 0.205, 0.28], 1, 0.055, [0.07, 0.57, 0], [0, 0, 0.069], '#292e35');
+  c.rounded(f.bright, [0.236, 0.035, 0.191], 1, 0.023, [0.203, 0.684, 0], [0, 0, 0.068], nickel);
+  c.mesh(
+    f.trim,
+    new CylinderGeometry(0.024, 0.065, 0.132, 10),
+    [0.203, 0.749, 0],
+    [0, 0, 0.155],
+    [1, 1, 1],
+    piano,
+  );
+  c.mesh(f.bright, new SphereGeometry(0.041, 10, 7), [0.194, 0.82, 0], [0, 0, 0], [1, 1.3, 1], nickel);
 }
 
-function driverControls(c:Coachwork,world:Group,m:Measures,f:Finishes){
-  const y=m.golf?.939:1.018;
-  c.mesh(f.trim,new CylinderGeometry(.059,.068,.271,16),[.442,y-.058,-.47],[0,0,1.291],[1,1,1],carbon);
-  const wheel=new Group();
+function driverControls(c: Coachwork, world: Group, m: Measures, f: Finishes) {
+  const y = m.golf ? 0.931 : 0.997;
+  c.mesh(
+    f.trim,
+    new CylinderGeometry(0.059, 0.068, 0.271, 16),
+    [0.442, y - 0.058, -0.47],
+    [0, 0, 1.291],
+    [1, 1, 1],
+    carbon,
+  );
+  const wheel = new Group();
   world.add(wheel);
-  wheel.name='Dirección';
-  wheel.position.set(.338,y,-.47);
-  wheel.rotation.set(0,0,-.257,'ZXY');
+  wheel.name = 'Dirección';
+  wheel.position.set(0.325, y, -0.47);
+  wheel.rotation.set(0, 0, -0.257, 'ZXY');
   // A separate origin along the column keeps the wheel inside the cockpit while it turns.
-  const path=points(48,u=>[0,Math.max(-.165,sine(TAU*u)*.181),cosine(TAU*u)*.181]);
-  const w=new Coachwork(c.studio,c.prefix+'/steering');
-  w.line(f.trim,path.slice(0,-1),.021,42,true,'#151921');
-  w.mesh(f.trim,new RoundedBoxGeometry(.076,.124,.189,2,.039),[0,0,0],[0,0,0],[1,1,1],'#2d323d');
-  for(const k of SIDES){
-    w.line(f.trim,[[0,.003,k*.082],[0,.004,k*.17]],.023,3,false,carbon);
-    w.line(f.bright,[[0,-.027,k*.077],[0,-.153,k*.051]],.014,4,false,nickel);
+  const path = points(48, (u) => [0, Math.max(-0.165, sine(TAU * u) * 0.181), cosine(TAU * u) * 0.181]);
+  const w = new Coachwork(c.studio, c.prefix + '/steering');
+  w.line(f.trim, path.slice(0, -1), 0.021, 42, true, '#151921');
+  w.rounded(f.trim, [0.076, 0.124, 0.189], 2, 0.039, [0, 0, 0], [0, 0, 0], '#2d323d');
+  for (const k of SIDES) {
+    w.line(
+      f.trim,
+      [
+        [0, 0.003, k * 0.082],
+        [0, 0.004, k * 0.17],
+      ],
+      0.023,
+      3,
+      false,
+      carbon,
+    );
+    w.line(
+      f.bright,
+      [
+        [0, -0.027, k * 0.077],
+        [0, -0.153, k * 0.051],
+      ],
+      0.014,
+      4,
+      false,
+      nickel,
+    );
   }
-  w.mesh(f.bright,new CylinderGeometry(.022,.022,.01,12),[-.039,0,0],[0,0,PI/2],[1,1,m.golf?1:1.86],silver);
+  w.mesh(
+    f.bright,
+    new CylinderGeometry(0.022, 0.022, 0.01, 12),
+    [-0.039, 0, 0],
+    [0, 0, PI / 2],
+    [1, 1, m.golf ? 1 : 1.86],
+    silver,
+  );
   w.finish(wheel);
   return wheel;
 }
 
-export function cabin(c:Coachwork,world:Group,m:Measures,f:Finishes){
-  for(const d of SIDES){
-    stool(c,f,m.golf,false,d);
-    stool(c,f,m.golf,true,d);
-    c.mesh(f.dark,new RoundedBoxGeometry(1.562,.357,.076,1,.035),[0,.754,d*.864],[0,0,0],[1,1,1],carbon);
-    c.line(f.dark,[[-.475,.661,d*.839],[-.449,1.105,d*.907],[-.438,1.432,d*.746]],.022,8,false,carbon);
+export function cabin(c: Coachwork, world: Group, m: Measures, f: Finishes, passenger = false) {
+  for (const d of SIDES) {
+    if (!passenger || d > 0) stool(c, f, m.golf, false, d);
+    stool(c, f, m.golf, true, d);
+    c.rounded(f.dark, [1.562, 0.357, 0.076], 1, 0.035, [0, 0.754, d * 0.864], [0, 0, 0], carbon);
+    c.patch(f.dark, 3, 7, (u, v) => m.cell(-0.518 + 0.119 * u, v, d, -0.021), d < 0, carbon);
+    c.line(
+      f.dark,
+      points(9, (t) => m.cell(-0.453, t, d, -0.047)),
+      0.018,
+      9,
+      false,
+      '#1c1e22',
+    );
   }
-  c.mesh(f.dark,new RoundedBoxGeometry(.249,.395,1.523,1,.094),[-1.137,.836,0],[0,0,.202],[1,1,1],carbon);
-  c.mesh(f.trim,new RoundedBoxGeometry(.15,.168,.258,1,.048),[-1.147,1.249,0],[0,0,0],[1,1,1],'#31343b');
-  dashboard(c,m,f);
-  const mount=m.top(.472,0);
-  const y=mount[1]-.106;
-  c.mesh(f.dark,new RoundedBoxGeometry(.144,.052,.122,1,.012),[.467,mount[1]-.023,0],[0,0,-.487],[1,1,1],piano);
-  c.line(f.trim,[[.483,mount[1]-.024,0],[.368,y,0]],.019,3,false,carbon);
-  c.mesh(f.trim,new RoundedBoxGeometry(.061,.101,.267,2,.027),[.37,y,0],[0,0,0],[1,1,1],carbon);
-  c.mesh(f.bright,new RoundedBoxGeometry(.011,.078,.24,1,.008),[.342,y,0],[0,0,0],[1,1,1],'#7396ae');
-  return driverControls(c,world,m,f);
+  c.rounded(f.dark, [0.249, 0.395, 1.523], 1, 0.094, [-1.137, 0.836, 0], [0, 0, 0.202], carbon);
+  c.rounded(f.dark, [0.15, 0.168, 0.258], 1, 0.048, [-1.147, 1.249, 0], [0, 0, 0], '#13161b');
+  // Replace only the distant dashboard when looking through the driver's eyes.
+  const fascia = new Group();
+  fascia.name = 'Salpicadero';
+  const low = new Coachwork(c.studio, c.prefix + '/dash');
+  dashboard(low, m, f);
+  low.finish(fascia);
+  world.add(fascia);
+  const mount = m.top(0.472, 0);
+  const y = m.golf ? 1.427 : 1.463;
+  c.rounded(f.dark, [0.144, 0.052, 0.122], 1, 0.012, [0.467, mount[1] - 0.023, 0], [0, 0, -0.487], piano);
+  c.line(
+    f.trim,
+    [
+      [0.483, mount[1] - 0.024, 0],
+      [0.367, y, -0.044],
+    ],
+    0.019,
+    3,
+    false,
+    carbon,
+  );
+  c.rounded(f.trim, [0.061, 0.101, 0.267], 2, 0.027, [0.392, y, -0.044], [0, -0.249, 0], carbon);
+  c.rounded(f.bright, [0.011, 0.078, 0.24], 1, 0.008, [0.357, y, -0.044], [0, -0.249, 0], '#7396ae');
+  return driverControls(c, world, m, f);
 }

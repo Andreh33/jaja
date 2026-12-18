@@ -374,3 +374,9 @@ Si una migración futura sale mal, hay dos vías:
 2. **Restore completo** — snapshot de Turso desde el dashboard.
 
 Documentar siempre cualquier nueva migración aquí antes de pushearla.
+
+### 18 de diciembre de 2026 · Academia y experiencias compartidas
+
+Se aplicaron juntas las migraciones aditivas de `docs/curso-r4.sql` y `scripts/sql/latech-sharing.sql` en la base de producción. Se comprobaron los índices únicos antes y después. Las seis tablas nuevas pueden conservarse al volver a una versión anterior. Para comprobar el estado, consultar el esquema y el verificador de índices sin ejecutar un cambio global de esquema.
+
+Se verificaron los 119 recursos de la edición r4 contra las sumas SHA-256 del manifiesto en el almacén privado de la academia. El servidor accede con la identidad del despliegue y `ACADEMIA_STORE_ID`. El material se solicita a través de la ruta autenticada. Mantener el directorio de trabajo de render y las bases de datos de pruebas fuera de Git y de los despliegues.

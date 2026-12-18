@@ -1,125 +1,285 @@
 'use client';
-
+import Projection from './_components/Projection';
+import { changedSession } from './_components/SessionSync';
+import type { Chapter } from '@/lib/curso-series';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { motion } from 'framer-motion';
-import { ArrowRight, GraduationCap } from 'lucide-react';
-import { toast } from 'sonner';
+import { ArrowRight, Play, Eye, EyeOff } from 'lucide-react';
+import { DEMO_PHONE, DEMO_NAME, SAMPLE_NAME } from '@/lib/curso-fixture';
+import css from './classroom.module.css';
 
-export default function CursoLogin() {
+const modes = {
+  login: 'Entrar',
+  register: 'Crear perfil',
+  upgrade: 'Proteger mi perfil',
+  recover: 'Recuperar acceso',
+};
+type Mode = keyof typeof modes;
+export default function CursoLogin({
+  local,
+  lastProfile,
+  chapters,
+  selected,
+  legacy = false,
+}: {
+  local: boolean;
+  legacy?: boolean;
+  lastProfile?: string;
+  chapters: Chapter[];
+  selected: number | null;
+}) {
   const router = useRouter();
+  const [entry, setEntry] = useState(selected);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
+  const [mode, setMode] = useState<Mode>(legacy ? 'upgrade' : 'login');
+  const [password, setPassword] = useState('');
+  const [code, setCode] = useState('');
+  const [see, setSee] = useState(false);
   const [loading, setLoading] = useState(false);
-
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const [error, setError] = useState('');
+  const change = (next: Mode) => {
+    setMode(next);
+    setPassword('');
+    setCode('');
+    setSee(false);
+    setError('');
+  };
+  const submit = async (person: string, number: string, fixture = false) => {
     setLoading(true);
+    setError('');
     try {
       const r = await fetch('/api/cursos/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, phone }),
+        body: JSON.stringify(
+          fixture
+            ? { name: person, phone: number }
+            : {
+                action: mode,
+                phone: number,
+                password,
+                ...(mode === 'recover' ? { code } : {}),
+                ...(mode === 'register' ? { name: person } : {}),
+              },
+        ),
       });
       const data = await r.json();
       if (!r.ok) {
-        toast.error(data.error || 'No se pudo acceder.');
+        setError(data.error || 'No se pudo acceder.');
         return;
       }
-      toast.success(`¡Bienvenido, ${name.trim().split(' ')[0]}!`);
+      setPassword('');
+      setCode('');
+      changedSession();
+      if (entry && local && number === DEMO_PHONE) router.push('/cursos/modulo-' + (entry - 1));
+      else if (selected) router.replace('/cursos');
       router.refresh();
     } catch {
-      toast.error('Error de conexión.');
+      setError('No se pudo conectar. Inténtalo otra vez.');
     } finally {
       setLoading(false);
     }
   };
-
   return (
-    <div className="flex min-h-[calc(100svh-160px)] items-center justify-center">
-      <motion.div
-        initial={{ opacity: 0, y: 16 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5 }}
-        className="w-full max-w-md rounded-3xl glass-strong p-7 md:p-9"
-      >
-        <div
-          className="mb-5 inline-flex h-12 w-12 items-center justify-center rounded-2xl text-white"
-          style={{ background: 'linear-gradient(135deg, #3b82f6 0%, #10B981 100%)' }}
-        >
-          <GraduationCap size={22} />
-        </div>
-        <h1 className="font-display text-3xl text-white" style={{ letterSpacing: '-0.03em', fontWeight: 800 }}>
-          Formación comercial
+    <section className={css.entrance}>
+      <div>
+        <p className={css.indexLine}>Escuela del estudio · Edición 2026</p>
+        <h1 className={css.title}>
+          Formación
+          <br />
+          comercial
         </h1>
-        <p className="mt-2 text-sm text-white/55">
-          Identifícate para empezar el curso. Tu progreso queda guardado con tu teléfono,
-          así puedes continuar desde cualquier dispositivo.
+        <p className={css.lead}>
+          Practica una llamada, prepara un presupuesto y ensaya una demo. En el examen final, un cliente
+          ficticio te planteará cinco decisiones.
         </p>
-
-        <form onSubmit={submit} className="mt-7 space-y-4">
-          <Field label="Nombre y apellidos">
-            <input
-              type="text"
-              required
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Tu nombre"
-              autoComplete="name"
-              className="curso-input"
-            />
-          </Field>
-          <Field label="Teléfono">
-            <input
-              type="tel"
-              required
-              inputMode="tel"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              placeholder="600 11 22 33"
-              autoComplete="tel"
-              className="curso-input"
-            />
-          </Field>
-          <button
-            type="submit"
-            disabled={loading}
-            className="group inline-flex w-full items-center justify-center gap-2 rounded-full px-6 py-3.5 text-sm font-semibold text-white transition-transform active:scale-[0.98] disabled:opacity-60 glow-purple"
-            style={{ background: 'var(--grad-signature)', color: 'var(--on-action)' }}
+        {local && (
+          <div className={css.demo}>
+            <button
+              type="button"
+              className={css.cta}
+              disabled={loading}
+              onClick={() => submit(DEMO_NAME, DEMO_PHONE, true)}
+            >
+              <Play size={16} fill="currentColor" />{' '}
+              {entry ? 'Abrir clase 0' + entry : 'Explorar el curso completo'}
+            </button>
+            {entry && (
+              <button
+                type="button"
+                className={css.textLink}
+                disabled={loading}
+                onClick={() => setEntry(null)}
+              >
+                Ver todo el curso
+              </button>
+            )}
+            {lastProfile && (
+              <button
+                type="button"
+                className={css.textLink}
+                disabled={loading}
+                onClick={() => submit(SAMPLE_NAME, lastProfile, true)}
+              >
+                Continuar mi prueba <ArrowRight size={15} />
+              </button>
+            )}
+            <button
+              type="button"
+              className={css.textLink}
+              disabled={loading}
+              onClick={() => submit(SAMPLE_NAME, '000' + Date.now(), true)}
+            >
+              Empezar desde cero <ArrowRight size={15} />
+            </button>
+            <small>
+              {lastProfile
+                ? 'Para recuperar este alumno tras empezar otra prueba, guarda su número ficticio ' +
+                  lastProfile +
+                  '.'
+                : 'La demo da acceso a las seis clases y al examen. Al empezar desde cero se crea un alumno de prueba en este equipo.'}
+            </small>
+          </div>
+        )}
+        <details className={css.login} open={!local || legacy}>
+          <summary>{legacy ? 'Continúa con tu perfil anterior' : 'Acceso personal'}</summary>
+          <div className={css.tabs} role="group" aria-label="Tipo de acceso">
+            {(['login', 'register', ...(legacy ? ['upgrade'] : [])] as Mode[]).map((key) => (
+              <button
+                type="button"
+                key={key}
+                aria-pressed={mode === key}
+                disabled={loading}
+                onClick={() => change(key)}
+              >
+                {modes[key]}
+              </button>
+            ))}
+          </div>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void submit(name, phone);
+            }}
           >
-            {loading ? 'Entrando…' : 'Empezar el curso'} <ArrowRight size={16} />
-          </button>
-        </form>
-      </motion.div>
-
-      <style jsx>{`
-        .curso-input {
-          width: 100%;
-          height: 50px;
-          padding: 0 14px;
-          border-radius: 14px;
-          background: rgba(3,9,20, 0.5);
-          border: 1px solid var(--border-subtle);
-          color: var(--text-primary);
-          font-size: 16px; /* 16px evita el zoom automático de iOS Safari */
-          transition: all 0.2s;
-        }
-        .curso-input::placeholder { color: rgba(255, 255, 255, 0.3); }
-        .curso-input:focus {
-          outline: none;
-          border-color: var(--brand-400);
-          box-shadow: 0 0 0 3px rgba(59,130,246, 0.18);
-        }
-      `}</style>
-    </div>
-  );
-}
-
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <label className="block">
-      <span className="mb-2 block text-xs font-semibold uppercase tracking-wider text-white/55">{label}</span>
-      {children}
-    </label>
+            {mode === 'upgrade' && (
+              <small>
+                Este navegador conserva una sesión anterior. Confirma el mismo teléfono y elige una contraseña
+                para mantener el acceso a tus clases.
+              </small>
+            )}
+            {mode === 'recover' && (
+              <small>
+                El responsable de formación puede darte un código de un solo uso tras comprobar tu identidad.
+                Tienes 15 minutos para utilizarlo.
+              </small>
+            )}
+            {mode === 'register' && (
+              <label>
+                Nombre y apellidos
+                <input
+                  type="text"
+                  autoComplete="name"
+                  required
+                  maxLength={80}
+                  minLength={2}
+                  placeholder="Como aparecerá en el certificado"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                />
+              </label>
+            )}
+            <label>
+              Teléfono
+              <input
+                type="tel"
+                autoComplete="username"
+                inputMode="tel"
+                required
+                maxLength={30}
+                minLength={7}
+                placeholder="Tu número"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+              />
+            </label>
+            {mode === 'recover' && (
+              <label>
+                Código del responsable
+                <input
+                  type="text"
+                  autoComplete="one-time-code"
+                  autoCapitalize="off"
+                  spellCheck={false}
+                  required
+                  minLength={32}
+                  maxLength={64}
+                  value={code}
+                  onChange={(e) => setCode(e.target.value)}
+                />
+              </label>
+            )}
+            <label>
+              {mode === 'login' ? 'Contraseña' : 'Nueva contraseña'}
+              <span className={css.secret}>
+                <input
+                  type={see ? 'text' : 'password'}
+                  autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                  required
+                  maxLength={72}
+                  minLength={12}
+                  placeholder="Al menos 12 caracteres"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                />
+                <button
+                  type="button"
+                  aria-label={see ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                  onClick={() => setSee(!see)}
+                >
+                  {see ? <EyeOff size={17} /> : <Eye size={17} />}
+                </button>
+              </span>
+            </label>
+            <div className={css.submit}>
+              <button type="submit" className={css.cta} disabled={loading}>
+                {loading ? 'Abriendo…' : modes[mode]} <ArrowRight size={17} />
+              </button>
+              {mode !== 'recover' && (
+                <button
+                  type="button"
+                  className={css.textLink}
+                  disabled={loading}
+                  onClick={() => change('recover')}
+                >
+                  Recuperar acceso
+                </button>
+              )}
+            </div>
+            <small>
+              {local
+                ? 'Solo para datos ficticios. El perfil completo usa 00000002612.'
+                : mode === 'register'
+                  ? 'Tus datos se usan para identificarte en la formación y registrar tus resultados para el equipo responsable.'
+                  : mode === 'login'
+                    ? 'Si ya tenías perfil y aún no has creado tu contraseña, utiliza el navegador anterior o pide un código al responsable.'
+                    : 'Utiliza el teléfono tal como lo registraste, con el mismo prefijo.'}
+            </small>
+          </form>
+        </details>
+        {error && (
+          <p role="alert" className={css.warning}>
+            {error}
+          </p>
+        )}
+      </div>
+      <Projection
+        frames={chapters}
+        start={selected ? selected - 1 : 3}
+        onPick={local ? (order) => setEntry(entry === order + 1 ? null : order + 1) : undefined}
+        selected={entry ? entry - 1 : undefined}
+      />
+    </section>
   );
 }

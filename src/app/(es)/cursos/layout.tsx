@@ -1,26 +1,35 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import Link from 'next/link';
-import AuroraBackground from '@/components/effects/AuroraBackground';
+import { ArrowUpRight } from 'lucide-react';
 import Logo from '@/components/layout/Logo';
+import SessionSync from './_components/SessionSync';
+import css from './classroom.module.css';
 
 export const metadata: Metadata = {
   title: 'Formación comercial',
-  description: 'Curso de formación para el equipo comercial de Latech.',
+  description:
+    'Seis clases para descubrir necesidades, preparar demostraciones y cerrar una propuesta con el equipo de Latech.',
   robots: { index: false, follow: false },
 };
-
 export const dynamic = 'force-dynamic';
 
 export default function CursosLayout({ children }: { children: ReactNode }) {
   return (
-    <main id="main-content" tabIndex={-1} className="relative min-h-screen">
-      <AuroraBackground intensity="subtle" />
-      <header className="relative z-10 mx-auto flex max-w-5xl items-center justify-between px-5 py-5">
-        <Link href="/" aria-label="Latech inicio"><Logo size="sm" /></Link>
-        <Link href="/" className="text-sm text-white/60 transition-colors hover:text-white">← Inicio</Link>
+    <main id="main-content" tabIndex={-1} className={css.academy}>
+      <SessionSync />
+      <header className={css.masthead}>
+        <Link href="/cursos" aria-label="Latech · Formación">
+          <Logo size="sm" />
+        </Link>
+        <Link href="/cursos" className={css.brand}>
+          Formación comercial
+        </Link>
+        <Link href="/">
+          Volver a la web <ArrowUpRight size={16} />
+        </Link>
       </header>
-      <div className="relative z-10 mx-auto w-full max-w-5xl px-5 pb-20">{children}</div>
+      <div className={css.container}>{children}</div>
     </main>
   );
 }

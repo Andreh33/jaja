@@ -47,10 +47,11 @@ export default function TvRemoteHost({ studio, onTune }: { studio: StudioExperie
         const result = await remoteFetch({ action: 'poll', id: credentials!.id, role: 'host', appliedVersion: applied.current, channel: current.teletext?'teletext':current.browsing ? tvProjects[current.project].slug : 'studio', expanded: current.expanded }, credentials!.token, abort.signal);
         if (stopped) return;
         setState(result); setError(''); setNow(Date.now());
-        if (result.paired && !paired.current) { paired.current = true; setLink(''); setQr(''); setOpen(false); }
+        const justPaired = result.paired && !paired.current;
+        if (justPaired) { paired.current = true; setLink(''); setQr(''); setOpen(false); selectRef.current(result.channel); }
         if (result.commandVersion > applied.current) {
           const shownChannel = current.teletext?'teletext':current.browsing ? tvProjects[current.project].slug : 'studio';
-          if (result.channel !== shownChannel) selectRef.current(result.channel);
+          if (!justPaired && (result.channel !== shownChannel || result.lastAction === 'channel')) selectRef.current(result.channel);
           if (result.expanded !== current.expanded) current.setExpanded(result.expanded);
           if (result.lastAction.startsWith('signal-')) {
             const [command, frequency, phase] = result.lastAction.split(':');
@@ -60,7 +61,8 @@ export default function TvRemoteHost({ studio, onTune }: { studio: StudioExperie
           } else if (result.lastAction.startsWith('visit-')) {
             requestAnimationFrame(() => requestAnimationFrame(() => {
               const behavior = 'smooth';
-              const targets: Record<string, string> = { 'visit-home': 'hero-title', 'visit-projects': 'proyectos', 'visit-lab': 'laboratorio', 'visit-contact': 'remote-contact' };
+              if (result.lastAction === 'visit-home') { window.scrollTo({top:0,behavior}); return; }
+              const targets: Record<string, string> = { 'visit-projects': 'proyectos', 'visit-lab': 'laboratorio', 'visit-contact': 'remote-contact' };
               document.getElementById(targets[result.lastAction])?.scrollIntoView({ behavior, block: 'start' });
             }));
           }
@@ -99,13 +101,13 @@ export default function TvRemoteHost({ studio, onTune }: { studio: StudioExperie
       applied.current = 0; paired.current = false; setState(result); setNow(Date.now()); setCredentials({ id: result.id, token: result.token }); setLink(url);
       const QRCode = await import('qrcode');
       const data = await QRCode.toDataURL(url, { errorCorrectionLevel: 'M', margin: 4, width: 520, color: { dark: '#061421', light: '#ffffff' } });
-      if (attempt === generation.current) setQr(data);
+      if (attempt === generation.current && !paired.current) setQr(data);
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'No se pudo crear el mando.'); }
     finally { setBusy(false); }
   }
   const expired = !!state && !state.paired && now >= state.inviteExpiresAt;
   const remaining = state ? Math.max(0, Math.ceil(((state.paired ? state.expiresAt : state.inviteExpiresAt) - now) / 1000)) : 0;
-  return <div className={styles.hostTools}>
+  return <div data-host-tools="" className={styles.hostTools}>
     <SignalPortal />
     <TvChannelGuide channel={channel} onSelect={select} />
     <ArcadeSoundToggle className={styles.guideTrigger}/>

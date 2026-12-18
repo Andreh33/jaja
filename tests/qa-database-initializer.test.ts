@@ -1,8 +1,7 @@
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { databaseTest } from './helpers/sqlite-fixture';
 import { join } from 'node:path';
 import { createClient, type Transaction } from '@libsql/client';
 import { initializeNewQaDatabase, QaInitializationError, type QaTarget } from '../scripts/lib/qa-database-initializer';
@@ -12,11 +11,11 @@ const schemaSql = execFileSync(process.execPath, ['node_modules/drizzle-kit/bin.
 const target: QaTarget = { databaseName: 'latech-qa-evolution', expectedHost: 'latech-qa-evolution-example.turso.io', databaseUrl: 'libsql://latech-qa-evolution-example.turso.io', authToken: 'test-only-not-a-real-token', applyNewQaDatabase: true };
 const seeds = [{ slug: 'public-example', title: 'Artículo público', content: 'Contenido público de prueba.', category: 'Tutoriales' }];
 const rejectsCode = (code: string) => (error: unknown) => error instanceof QaInitializationError && error.code === code;
-function fixture(t: TestContext) {
-  const directory = mkdtempSync(join(tmpdir(), 'latech-qa-init-'));
+const withDatabase = databaseTest(import.meta.url);
+function fixture(t: TestContext, directory: string) {
   const url = `file:${join(directory, 'test.db')}`;
   const probe = createClient({ url });
-  t.after(() => { probe.close(); rmSync(directory, { recursive: true, force: true }); });
+  t.after(() => probe.close());
   return { probe, connect: () => createClient({ url }) };
 }
 
@@ -34,8 +33,8 @@ test('wrong configuration never reaches a database connector', async () => {
   assert.equal(connections, 0);
 });
 
-test('existing tables are rejected even empty; existing orders stay unchanged', async (t) => {
-  const { probe, connect } = fixture(t);
+withDatabase('existing tables are rejected even empty; existing orders stay unchanged', async (t, directory) => {
+  const { probe, connect } = fixture(t,directory);
   await probe.execute('CREATE TABLE users (id TEXT PRIMARY KEY)');
   await assert.rejects(initializeNewQaDatabase(target, schemaSql, seeds, connect), rejectsCode('DATABASE_NOT_EMPTY'));
   await probe.execute('CREATE TABLE orders (id TEXT PRIMARY KEY, amount INTEGER)');
@@ -45,8 +44,8 @@ test('existing tables are rejected even empty; existing orders stay unchanged', 
   assert.deepEqual((await probe.execute("SELECT name FROM sqlite_schema WHERE type='table' ORDER BY name")).rows.map((row) => row.name), ['orders', 'users']);
 });
 
-test('real Drizzle export creates the full schema and public posts without accounts or private data', async (t) => {
-  const { probe, connect } = fixture(t);
+withDatabase('real Drizzle export creates the full schema and public posts without accounts or private data', async (t, directory) => {
+  const { probe, connect } = fixture(t,directory);
   const result = await initializeNewQaDatabase(target, schemaSql, publicQaPosts, connect);
   assert.ok(result.tables > 15);
   assert.equal(result.publicPosts, publicQaPosts.length);
@@ -60,8 +59,8 @@ test('real Drizzle export creates the full schema and public posts without accou
   await assert.rejects(initializeNewQaDatabase(target, schemaSql, seeds, connect), rejectsCode('DATABASE_NOT_EMPTY'));
 });
 
-test('a failure while seeding rolls back the new schema and every inserted row', async (t) => {
-  const { probe, connect } = fixture(t);
+withDatabase('a failure while seeding rolls back the new schema and every inserted row', async (t, directory) => {
+  const { probe, connect } = fixture(t,directory);
   const failingSchema = schemaSql.replace('`content` text NOT NULL', '`content` text NOT NULL CHECK (length(content) = 0)');
   assert.notEqual(failingSchema, schemaSql);
   await assert.rejects(initializeNewQaDatabase(target, failingSchema, seeds, connect), rejectsCode('INITIALIZATION_FAILED'));
@@ -77,8 +76,8 @@ test('transaction-control SQL and duplicate public slugs are rejected before con
   assert.equal(connections, 0);
 });
 
-test('a lost commit response is reported as uncertain and cannot cause a second initialization', async (t) => {
-  const { probe, connect } = fixture(t);
+withDatabase('a lost commit response is reported as uncertain and cannot cause a second initialization', async (t, directory) => {
+  const { probe, connect } = fixture(t,directory);
   const uncertainConnect = () => {
     const client = connect();
     return {

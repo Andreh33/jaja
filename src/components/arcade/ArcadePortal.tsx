@@ -24,11 +24,11 @@ export default function ArcadePortal({ onActiveChange }: { onActiveChange: (acti
     const launch = () => {
       const corners = [...document.querySelectorAll<HTMLElement>('[data-crt-corner]')];
       const bounds = corners.map(item => item.getBoundingClientRect());
-      const center = (axis: 'x' | 'y') => bounds.reduce((sum, item) => sum + item[axis], 0) / bounds.length;
+      const center = (axis: 'x' | 'y') => bounds.reduce((sum, item) => sum + item[axis], 0) / Math.max(1,bounds.length);
       const x = center('x'), y = center('y');
       if (x > 0 && x < innerWidth && y > 0 && y < innerHeight) {
         setOrigin({ '--arcade-x': `${x - innerWidth / 2}px`, '--arcade-y': `${y - innerHeight / 2}px` } as CSSProperties);
-      }
+      } else setOrigin({});
       setOpen(true);
       onActiveChange(true);
     };

@@ -5,14 +5,10 @@ import { buildExam } from '@/lib/curso-exam';
 import Exam from './Exam';
 
 export const dynamic = 'force-dynamic';
-
 export default async function ExamenPage() {
   const commercialId = await getCommercialId();
   if (!commercialId) redirect('/cursos');
-
-  const state = await getCourseState(commercialId);
-  if (!state.examUnlocked) redirect('/cursos');
-
-  const questions = await buildExam();
-  return <Exam questions={questions} />;
+  if (!(await getCourseState(commercialId)).examUnlocked) redirect('/cursos');
+  const paper = await buildExam(commercialId, true);
+  return <Exam key={paper.ticket} {...paper} />;
 }

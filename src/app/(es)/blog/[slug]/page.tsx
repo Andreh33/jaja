@@ -154,7 +154,7 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
                   {post.category}
                 </Link>
               )}
-              <h1 className="mt-7 font-display text-balance text-4xl md:text-6xl" style={{ letterSpacing: '-0.04em', fontWeight: 800, lineHeight: 1.05 }}>
+              <h1 className="mt-7 font-display text-balance text-[clamp(29px,7vw,56px)]" style={{ letterSpacing: '-0.045em', fontWeight: 700, lineHeight: 1.08 }}>
                 {post.title}
               </h1>
               {post.excerpt && (

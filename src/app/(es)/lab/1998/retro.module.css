@@ -65,8 +65,13 @@
 .toolstrip span{font-size:13px;min-width:0}
 .toolstrip button,.toolstrip a,.outtakes>button{min-height:40px;flex-shrink:0}
 .toolstrip select{width:100%;min-width:0;min-height:40px}
-.monitor{position:relative;aspect-ratio:1.6;border:6px solid #182134;box-shadow:var(--cut);background:#26334c;overflow:hidden}
+.gallery .monitor{width:100%;display:block;padding:0;position:relative;aspect-ratio:1.6;border:6px solid #182134;box-shadow:var(--cut);background:#26334c;overflow:hidden}
 .monitor img{object-fit:cover;object-position:top;image-rendering:pixelated}
+.gallery .monitor:focus-visible{outline:2px dashed #153485;outline-offset:2px}
+.monitor[data-street=true] img{object-position:center}
+.monitor span{position:absolute;bottom:7px;right:7px;z-index:1;background:#0d224d;color:#eef8ff;padding:5px 8px;box-shadow:0 0 0 1px #fff3;font:12px monospace}
+.monitor:hover span{background:#16378a}
+.projectLabel{font-size:13px;overflow-wrap:anywhere}
 .monitor:after,.tube:after,.screening:after{content:'';position:absolute;inset:0;background:repeating-linear-gradient(#0000 0 2px,#11182d2e 2px 3px);pointer-events:none}
 .terminal{display:flex;flex-direction:column;background:#10171e;color:#b1ffc5;box-shadow:var(--cut);padding:13px;gap:12px;margin:6px;font:14px/1.5 monospace}
 .terminal>div{white-space:pre-wrap;overflow:auto;height:clamp(152px,32dvh,416px);scrollbar-color:#55715f #0a1615;overflow-wrap:anywhere}

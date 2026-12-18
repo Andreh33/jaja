@@ -2,7 +2,7 @@
 /* eslint-disable @next/next/no-img-element -- Local game artwork and ephemeral QR codes retain exact textures. */
 import { useCallback,useEffect, useRef, useState, type CSSProperties } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
-import { Gamepad2, Grid2X2, RotateCcw, X } from 'lucide-react';
+import { Gamepad2, Grid2X2, RotateCcw, X, Save } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -23,12 +23,72 @@ const GAMES: { id: ArcadeMode; name: string; type: string; text: string; image: 
   { id: 'space', name: 'Space Wars', type: '04 / COOPERATIVO · 2 JUGADORES', text: 'Dos pilotos, diez misiones. La galaxia necesita una buena estrategia.', image: 'space-world' },
   { id: 'naval', name: 'Mar abierto', type: '05 / ESTRATEGIA · 2 JUGADORES', text: 'Oculta tu flota. Lee al rival. Cada coordenada puede cambiarlo todo.', image: 'naval-world' },
 ];
+// The last cartridge uses the same cyan and amber discs as the live board.
+function OrbitCartridge(){
+  const columns = ['aab', 'bbaa','bab', 'aaaa','bba','aba','bb'];
+  return <div className={styles.orbitCover} aria-hidden>
+    <div>{Array.from({ length: 42 }, (_, cell) => {
+      const col=cell%7, row=5-Math.floor(cell/7);
+      return <i key={cell} data-colour={columns[col][row]} style={{'--row':row} as CSSProperties}/>;
+    })}</div>
+  </div>;
+}
+
+function Controllers({
+  state, qrs, links, status, busy, onClose, renew
+}:{
+  state:ArcadeState; qrs:string[];links:string[];status:string[];busy:boolean;onClose:()=>void;renew:()=>void
+}){
+  const close=useRef<HTMLButtonElement>(null);
+  const [now,setNow]=useState(Date.now);
+  const seconds=Math.max(0,Math.ceil((state.inviteExpiresAt-now)/1000));
+  const pending=state.players.some(player=>!player.connected);
+  const running=seconds>0&&pending;
+  const time=`${Math.floor(seconds/60)}:${String(seconds%60).padStart(2,'0')}`;
+  useEffect(()=>{
+    close.current?.focus({preventScroll:true});
+  },[]);
+  useEffect(()=>{
+    if(!running)return;
+    const clock=setInterval(()=>setNow(Date.now()),1000);
+    return ()=>clearInterval(clock);
+  },[running]);
+  return <aside className={styles.room} aria-label="Conectar los dos mandos">
+    <div className={styles.roomHead}>
+      <h3>Dos mandos. Una pantalla.</h3>
+      <button ref={close} className={styles.iconButton} onClick={onClose} aria-label="Ocultar códigos QR"><X size={16}/></button>
+    </div>
+    {pending && !running ? <div>
+      <p>La invitación ha caducado. Abre otra sala y vuelve a conectar los mandos.</p>
+      <button type="button" className={styles.button} onClick={renew} disabled={busy}>{busy?'Abriendo…':'Abrir otra sala'}</button>
+    </div>:<p>{pending
+      ? process.env.NEXT_PUBLIC_LATECH_PREVIEW === '1' ? 'Abre cada mando en otra pestaña de este ordenador. Mantén esta pantalla abierta.' : 'Cada jugador escanea su QR con el móvil. Mantén esta pantalla abierta.'
+      : 'Los dos mandos están conectados. Cierra este panel para jugar.'}</p>}
+    <div className={styles.qrGrid}>{state.players.map((player,slot)=>
+      <div className={styles.qrSeat} key={slot}>
+        <b>JUGADOR {slot+1}</b>
+        {player.connected ? <><div className={styles.connected} role="status">✓<small>{player.online?'Mando conectado':'Mando en pausa'}</small></div><small>{status[slot]}</small></>: running ? <>
+          {qrs[slot] && <img src={qrs[slot]} alt={`Código QR para el jugador ${slot+1}`}/>}
+          <small>QR válido · {time}</small>
+          <a href={links[slot]} target="_blank" rel="noopener noreferrer">Abrir este mando ↗</a>
+        </>:<p>QR caducado</p>}
+      </div>
+    )}</div>
+    <p>Salto Zero, Neon Clash e Isla libre admiten pantalla táctil, mandos o teclado. Space Wars, Mar abierto y Cuatro en órbita requieren dos mandos. La conexión directa depende de tu red.</p>
+  </aside>
+}
+
+const requiresTwo=(mode:ArcadeMode)=>mode==='naval'||mode==='space'||mode==='orbit';
+
 export default function ArcadeCabinet({ onClose, origin }: { onClose: () => void; origin: CSSProperties }) {
   const [credentials, setCredentials] = useState<ArcadeCredentials | null>(null); const [state, setState] = useState<ArcadeState | null>(null);
   const [mode, setMode] = useState<ArcadeMode>('lobby'); const [room, setRoom] = useState(false); const [qrs, setQrs] = useState<string[]>([]); const [links, setLinks] = useState<string[]>([]);
   const [error, setError] = useState(''); const [busy, setBusy] = useState(false); const closing = useRef(false); const current = useRef(state); const creds = useRef(credentials);
   useEffect(() => { current.current = state; creds.current = credentials; }, [state, credentials]);
   const peers = useHostPeers(credentials, state);
+  const content=useRef<HTMLDivElement>(null);
+  const qrButton=useRef<HTMLButtonElement>(null);
+  const [baseVersion,setBaseVersion]=useState(0);
   const[pauseSignal,setPauseSignal]=useState(0);const previousStatus=useRef(peers.status);const reportedEnd=useRef('');const[attract,setAttract]=useState(false);
   const finishRetry=useRef<ReturnType<typeof setTimeout>|null>(null);const finishAttempts=useRef({key:'',count:0});
   useEffect(()=>()=>{if(finishRetry.current)clearTimeout(finishRetry.current);},[]);
@@ -40,49 +100,101 @@ export default function ArcadeCabinet({ onClose, origin }: { onClose: () => void
     async function poll() {
       if (stopped) return;
       if ((!document.hidden || process.env.NEXT_PUBLIC_LATECH_PREVIEW === '1') && navigator.onLine) try { const result = await arcadeFetch({ action: 'poll', id: credentials!.id, role: 'host' }, credentials!.token, abort.signal);
-        if (!stopped) setState(previous => !previous || result.version >= previous.version ? result : previous);
-      } catch (cause) { if (!stopped) { setError(cause instanceof Error ? cause.message : 'Señal interrumpida.'); if (cause instanceof ArcadeHttpError && [401, 410].includes(cause.status)) { setCredentials(null); setState(null); setQrs([]); setLinks([]); return; } } }
+        if (!stopped && creds.current?.id===credentials!.id) setState(previous => !previous || result.version >= previous.version ? result : previous);
+      } catch (cause) { if (!stopped && creds.current?.id===credentials!.id) { setError(cause instanceof Error ? cause.message : 'Señal interrumpida.'); if (cause instanceof ArcadeHttpError && [401, 410].includes(cause.status)) { setCredentials(null);setState(null);setRoom(false);setBaseVersion(0);setMode(prev=>requiresTwo(prev)?'lobby':prev);setQrs([]);setLinks([]);return; } } }
       timer = setTimeout(poll, Date.now()-started<20000?500:1000);
     }
     void poll(); return () => { stopped = true; abort.abort(); clearTimeout(timer); };
   }, [credentials]);
   useEffect(() => () => { const credential = creds.current; if (credential && !closing.current) void fetch('/api/tv-arcade', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${credential.token}` }, body: JSON.stringify({ action: 'close', id: credential.id, role: 'host' }), keepalive: true }).catch(() => {}); }, []);
-  async function connect() {
-    if (busy) return null; if (credentials) { setRoom(true); return { credential: credentials, snapshot: current.current! }; }
-    setBusy(true); setError('');
-    try { const result = await arcadeFetch({ action: 'create' }); if (!result.token || !result.invites) throw new Error('No se pudo crear la sala.');
-      if (closing.current) { await arcadeFetch({ action: 'close', id: result.id, role: 'host' }, result.token).catch(() => {}); return null; }
-      const credential: ArcadeCredentials = { id: result.id, token: result.token, role: 'host' }; setCredentials(credential); setState(result); creds.current = credential; current.current = result;
-      const urls = result.invites.map((invite, slot) => `${location.origin}/mando/jugar#${result.id}.${slot}.${invite}`); const qr = await import('qrcode');
-      setLinks(urls); setQrs(await Promise.all(urls.map(url => qr.toDataURL(url, { width: 280, margin: 4, errorCorrectionLevel: 'M', color: { dark: '#061527', light: '#ffffff' } })))); setRoom(true);
-      return { credential, snapshot: result };
-    } catch (cause) { setError(cause instanceof Error ? cause.message : 'No se pudo crear la sala.'); return null; } finally { setBusy(false); }
+  // Pairing from a running game should keep its canvas, score and player state.
+  // Wait for both the selected mode and the QR images before exposing a new room.
+  async function connect(next:ArcadeMode){
+    const previous=creds.current;
+    let pending:ArcadeCredentials|null=null;
+    try{
+      const result=await arcadeFetch({action:'create'});
+      if(!result.token||!result.invites)throw new Error('No se pudo crear la sala.');
+      const credential:ArcadeCredentials={id:result.id,token:result.token,role:'host'};
+      pending=credential;
+      if(closing.current)return;
+      const urls=result.invites.map((invite,slot)=>`${location.origin}/mando/jugar#${result.id}.${slot}.${invite}`);
+      const qr=await import('qrcode');
+      const [snapshot,codes]=await Promise.all([
+        next==='lobby'?result:selectArcadeMode(credential,next,result.version),
+        Promise.all(urls.map(url=>qr.toDataURL(url,{width:280,margin:4,errorCorrectionLevel:'M',color:{dark:'#061527',light:'#ffffff'}})))
+      ]);
+      if(closing.current)return;
+      creds.current=credential;
+      current.current=snapshot;
+      pending=null;
+      setBaseVersion(snapshot.version);
+      setState(snapshot);
+      setMode(next);
+      setCredentials(credential);
+      setLinks(urls);
+      setQrs(codes);
+      setRoom(true);
+      if(previous)void arcadeFetch({action:'close',id:previous.id,role:'host'},previous.token).catch(()=>{});
+    }finally{
+      if(pending)void arcadeFetch({action:'close',id:pending.id,role:'host'},pending.token).catch(()=>{});
+    }
   }
-  async function select(next: ArcadeMode) {
-    if (busy) return; setError('');setAttract(false);playArcadeSound('select');
-    if (['platform','fight','blocks'].includes(next) && !credentials) { setMode(next); return; }
-    if (next === 'lobby' && !credentials) { setMode(next); return; }
-    const connection = credentials && current.current ? { credential: credentials, snapshot: current.current } : await connect();
-    if (!connection) return; setBusy(true);
-    try { const result = await selectArcadeMode(connection.credential, next, connection.snapshot.version); setState(result); current.current = result; setMode(next); if (result.players.every(player => player.connected)) setRoom(false); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : 'No se pudo iniciar la partida.'); } finally { setBusy(false); }
+  async function select(next:ArcadeMode){
+    if(busy)return;
+    setError('');setAttract(false);playArcadeSound('select');
+    if(!requiresTwo(next)&&!credentials){setMode(next);return;}
+    setBusy(true);
+    try{
+      if(!credentials||!current.current)return await connect(next);
+      const result=await selectArcadeMode(credentials,next,current.current.version);
+      setState(result);current.current=result;setMode(next);
+      setRoom(requiresTwo(next)&&result.players.some(player=>!player.connected));
+    }catch(cause){setError(cause instanceof Error?cause.message:'No se pudo iniciar la partida.');}
+    finally{setBusy(false);}
+  }
+  function hideRoom(){
+    setRoom(false);
+    qrButton.current?.focus({preventScroll:true});
+  }
+  async function openRoom(renew=false){
+    if(busy)return;
+    if(room&&!renew){hideRoom();return;}
+    setError('');
+    if(mode!=='lobby'&&!requiresTwo(mode))setPauseSignal(value=>value+1);
+    if(credentials&&!renew){setRoom(true);return;}
+    setBusy(true);
+    try{await connect(mode);}
+    catch(cause){setError(cause instanceof Error?cause.message:'No se pudo crear la sala.');}
+    finally{setBusy(false);}
   }
   async function close() { closing.current = true; const credential = creds.current; if (credential) void arcadeFetch({ action: 'close', id: credential.id, role: 'host' }, credential.token).catch(() => {}); onClose(); }
-  async function openRoom() { const connection = await connect(); if (connection && mode !== connection.snapshot.mode) { const result = await selectArcadeMode(connection.credential, mode, connection.snapshot.version).catch(() => null); if (result) setState(result); } }
   const actualMode = credentials && state ? state.mode : mode;
-  const gameKey=`${actualMode}-${state?.version??0}`;
-  return <Dialog.Root open onOpenChange={open => { if (!open) void close(); }}><Dialog.Portal><Dialog.Overlay className={styles.overlay} /><Dialog.Content className={styles.cabinet} style={origin} onEscapeKeyDown={event=>{if(document.pointerLockElement){event.preventDefault();document.exitPointerLock();}}} onCloseAutoFocus={event => { event.preventDefault(); document.querySelector<HTMLAnchorElement>('a[aria-label="Latech, inicio"]')?.focus(); }}>
-    <Dialog.Title className="sr-only">Latech Arcade: canal secreto</Dialog.Title><Dialog.Description className="sr-only">Cinco juegos y un bonus oculto. Usa la pantalla táctil, el teclado o conecta dos mandos mediante QR. Escape sale del arcade.</Dialog.Description>
-    <header className={styles.topbar}><div className={styles.brand}><i className={styles.led} />LATECH / ARCADE<span className={styles.eyebrow}>CH 99</span></div><div className={styles.controls}>{actualMode !== 'lobby' && <button className={styles.iconButton} onClick={() => void select('lobby')} aria-label="Volver a los juegos"><Grid2X2 size={17} /></button>}{state?.game && <button className={styles.iconButton} disabled={busy} onClick={() => void select(actualMode)} aria-label="Reiniciar partida"><RotateCcw size={16} /></button>}<ArcadeSoundToggle className={styles.soundButton}/><button className={styles.button} disabled={busy} onClick={() => void openRoom()}><Gamepad2 size={14} style={{ display: 'inline', marginRight: 7 }} />{credentials ? 'Mis mandos' : 'Conectar mandos'}</button><Dialog.Close className={styles.iconButton} aria-label="Salir del arcade"><X size={18} /></Dialog.Close></div></header>
+  const gameKey=`${actualMode}-${(state?.version??0)-baseVersion}`;
+  // A launch from the last cartridge must not leave the next game or
+  // its demonstration scrolled below the physical screen.
+  useEffect(()=>{
+    const panel=content.current;
+    if(panel)panel.scrollTop=0;
+  },[actualMode,attract]);
+  return <Dialog.Root open onOpenChange={open => { if (!open) void close(); }}><Dialog.Portal><Dialog.Overlay className={styles.overlay} /><Dialog.Content className={styles.cabinet} style={origin} onEscapeKeyDown={event=>{if(room){event.preventDefault();hideRoom();return;}if(document.pointerLockElement){event.preventDefault();document.exitPointerLock();}}} onCloseAutoFocus={event => { event.preventDefault(); document.querySelector<HTMLAnchorElement>('a[aria-label="Latech, inicio"]')?.focus(); }}>
+    <Dialog.Title className="sr-only">Latech Arcade: canal secreto</Dialog.Title><Dialog.Description className="sr-only">Seis juegos, incluido el cartucho de regalo. Usa la pantalla táctil, el teclado o conecta dos mandos mediante QR. Escape cierra los códigos o sale del arcade.</Dialog.Description>
+    <header className={styles.topbar}><div className={styles.brand}><i className={styles.led} />LATECH / ARCADE<span className={styles.eyebrow}>CH 99</span></div><div className={styles.controls}>{actualMode !== 'lobby' && <button className={styles.iconButton} onClick={() => void select('lobby')} aria-label="Volver a los juegos"><Grid2X2 size={17} /></button>}{state?.game && <button className={styles.iconButton} disabled={busy} onClick={() => void select(actualMode)} aria-label="Reiniciar partida"><RotateCcw size={16} /></button>}<ArcadeSoundToggle className={styles.soundButton}/><button ref={qrButton} type="button" className={styles.button} aria-expanded={room} disabled={busy} onClick={() => void openRoom()}><Gamepad2 size={14} style={{ display: 'inline', marginRight: 7 }} />{credentials ? 'Mis mandos' : 'Conectar mandos'}</button><Dialog.Close className={styles.iconButton} aria-label="Salir del arcade"><X size={18} /></Dialog.Close></div></header>
     {error && <p className={styles.error} role="alert">{error}</p>}
-    <div className={styles.content}>
+    <div className={styles.content} ref={content} inert={room}>
       {actualMode==='lobby'?<div className={styles.menu} inert={attract}>
-        <span className={styles.eyebrow}>HAS ENCONTRADO EL CANAL SECRETO</span><h2>Las mejores ideas<br/>también se juegan.</h2><p className={styles.menuIntro}>Juega con la pantalla táctil o el teclado. Para las partidas por turnos, conectad dos móviles como mandos.</p>
-        <div className={styles.games}>{GAMES.map(game=><button className={styles.gameCard} key={game.id} disabled={busy} onClick={()=>void select(game.id)}><Image src={`/arcade/${game.image}.webp`} fill sizes="(max-width: 800px) 90vw, 29vw" alt="" /><span className={styles.cartridgeLabel}>LATECH ORIGINAL / INSERT & PLAY</span><span className={styles.cardCopy}><small>{game.type}</small><strong>{game.name} ↗</strong><span>{game.text}</span></span></button>)}</div>
-        <div className={styles.bonus}><Link href="/lab/1998" className={styles.disk} title="Insertar el disquete de 1998">A:\ 1998.EXE ↗</Link><button className={styles.button} disabled={busy} onClick={()=>void select('orbit')}>BONUS / Cuatro en órbita ↗</button></div>
+        <span className={styles.eyebrow}>CANAL SECRETO · 99</span><h2>Elige tu juego.</h2><p className={styles.menuIntro}>Juega con la pantalla táctil o el teclado. Para jugar por turnos, conectad dos móviles.</p>
+        <div className={styles.games}>{GAMES.map(game=><button className={styles.gameCard} key={game.id} disabled={busy} onClick={()=>void select(game.id)}><Image src={`/arcade/${game.image}.webp`} fill sizes="(max-width: 619px) 90vw, (max-width: 1059px) 45vw, 29vw" alt="" /><span aria-hidden className={styles.cartridgeLabel}>LT−{game.type.slice(0,2)} · {game.id==='space'||game.id==='naval'?'DOS MANDOS':'JUEGO LOCAL'}</span><span className={styles.cardCopy}><small>{game.type}</small><strong>{game.name} ↗</strong><span>{game.text}</span></span></button>)}
+          <button type="button" className={styles.gameCard} disabled={busy} onClick={()=>void select('orbit')}>
+            <OrbitCartridge/>
+            <span className={styles.cartridgeLabel} aria-hidden>BONUS · DOS MANDOS</span>
+            <span className={styles.cardCopy}><small>06 / TABLERO · 2 JUGADORES</small><strong>Cuatro en órbita ↗</strong><span>Deja caer tu ficha. Alinea cuatro antes que tu rival.</span></span>
+          </button>
+        </div>
+        <div className={styles.bonus}><Link href="/lab/1998" className={styles.disk} title="Insertar el disquete de 1998"><Save size={18} aria-hidden/> A:\ 1998.EXE ↗</Link></div>
       </div>:actualMode==='platform'?<PlatformGame key={gameKey} remote={peers.inputs} pairedSecond={state?.players[1].connected} pauseSignal={pauseSignal} onFinished={finished} onRestart={credentials?()=>void select('platform'):undefined}/>:actualMode==='fight'?<FightGame key={gameKey} remote={peers.inputs} pairedSecond={state?.players[1].connected} pauseSignal={pauseSignal} onFinished={finished} onRestart={credentials?()=>void select('fight'):undefined}/>:actualMode==='blocks'?<BlocksGame key={gameKey} remote={peers.inputs} pairedSecond={state?.players[1].connected} pauseSignal={pauseSignal}/>:state?.game?<ArcadeBoard game={state.game}/>:<p className={styles.message}>Conecta los mandos para preparar la partida.</p>}
       {attract&&actualMode==='lobby'&&<div className={styles.attract}><div inert><FightGame remote={peers.inputs} demo/></div><button className={styles.attractPrompt} onClick={()=>setAttract(false)}>MODO DEMOSTRACIÓN · TOCA PARA ELEGIR TU JUEGO</button></div>}
     </div>
-    {room && <aside className={styles.room} aria-label="Conectar los dos mandos"><div className={styles.roomHead}><h3>Dos mandos. Una pantalla.</h3><button className={styles.iconButton} onClick={() => setRoom(false)} aria-label="Ocultar códigos QR"><X size={16} /></button></div><p>{process.env.NEXT_PUBLIC_LATECH_PREVIEW === '1' ? 'En esta vista local, abre cada mando en una pestaña de este ordenador. Mantén la televisión abierta.' : 'Escanea tu QR con la cámara del móvil. Se conecta automáticamente. Mantén abierta esta televisión.'}</p><div className={styles.qrGrid}>{[0, 1].map(slot => <div className={styles.qrSeat} key={slot}><b>JUGADOR {slot + 1}</b>{state?.players[slot].connected ? <div className={styles.connected}>✓<small>{state.players[slot].online ? 'Mando conectado' : 'Mando en pausa'}</small></div> : qrs[slot] ? <img src={qrs[slot]} alt={`Código QR para el jugador ${slot + 1}`} /> : <p>Preparando QR…</p>}<small>{state?.players[slot].connected ? peers.status[slot] : 'QR válido durante 5 minutos'}</small>{!state?.players[slot].connected && links[slot] && <a href={links[slot]} target="_blank" rel="noopener noreferrer">Abrir este mando ↗</a>}</div>)}</div><p>Salto Zero, Neon Clash e Isla libre funcionan con pantalla táctil, mandos o teclado. Space Wars, Mar abierto y Cuatro en órbita se juegan por turnos con dos mandos. La conexión directa depende de tu red.</p></aside>}
+    {room&&state&&<Controllers key={state.id} state={state} qrs={qrs} links={links} status={peers.status} busy={busy} onClose={hideRoom} renew={()=>void openRoom(true)} />}
   </Dialog.Content></Dialog.Portal></Dialog.Root>;
 }

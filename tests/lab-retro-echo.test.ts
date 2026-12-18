@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  conducting, readProgram, retroCommand, rotateWire, scrambled,
+  apps, conducting, programs, readProgram, retroCommand, rotateWire, scrambled,
   solution, tapePosition, tapeRating, tapeTargets, wireLevels,
 } from '../src/lib/lab-retro';
 import {
@@ -50,6 +50,16 @@ describe('Latech 1998', () => {
     assert.equal(retroCommand('99').link, '/#arcade');
     assert.equal(retroCommand('https://example.com').link, undefined);
     assert.equal(retroCommand('DIR && SALIR').link, undefined);
+  });
+
+  it('abre cada icono por su nombre sin perder los atajos ni la ayuda', () => {
+    for (const id of apps) {
+      assert.equal(retroCommand('ABRIR ' + programs[id].name.toUpperCase()).app, id);
+      if (id !== 'ayuda') assert.equal(retroCommand(id).app, id);
+    }
+    assert.equal(retroCommand('Léeme.txt').app, 'ayuda');
+    assert.match(retroCommand('AYUDA').output,/DIR/);
+    assert.match(retroCommand('DIR').output,/ECO/);
   });
 
   it('conserva los cuatro conectores al hacer una vuelta completa', () => {

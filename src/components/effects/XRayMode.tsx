@@ -11,7 +11,9 @@ type Layer = { node: HTMLElement; label: string; tag: string; markers: Marker[];
 function describe(section: HTMLElement, index: number): Layer {
   const box = section.getBoundingClientRect();
   const heading = section.querySelector<HTMLElement>('h1, h2, h3');
-  const label = (heading?.innerText || section.getAttribute('aria-label') || 'Sección ' + (index + 1)).replace(/([.?!])(?=[A-ZÁÉÍÓÚ])/g,'$1 ').replace(/\s+/g,' ').trim().slice(0,84);
+  // The district has its own layer inside the section introducing it.
+  const scene = section.getAttribute('aria-roledescription')==='Calle de proyectos' ? 'Calle interactiva' : null;
+  const label = (scene || heading?.innerText || section.getAttribute('aria-label') || 'Sección ' + (index + 1)).replace(/([.?!])(?=[A-ZÁÉÍÓÚ])/g,'$1 ').replace(/\s+/g,' ').trim().slice(0,84);
   const markers: Marker[] = [];
   let visuals = 0, actions = 0;
   for (const element of section.querySelectorAll('h1,h2,h3,p,a,button,video,img,canvas,svg,form,input')) {
@@ -38,6 +40,7 @@ export default function XRayMode({ open, onClose }: { open: boolean; onClose: ()
   const [selected, setSelected] = useState(0);
   const [depth, setDepth] = useState(82);
   const stage = useRef<HTMLDivElement>(null);
+  const outline=useRef<HTMLOListElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
   const target = useRef<HTMLElement | null>(null);
   const rotation = useRef(start);
@@ -63,6 +66,17 @@ export default function XRayMode({ open, onClose }: { open: boolean; onClose: ()
     return () => { cancelled = true; pointer.current = null; window.removeEventListener('resize',resized); cancelAnimationFrame(frame); cancelAnimationFrame(resize); };
   }, [open]);
 
+  useEffect(()=>{
+    if(!list||!outline.current)return;
+    const panel=outline.current;
+    const active=panel.querySelector<HTMLButtonElement>('[aria-pressed=true]');
+    if(!active)return;
+    const row=active.getBoundingClientRect();
+    const viewport=panel.getBoundingClientRect();
+    if(row.top<viewport.top)panel.scrollTop+=row.top-viewport.top;
+    else if(row.bottom>viewport.bottom)panel.scrollTop+=row.bottom-viewport.bottom;
+  },[selected,list,layers]);
+
   function turn(x: number, z: number) {
     rotation.current = { x: Math.max(15, Math.min(83, rotation.current.x + x)), z: rotation.current.z + z };
     if (stage.current) stage.current.style.transform = `translate(-50%,-50%) rotateX(${rotation.current.x}deg) rotateZ(${rotation.current.z}deg)`;
@@ -84,6 +98,7 @@ export default function XRayMode({ open, onClose }: { open: boolean; onClose: ()
         onCloseAutoFocus={event => {
           event.preventDefault();
           const node = target.current;
+          target.current=null;
           if (!node?.isConnected) { if (returnFocus.current?.isConnected) returnFocus.current.focus({ preventScroll: true }); return; }
           requestAnimationFrame(() => {
             const focus = node.querySelector<HTMLElement>('h1,h2,h3') || node;
@@ -136,7 +151,7 @@ export default function XRayMode({ open, onClose }: { open: boolean; onClose: ()
             <span className={styles.axis}>X&nbsp; / &nbsp;Y&nbsp; / &nbsp;Z</span>
             <div className={styles.glow} aria-hidden />
           </div>
-          <ol className={styles.list} hidden={!list}>
+          <ol ref={outline} className={styles.list} hidden={!list}>
             {layers.map((layer, i) => <li key={i}><button type="button" aria-pressed={i===selected} onClick={()=>setSelected(i)}><span>{pad(i+1)}</span> {layer.label}</button></li>)}
           </ol>
           <section className={styles.info}>

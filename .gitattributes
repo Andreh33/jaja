@@ -1,0 +1,2 @@
+# These bytes are checked against the reviewed SHA-256 before any database connection.
+scripts/sql/escape-ranking-v2.sql text eol=lf

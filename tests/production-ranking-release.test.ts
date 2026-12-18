@@ -1,7 +1,8 @@
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, readFileSync, statSync, openSync, fsyncSync, closeSync } from 'node:fs';
+import { databaseTest } from './helpers/sqlite-fixture';
+import { privateBackupFixture } from './helpers/private-backup';
 import { join } from 'node:path';
 import { createClient, type Transaction } from '@libsql/client';
 import { backupAndApplyRanking, RankingReleaseError, validateProductionTarget, type ProductionTarget } from '../scripts/lib/production-ranking-release';
@@ -9,12 +10,13 @@ import { backupAndApplyRanking, RankingReleaseError, validateProductionTarget, t
 const sql = readFileSync(new URL('../scripts/sql/escape-ranking-v2.sql', import.meta.url), 'utf8');
 const target: ProductionTarget = { expectedHost: 'latech-example.turso.io', databaseUrl: 'libsql://latech-example.turso.io', authToken: 'test-only-not-a-real-token' };
 const code = (value: string) => (error: unknown) => error instanceof RankingReleaseError && error.code === value;
-async function fixture(t: TestContext) {
-  const directory = mkdtempSync(join(tmpdir(), 'latech-release-test-'));
+const withDatabase = databaseTest(import.meta.url);
+async function fixture(t: TestContext, root: string) {
+  const { directory, assertPrivate } = privateBackupFixture(t, root);
   const backup = join(directory, 'backup'); mkdirSync(backup, { mode: 0o700 });
   const url = `file:${join(directory, 'source.db')}`;
   const probe = createClient({ url, intMode: 'bigint' });
-  t.after(() => { probe.close(); rmSync(directory, { recursive: true, force: true }); });
+  t.after(() => probe.close());
   await probe.executeMultiple(`
     PRAGMA journal_mode=WAL;
     CREATE TABLE users (id TEXT PRIMARY KEY, name TEXT);
@@ -36,7 +38,7 @@ async function fixture(t: TestContext) {
     PRAGMA application_id=42;
   `);
   await probe.execute({ sql: 'INSERT INTO orders VALUES (?, ?, ?)', args: ['order', BigInt('9007199254740993'), new Uint8Array([0, 255, 17])] });
-  return { probe, backup, directory, connect: () => createClient({ url, intMode: 'bigint' as const }) };
+  return { probe, backup, directory, assertPrivate, connect: () => createClient({ url, intMode: 'bigint' as const }) };
 }
 
 test('wrong host and modified SQL fail before connecting', async () => {
@@ -51,8 +53,32 @@ test('wrong host and modified SQL fail before connecting', async () => {
   assert.equal(calls, 0);
 });
 
-test('backup-only restores actual rows, bigint, blobs, rowids, sequence, view and trigger without remote writes', async (t) => {
-  const f = await fixture(t);
+withDatabase('native read-only directory flush errors prevent connections before backup',async(t,root)=>{
+  // No Windows adapter here. If the real filesystem rejects fsync on a
+  // read-only descriptor, the unmodified command must fail before connecting.
+  const backup=join(root,'preflight');
+  mkdirSync(backup,{mode:0o700});
+  let failure:unknown;
+  try {
+    const fd=openSync(backup,'r');
+    try{fsyncSync(fd);}finally{closeSync(fd);}
+  } catch(error){failure=error;}
+  let calls=0;
+  const connect=()=>{calls++;throw new Error('test boundary');};
+  if(failure){
+    const err=failure as NodeJS.ErrnoException;
+    assert.ok(err.code&&err.syscall);
+    await assert.rejects(backupAndApplyRanking(target,sql,backup,false,connect),{code:err.code,syscall:err.syscall});
+    assert.equal(calls,0);
+    t.diagnostic('Native directory fsync unavailable. The release command must run on POSIX.');
+  } else {
+    await assert.rejects(backupAndApplyRanking(target,sql,backup,false,connect),/test boundary/);
+    assert.equal(calls,1);
+  }
+});
+
+withDatabase('backup-only restores actual rows, bigint, blobs, rowids, sequence, view and trigger without remote writes', async (t, root) => {
+  const f = await fixture(t, root);
   const result = await backupAndApplyRanking(target, sql, f.backup, false, f.connect);
   assert.equal(result.applied, false);
   assert.equal((await f.probe.execute("SELECT COUNT(*) FROM sqlite_schema WHERE name='escape_runs'")).rows[0][0], BigInt('0'));
@@ -67,12 +93,12 @@ test('backup-only restores actual rows, bigint, blobs, rowids, sequence, view an
     assert.equal((await restored.execute("SELECT seq FROM sqlite_sequence WHERE name='contact_messages'")).rows[0][0], BigInt('2'));
     assert.equal((await restored.execute('PRAGMA user_version')).rows[0][0], BigInt('7'));
   } finally { restored.close(); }
-  assert.equal(statSync(join(f.backup, 'snapshot.db')).mode & 0o777, 0o600);
-  assert.equal(statSync(join(f.backup, 'snapshot-manifest.json')).mode & 0o777, 0o600);
+  f.assertPrivate(join(f.backup, 'snapshot.db'));
+  f.assertPrivate(join(f.backup, 'snapshot-manifest.json'));
 });
 
-test('additive application preserves all old data and can verify an already matching schema', async (t) => {
-  const f = await fixture(t);
+withDatabase('additive application preserves all old data and can verify an already matching schema', async (t, root) => {
+  const f = await fixture(t, root);
   const result = await backupAndApplyRanking(target, sql, f.backup, true, f.connect);
   assert.equal(result.addedObjects, 5);
   assert.equal(result.applied, true);
@@ -80,13 +106,15 @@ test('additive application preserves all old data and can verify an already matc
   assert.equal((await f.probe.execute('SELECT score FROM escape_scores')).rows[0][0], BigInt('73'));
   assert.equal((await f.probe.execute('SELECT COUNT(*) FROM posts')).rows[0][0], BigInt('2'));
   assert.equal(JSON.parse(readFileSync(join(f.backup, 'migration-committed.json'), 'utf8')).backupSha256, result.backupSha256);
+  f.assertPrivate(join(f.backup, 'migration-verification.json'));
+  f.assertPrivate(join(f.backup, 'migration-committed.json'));
   const second = join(f.directory, 'second'); mkdirSync(second, { mode: 0o700 });
   const again = await backupAndApplyRanking(target, sql, second, true, f.connect);
   assert.equal(again.addedObjects, 0);
 });
 
-test('incompatible existing ranking is backed up then rejected without adding objects', async (t) => {
-  const f = await fixture(t);
+withDatabase('incompatible existing ranking is backed up then rejected without adding objects', async (t, root) => {
+  const f = await fixture(t, root);
   await f.probe.execute('CREATE TABLE escape_runs (id TEXT)');
   await f.probe.execute("INSERT INTO escape_runs VALUES ('keep')");
   await assert.rejects(backupAndApplyRanking(target, sql, f.backup, true, f.connect), code('RANKING_SCHEMA_DRIFT'));
@@ -95,8 +123,8 @@ test('incompatible existing ranking is backed up then rejected without adding ob
   assert.ok(statSync(join(f.backup, 'snapshot.db')).size > 0);
 });
 
-test('the read snapshot stays consistent while a second connection commits; migration preserves the new row', async (t) => {
-  const f = await fixture(t);
+withDatabase('the read snapshot stays consistent while a second connection commits; migration preserves the new row', async (t, root) => {
+  const f = await fixture(t, root);
   let inserted = false;
   const connect = () => {
     const client = f.connect();
@@ -119,8 +147,8 @@ test('the read snapshot stays consistent while a second connection commits; migr
   assert.equal((await f.probe.execute('SELECT COUNT(*) FROM contact_messages')).rows[0][0], BigInt('2'));
 });
 
-test('an injected mutation during DDL fails preservation verification and rolls back rows and new tables', async (t) => {
-  const f = await fixture(t);
+withDatabase('an injected mutation during DDL fails preservation verification and rolls back rows and new tables', async (t, root) => {
+  const f = await fixture(t, root);
   const connect = () => {
     const client = f.connect();
     return { close: () => client.close(), transaction: async (mode: 'read' | 'write' | 'deferred' = 'write') => {
@@ -137,8 +165,8 @@ test('an injected mutation during DDL fails preservation verification and rolls 
   assert.equal((await f.probe.execute("SELECT COUNT(*) FROM sqlite_schema WHERE name='escape_runs'")).rows[0][0], BigInt('0'));
 });
 
-test('lost commit acknowledgement is reported as uncertain, never retried automatically', async (t) => {
-  const f = await fixture(t);
+withDatabase('lost commit acknowledgement is reported as uncertain, never retried automatically', async (t, root) => {
+  const f = await fixture(t, root);
   let writes = 0;
   const connect = () => {
     const client = f.connect();

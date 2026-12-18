@@ -21,43 +21,43 @@ describe('Home brand and Studio sizing', () => {
     assert.match(preview, /data-expanded=true[^}]*--studio-screen-height:min\(740px,calc\(100dvh - 190px\)\)/);
   });
 
-  it('hides the two secondary labels only on desktop without removing the pulse control', () => {
+  it('keeps the previous secondary labels hidden without removing the pulse control', () => {
     const hero = source('home/Hero.tsx');
     const css = source('home/Hero.module.css');
     assert.match(hero, /className=\{styles\.desktopHidden\}>ESTUDIO DIGITAL INDEPENDIENTE/);
     assert.match(hero, /className=\{styles\.desktopHidden\}>LA MISMA MARCA\. OTRO MUNDO\./);
-    assert.match(css, /@media\(min-width:768px\)\{\s*\.desktopHidden\{display:none\}/);
+    assert.match(css, /\.desktopHidden\{display:none\}/);
     assert.match(hero, /className=\{styles\.pulseControl\}/);
-    assert.match(css, /\.copy\{container-type:inline-size\}/);
-    assert.match(css, /font-size:clamp\(84px,22cqw,180px\)/);
+    assert.match(css, /\.copy\{[^}]*container-type:inline-size\}/);
+    assert.match(css, /font:700 clamp\(72px,21cqw,170px\)/);
   });
 
   it('reduces only mobile menu background alpha, leaving the whole panel opaque', () => {
     const nav = source('layout/Navbar.module.css');
     const mobile = nav.slice(nav.indexOf('@media (max-width: 767px)'));
-    assert.match(mobile, /\.surface \{ background: rgb\(3 10 21 \/ \.837\)/);
-    assert.match(mobile, /\.panel \{[^}]*background: rgb\(5 14 27 \/ \.9\)/);
+    assert.match(mobile, /\.surface \{ background: rgb\(20 28 39 \/ \.837\)/);
+    assert.match(mobile, /\.panel \{[^}]*background: rgb\(20 28 39 \/ \.9\)/);
     assert.doesNotMatch(mobile, /\.panel \{[^}]*\bopacity:/);
   });
 
   it('insets the laptop composition and sizes it against available height', () => {
     const hero = source('home/Hero.module.css');
     const preview = source('home/HeroPreview.module.css');
-    assert.match(hero, /width:min\(1680px,calc\(100% - clamp\(128px,13vw,240px\)\)\)/);
-    assert.match(hero, /@media\(min-width:1101px\) and \(max-width:1800px\) and \(max-height:1050px\)/);
-    assert.match(preview, /--studio-screen-height:clamp\(390px,calc\(100svh - 380px\),500px\)/);
+    assert.match(hero, /width:min\(1720px,calc\(100% - 112px\)\)/);
+    assert.match(hero, /@media\(min-width:1024px\) and \(max-height:801px\)/);
+    assert.match(preview, /--studio-screen-height:clamp\(240px,calc\(100svh - 570px\),500px\)/);
   });
 
   it('reserves a height-aware QHD stage and a larger expanded screen without changing mobile', () => {
     const hero = source('home/Hero.module.css');
     const preview = source('home/HeroPreview.module.css');
-    const qhd = hero.slice(hero.indexOf('/* QHD stage:'));
-    assert.match(qhd, /@media\(min-width:1801px\) and \(min-height:1000px\)/);
-    assert.match(qhd, /min-height:100svh;padding-top:clamp\(156px,15svh,216px\)/);
+    const qhd = hero.split('\n').find(line => line.startsWith('@media(min-width:1801px)')) ?? '';
+    assert.match(qhd, /@media\(min-width:1801px\)/);
+    assert.match(qhd, /padding-top:clamp\(150px,12svh,200px\)/);
     assert.match(qhd, /width:min\(1280px,calc\(100vw - 120px\)\)/);
-    assert.match(preview, /--studio-screen-height:clamp\(400px,calc\(100svh - 720px\),600px\)/);
+    assert.match(preview, /--studio-screen-height:clamp\(380px,calc\(100svh - 670px\),650px\)/);
     assert.match(preview, /--studio-screen-height:clamp\(300px,calc\(100svh - 620px\),420px\)/);
-    assert.match(preview, /data-expanded=true[^}]*--studio-screen-height:min\(1000px,calc\(100dvh - 240px\)\)/);
-    assert.doesNotMatch(qhd, /max-width:767px/);
+    assert.match(preview, /data-expanded=true[^}]*--studio-screen-height:min\(740px,calc\(100dvh - 190px\)\)/);
+    assert.match(hero,/\.previewDialog\{width:calc\(100vw - 20px\)/);
   });
 });

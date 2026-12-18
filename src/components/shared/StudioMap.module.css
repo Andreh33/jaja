@@ -1,0 +1,185 @@
+.shell {
+  height: clamp(360px, 36vw, 534px);
+  isolation: isolate;
+  position: relative;
+  overflow: hidden;
+  border: 1px solid #ffffff24;
+  background: #0d1925;
+  border-radius: 20px;
+}
+.shell .map {
+  height: 100%;
+  width: 100%;
+  background: #10222d;
+  font-family: var(--font-sans);
+  cursor: default;
+}
+.shell .map:global(.leaflet-grab) {
+  cursor: grab;
+}
+.map :global(.leaflet-popup-content) {
+  color: #111b24;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.pin,
+.ring::before,
+.ring::after {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+}
+.pin {
+  background: #0b141e url('/brand/latech-logo.webp') center / 66% auto no-repeat;
+  box-shadow: 0 6px 24px #0009;
+  border: 1px solid #b6e3ff7d;
+}
+.ring::before,
+.ring::after {
+  content: '';
+  border: 1px solid #52d9f5cc;
+  animation: radio 3s ease-out infinite;
+}
+.ring::after {
+  animation-delay: -1.5s;
+}
+@keyframes radio {
+  from {
+    transform: scale(0.88);
+    opacity: 1;
+  }
+  to {
+    transform: scale(2.15);
+    opacity: 0;
+  }
+}
+.switcher,
+.recover {
+  position: absolute;
+  z-index: 900;
+  min-height: 44px;
+  background: var(--ink);
+  color: var(--ice);
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 550;
+  padding: 0 16px;
+  box-shadow: 0 2px 12px #0006;
+  border: 1px solid #ffffff4d;
+}
+.switcher {
+  left: 15px;
+  bottom: 31px;
+}
+.switcher[aria-pressed='true'],
+.recover {
+  background: var(--signal);
+  color: var(--ink);
+}
+.shell[data-failed='true'] .map {
+  visibility: hidden;
+}
+.recover {
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.shell[data-failed='true'] {
+  background:
+    radial-gradient(ellipse at 50% 50%, #284362, transparent),
+    repeating-linear-gradient(90deg, #ffffff06 1px, transparent 1px 42px),
+    repeating-linear-gradient(0deg, #ffffff06 1px, transparent 1px 42px), #0b141d;
+}
+@media (max-width: 640px) {
+  .shell {
+    height: 320px;
+    border-radius: 15px;
+  }
+}
+
+.names {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 410;
+}
+.names span {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: block;
+  white-space: nowrap;
+  font-size: 10px;
+  font-weight: 450;
+  letter-spacing: 0.01em;
+  color: #9ebaca;
+  text-shadow:
+    0 1px 3px #0e1e29,
+    0 -1px 3px #0e1e29,
+    1px 0 3px #0e1e29,
+    -1px 0 3px #0e1e29;
+}
+.names span[data-rank='1'] {
+  color: #d8e6e9;
+  font-size: 11px;
+}
+.names span[data-rank='2'] {
+  color: #e6f4f3;
+  font-weight: 600;
+  font-size: 13px;
+}
+.names span[data-rank='3'] {
+  color: #88f5ff;
+  font-size: 12px;
+  font-weight: 650;
+}
+.shell:has(:global(.leaflet-popup)) .names,
+.shell[data-failed='true'] .names {
+  opacity: 0;
+}
+.tools {
+  position: absolute;
+  z-index: 600;
+  top: 12px;
+  right: 12px;
+  background: #071018f2;
+  border-radius: 10px;
+  border: 1px solid #ffffff3b;
+  overflow: hidden;
+}
+.tools button {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  color: var(--ice);
+}
+.tools button:disabled {
+  opacity: 0.42;
+}
+.tools button:hover,
+.tools button:focus-visible {
+  background: #1b3d4d;
+}
+.tools button + button {
+  border-top: 1px solid #fff3;
+}
+.credit {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  background: #091622e8;
+  font-family: inherit;
+  font-size: 11px;
+  line-height: 1.55;
+  color: #ccdae2;
+  padding: 4px 8px;
+  z-index: 700;
+}

@@ -207,3 +207,15 @@
   .clientLink { justify-content: center; }
   .panelCta { gap: 20px; }
 }
+
+/* Maintain a clear gap between the logo, project button and language menu when the bar folds. */
+@media (max-width: 364px) {
+  .island { grid-template-columns: 48px minmax(0,1fr) 40px 48px; }
+  .brandMark { width: 43px; }
+  .projectLink { padding-inline: clamp(8px, calc(10vw - 23px), 13px); gap: 8px; }
+  .header[data-compact="true"] .brand { transform: translateX(4px); }
+  .header[data-compact="true"] .menuButton { transform: translateX(-4px); }
+}
+@media (max-width: 308px) {
+  .projectLink svg { display: none; }
+}

@@ -14,7 +14,7 @@ const lifetime=20*60_000;
 async function setup(){
   if(!process.env.TURSO_DATABASE_URL?.startsWith('file:'))return;
   await db.run(sql`CREATE TABLE IF NOT EXISTS demo_rooms (
-     id TEXT PRIMARY KEY, screen TEXT NOT NULL, revision INTEGER NOT NULL,
+     id TEXT PRIMARY KEY NOT NULL, screen TEXT NOT NULL, revision INTEGER NOT NULL,
      expires INTEGER NOT NULL, seen INTEGER NOT NULL
   )`);
 }

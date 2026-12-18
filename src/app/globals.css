@@ -91,7 +91,7 @@
   --color-warning: var(--warning);
   --color-danger: var(--danger);
   --font-display: var(--font-syne);
-  --font-sans: var(--font-geist), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-geist, ui-sans-serif), system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
 }
 
@@ -393,6 +393,12 @@ body {
   animation: shimmer 2s infinite;
 }
 
+/* Long titles may come directly from the editorial catalogue or a place name. */
+.public-interior :is(h1, h2, h3, h4), .prose-latech {
+  hyphens: auto;
+  overflow-wrap: anywhere;
+}
+
 /* Reading prose */
 .prose-latech {
   color: var(--text-secondary);
@@ -401,8 +407,9 @@ body {
 }
 .prose-latech h2 {
   font-family: var(--font-syne), var(--font-sans);
-  font-weight: 800;
-  font-size: 1.75rem;
+  font-weight: 700;
+  font-size: clamp(1.375rem, 5vw, 1.75rem);
+  line-height: 1.2;
   color: var(--text-primary);
   margin-top: 2.5rem;
   margin-bottom: 1rem;

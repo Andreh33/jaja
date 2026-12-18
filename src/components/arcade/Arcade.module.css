@@ -26,6 +26,7 @@
 .cardCopy span {font-size:13px;line-height:1.55;color:#d0e6f0;max-width:240px;}
 .bonus {display:flex;justify-content:space-between;gap:12px;align-items:center;margin-top:22px;color:#90a9b9;font-size:12px;}
 .room {position:absolute;z-index:5;right:16px;top:72px;width:min(440px,calc(100% - 32px));max-height:calc(100% - 100px);overflow:auto;background:#111e29f7;backdrop-filter:blur(20px);border:1px solid #719ab14f;border-radius:18px;box-shadow:0 25px 70px #000b;padding:24px;}
+.room p+.button{margin-top:10px}
 .roomHead {display:flex;justify-content:space-between;gap:12px;align-items:center;}
 .room h3 {font:700 22px var(--font-display),sans-serif;margin:0;letter-spacing:-.04em;}
 .room p {font-size:12px;line-height:1.6;color:#a8c0ce;}
@@ -78,7 +79,13 @@ button.cell:disabled {cursor:default;}
 .enemyHp {position:absolute;bottom:4px;font:9px monospace;letter-spacing:2px;color:#ffe4ad;text-shadow:0 1px 3px #000;}
 .sprite[data-boss=true] {filter:hue-rotate(140deg) drop-shadow(0 0 9px #ffad4b);transform:scale(1.08);}
 button.cell:focus-visible,.orbitColumns button:focus-visible {outline:2px solid #b6f6ff;outline-offset:-2px;background:#abf6ff22;}
-.orbitColumns {display:grid;grid-template-columns:repeat(7,1fr);gap:7px;width:min(520px,100%);margin:0 auto 10px;}
+.phoneBoard .orbitBoard,.phoneBoard .orbitColumns {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:clamp(4px,1.3vw,8px);width:min(520px,100%);padding-inline:clamp(5px,1.6vw,8px)}
+.phoneBoard .orbitBoard {padding-block:10px}
+.orbitColumns {margin:0 auto 9px;border-inline:1px solid transparent}
+.orbitColumns .button {min-width:0;min-height:44px;padding:5px 0;font-size:16px}
+.phoneBoard .orbitDisc[data-winning=true]{outline-offset:0;outline-width:2px}
+.phoneBoard .orbitDisc[data-preview=true]{outline-offset:-3px}
+.content:has(.attract) {overflow:hidden}
 .platform {position:relative;width:100%;height:100%;min-height:0;background:#061321;overflow:hidden;}
 /* Size the canvas box in both axes; its intrinsic 16:9 bitmap stays fully visible. */
 .canvas {position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block;outline:none;}
@@ -309,4 +316,82 @@ button.cell:focus-visible,.orbitColumns button:focus-visible {outline:2px solid 
 @media (max-width:820px) { .blocks[data-split=true] .skyToggle span{display:none} }
 @media (max-width:520px) { .skyToggle span{display:none} }
 @media (orientation:landscape) and (max-height:520px) { .skyToggle{top:6px;right:8px;} .skyToggle span{display:none;} }
-
+/* Letterpress cartridge labels and a live illustration for the bonus game. */
+.menu h2{font-size:clamp(24px,4vw,52px);letter-spacing:-.052em;line-height:1.04;margin:10px 0 12px}
+.menuIntro{max-width:680px;text-wrap:pretty}
+.games{grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin-top:25px}
+.gameCard{min-width:0;min-height:0}
+.gameCard:before{background:linear-gradient(to top,#010c19 1%,#011427b0 39%,#02122920 80%),linear-gradient(to right,#04101c80,transparent 90%)}
+.cardCopy{padding:64px clamp(15px,1.8vw,24px) 21px;min-height:clamp(244px,19vw,286px)}
+.cardCopy strong{font-size:clamp(21px,1.95vw,30px);letter-spacing:-.045em;line-height:1.08;text-wrap:balance}
+.cardCopy span{line-height:1.52;color:#e3f2f9;text-wrap:pretty}
+.cardCopy small{letter-spacing:.065em;line-height:1.4;color:#bcf3fc}
+.cartridgeLabel{display:block;width:fit-content;max-width:calc(100% - 24px);top:13px;left:13px;background:#05121cbd;box-shadow:inset 0 0 0 1px #acd1e033;padding:6px 9px;border-radius:4px;line-height:1.2;font-size:9px;letter-spacing:.095em}
+.disk{display:inline-flex;gap:12px;align-items:center;text-decoration:none;padding:0 12px;border:1px dashed #396476;border-radius:7px;letter-spacing:.08em}
+.disk:is(:hover,:focus-visible){background:#17334b;outline:2px solid #ace9f2;outline-offset:3px}
+.orbitCover{position:absolute;inset:0;overflow:hidden;z-index:-2;background:radial-gradient(ellipse at 71% 21%,#335b80,transparent 63%),linear-gradient(115deg,#043d58,#0a1435);perspective:540px}
+.orbitCover>div{display:grid;grid-template-columns:repeat(7,1fr);gap:4%;position:absolute;width:72%;right:3%;top:-19%;aspect-ratio:7/6;transform:rotateX(8deg) rotateY(-27deg) rotateZ(12deg);padding:4%;border:1px solid #b9f1ff8c;border-radius:6%;box-shadow:0 4px 0 #204b71,0 8px 0 #12314b,0 20px 60px #03102a;background:linear-gradient(147deg,#5782a2,#14314a);transition:transform .65s cubic-bezier(.22,1,.36,1)}
+.orbitCover i{aspect-ratio:1;border-radius:50%;box-shadow:inset 0 2px 6px #000b,0 1px 3px #7bbbe6;background:#0b152d}
+.orbitCover i[data-colour]{box-shadow:inset 1px 2px 2px #fff8,0 2px 0 #06374b,0 4px 5px #0f172ead;animation:settle .71s calc(.09s * var(--row) + .22s) cubic-bezier(.19,.84,.42,1.2) both}
+.orbitCover i[data-colour=a]{background:radial-gradient(at 25% 19%,#e1faff,#37c9fb 46%,#046a96)}
+.orbitCover i[data-colour=b]{background:radial-gradient(at 25% 19%,#fff5b9,#f59542 55%,#94361c)}
+.gameCard:is(:hover,:focus-visible) .orbitCover>div{transform:rotateX(3deg) rotateY(-11deg) rotateZ(8deg) scale(1.05)}
+@keyframes settle{from{transform:translateY(-320%);opacity:0}to{transform:none;opacity:1}}
+@media(max-width:1059px){
+  .games{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+  .cardCopy{padding:60px 17px 19px;min-height:224px}
+  .cardCopy strong{font-size:clamp(20px,2.4vw,25px)}
+  .cardCopy small{font-size:9px}
+}
+@media(max-width:619px){
+  .brand {white-space:nowrap;gap:6px;max-width:unset;font-size:9px;letter-spacing:0}
+  .brand .led{flex-shrink:0}
+  .games{grid-template-columns:minmax(0,1fr);margin-top:20px}
+  .menu{padding:18px 14px}
+  .menu h2{font-size:clamp(21px,6.65vw,31px)}
+  .menuIntro{font-size:13px;line-height:1.48}
+  .menu .eyebrow{font-size:10px}
+  .gameCard:before{background:linear-gradient(20deg,#021223f7 6%,#0314258c 65%,#041b2419)}
+  .cardCopy{padding:50px 16px 16px;min-height:176px}
+  .cardCopy strong{font-size:clamp(21px,5.6vw,25px)}
+  .cardCopy span{font-size:12px;line-height:1.48;max-width:30ch}
+  .cartridgeLabel{font-size:8px;top:10px;left:13px}
+  .room{inset-inline:8px;width:auto;padding:16px}
+  .roomHead{align-items:flex-start}
+  .roomHead .iconButton{flex-shrink:0}
+  .roomHead h3{font-size:18px;line-height:1.15;}
+  .room p{line-height:1.45;margin:10px 0 0}
+  .qrGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:12px}
+  .qrSeat{padding:8px 6px}
+  .qrSeat img{margin:8px 0}
+  .qrSeat b{font-size:10px}
+  .qrSeat a{min-height:44px;margin:6px auto 0;display:grid;place-items:center;line-height:1.5;color:#b9edff}
+}
+@media(max-width:375px){
+  .menu h2{font-size:clamp(20px,6.5vw,24px)}
+  .controls .iconButton,.controls .soundButton,.controls .button{flex-shrink:0}
+  .topbar:has(.controls>:nth-child(4)) .brand{font-size:0;gap:0}
+  .topbar:has(.controls>:nth-child(4)) .brand:after{content:'99';font-size:11px;margin-left:4px}
+}
+@media(max-width:350px){
+  .topbar:has(.controls>:nth-child(5)) .brand:after{display:none}
+}
+@media(max-height:520px) and (orientation:landscape){
+ .menu{padding:12px 20px 18px}
+ .menu h2{font-size:25px;margin:8px 0}
+ .menuIntro{font-size:12px}
+ .games{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:14px}
+ .cardCopy{padding:48px 10px 12px;min-height:170px}
+ .cardCopy strong{font-size:19px}
+ .cardCopy small{font-size:8px}
+ .cardCopy span{font-size:12px;line-height:1.42}
+ .room{top:54px;max-height:calc(100% - 62px);width:min(96%,690px);inset-inline:auto 8px;padding:12px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.32fr);gap:8px 14px;align-content:start}
+ .roomHead{grid-column:1;align-items:center}
+ .roomHead h3{font-size:clamp(15px,2.4vw,18px);line-height:1.16}
+ .room p{margin:0;font-size:11px;line-height:1.42}
+ .qrGrid{grid-column:2;grid-row:1/4;align-self:start;margin:0;gap:6px;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .qrSeat{padding:7px}
+ .qrSeat img{width:min(100%,36dvh);margin:7px auto}
+ .qrSeat small{font-size:9px}
+ .qrSeat a{min-height:40px;margin:2px 0 0;display:grid;place-items:center;font-size:11px;line-height:1.4}
+}

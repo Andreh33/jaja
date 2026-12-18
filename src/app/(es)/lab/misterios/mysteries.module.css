@@ -1,7 +1,7 @@
 .page { position: relative; z-index: 1; padding: 9rem 1.5rem 6rem; }
 .container { max-width: 1140px; margin-inline: auto; }
 .eyebrow { display: flex; align-items: center; gap: 10px; margin-bottom: 20px; color: var(--brand-300); font-size: 11px; font-weight: 600; letter-spacing: .15em; text-transform: uppercase; }
-.heading { max-width: 940px; font-family: var(--font-syne), sans-serif; font-size: clamp(2.3rem, 6vw, 4.8rem); font-weight: 800; line-height: 1.05; letter-spacing: -.045em; }
+.heading { max-width: 940px; font-family: var(--font-syne), sans-serif; font-size: clamp(min(2.3rem, 10.2vw), 6vw, 4.8rem); text-wrap: balance; font-weight: 800; line-height: 1.05; letter-spacing: -.045em; }
 .lede { max-width: 660px; margin-top: 24px; color: var(--text-secondary); font-size: 17px; line-height: 1.75; }
 .tag { display: inline-flex; margin-top: 24px; padding: 8px 12px; border: 1px solid var(--border-strong); border-radius: 999px; font-size: 12px; color: var(--text-secondary); }
 .cards { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 20px; margin-block: 48px; }

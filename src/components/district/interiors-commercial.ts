@@ -53,6 +53,20 @@ function drivingSchool(s:Workshop,p:Group){
     s.tube(stop,0,d*.308,.081,.017,.009,silver,1,6).rotation.x=Math.PI/2;
     s.box(stop,0,d*.31,-.033,.273,.045,.02,silver);
   }
+  // Back of the freestanding practice sign as seen from the driver's seat.
+  const back=s.group(stop,0,0,-.074);
+  back.rotation.y=Math.PI;
+  for(const [radius,z,material] of [[.444,0,night],[.426,.009,porcelain]] as const){
+    const sheet=s.tube(back,0,0,z,radius,.012,material,1,8);
+    sheet.rotation.x=Math.PI/2;sheet.rotation.y=Math.PI/8;
+  }
+  workshopMark(s,back,0,.026,.018,.638,.153,'autoescuela-agora');
+  s.box(back,0,-.098,.018,.533,.008,.003,blue);
+  s.text(back,0,-.166,.021,.411,.061,'PISTA  01','#18478c','800 60px Arial');
+  for(const y of [-.314,.314]){
+    s.tube(back,0,y,.019,.018,.008,silver,1,6).rotation.x=Math.PI/2;
+    s.box(back,0,y,.025,.02,.004,.003,night);
+  }
   const signal=s.group(p,-3.48,2.041,1.461);
   pole(-3.48,1.461,1.63);
   s.box(signal,0,0,0,.413,1.162,.28,night,.082);
@@ -80,7 +94,7 @@ function drivingSchool(s:Workshop,p:Group){
     });
   }
   signal.rotation.y=.27;
-  for(const [a,b] of [[-2.69,1.72],[-2.37,2.15],[2.12,2.16]]){
+  for(const [a,b] of [[-2.69,1.72],[-2.37,2.15],[2.38,2.16]]){
     const traffic=s.group(p,a,0,b);
     traffic.rotation.y=.333*a;
     s.box(traffic,0,.044,0,.433,.076,.433,night,.121);

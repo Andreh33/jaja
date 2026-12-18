@@ -117,3 +117,7 @@ Los expositores de moda y peluquería y las tres fotos de carta se encuentran en
 | `nachos.webp` | `H:/Proyectos/sites/gigantes/intro/assets/menu-original/p-0-8.jpg`, nachos Tex-Mex |
 | `especial.webp` | `H:/Proyectos/sites/gigantes/intro/assets/menu-original/p-2-5.jpg`, hamburguesa Baca |
 | `gyoza.webp` | `H:/Proyectos/sites/gigantes/intro/assets/menu-original/p-0-9.jpg`, gyoza de pollo y verdura |
+
+## Plano de contacto
+
+El plano se dibuja en `scripts/studio-plan.ts` con datos de [OpenStreetMap](https://www.openstreetmap.org/copyright) bajo ODbL. La [capa de datos](https://serviciosonlineweb.com/estudio/puebla.json) y el [dibujo vectorial](https://serviciosonlineweb.com/estudio/puebla.svg) se sirven desde el propio dominio. La posición del estudio se comparte con los enlaces de navegación y los datos estructurados.

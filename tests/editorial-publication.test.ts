@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { createClient } from '@libsql/client';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { databaseTest } from './helpers/sqlite-fixture';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { publicQaPosts } from '../scripts/lib/public-qa-posts';
@@ -14,12 +13,10 @@ import {
 const bundle = loadEditorialPublication(resolve(dirname(fileURLToPath(import.meta.url)), '..'));
 const target = editorialDigest('isolated-memory-test');
 const rejectsCode = (code: string) => (error: unknown) => error instanceof EditorialPublicationError && error.code === code;
-async function fixture() {
+const withDatabase = databaseTest(import.meta.url);
+async function fixture(directory:string) {
   // A real temporary file survives libSQL releasing its transaction connection.
-  const directory = mkdtempSync(join(tmpdir(), 'latech-editorial-publication-'));
   const client = createClient({ url: `file:${join(directory, 'fixture.db')}` });
-  const close = client.close.bind(client);
-  client.close = () => { close(); rmSync(directory, { recursive: true, force: true }); };
   await client.execute('CREATE TABLE posts (id TEXT PRIMARY KEY, slug TEXT UNIQUE NOT NULL, title TEXT NOT NULL, excerpt TEXT, content TEXT NOT NULL, cover TEXT, category TEXT, author TEXT, published INTEGER, published_at INTEGER, reading_minutes INTEGER)');
   for (const [index, entry] of bundle.baseline.entries()) {
     const post = publicQaPosts.find(post => post.slug === entry.slug)!;
@@ -52,8 +49,8 @@ describe('approved editorial publication boundary', () => {
     assert.ok(bundle.updates.every(post => !post.content.includes('Nota editorial:') && !/^# /m.test(post.content)));
   });
 
-  it('plans without writing, then preserves existing identity, author, cover and known/null dates while inserting six with the actual date', async () => {
-    const client = await fixture();
+  withDatabase('plans without writing, then preserves existing identity, author, cover and known/null dates while inserting six with the actual date', async (_t, directory) => {
+    const client = await fixture(directory);
     try {
       const before = (await client.execute('SELECT * FROM posts ORDER BY id')).rows;
       const snapshot = await planEditorialPublication(client, bundle, target);
@@ -81,8 +78,8 @@ describe('approved editorial publication boundary', () => {
     } finally { client.close(); }
   });
 
-  it('rejects audited content drift and new-slug collisions including unpublished posts', async () => {
-    const client = await fixture();
+  withDatabase('rejects audited content drift and new-slug collisions including unpublished posts', async (_t, directory) => {
+    const client = await fixture(directory);
     try {
       await client.execute({ sql: 'UPDATE posts SET content=? WHERE slug=?', args: ['Changed by another editor', bundle.updates[0].slug] });
       await assert.rejects(planEditorialPublication(client, bundle, target), error => {
@@ -96,8 +93,8 @@ describe('approved editorial publication boundary', () => {
     } finally { client.close(); }
   });
 
-  it('aborts if any protected field changes after the snapshot, before the first update', async () => {
-    const client = await fixture();
+  withDatabase('aborts if any protected field changes after the snapshot, before the first update', async (_t, directory) => {
+    const client = await fixture(directory);
     try {
       const snapshot = await planEditorialPublication(client, bundle, target);
       await client.execute({ sql: 'UPDATE posts SET author=? WHERE slug=?', args: ['New author decision', bundle.updates[0].slug] });
@@ -109,8 +106,8 @@ describe('approved editorial publication boundary', () => {
     } finally { client.close(); }
   });
 
-  it('rolls back all eight updates if a later insert fails', async () => {
-    const client = await fixture();
+  withDatabase('rolls back all eight updates if a later insert fails', async (_t, directory) => {
+    const client = await fixture(directory);
     try {
       await client.execute({ sql: "UPDATE posts SET title=? WHERE id='unrelated'", args: [bundle.additions[0].title] });
       await client.execute('CREATE UNIQUE INDEX fixture_unique_title ON posts(title)');
@@ -124,8 +121,8 @@ describe('approved editorial publication boundary', () => {
     } finally { client.close(); }
   });
 
-  it('refuses another database, malformed snapshot and failure to persist the receipt without changing rows', async () => {
-    const client = await fixture();
+  withDatabase('refuses another database, malformed snapshot and failure to persist the receipt without changing rows', async (_t, directory) => {
+    const client = await fixture(directory);
     try {
       const snapshot = await planEditorialPublication(client, bundle, target);
       const before = (await client.execute('SELECT * FROM posts ORDER BY id')).rows;

@@ -1,0 +1,141 @@
+.board {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.42fr);
+  gap: clamp(35px, 8vw, 100px);
+  padding: clamp(45px, 5vw, 70px) 0;
+  border-top: 1px solid var(--border);
+}
+.board h2 + p {
+  margin: 16px 0;
+  font-size: 16px;
+  line-height: 1.75;
+  color: #ccdeea;
+}
+.board blockquote {
+  margin: 21px 0 0;
+  padding-left: 17px;
+  border-left: 2px solid #6bddfa;
+  color: #deeffb;
+  font-size: 16px;
+  line-height: 1.6;
+  animation: open 0.3s ease;
+}
+.choices {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 18px;
+}
+.choices button {
+  min-height: 44px;
+  border: 1px solid #38566b;
+  color: #b8d3e2;
+  padding: 8px 14px;
+  border-radius: 10px;
+  font-size: 14px;
+}
+.choices button[aria-pressed='true'] {
+  color: var(--bright);
+  border-color: var(--bright);
+  background: #12384b;
+}
+.frame {
+  min-width: 0;
+  background: #0d202d;
+  border: 1px solid #284353;
+  border-radius: 18px;
+  padding: clamp(19px, 3vw, 30px);
+  animation: open 0.3s ease;
+}
+.field + .field {
+  margin-top: 22px;
+}
+.field label {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  color: #e3f3ff;
+  font-size: 15px;
+  line-height: 1.45;
+  font-weight: 550;
+  margin-bottom: 8px;
+}
+.field label span {
+  font:
+    500 13px var(--font-geist-mono),
+    monospace;
+  color: var(--bright);
+}
+.field select {
+  color: #d8eefa;
+  width: 100%;
+  border: 1px solid #34546b;
+  background: #081822;
+  border-radius: 10px;
+  padding: 11px;
+  min-height: 48px;
+  font-size: 16px;
+  text-overflow: ellipsis;
+}
+.field select:focus-visible {
+  outline: 2px solid var(--bright);
+  outline-offset: 3px;
+}
+.field p {
+  margin-top: 9px;
+  font-size: 14px;
+}
+.field .answer {
+  color: #c0d8e9;
+  display: none;
+}
+.field .answer[data-long='true'] {
+  display: block;
+}
+.feedback {
+  margin: 16px 0;
+  animation: open 0.28s ease;
+}
+.feedback strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+}
+.feedback p {
+  font-size: 15px;
+  color: #c8dfea;
+  margin-top: 7px;
+}
+.frame small {
+  display: block;
+  margin-top: 16px;
+  line-height: 1.4;
+}
+@keyframes open {
+  from {
+    transform: translateY(4px);
+    opacity: 0;
+  }
+}
+@media (max-width: 900px) {
+  .board {
+    gap: 28px;
+  }
+  .field .answer {
+    display: block;
+  }
+}
+@media (max-width: 720px) {
+  .board {
+    grid-template-columns: 1fr;
+    padding: 30px 0;
+    gap: 23px;
+  }
+  .board blockquote {
+    font-size: 15px;
+  }
+  .field label {
+    font-size: 14px;
+  }
+}

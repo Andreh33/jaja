@@ -19,7 +19,7 @@ export default function WhatsAppFloat() {
   if (hide) return null;
   return (
     <AnimatePresence>
-      {show && (
+      {show && contact && (
         <motion.a
           initial={{ opacity: 0, scale: 0.95, y: 24 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}

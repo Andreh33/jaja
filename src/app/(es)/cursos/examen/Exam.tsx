@@ -1,237 +1,461 @@
 'use client';
-
-import { useMemo, useState } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { motion, AnimatePresence } from 'framer-motion';
-import { ArrowLeft, ArrowRight, Check, X, CheckCircle2, XCircle, RotateCcw, Trophy } from 'lucide-react';
-import { toast } from 'sonner';
+import AttemptClock from './AttemptClock';
+import { useState, useRef, useEffect, useCallback } from 'react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  CheckCircle,
+  Save,
+  Send,
+  ChevronDown,
+  Flag,
+  AlertTriangle,
+  ListChecks,
+  Circle,
+  MessageSquare,
+  RefreshCw,
+  CornerDownRight,
+} from 'lucide-react';
 import type { ExamQuestion } from '@/lib/curso-exam';
+import type { Scene } from '@/lib/curso-practical';
+import type { ExamDraft } from '@/lib/curso-tables';
+import css from '../classroom.module.css';
+import styles from './exam.module.css';
+import lesson from '../lesson.module.css';
 
-type ReviewItem = {
-  questionId: string;
-  moduleId: string;
-  prompt: string;
-  options: string[];
-  chosenIndex: number;
-  correctIndex: number;
-  isCorrect: boolean;
-  explanation: string;
+type Props = {
+  contact: { name: string; business: string; project: string };
+  questions: ExamQuestion[];
+  scenes: Scene[];
+  ticket: string;
+  initial: ExamDraft;
+  expires: number;
+  revision: number;
 };
-type Result = { score: number; total: number; passed: boolean; passMark: number; review: ReviewItem[] };
 
-export default function Exam({ questions }: { questions: ExamQuestion[] }) {
+export default function Exam({ contact, questions, scenes, ticket, initial, expires, revision }: Props) {
   const router = useRouter();
-  const [i, setI] = useState(0);
-  const [answers, setAnswers] = useState<Record<string, number>>({});
-  const [submitting, setSubmitting] = useState(false);
-  const [result, setResult] = useState<Result | null>(null);
+  const [draft, setDraft] = useState(initial);
+  const [error, setError] = useState('');
+  const [saved, setSaved] = useState(!!revision);
+  const [busy, setBusy] = useState(false);
+  const [expired, setExpired] = useState(false);
+  const [conflict, setConflict] = useState(false);
+  const expire = useCallback(() => setExpired(true), []);
+  const [started, setStarted] = useState(!!revision);
+  const seq = useRef(0);
+  const rev = useRef(revision);
+  const queue = useRef(Promise.resolve(true));
+  const content = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    const tablet = window.matchMedia('(max-width:860px)');
+    const update = () => {
+      if (panel.current) panel.current.open = !tablet.matches;
+    };
+    update();
+    tablet.addEventListener('change', update);
+    return () => tablet.removeEventListener('change', update);
+  }, []);
+  const prompt = questions[draft.step];
+  const scene = scenes[draft.step - questions.length];
+  const practical = !!scene;
+  const item = prompt || scene;
+  const total = questions.length + scenes.length;
+  const done = Object.keys(draft.answers).length + Object.keys(draft.decisions).length;
+  const selected = item ? (practical ? draft.decisions : draft.answers)[item.id] : undefined;
+  const firstEmpty = [...questions, ...scenes].findIndex(
+    (q, i) => (i < questions.length ? draft.answers : draft.decisions)[q.id] === undefined,
+  );
 
-  const total = questions.length;
-  const answeredCount = Object.keys(answers).length;
-  const q = questions[i];
+  const flags = draft.flagged ?? [];
+  const flagged = flags.includes(draft.step);
+  const frozen = busy || expired || conflict;
+  const entries = [...questions, ...scenes];
+  const empty = entries
+    .map((q, i) => ((i < questions.length ? draft.answers : draft.decisions)[q.id] === undefined ? i : -1))
+    .filter((i) => i >= 0);
+  const caption = (k: number) =>
+    k < questions.length ? 'Pregunta ' + (k + 1) : 'Decisión ' + (k - questions.length + 1);
 
-  if (result) return <ResultView result={result} onRetry={() => router.refresh()} />;
-
-  const select = (oi: number) => setAnswers((a) => ({ ...a, [q.id]: oi }));
-
-  const submit = async () => {
-    if (answeredCount < total) {
-      toast.error(`Te faltan ${total - answeredCount} preguntas por responder.`);
+  function save(next: ExamDraft) {
+    if (frozen) return;
+    setDraft(next);
+    setSaved(false);
+    setStarted(true);
+    setError('');
+    const requestId = ++seq.current;
+    queue.current = queue.current.then(async () => {
+      try {
+        const response = await fetch('/api/cursos/borrador', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          keepalive: true,
+          body: JSON.stringify({ ticket, revision: rev.current, data: next }),
+        });
+        const result = await response.json();
+        if (response.status === 410) setExpired(true);
+        if (response.status === 409) setConflict(true);
+        if (!response.ok) throw Error(result.error || 'No se pudo guardar.');
+        rev.current = result.revision;
+        if (requestId === seq.current) setSaved(true);
+        return true;
+      } catch (e) {
+        if (requestId === seq.current)
+          setError(
+            e instanceof Error ? e.message : 'No se pudo guardar. Conservamos las respuestas en esta página.',
+          );
+        return false;
+      }
+    });
+  }
+  function choose(index: number) {
+    const key = practical ? 'decisions' : 'answers';
+    save({ ...draft, [key]: { ...draft[key], [item.id]: index } });
+  }
+  function jump(step: number) {
+    if (step < 0 || step > total || frozen) return;
+    if (panel.current && window.matchMedia('(max-width:860px)').matches) panel.current.open = false;
+    save({ ...draft, step });
+    requestAnimationFrame(() => {
+      if (content.current && content.current.getBoundingClientRect().top < 0)
+        content.current.scrollIntoView({ block: 'start' });
+      content.current?.focus({ preventScroll: true });
+    });
+  }
+  async function leave() {
+    setBusy(true);
+    if (conflict || expired || (await queue.current)) {
+      router.push('/cursos');
+      router.refresh();
+    } else setBusy(false);
+  }
+  async function submit() {
+    if (firstEmpty !== -1 || frozen) return;
+    setBusy(true);
+    if (!(await queue.current)) {
+      setBusy(false);
       return;
     }
-    setSubmitting(true);
+    setError('');
     try {
       const payload = {
-        answers: Object.entries(answers).map(([questionId, chosenIndex]) => ({ questionId, chosenIndex })),
+        ticket,
+        revision: rev.current,
+        decisions: draft.decisions,
+        answers: Object.entries(draft.answers).map(([questionId, chosenIndex]) => ({
+          questionId,
+          chosenIndex,
+        })),
       };
-      const r = await fetch('/api/cursos/examen', {
+      const response = await fetch('/api/cursos/examen', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
-      const data = await r.json();
-      if (!r.ok) {
-        toast.error(data.error || 'No se pudo enviar el examen.');
-        return;
-      }
-      setResult(data);
-      window.scrollTo({ top: 0 });
-    } catch {
-      toast.error('Error de conexión.');
-    } finally {
-      setSubmitting(false);
+      const result = await response.json();
+      if (response.status === 409) setConflict(true);
+      if (!response.ok) throw Error(result.error || 'No se pudo entregar el examen.');
+      // A new document prevents an old server payload from resurfacing on retry.
+      window.location.replace('/cursos/historial/' + result.attemptId);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'No se pudo entregar el examen. Conservamos tus respuestas.');
+      setBusy(false);
     }
-  };
+  }
 
-  const isLast = i === total - 1;
-  const selected = answers[q.id];
-
+  function toggleFlag() {
+    const next = flagged
+      ? flags.filter((n) => n !== draft.step)
+      : [...flags, draft.step].sort((a, b) => a - b);
+    save({ ...draft, flagged: next });
+  }
   return (
-    <div className="mx-auto max-w-2xl">
-      <div className="flex items-center justify-between">
-        <Link href="/cursos" className="inline-flex items-center gap-2 text-sm text-white/55 transition-colors hover:text-white">
-          <ArrowLeft size={15} /> Salir
-        </Link>
-        <span className="text-xs text-white/45">Pregunta {i + 1} de {total}</span>
-      </div>
-
-      {/* Progreso de respondidas */}
-      <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-white/10">
-        <div className="h-full rounded-full transition-all" style={{ width: `${(answeredCount / total) * 100}%`, background: 'var(--grad-signature)' }} />
-      </div>
-
-      <AnimatePresence mode="wait">
-        <motion.div
-          key={q.id}
-          initial={{ opacity: 0, x: 20 }}
-          animate={{ opacity: 1, x: 0 }}
-          exit={{ opacity: 0, x: -20 }}
-          transition={{ duration: 0.22 }}
-          className="mt-6 rounded-3xl glass border border-white/10 p-6 md:p-7"
-        >
-          <span className="text-[11px] font-bold uppercase tracking-wider text-white/40">Módulo {q.moduleOrder} · {q.moduleTitle}</span>
-          <h2 className="mt-2 text-lg font-semibold leading-snug text-white md:text-xl">{q.prompt}</h2>
-
-          <div className="mt-5 space-y-3">
-            {q.options.map((opt, idx) => {
-              const active = selected === opt.oi;
-              return (
-                <button
-                  key={idx}
-                  onClick={() => select(opt.oi)}
-                  className={[
-                    'flex w-full items-center gap-3 rounded-2xl border p-4 text-left text-sm transition-all',
-                    active
-                      ? 'border-purple-400/70 bg-purple-500/15 text-white'
-                      : 'border-white/10 bg-white/[0.02] text-white/80 hover:border-white/25',
-                  ].join(' ')}
-                >
-                  <span
-                    className={[
-                      'flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-xs font-bold',
-                      active ? 'border-purple-300 bg-purple-400 text-white' : 'border-white/25 text-white/40',
-                    ].join(' ')}
-                  >
-                    {active ? <Check size={14} /> : String.fromCharCode(65 + idx)}
-                  </span>
-                  <span>{opt.text}</span>
-                </button>
-              );
-            })}
-          </div>
-        </motion.div>
-      </AnimatePresence>
-
-      <div className="mt-6 flex items-center justify-between gap-3">
-        <button
-          onClick={() => setI((v) => Math.max(0, v - 1))}
-          disabled={i === 0}
-          className="inline-flex items-center gap-2 rounded-full border border-white/15 px-5 py-3 text-sm text-white/80 transition-colors hover:border-white/35 disabled:opacity-40"
-        >
-          <ArrowLeft size={15} /> Atrás
+    <div className={styles.exam}>
+      <div className={css.bar}>
+        <button type="button" className={css.textLink} onClick={leave} disabled={busy}>
+          <ArrowLeft size={16} /> Volver al curso
         </button>
-
-        {isLast ? (
-          <button
-            onClick={submit}
-            disabled={submitting}
-            className="inline-flex items-center gap-2 rounded-full px-6 py-3 text-sm font-semibold text-white transition-transform active:scale-[0.98] disabled:opacity-60 glow-purple"
-            style={{ background: 'var(--grad-signature)', color: 'var(--on-action)' }}
-          >
-            {submitting ? 'Enviando…' : `Enviar examen (${answeredCount}/${total})`}
-          </button>
-        ) : (
-          <button
-            onClick={() => setI((v) => Math.min(total - 1, v + 1))}
-            className="inline-flex items-center gap-2 rounded-full px-6 py-3 text-sm font-semibold text-white transition-transform active:scale-[0.98] glow-purple"
-            style={{ background: 'var(--grad-signature)', color: 'var(--on-action)' }}
-          >
-            Siguiente <ArrowRight size={15} />
-          </button>
-        )}
+        <span className={styles.state} role="status">
+          {saved ? <CheckCircle size={15} /> : <Save size={15} />}
+          {saved ? 'Guardado' : error ? 'Pendiente' : started ? 'Guardando…' : 'Guardado automático'}
+        </span>
       </div>
-    </div>
-  );
-}
-
-function ResultView({ result, onRetry }: { result: Result; onRetry: () => void }) {
-  const { score, total, passed, passMark } = result;
-  const pctNote = Math.round(passMark * 100);
-  const fails = useMemo(() => result.review.filter((r) => !r.isCorrect), [result.review]);
-
-  return (
-    <div className="mx-auto max-w-2xl">
-      <motion.div
-        initial={{ opacity: 0, scale: 0.96 }}
-        animate={{ opacity: 1, scale: 1 }}
-        transition={{ duration: 0.35 }}
-        className="rounded-3xl glass-strong border border-white/10 p-7 text-center md:p-9"
-      >
-        <div
-          className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl text-white"
-          style={{ background: passed ? 'linear-gradient(135deg, #10B981 0%, #059669 100%)' : 'linear-gradient(135deg, #EF4444 0%, #B91C1C 100%)' }}
-        >
-          {passed ? <Trophy size={28} /> : <XCircle size={28} />}
+      <div className={styles.banner}>
+        <div>
+          <h1>Examen final</h1>
+          <small>24 preguntas y 5 decisiones con un cliente ficticio</small>
         </div>
-        <h1 className="font-display mt-5 text-3xl text-white md:text-4xl" style={{ letterSpacing: '-0.03em', fontWeight: 800 }}>
-          {passed ? '¡Aprobado!' : 'No superado'}
-        </h1>
-        <p className="mt-2 text-5xl font-bold text-white">
-          {score}<span className="text-white/35">/{total}</span>
-        </p>
-        <p className="mt-2 text-sm text-white/55">
-          {passed
-            ? '¡Enhorabuena! Ya formas parte del equipo comercial.'
-            : `Necesitas al menos un ${pctNote}% para aprobar. Repasa los módulos y vuelve a intentarlo.`}
-        </p>
-
-        <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
+        <AttemptClock expires={expires} expire={expire} />
+      </div>
+      <div className={styles.track}>
+        <progress value={done} max={total} aria-label="Respuestas en este intento" />
+        <span>
+          {done}/{total}
+        </span>
+      </div>
+      {(expired || conflict || error) && (
+        <div role="alert" className={styles.error}>
+          <p className={css.warning}>
+            <AlertTriangle size={18} />
+            {expired
+              ? 'Se han cumplido las dos horas. El intento ha caducado sin modificar tus notas.'
+              : conflict
+                ? 'Hay otra versión guardada o la entrega ya se completó. Vuelve al curso para recuperar el último registro.'
+                : error}
+          </p>
+          {!expired && !conflict && (
+            <button type="button" className={css.textLink} disabled={busy} onClick={() => save(draft)}>
+              Reintentar guardado
+            </button>
+          )}
           <button
-            onClick={onRetry}
-            className="inline-flex items-center justify-center gap-2 rounded-full border border-white/15 px-6 py-3 text-sm font-medium text-white/85 transition-colors hover:border-white/35"
-          >
-            <RotateCcw size={15} /> Repetir examen
-          </button>
-          <Link
-            href="/cursos"
-            className="inline-flex items-center justify-center gap-2 rounded-full px-6 py-3 text-sm font-semibold text-white glow-purple"
-            style={{ background: 'var(--grad-signature)', color: 'var(--on-action)' }}
+            type="button"
+            className={css.textLink}
+            onClick={() => {
+              router.push('/cursos');
+              router.refresh();
+            }}
           >
             Volver al curso
-          </Link>
-        </div>
-      </motion.div>
-
-      {fails.length > 0 ? (
-        <div className="mt-8">
-          <h2 className="text-lg font-semibold text-white">Repaso de tus fallos ({fails.length})</h2>
-          <div className="mt-4 space-y-4">
-            {fails.map((r) => (
-              <div key={r.questionId} className="rounded-2xl glass border border-white/10 p-5">
-                <p className="text-sm font-semibold text-white">{r.prompt}</p>
-                <div className="mt-3 space-y-2 text-sm">
-                  <div className="flex items-start gap-2 text-red-300">
-                    <X size={16} className="mt-0.5 shrink-0" />
-                    <span>Tu respuesta: {r.options[r.chosenIndex]}</span>
-                  </div>
-                  <div className="flex items-start gap-2 text-emerald-300">
-                    <CheckCircle2 size={16} className="mt-0.5 shrink-0" />
-                    <span>Correcta: {r.options[r.correctIndex]}</span>
-                  </div>
-                </div>
-                {r.explanation && (
-                  <p className="mt-3 rounded-xl bg-white/[0.03] p-3 text-xs leading-relaxed text-white/60">{r.explanation}</p>
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
-      ) : (
-        <div className="mt-6 flex items-center justify-center gap-2 rounded-2xl border border-emerald-400/25 bg-emerald-500/[0.07] px-4 py-4 text-sm text-emerald-300">
-          <CheckCircle2 size={18} /> ¡Perfecto, sin fallos!
+          </button>
+          {expired && (
+            <button type="button" className={css.textLink} onClick={() => window.location.reload()}>
+              <RefreshCw size={15} /> Abrir otro examen
+            </button>
+          )}
         </div>
       )}
+      <div ref={content} tabIndex={-1} className={styles.body}>
+        <aside className={styles.map}>
+          <details ref={panel} open>
+            <summary>
+              Mapa y criterios del examen <ChevronDown size={16} />
+            </summary>
+            <div className={styles.parts}>
+              {[questions, scenes].map((rows, j) => (
+                <div key={j}>
+                  <h2>
+                    {j === 0 ? 'Test' : 'Caso práctico'}
+                    <span>
+                      {Object.keys(j === 0 ? draft.answers : draft.decisions).length}/{rows.length}
+                    </span>
+                  </h2>
+                  <div>
+                    {rows.map((entry, i) => {
+                      const at = i + (j === 0 ? 0 : questions.length);
+                      const isDone = (j === 0 ? draft.answers : draft.decisions)[entry.id] !== undefined;
+                      const marked = flags.includes(at);
+                      return (
+                        <button
+                          type="button"
+                          key={entry.id}
+                          disabled={frozen}
+                          onClick={() => jump(at)}
+                          aria-current={draft.step === at ? 'step' : undefined}
+                          aria-label={
+                            caption(at) + (isDone ? ', respondida' : '') + (marked ? ', marcada' : '')
+                          }
+                          data-answered={isDone}
+                          data-marked={marked}
+                        >
+                          {i + 1}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+              {flags.length > 0 && (
+                <button
+                  className={styles.listFlags}
+                  type="button"
+                  onClick={() => jump(flags[0])}
+                  disabled={frozen}
+                >
+                  <Flag size={14} fill="currentColor" />
+                  {flags.length} {flags.length === 1 ? 'marca' : 'marcas'} para revisar
+                </button>
+              )}
+              <button type="button" className={css.textLink} onClick={() => jump(total)} disabled={frozen}>
+                <ListChecks size={16} /> Revisar entrega <ArrowRight size={15} />
+              </button>
+            </div>
+            <p>
+              Necesitas <strong>17/24</strong> en el test y <strong>8/10</strong> en el caso. Una promesa sin
+              verificar sobre resultados, entregas o conexiones puede invalidar la práctica.
+            </p>
+          </details>
+        </aside>
+        {item ? (
+          <div className={styles.card}>
+            <div className={styles.heading}>
+              <div>
+                <p className={css.indexLine}>
+                  {caption(draft.step)} de {practical ? scenes.length : questions.length}
+                </p>
+                <span>{practical ? scene.title : prompt.moduleTitle}</span>
+              </div>
+              <button
+                type="button"
+                onClick={toggleFlag}
+                aria-pressed={flagged}
+                className={styles.bookmark}
+                disabled={frozen}
+              >
+                <Flag size={15} fill={flagged ? 'currentColor' : 'none'} />
+                {flagged ? 'Quitar marca' : 'Marcar para repasar'}
+              </button>
+            </div>
+            {practical && (
+              <div className={styles.message} key={'message-' + scene.id}>
+                <div className={styles.identity}>
+                  <b style={{ backgroundImage: 'url(/district/backdrops/' + contact.project + '.webp)' }} />
+                  <div>
+                    <strong>{contact.name}</strong>
+                    <span>{contact.business}</span>
+                  </div>
+                  <small>
+                    <MessageSquare size={14} /> Simulación
+                  </small>
+                </div>
+                <p>{scene.client}</p>
+                {draft.step > questions.length && (
+                  <details>
+                    <summary>Repasar la conversación</summary>
+                    {scenes.slice(0, draft.step - questions.length).map((s) => (
+                      <div key={s.id}>
+                        <p>{s.client}</p>
+                        <p>
+                          <strong>Tú</strong> ·{' '}
+                          {s.options.find((o) => o.oi === draft.decisions[s.id])?.text ?? 'Pendiente'}
+                        </p>
+                      </div>
+                    ))}
+                  </details>
+                )}
+              </div>
+            )}
+            <fieldset key={item.id} className={lesson.answers} disabled={frozen}>
+              <legend>{practical ? scene.task : prompt.prompt}</legend>
+              {item.options.map((o, i) => (
+                <button
+                  type="button"
+                  key={o.oi}
+                  aria-pressed={selected === o.oi}
+                  onClick={() => choose(o.oi)}
+                >
+                  <span>{selected === o.oi ? <Check size={16} /> : String.fromCharCode(i + 65)}</span>
+                  {o.text}
+                </button>
+              ))}
+            </fieldset>
+            <div className={styles.pager}>
+              <button
+                type="button"
+                className={css.textLink}
+                disabled={draft.step === 0 || frozen}
+                onClick={() => jump(draft.step - 1)}
+              >
+                <ArrowLeft size={16} /> Atrás
+              </button>
+              <button
+                type="button"
+                className={css.cta}
+                disabled={frozen}
+                onClick={() => jump(draft.step + 1)}
+              >
+                {draft.step === total - 1
+                  ? 'Revisar entrega'
+                  : draft.step === questions.length - 1
+                    ? 'Ir al caso práctico'
+                    : 'Siguiente'}
+                <ArrowRight size={17} />
+              </button>
+            </div>
+            <small className={styles.tip}>
+              {flagged
+                ? 'La marca queda guardada para volver a esta decisión antes de entregar.'
+                : selected === undefined
+                  ? 'Puedes saltar esta pregunta y volver desde el mapa.'
+                  : 'Puedes cambiar tu respuesta hasta entregar el examen.'}
+            </small>
+          </div>
+        ) : (
+          <section className={styles.card}>
+            <h2>Última revisión</h2>
+            <p>
+              Necesitas 17 aciertos y 8 puntos en el caso. Revisa cualquier promesa de resultados o plazos que
+              el equipo aún deba validar.
+            </p>
+            <div className={styles.summary}>
+              {[
+                ['Preguntas', Object.keys(draft.answers).length, questions.length],
+                ['Decisiones', Object.keys(draft.decisions).length, scenes.length],
+              ].map(([label, n, count]) => (
+                <div key={label}>
+                  <span>{label}</span>
+                  <strong>
+                    {n}/{count}
+                    {n === count ? <CheckCircle size={18} /> : <Circle size={18} />}
+                  </strong>
+                </div>
+              ))}
+            </div>
+            {flags.length > 0 && (
+              <div className={styles.flagReview}>
+                <strong>
+                  <Flag size={14} /> Tus marcas para repasar
+                </strong>
+                {flags.map((i) => (
+                  <button type="button" key={i} onClick={() => jump(i)} disabled={frozen}>
+                    <CornerDownRight size={16} />
+                    <span>
+                      <small>{caption(i)}</small>
+                      {i < questions.length ? questions[i].prompt : scenes[i - questions.length].task}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+            {firstEmpty < 0 ? (
+              <p>
+                Al entregar, este intento quedará cerrado. Podrás repasar tus respuestas manteniendo la nota
+                obtenida.
+              </p>
+            ) : (
+              <p>
+                {empty.length === 1
+                  ? 'Queda una respuesta pendiente'
+                  : 'Quedan ' + empty.length + ' respuestas pendientes'}
+                . Puedes volver a ellas desde el mapa.
+              </p>
+            )}
+            <div className={css.actions}>
+              {firstEmpty < 0 ? (
+                <button type="button" className={css.cta} onClick={submit} disabled={frozen}>
+                  {busy ? 'Entregando…' : 'Entregar examen'}
+                  <Send size={16} />
+                </button>
+              ) : (
+                <button type="button" className={css.cta} onClick={() => jump(firstEmpty)} disabled={frozen}>
+                  Ir a la pendiente <ArrowRight size={17} />
+                </button>
+              )}
+              <button
+                type="button"
+                className={css.textLink}
+                disabled={frozen}
+                onClick={() => jump(total - 1)}
+              >
+                Última decisión
+              </button>
+            </div>
+          </section>
+        )}
+      </div>
     </div>
   );
 }

@@ -1,5 +1,15 @@
-export const inquiryLabels = {web:'Página web',tienda:'Tienda online',seo:'Posicionamiento SEO',ia:'Asistente de IA',medida:'Desarrollo a medida',otro:'Quiero orientación'} as const;
+export const inquiryLabels = {
+  web: 'Página web',
+  tienda: 'Tienda online',
+  seo: 'Posicionamiento SEO',
+  ia: 'Asistente de IA',
+  medida: 'Desarrollo a medida',
+  otro: 'Quiero orientación',
+} as const;
 export type ProjectType = keyof typeof inquiryLabels;
+export function inquiryType(value: unknown): ProjectType {
+  return typeof value === 'string' && Object.hasOwn(inquiryLabels, value) ? (value as ProjectType) : 'web';
+}
 export type ProjectInquiry = { type: ProjectType; name: string; business: string; message: string };
 export function projectInquiryMessage(inquiry: ProjectInquiry) {
   return [

@@ -2,7 +2,7 @@
 .frame{position:absolute;inset:0 0 max(43px,13%) 0;overflow:hidden;animation:retune .66s cubic-bezier(.16,.76,.26,1)}
 .film,.draft{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .draft{background:#0b3047;display:grid;place-items:center}
-.draft>svg{width:80%;max-height:86%;color:#e0ffff;animation:develop 1.35s both}
+.draft>svg{width:89%;max-height:91%;color:#e0ffff;animation:develop .8s cubic-bezier(.15,.83,.16,1) both}
 .caption{position:absolute;inset:0 0 auto;display:flex;align-items:center;justify-content:space-between;padding:4cqw 5cqw 16cqh;background:linear-gradient(#000c,transparent);color:white;font-size:clamp(12px,3.8cqw,26px);font-weight:550;letter-spacing:-.04em}
 .caption b,.top span{font:500 clamp(9px,2.1cqw,13px) var(--font-mono);text-transform:uppercase;letter-spacing:.08em}
 .caption b:before{content:'';display:inline-block;width:6px;height:6px;margin-right:6px;border-radius:50%;background:#ff694e;box-shadow:0 0 9px #ff392f}
@@ -15,7 +15,7 @@
 .dial button[aria-pressed=true]:after{content:'';position:absolute;inset:0 8% auto;height:2px;background:currentColor;box-shadow:0 2px 14px #2cdef7}
 .dial button:hover{color:white}
 .screen :focus-visible,.receiver :focus-visible,.share :focus-visible,.info :focus-visible{outline:2px solid #ffbb53;outline-offset:-3px}
-.plot{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;color:#b3f4ff;stroke-dasharray:1;animation:draw 1.1s cubic-bezier(.25,.55,.42,1) both;filter:drop-shadow(0 1px 4px #1fcbea)}
+.plot{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;color:#b3f4ff;stroke-dasharray:1;animation:draw .91s cubic-bezier(.25,.55,.42,1) both;filter:drop-shadow(0 1px 4px #1fcbea)}
 .compare{height:100%;padding:0 4.4cqw 2cqh;display:flex;flex-direction:column;justify-content:space-between;background:#eff2ec;color:#162227;gap:1cqh}
 .top,.test{display:flex;align-items:center;justify-content:space-between;gap:1.6cqw}
 .top{height:clamp(30px,10cqh,52px);flex:none}
@@ -47,9 +47,9 @@
 .share{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:13px;color:#cde7ee}
 .share a,.share button{border-bottom:1px solid #52717d}.share a:hover,.share button:hover{color:#5ce8ff}
 .share input{width:100%;padding:6px;background:#123745}
-.standalone{width:min(1360px,91vw);min-height:100svh;margin:auto;padding-block:130px 82px;display:grid;align-items:center;grid-template-columns:1.4fr 1fr;gap:7vw}
+.standalone{width:min(1360px,91vw);min-height:100svh;margin:auto;padding-block:130px 82px;display:grid;align-items:center;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:7vw}
 .machine{min-width:0;perspective:1600px;position:relative}
-.spin{position:relative;aspect-ratio:1.35;transform-style:preserve-3d;transition:transform 1.2s cubic-bezier(.66,0,.19,1);min-height:340px}
+.spin{width:100%;min-width:0;position:relative;aspect-ratio:1.35;transform-style:preserve-3d;transition:transform 1.2s cubic-bezier(.66,0,.19,1);min-height:340px}
 .spin[data-reverse=true]{transform:rotateY(180deg)}
 .face,.back{position:absolute;inset:0;overflow:hidden;border:10px solid #214661;box-shadow:0 2px 0 #6697ac,0 30px 60px #0009;border-radius:16px;backface-visibility:hidden;transform:translateZ(4px)}
 .back{transform:rotateY(180deg) translateZ(4px)}
@@ -62,10 +62,25 @@
 .info a{font-size:14px;color:#a6eafa}.info a.contact{background:#52d9f5;color:#061722;min-height:50px;padding:12px 19px;border-radius:7px;font-weight:650}
 @container(max-height:310px){.top{height:29px}.item span{min-height:2.4em}.test select,.test button{min-height:35px;height:35px}.return{min-height:36px}.paper{width:82%;padding:3.3cqh 4cqw}.caption{font-size:13px}.item strong{font-size:15px}.paper strong{font-size:19px}}
 @container(max-width:350px){.test button{padding-inline:7px;gap:4px}.test button svg{width:13px}.test select{font-size:10px}.item span{font-size:10px}.return{font-size:12px}.paper{width:81%}}
-@media(max-width:900px){.standalone{padding-top:115px;grid-template-columns:1fr;max-width:620px;gap:36px}.spin{min-height:330px}.info{gap:16px}}
+@media(max-width:900px){.standalone{padding-top:115px;grid-template-columns:minmax(0,1fr);max-width:620px;gap:36px}.spin{min-height:330px}.info{gap:16px}}
 @keyframes slide{from{transform:translateX(10%);opacity:.2}}
 @keyframes draw{0%{stroke-dashoffset:1;opacity:0}27%{opacity:1}72%{opacity:.7}100%{stroke-dashoffset:0;opacity:0}}
 @keyframes current{to{stroke-dashoffset:-358}}
 @keyframes print{from{opacity:0;transform:translateY(-28%) rotate(5deg);clip-path:inset(20% 0 80%)}to{opacity:1;clip-path:inset(-30%)}}
 @keyframes retune{from{filter:brightness(.7) saturate(.35)}to{filter:brightness(1)}}
-@keyframes develop{from{opacity:.1;transform:scale(.88) rotate(-8deg)}}
+@keyframes develop{from{opacity:.58;transform:scale(.93) rotate(-3deg)}}
+@container (max-width:470px) {
+ .caption{padding:15px 17px 36px;font-size:14px;letter-spacing:-.03em}
+ .caption b{font-size:10px}
+ .start{font-size:14px;letter-spacing:-.028em;min-height:44px;bottom:15px;padding-inline:16px;gap:12px}
+ .dial{height:46px;background:#05121c;padding:0;gap:0}
+ .dial button{font-size:12px;font-weight:550;letter-spacing:-.018em;flex-grow:1;padding:2px 6px}
+ .dial button[aria-pressed=true]{color:#a6f1ff;background:linear-gradient(#12475f75,transparent 90%)}
+ .dial button[aria-pressed=true]::after{inset-inline:0}
+ .frame{bottom:46px}
+ .top{height:35px}
+ .item span{font-size:11px;line-height:1.26;min-height:2.55em}
+ .test select{font-size:12px;height:40px}
+ .test button{font-size:12px;min-height:40px}
+}
+@container(max-width:299px){.dial button{font-size:11px;padding-inline:4px}.test button{font-size:11px}.item span{font-size:10px}}

@@ -1,20 +1,29 @@
 'use client';
-
-import { useRouter } from 'next/navigation';
 import { LogOut } from 'lucide-react';
-
+import { useState } from 'react';
+import { changedSession } from './SessionSync';
+import css from '../classroom.module.css';
 export default function LogoutButton() {
-  const router = useRouter();
+  const [problem, setProblem] = useState(false);
   const logout = async () => {
-    await fetch('/api/cursos/logout', { method: 'POST' });
-    router.refresh();
+    setProblem(false);
+    try {
+      const response = await fetch('/api/cursos/logout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}',
+      });
+      if (!response.ok) throw Error();
+      // Drop previously visited private RSC pages from the client router cache.
+      changedSession();
+      window.location.replace('/cursos');
+    } catch {
+      setProblem(true);
+    }
   };
   return (
-    <button
-      onClick={logout}
-      className="inline-flex items-center gap-1.5 text-xs text-white/45 transition-colors hover:text-white/80"
-    >
-      <LogOut size={13} /> No soy yo
+    <button type="button" className={css.textLink} onClick={logout}>
+      <LogOut size={15} /> {problem ? 'Reintentar salida' : 'Cambiar de perfil'}
     </button>
   );
 }

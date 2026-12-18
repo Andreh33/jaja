@@ -18,16 +18,16 @@ export function readProgram(id:string) {
 type Command = { output:string; app?:Program; theme?:'mar'|'noche'; clear?:true; link?:string };
 export function retroCommand(raw:string): Command {
   const key = raw.toLowerCase().trim().replace(/\s+/g,' ').replace(/^abrir /,'');
-  const app = readProgram(key);
+  const app = readProgram(key) ?? apps.find(id => programs[id].name.toLowerCase() === key);
   if (app && key!=='ayuda') return {output:'Abriendo ' + programs[app].name + '…', app};
   switch (key) {
     case 'help': case 'ayuda': case '?':
       return {output:'DIR · VER · FECHA · MAR · NOCHE · LIMPIAR · SALIR\nEscribe el nombre de una aplicación para abrirla.\nPrueba también los números del teletexto.'};
     case 'fecha': return {output:'18 DIC 1998   /   Reloj ficticio del sistema.'};
-    case 'dir': case 'ls': return {output:'PROYECTOS   TELE   PISTAS   RITMO   TOMAS\nLEEME.TXT   ARCADE   CANAL 404\nGATOS       DRON'};
+    case 'dir': case 'ls': return {output:'PROYECTOS   TELE   PISTAS   RITMO   TOMAS\nLEEME.TXT   ARCADE   CANAL 404\nGATOS       DRON   ECO'};
     case 'ver': case 'version': return {output:'LATECH 98  ·  Sistema experimental 0.98\nMemoria libre: 640 KB de imaginación.'};
     case 'noche': case 'mar': return {output:'Fondo actualizado.',theme:key};
-    case 'leeme.txt': case 'leeme': return {output:'Abriendo ayuda…',app:'ayuda'};
+    case 'léeme.txt': case 'leeme.txt': case 'leeme': return {output:'Abriendo ayuda…',app:'ayuda'};
     case 'cls': case 'limpiar': return {clear:true,output:''};
     case 'canal 404': case '404': return {link:'/lab/senal',output:'Abriendo la frecuencia perdida…'};
     case '99': case 'arcade': return {link:'/#arcade',output:'Insertando cartucho…'};

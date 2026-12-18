@@ -42,7 +42,8 @@ function Terminal({launch,setTheme,sound}:Pick<Programs,'launch'|'setTheme'|'sou
 }
 
 function Projects({archive,sound}:Pick<Programs,'archive'|'sound'>){
-  const [index,setIndex]=useState(archive.length-2);
+  const [index,setIndex]=useState(Math.max(0,archive.length-1));
+  const [street,setStreet]=useState(false);
   const current=archive[index];
   function step(n:number){setIndex((index+n+archive.length)%archive.length);sound(n<0?302:392);}
   return <div className={styles.gallery}>
@@ -53,12 +54,14 @@ function Projects({archive,sound}:Pick<Programs,'archive'|'sound'>){
       </select>
       <button type="button" aria-label="Proyecto siguiente" onClick={()=>step(1)}>▶</button>
     </div>
-    <div className={styles.monitor}>
-      <Image key={current.id} fill sizes="190px" src={current.image} alt={current.name}/>
-    </div>
+    <button className={styles.monitor} data-street={street} type="button" onClick={()=>{setStreet(!street);sound(street?392:494);}} aria-label={street?'Volver a la página web':'Ver la fachada del Distrito'}>
+      <Image key={String(street)+current.id} fill sizes="(max-width: 500px) 90vw, 430px" src={street?`/district/${current.id}.webp`:current.image} alt={current.name}/>
+      <span>{street?'◀ Página web':'Ver fachada ▶'}</span>
+    </button>
+    <div className={styles.projectLabel}><b>{current.name}</b> · {current.sector}</div>
     <div className={styles.toolstrip}>
-      <span>{current.sector}</span>
-      <Link href={`/proyectos/${current.id}`}>Ver el proyecto ↗</Link>
+      <Link prefetch={false} href={`/proyectos/${current.id}`}>Ver el proyecto ↗</Link>
+      <Link prefetch={false} href={`/distrito#${current.id}`}>Entrar al local ↗</Link>
     </div>
   </div>;
 }
@@ -86,10 +89,10 @@ function Outtakes({sound}:Pick<Programs,'sound'>) {
   </div>;
 }
 
-function RetroTV({sound}:Pick<Programs,'sound'>){
+function RetroTV({sound,archive}:Pick<Programs,'sound'|'archive'>){
   const scenes=[
     {label:'Estudio', channel:'00', path:'/', text:'ROMPE EL MOLDE.'},
-    {label:'Distrito', channel:'AV', path:'/distrito', text:'16 ESCAPARATES'},
+    {label:'Distrito', channel:'AV', path:'/distrito', text:archive.length+' ESCAPARATES'},
     {label:'Arcade', channel:'99', path:'/#arcade', text:'INSERTA UN CARTUCHO'},
     {label:'Teletexto', channel:'404', path:'/lab/senal', text:'¿HAY ALGUIEN AHÍ?'},
   ];
@@ -119,7 +122,7 @@ export default function App({id,archive,sound,launch,setTheme,active}:Programs) 
   if(id==='pistas')return <Circuit level={level} key={level} sound={sound} advance={setLevel}/>;
   if(id==='ritmo')return <Tape sound={sound} active={active}/>;
   if(id==='tomas')return <Outtakes sound={sound}/>;
-  if(id==='tele')return <RetroTV sound={sound}/>;
+  if(id==='tele')return <RetroTV sound={sound} archive={archive}/>;
   return <div className={styles.readme}>
     <h2>Un disquete de otra época</h2>
     <p>Imaginamos cómo sería Latech en 1998. Todos los iconos funcionan con un toque.</p>

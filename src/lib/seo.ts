@@ -1,3 +1,5 @@
+import { STUDIO_POINT } from './studio-location';
+
 export const SITE_URL = 'https://serviciosonlineweb.com';
 
 /** Logo en PNG (Google no acepta bien SVG como logo de Organization). */
@@ -91,7 +93,7 @@ const ORGANIZATION_NODE = {
     postalCode: '06490',
     addressCountry: 'ES',
   },
-  geo: { '@type': 'GeoCoordinates', latitude: 38.8932, longitude: -6.6262 },
+  geo: { '@type': 'GeoCoordinates', latitude: STUDIO_POINT[0], longitude: STUDIO_POINT[1] },
   areaServed: { '@type': 'Country', name: 'España' },
   contactPoint: {
     '@type': 'ContactPoint',

@@ -29,15 +29,16 @@ test('the new-company guide links remote collaboration context to the existing e
   assert.match(html, /href="https:\/\/serviciosonlineweb.com\/blog\/trabajar-agencia-web-a-distancia"[^>]*>preparar un proyecto a distancia con documentos y revisiones compartidas<\/a>/);
 });
 
-test('only the two obsolete editorial addresses redirect permanently to their equivalents', async () => {
+test('the three obsolete editorial addresses redirect permanently to their equivalents', async () => {
   const redirects = await nextConfig.redirects!();
   for (const [source, destination] of [
+    ['/diseno-web-restaurantes','/blog/pagina-web-restaurantes'],
     ['/prepara-tu-proyecto', '/briefing'],
     ['/blog/crear-web-nueva-empresa-espana', '/blog/crear-una-web-para-una-nueva-empresa-en-espana'],
   ]) {
     assert.ok(redirects.some(rule => rule.source === source && rule.destination === destination && rule.permanent === true));
   }
-  for (const source of ['/mes', '/manifest.webmanifest', '/pagina', '/empleo/prueba', '/diseno-web-restaurantes']) {
+  for (const source of ['/mes', '/manifest.webmanifest', '/pagina', '/empleo/prueba']) {
     assert.ok(!redirects.some(rule => rule.source === source));
   }
 });

@@ -18,7 +18,7 @@ export function useStudioExperience() {
   useEffect(() => {
     function restore() {
       const saved = parseStudioHash(window.location.hash);
-      if (saved) { setSettings(saved); setPage('create'); setBrowsing(false); setExpanded(true); }
+      if (saved) { setSettings(saved); setPage('create'); setPhoto(null); setTeletext(false); setBrowsing(false); setExpanded(true); }
     }
     restore();
     window.addEventListener('hashchange', restore);
@@ -35,6 +35,9 @@ export function useStudioExperience() {
     if (!previous) return;
     setHistory(history.slice(0, -1)); setPage(previous);
   }
-  return { page, navigate, back, history, settings, setSettings, project, setProject, browsing, setBrowsing, teletext, setTeletext, photo,setPhoto, expanded, setExpanded, activation, dispatchActivation };
+  function resetView(){
+    setPage('home');setHistory([]);setPhoto(null);setTeletext(false);setBrowsing(false);setExpanded(false);
+  }
+  return { page, resetView,navigate, back, history, settings, setSettings, project, setProject, browsing, setBrowsing, teletext, setTeletext, photo,setPhoto, expanded, setExpanded, activation, dispatchActivation };
 }
 export type StudioExperience = ReturnType<typeof useStudioExperience>;

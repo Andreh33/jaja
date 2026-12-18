@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { ArrowUpRight, X } from 'lucide-react';
 import styles from './Navbar.module.css';
+import { projectDestination } from '@/lib/commercial-navigation';
 import LanguageSwitcher from '@/components/shared/LanguageSwitcher';
 
 const NAV = [
@@ -28,10 +29,32 @@ function Brand() {
 
 export default function Navbar() {
   const pathname = usePathname();
+  const project = projectDestination(pathname);
   const sentinel = useRef<HTMLSpanElement>(null);
   const [open, setOpen] = useState(false);
   const [compact, setCompact] = useState(false);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
+  const languages = useRef<HTMLDetailsElement>(null);
+  useEffect(()=>{
+    function dismiss(event: Event){
+      const menu=languages.current;
+      if (menu?.open && event.target instanceof Node && !menu.contains(event.target)) menu.open=false;
+    }
+    function escape(event:KeyboardEvent){
+      const menu=languages.current;
+      if (event.key!=='Escape' || !menu?.open) return;
+      menu.open=false;
+      menu.querySelector('summary')?.focus({preventScroll:true});
+    }
+    document.addEventListener('keydown',escape);
+    document.addEventListener('focusin',dismiss);
+    document.addEventListener('pointerdown',dismiss);
+    return ()=>{
+      document.removeEventListener('keydown',escape);
+      document.removeEventListener('focusin',dismiss);
+      document.removeEventListener('pointerdown',dismiss);
+    };
+  },[]);
   const logoTaps = useRef({ count: 0, at: 0 });
 
   useEffect(() => {
@@ -77,10 +100,10 @@ export default function Navbar() {
               </Link>
             ))}
           </div>
-          <Link href="/contacto#proyecto" className={styles.projectLink}>
+          <Link href={project} className={styles.projectLink}>
             <span>Tu proyecto</span><ArrowUpRight size={15} aria-hidden="true" />
           </Link>
-          <details className="language-menu"><summary aria-label="Seleccionar idioma">ES</summary><LanguageSwitcher /></details>
+          <details className="language-menu" ref={languages} onClick={event=>{if((event.target as Element).closest("a"))event.currentTarget.open=false;}}><summary aria-label="Seleccionar idioma">ES</summary><LanguageSwitcher /></details>
           <Dialog.Trigger
             className={styles.menuButton}
             aria-label="Abrir menú de navegación"
@@ -102,7 +125,7 @@ export default function Navbar() {
           <Dialog.Description className={styles.srOnly}>Explora Latech o empieza a configurar tu proyecto. Pulsa Escape para cerrar.</Dialog.Description>
           <nav className={styles.expandedLinks} aria-label="Todas las páginas">
             {NAV.map((item, index) => (
-              <Link key={item.href} href={item.href} onClick={close} aria-current={active(item.href) ? 'page' : undefined}>
+              <Link key={item.href} href={item.href === '/contacto' && project.includes('?tipo=') ? project : item.href} onClick={close} aria-current={active(item.href) ? 'page' : undefined}>
                 <span className={styles.linkNumber} aria-hidden="true">0{index + 1}</span>
                 <span>{item.label}</span>
                 <ArrowUpRight size={19} aria-hidden="true" />
@@ -114,7 +137,7 @@ export default function Navbar() {
           </nav>
           <div className={styles.panelFooter}>
             <Link href="/login" className={styles.clientLink} onClick={close}>Área cliente <ArrowUpRight size={14} aria-hidden="true" /></Link>
-            <Link href="/contacto#proyecto" className={styles.panelCta} onClick={close}>Construir mi proyecto <ArrowUpRight size={17} aria-hidden="true" /></Link>
+            <Link href={project} className={styles.panelCta} onClick={close}>Construir mi proyecto <ArrowUpRight size={17} aria-hidden="true" /></Link>
           </div>
         </Dialog.Content>
       </Dialog.Portal>

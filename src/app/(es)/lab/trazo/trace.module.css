@@ -50,7 +50,7 @@
 .explanation { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; border-top: 1px solid var(--border-strong); padding: 34px 0; }
 .explanation p { margin-top: 10px; color: var(--text-secondary); font-size: 13px; line-height: 1.75; }
 .project { display: flex; align-items: center; justify-content: space-between; gap: 20px; border-top: 1px solid var(--border-strong); padding: 24px 0; font-family: var(--font-syne), sans-serif; font-size: 21px; }
-.project > span { display: inline-flex; align-items: center; gap: 8px; color: var(--brand-200); font-family: var(--font-geist-sans), sans-serif; font-size: 12px; }
+.project > span { display: inline-flex; align-items: center; gap: 8px; color: var(--brand-200); font-family: var(--font-sans); font-size: 12px; }
 @media (max-width: 680px) {
   .shell { padding: 120px 20px 80px; }
   .header { margin-bottom: 32px; }
@@ -76,4 +76,3 @@
 .primary,.secondary,.smallButton{touch-action:manipulation;cursor:pointer}
 @media (max-width:380px){.shareActions{gap:7px}.shareActions button{font-size:11px;padding-inline:12px}.gameControls button{font-size:12px}.gameControls .primary>span{display:none}}
 .experience button{touch-action:manipulation;}
-

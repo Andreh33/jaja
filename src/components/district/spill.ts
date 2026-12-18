@@ -3,12 +3,12 @@ import { shops } from './street';
 
 // The facade is subdivided into an opening, service door and two piers. Integrate a strip
 // emitter over the two openings rather than putting a separate point light in each bay.
-export const lamps = shops.map(({glow,id})=>{
-  const neutral=['autoescuela-agora','panelex','05-maquinaria','zonasport','autos-rs-montijo','gonzalez-del-viejo'];
-  const temperature=neutral.includes(id)?'#dceaff':'#ffd9a8';
-  return new Color(temperature).lerp(new Color(glow),.289);
+export const lamps = shops.map(({ glow, id }) => {
+  const neutral = ['autoescuela-agora', 'panelex', '05-maquinaria', 'zonasport', 'autos-rs-montijo', 'gonzalez-del-viejo'];
+  const temperature = neutral.includes(id) ? '#dceaff' : '#ffd9a8';
+  return new Color(temperature).lerp(new Color(glow), 0.289);
 });
-export const facadeShader=`
+export const facadeShader = `
   uniform float power;
   uniform vec3 lamps[${shops.length}];
   vec3 overhang(vec3 world,vec3 facing,float flecks){

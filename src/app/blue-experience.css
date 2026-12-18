@@ -10,6 +10,11 @@
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
 html { scroll-padding-top: 100px; overflow-x: clip; }
+@media (max-width:767px) {
+  html:has(nav[aria-label="Contacto rápido"]) {
+    scroll-padding-bottom:calc(76px + env(safe-area-inset-bottom));
+  }
+}
 body { overflow-x: clip; }
 :focus-visible { outline: 2px solid var(--signal); outline-offset: 5px; }
 button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }

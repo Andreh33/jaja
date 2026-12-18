@@ -6,12 +6,4 @@ La ruta GET /api/lab/eco recupera un recorrido de seis dígitos y su origen gene
 
 El archivo tiene un máximo de 128 posiciones de seis dígitos cada una. Las jugadas se ocultan a las 48 horas y se purgan en la siguiente escritura. No contiene identificadores personales, texto libre ni grabaciones del dispositivo.
 
-Antes de habilitar en otros entornos, revisar y aplicar la siguiente migración por el procedimiento del proyecto. Ninguna migración se ha ejecutado fuera de la base de pruebas local.
-
-```sql
-CREATE TABLE IF NOT EXISTS lab_echo_tracks (
-    slot INTEGER PRIMARY KEY CHECK(slot >= 0 AND slot < 128),
-    pattern TEXT NOT NULL CHECK(length(pattern) = 6 AND pattern NOT GLOB '*[^012]*'),
-    created_at INTEGER NOT NULL
-);
-```
+El esquema está en `drizzle/schema.ts` y la migración aditiva en `scripts/sql/latech-sharing.sql`. La validación mediante `readTrack` se ejecuta antes de guardar cada recorrido y al leerlo. El servidor calcula la posición con módulo 128. La disponibilidad en la web se controla con `NEXT_PUBLIC_LATECH_SHARING`.

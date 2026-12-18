@@ -30,9 +30,9 @@ describe('Server atmosphere and CRT channel lighting', () => {
     assert.equal(crtChannel('projects', true, 1).label, 'Panelex');
   });
 
-  it('preserves the existing animated layers and exact requested film opacity', () => {
+  it('preserves the animated layers and the current background film opacity', () => {
     const read = (path: string) => readFileSync(new URL(`../src/components/home/${path}`, import.meta.url), 'utf8');
-    assert.match(read('ServerAtmosphere.module.css'), /\.film\{[^}]*opacity:\.37/);
+    assert.match(read('ServerAtmosphere.module.css'), /\.film\{[^}]*opacity:\.22/);
     assert.ok(read('ServerAtmosphere.module.css').includes(SERVER_POSTER));
     for (const path of [SERVER_POSTER, serverVideoSource(390)!, serverVideoSource(1600)!]) {
       assert.ok(readFileSync(new URL(`../public${path}`, import.meta.url)).length > 0);

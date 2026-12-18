@@ -1,156 +1,125 @@
-import { equivalents, internationalMetadata } from '@/lib/international';
+import { STUDIO_DIRECTIONS } from '@/lib/studio-location';
 import type { Metadata } from 'next';
-import { MapPin, Phone, MessageCircle, Clock } from 'lucide-react';
-import AuroraBackground from '@/components/effects/AuroraBackground';
-import MouseGlow from '@/components/effects/MouseGlow';
-import { SignatureMarquee, Marquee } from '@/components/effects/Marquee';
+import { ArrowDown, ArrowUpRight, MapPin, Phone } from 'lucide-react';
+import { inquiryLabels, inquiryType } from '@/lib/project-inquiry';
+import { equivalents, internationalMetadata } from '@/lib/international';
 import Navbar from '@/components/layout/Navbar';
 import Footer from '@/components/layout/Footer';
-import { Reveal } from '@/components/effects/Reveal';
-import GradientText from '@/components/effects/GradientText';
-import Holographic from '@/components/effects/Holographic';
 import ContactForm from './ContactForm';
 import MapWrapper from '@/components/shared/MapWrapper';
 import { whatsappLink } from '@/lib/stripe-links';
 import JsonLd from '@/components/seo/JsonLd';
 import { breadcrumbJsonLd } from '@/lib/seo';
+import Switchboard from './Switchboard';
+import css from './contact.module.css';
 
+const title = 'Contacto con Latech · Estudio de diseño web y SEO en Badajoz';
+const description =
+  'Consulta tu proyecto web por WhatsApp o llama al 684 73 90 91. Atendemos por videollamada y con cita en Puebla de la Calzada, Badajoz.';
 export const metadata: Metadata = {
-  title: 'Contacto · Hablemos',
-  description: 'Estamos en Calle Puente 3, Puebla de la Calzada · Badajoz. Llámanos, escríbenos o ven a vernos. Atendemos a toda España por videollamada.',
-  alternates: { canonical: '/contacto', languages: equivalents('contact'), },
   ...internationalMetadata('es', { key: 'contact' }),
+  title: { absolute: title },
+  description,
+  alternates: { canonical: '/contacto', languages: equivalents('contact') },
+  openGraph: { title, description, url: '/contacto', locale: 'es_ES', siteName: 'Latech' },
 };
 
-export default async function ContactoPage({ searchParams }: { searchParams: Promise<{ tipo?: string }> }) {
+export default async function ContactoPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tipo?: string | string[] }>;
+}) {
   const { tipo } = await searchParams;
+  const selected = inquiryType(tipo);
+  const whatsapp = whatsappLink(
+    typeof tipo === 'string' && Object.hasOwn(inquiryLabels, tipo)
+      ? 'Hola, Latech. Quería consultaros un proyecto. Me interesa esta opción: ' +
+          inquiryLabels[selected] +
+          '.'
+      : 'Hola, Latech. Me gustaría hablar con vosotros sobre un proyecto.',
+  );
   return (
     <>
-      {/* El schema del negocio (Organization+ProfessionalService) se emite
-          sitewide en el layout como @graph; aquí solo el breadcrumb. */}
       <JsonLd
         data={breadcrumbJsonLd([
           { name: 'Inicio', path: '/' },
           { name: 'Contacto', path: '/contacto' },
         ])}
       />
-      <SignatureMarquee />
       <Navbar />
-      <AuroraBackground />
-      <MouseGlow />
-      <main id="main-content" tabIndex={-1} className="public-interior relative z-10">
-        <section className="pt-32 pb-12 md:pt-44 md:pb-16">
-          <div className="mx-auto max-w-7xl px-6 text-center">
-            <Reveal>
-              <p className="mb-4 text-xs font-semibold uppercase tracking-[0.2em] text-white/40">Contacto</p>
-              <h1 className="font-display text-balance text-5xl md:text-7xl" style={{ letterSpacing: '-0.04em', fontWeight: 800, lineHeight: 1 }}>
-                <GradientText as="span">Hablemos</GradientText>.
-              </h1>
-              <p className="mx-auto mt-7 max-w-xl text-base text-white/65">
-                Elige web o tienda online, cuéntanos tu idea y hablemos por WhatsApp de lo que necesita tu negocio.
-              </p>
-            </Reveal>
-          </div>
-        </section>
-
-        <section id="proyecto" className="py-12">
-          <div className="mx-auto grid max-w-7xl gap-10 px-6 md:grid-cols-2">
-            <Reveal>
-              <Holographic className="p-6 md:p-10" rounded="rounded-2xl md:rounded-3xl">
-                <h2 className="font-display text-2xl text-white" style={{ letterSpacing: '-0.03em', fontWeight: 700 }}>
-                  Tu proyecto empieza aquí
-                </h2>
-                <p className="mt-2 text-sm text-white/55">Prepara tu consulta y revísala en WhatsApp antes de enviarla.</p>
-                <div className="mt-7">
-                  <ContactForm initialType={tipo === 'tienda' ? 'tienda' : 'web'} />
-                </div>
-              </Holographic>
-            </Reveal>
-
-            <Reveal>
-              <div className="space-y-4">
-                <a href={whatsappLink('Hola, me gustaría hablar con Latech')} target="_blank" rel="noreferrer" className="block rounded-2xl glass p-6 transition-colors duration-200 hover:border-white/25">
-                  <div className="flex items-start gap-4">
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl" style={{ background: 'rgba(37,211,102,0.15)', color: '#25D366', border: '1px solid rgba(37,211,102,0.3)' }}>
-                      <MessageCircle size={20} strokeWidth={1.6} />
-                    </div>
-                    <div>
-                      <h3 className="font-display text-lg text-white">WhatsApp</h3>
-                      <p className="mt-1 text-sm text-white/60">La forma más rápida de contactar. Respuesta en horas, no días.</p>
-                      <p className="mt-2 font-mono text-sm text-white/85">+34 684 73 90 91</p>
-                    </div>
-                  </div>
-                </a>
-
-                <a href="tel:+34684739091" className="block rounded-2xl glass p-6 transition-colors duration-200 hover:border-white/25">
-                  <div className="flex items-start gap-4">
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl" style={{ background: 'rgba(59,130,246,0.15)', color: 'var(--brand-300)', border: '1px solid rgba(59,130,246,0.3)' }}>
-                      <Phone size={20} strokeWidth={1.6} />
-                    </div>
-                    <div>
-                      <h3 className="font-display text-lg text-white">Teléfono</h3>
-                      <p className="mt-1 text-sm text-white/60">Para charla directa o cosas urgentes.</p>
-                      <p className="mt-2 font-mono text-sm text-white/85">+34 684 73 90 91</p>
-                    </div>
-                  </div>
-                </a>
-
-                <div className="rounded-2xl glass p-6">
-                  <div className="flex items-start gap-4">
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl" style={{ background: 'rgba(255,255,255,0.06)', color: 'var(--text-secondary)', border: '1px solid var(--border-subtle)' }}>
-                      <MapPin size={20} strokeWidth={1.6} />
-                    </div>
-                    <div>
-                      <h3 className="font-display text-lg text-white">Dirección</h3>
-                      <p className="mt-1 text-sm text-white/60">Reuniones presenciales bajo cita previa.</p>
-                      <p className="mt-2 text-sm text-white/85">Calle Puente 3<br />06490 Puebla de la Calzada · Badajoz</p>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="rounded-2xl glass p-6">
-                  <div className="flex items-start gap-4">
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl" style={{ background: 'rgba(59,130,246,0.15)', color: 'var(--brand-300)', border: '1px solid rgba(59,130,246,0.3)' }}>
-                      <Clock size={20} strokeWidth={1.6} />
-                    </div>
-                    <div>
-                      <h3 className="font-display text-lg text-white">Horarios</h3>
-                      <p className="mt-2 font-mono text-xs text-white/75">
-                        Lunes a Viernes&ensp;9:00 – 14:00 · 16:00 – 19:00<br />
-                        Sábados&ensp;10:00 – 14:00<br />
-                        Domingos&ensp;cerrado
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </Reveal>
-          </div>
-        </section>
-
-        <section className="py-12">
-          <div className="mx-auto max-w-7xl px-6">
-            <Reveal>
-              <div className="overflow-hidden rounded-3xl glass">
-                <MapWrapper />
-              </div>
-            </Reveal>
-          </div>
-        </section>
-
-        <section className="py-12">
-          <div className="border-y" style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}>
-            <div className="py-7" style={{ background: 'var(--grad-signature)' }}>
-              <Marquee speed={45}>
-                {['BADAJOZ', 'PUEBLA DE LA CALZADA', 'EXTREMADURA', 'DISPONIBLES PARA NUEVOS PROYECTOS'].map((t, i) => (
-                  <span key={i} className="flex items-center gap-8 pl-8 font-bold tracking-[0.2em]" style={{ fontSize: 13, color: 'var(--ink)' }}>
-                    {t}
-                    <span style={{ color: 'var(--ink)' }}>✦</span>
-                  </span>
-                ))}
-              </Marquee>
+      <main className={css.page} id="main-content" tabIndex={-1}>
+        <section className={css.lead}>
+          <div className={css.intro}>
+            <p className="eyebrow">
+              <span className="status-dot" />
+              Contacto
+            </p>
+            <h1>
+              ¿Qué tienes
+              <br /> en mente<span>?</span>
+            </h1>
+            <p className={css.summary}>
+              Una idea, una web que se ha quedado pequeña o una duda. Cuéntanos por dónde quieres empezar.
+            </p>
+            <div className={css.contact}>
+              <a className="blue-button" href={whatsapp} target="_blank" rel="noopener noreferrer">
+                Abrir WhatsApp <ArrowUpRight size={19} />
+              </a>
+              <a className={css.call} href="tel:+34684739091">
+                <Phone size={17} /> +34 684 73 90 91
+              </a>
             </div>
+            <a className={css.jump} href="#proyecto">
+              Preparar mi consulta <ArrowDown size={16} />
+            </a>
           </div>
+          <Switchboard />
+        </section>
+        <section id="proyecto" className={css.brief} aria-labelledby="create-title">
+          <div className={css.sticky}>
+            <h2 id="create-title">
+              Tu mensaje<span>.</span>
+            </h2>
+            <p>
+              Elige lo que necesitas y escribe tu idea. Podrás revisar el mensaje en WhatsApp antes de
+              enviarlo.
+            </p>
+            <a className={css.direct} href={whatsapp} target="_blank" rel="noopener noreferrer">
+              Ir directamente a WhatsApp <ArrowUpRight size={17} />
+            </a>
+          </div>
+          <ContactForm key={selected} initialType={selected} />
+        </section>
+        <section id="visita" className={css.studio} aria-labelledby="visit-title">
+          <div className={css.address}>
+            <h2 id="visit-title">
+              En persona<span>.</span>
+            </h2>
+            <p>Recibimos con cita previa. Si estás lejos, también podemos vernos por videollamada.</p>
+            <address>
+              Calle Puente 3<br />
+              06490 Puebla de la Calzada, Badajoz
+            </address>
+            <a href={STUDIO_DIRECTIONS} target="_blank" rel="noopener noreferrer" className={css.direct}>
+              <MapPin size={16} /> Cómo llegar <ArrowUpRight size={16} />
+            </a>
+            <dl>
+              <div>
+                <dt>Lunes a viernes</dt>
+                <dd>9:00 – 14:00 · 16:00 – 19:00</dd>
+              </div>
+              <div>
+                <dt>Sábados</dt>
+                <dd>10:00 – 14:00</dd>
+              </div>
+              <div>
+                <dt>Domingos</dt>
+                <dd>Cerrado</dd>
+              </div>
+            </dl>
+            <small>Horario peninsular habitual, salvo festivos.</small>
+          </div>
+          <MapWrapper />
         </section>
       </main>
       <Footer />

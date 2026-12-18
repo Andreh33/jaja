@@ -1,4 +1,4 @@
-import { sqliteTable, text, integer, index, uniqueIndex, check } from 'drizzle-orm/sqlite-core';
+import { sqliteTable, text, integer, index, uniqueIndex, check, primaryKey } from 'drizzle-orm/sqlite-core';
 import { sql } from 'drizzle-orm';
 
 /**
@@ -368,6 +368,50 @@ export const examAnswers = sqliteTable('exam_answers', {
   index('idx_exam_answers_question_id').on(t.questionId),
 ]);
 
+/** Formación comercial r4. Mantener en sincronía con docs/curso-r4.sql. */
+export type Selection = Record<string, number>;
+export type ExamDraft = { answers: Selection; decisions: Selection; step: number; flagged?: number[] };
+export type LessonDraft = { choices: Selection; checks: number[]; bookmarks?:number[] };
+
+export const courseExamDrafts = sqliteTable('course_exam_drafts', {
+  commercialId: text('commercial_id').primaryKey().references(() => commercials.id, { onDelete: 'cascade' }),
+  ticket: text('ticket').notNull(),
+  revision: integer('revision').notNull(),
+  updated: integer('updated').notNull(),
+  data: text('data', { mode: 'json' }).$type<ExamDraft>().notNull(),
+});
+export const courseLessonDrafts = sqliteTable('course_lesson_drafts', {
+  commercialId: text('commercial_id').notNull().references(() => commercials.id, { onDelete: 'cascade' }),
+  moduleId: text('module_id').notNull().references(() => courseModules.id, { onDelete: 'cascade' }),
+  version: text('version').notNull(),
+  watched: integer('watched').notNull(),
+  data: text('data', { mode: 'json' }).$type<LessonDraft>().notNull(),
+  solved: integer('solved',{mode:'boolean'}).notNull(),
+}, table => [primaryKey({ columns: [table.commercialId, table.moduleId, table.version] })]);
+
+export type DecisionReview = {
+  caseId?:string;
+  title: string; client: string; choice: string; suggested: string; points: number; explanation: string; critical: boolean;
+};
+export const courseCases = sqliteTable('course_case_results', {
+  attemptId: text('attempt_id').primaryKey().references(() => examAttempts.id, { onDelete: 'cascade' }),
+  version: text('version').notNull(),
+  total: integer('total').notNull(),
+  passed: integer('passed',{mode:'boolean'}).notNull(),
+  review: text('review', { mode: 'json' }).$type<DecisionReview[]>().notNull(),
+});
+
+/** Only password verifiers and single-use recovery hashes are stored. */
+export const courseAccess = sqliteTable('course_access', {
+  commercialId:text('commercial_id').primaryKey().references(()=>commercials.id,{onDelete:'cascade'}),
+  passwordHash:text('password_hash'),
+  sessionEpoch:integer('session_epoch').notNull().default(1),
+  recoveryHash:text('recovery_hash'),
+  recoveryUntil:integer('recovery_until'),
+  recoveryAdmin:text('recovery_admin'),
+  updated:integer('updated').notNull(),
+});
+
 export type User = typeof users.$inferSelect;
 export type Empresa = typeof empresas.$inferSelect;
 export type AdminClientData = typeof adminClientData.$inferSelect;
@@ -441,3 +485,22 @@ export const tvArcadeSessions = sqliteTable('tv_arcade_sessions', {
   seats: text('seats', { mode: 'json' }).$type<[ArcadeSeat, ArcadeSeat]>().notNull(),
   hostInfo: text('host_info', { mode: 'json' }).$type<TvDeviceInfo>().notNull(),
 }, (t) => [index('tv_arcade_expiry').on(t.expiresAt), index('tv_arcade_creator').on(t.creatorIpHash, t.createdAt)]);
+
+/** A room id is the SHA-256 digest of the invitation, never its raw credential. */
+export const demoRooms = sqliteTable('demo_rooms', {
+  id: text('id').primaryKey(),
+  screen: text('screen').notNull(),
+  revision: integer('revision').notNull(),
+  expires: integer('expires').notNull(),
+  seen: integer('seen', { mode: 'boolean' }).notNull(),
+});
+
+/** Only readTrack() patterns of six steps are accepted. Slots rotate modulo 128. */
+export const labEchoTracks = sqliteTable('lab_echo_tracks', {
+  slot: integer('slot').primaryKey(),
+  pattern: text('pattern').notNull(),
+  createdAt: integer('created_at').notNull(),
+}, () => [
+  check('lab_echo_slot', sql`slot >= 0 AND slot < 128`),
+  check('lab_echo_pattern', sql`length(pattern) = 6 AND pattern NOT GLOB '*[^012]*'`),
+]);

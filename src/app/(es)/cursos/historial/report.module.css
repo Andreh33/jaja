@@ -1,0 +1,140 @@
+.performance {
+  display: grid;
+  grid-template-columns: 1fr 1.24fr;
+  gap: 22px 6%;
+  align-items: center;
+  margin: 15px 0 28px;
+  border-top: 1px solid var(--border);
+  padding-top: 36px;
+}
+.scope svg {
+  width: 100%;
+  max-width: 314px;
+  margin: auto;
+}
+.plot {
+  transform-origin: 150px 150px;
+  animation: draw 0.88s cubic-bezier(0.15, 0.83, 0.3, 1) 0.18s both;
+}
+@keyframes draw {
+  from {
+    transform: scale(0.05);
+    opacity: 0.2;
+  }
+}
+.breakdown h2 {
+  font-size: 26px;
+  margin: 0 0 11px;
+}
+.breakdown p {
+  font-size: 14px;
+  max-width: 45ch;
+  line-height: 1.55;
+}
+.breakdown ol {
+  margin-top: 14px;
+}
+.breakdown li a {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) 63px 28px 15px;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  font-size: 15px;
+  font-weight: 480;
+  border-bottom: 1px solid #1b323f;
+}
+.breakdown li a:hover {
+  color: var(--bright);
+}
+.breakdown li small {
+  font:
+    500 12px var(--font-geist-mono),
+    monospace;
+}
+.breakdown li strong {
+  font:
+    500 13px var(--font-geist-mono),
+    monospace;
+  color: #d4edf9;
+  text-align: right;
+}
+.breakdown li svg {
+  color: #8cd6ed;
+}
+.pips {
+  display: flex;
+  gap: 3px;
+}
+.pips i {
+  height: 8px;
+  flex: 1;
+  background: #294355;
+  border-radius: 2px;
+}
+.pips i[data-hit='true'] {
+  background: #71e1f4;
+}
+.conclusion {
+  grid-column: 1/-1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 18px;
+  font-size: 14px;
+}
+.conclusion p {
+  border-left: 2px solid #52abc2;
+  padding: 4px 13px;
+}
+@media (max-width: 720px) {
+  .performance {
+    grid-template-columns: 1fr;
+    padding-top: 19px;
+    gap: 20px;
+  }
+  .scope svg {
+    max-width: 240px;
+  }
+  .breakdown li a {
+    gap: 7px;
+    grid-template-columns: 20px minmax(0, 1fr) 51px 26px 15px;
+    font-size: 14px;
+  }
+  .conclusion {
+    grid-template-columns: 1fr;
+  }
+}
+@media print {
+  .performance {
+    display: block;
+    margin: 10px 0;
+    padding-top: 13px;
+    border-color: #aaa;
+  }
+  .scope,
+  .conclusion,
+  .pips,
+  .breakdown p {
+    display: none;
+  }
+  .breakdown h2 {
+    font-size: 17px;
+  }
+  .breakdown ol {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 4px 21px;
+    margin: 8px 0;
+  }
+  .breakdown li a {
+    display: grid !important;
+    grid-template-columns: 22px 1fr 38px;
+    min-height: 0;
+    font-size: 11px;
+    border-color: #ccc;
+  }
+  .breakdown li strong {
+    color: #12354a;
+    font-size: 11px;
+  }
+}

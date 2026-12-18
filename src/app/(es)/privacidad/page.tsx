@@ -22,7 +22,7 @@ export default function PrivacidadPage() {
       <main id="main-content" tabIndex={-1} className="public-interior relative z-10 pt-28 pb-24 md:pt-44">
         <div className="mx-auto max-w-5xl px-6">
           <p className="mb-3 text-xs font-semibold uppercase tracking-[0.2em] text-white/40">Legal</p>
-          <h1 className="mb-10 font-display text-3xl md:text-5xl lg:text-6xl" style={{ letterSpacing: '-0.04em', fontWeight: 800 }}>
+          <h1 className="mb-10 font-display text-3xl md:text-5xl lg:text-6xl" style={{ letterSpacing: '-0.04em', fontWeight: 700 }}>
             Política de privacidad
           </h1>
           <PDFViewer src="/documentos/Privacidad.pdf" title="Política de privacidad" />
@@ -43,7 +43,7 @@ export default function PrivacidadPage() {
             <h2
               id="candidatos-title"
               className="font-display text-2xl text-white md:text-3xl lg:text-4xl"
-              style={{ letterSpacing: '-0.03em', fontWeight: 800 }}
+              style={{ letterSpacing: '-0.03em', fontWeight: 700 }}
             >
               Tratamiento de datos en procesos de selección
             </h2>

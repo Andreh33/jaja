@@ -6,13 +6,14 @@ import { count } from './street';
 
 // The puddle highlights, patches, worn stripes and asphalt grain are all in street space.
 // Hashing screen pixels for the grain would shimmer throughout the drive.
-const fragmentShader=`
+const fragmentShader = `
   uniform sampler2D tDiffuse;
   uniform vec3 color;
   uniform float offset;
   uniform float illuminated;
   uniform float seconds;
   uniform float seasonal;
+  uniform float rain;
   uniform vec3 lamps[${count}];
   varying vec4 vUv;
   varying vec3 vWorld;
@@ -60,13 +61,18 @@ const fragmentShader=`
     float tire=abs(abs(mod(z-4.383,3.941)-1.973)-.79);
     float path=1.-smoothstep(.041,.283,tire);
     float puddle=clamp(slick+.421*(1.-smoothstep(4.231,5.082,z))-.189*path,0.,1.);
+    puddle=mix(puddle,1.,rain*.531);
     float gritVar=(aggregate-.51)*.463+(grit-.5)*.417;
     vec3 base=color*(.783+.24*stain+gritVar-.17*path-.533*crack)*(1.-.336*puddle);
     float ruts=noise(vec2(12.,97.)*p)+noise(vec2(4.,35.)*p)*.57-.785;
     float drift=noise(vec2(4.48,2.31)*p)*.452-.232;
     float ripple=seasonal*puddle*wavelets(p*1.83);
+    if(rain>.001){
+      ripple+=rain*puddle*(wavelets(p*3.21)*2.12+wavelets(p*3.47+vec2(.56,5.77))*1.13);
+      base*=1.-rain*.169;
+    }
     float scuff=ruts*(1.12-.524*puddle)+gritVar+drift+ripple*.784;
-    float rough=.0014+.016*(1.-puddle);
+    float rough=.0014+.016*(1.-puddle)+rain*.0025;
     vec2 st=vUv.xy/max(vUv.w,.001);
     vec2 uv=st+vec2(.0047,.023)*scuff;
     vec3 bounce=vec3(0.);
@@ -113,7 +119,7 @@ const fragmentShader=`
   }
 `;
 
-const vertexShader=`
+const vertexShader = `
   uniform mat4 textureMatrix;
   varying vec4 vUv;
   varying vec3 vWorld;
@@ -124,32 +130,71 @@ const vertexShader=`
   }
 `;
 
-export function wetRoad(s:Workshop, mobile:boolean, halfFloat:boolean, rain:boolean) {
-  const shape=new PlaneGeometry(160,28);
-  const uniforms={
-    color:{value:new Color()},tDiffuse:{value:null},textureMatrix:{value:new Matrix4()},offset:s.distance,
-    illuminated:s.exposure,seconds:s.time,seasonal:{value:rain?1:0},lamps:{value:lamps},
+export function wetRoad(s: Workshop, mobile: boolean, halfFloat: boolean, rain: boolean) {
+  const shape = new PlaneGeometry(223, 28);
+  const uniforms = {
+    color: { value: new Color() },
+    tDiffuse: { value: null },
+    textureMatrix: { value: new Matrix4() },
+    offset: s.distance,
+    illuminated: s.exposure,
+    seconds: s.time,
+    seasonal: { value: rain ? 1 : 0 },
+    lamps: { value: lamps },
+    rain: s.rain,
   };
-  if(halfFloat) {
-    const shader={uniforms,vertexShader,fragmentShader:'#define REAL_REFLECTION\n'+fragmentShader};
-    const road=new Reflector(shape,{shader,textureWidth:mobile?502:858,textureHeight:mobile?366:534,multisample:0,clipBias:.001});
+  const paint = new ShaderMaterial({ vertexShader, fragmentShader, uniforms });
+  const pavement = new Mesh(shape, paint);
+  pavement.position.z = 14;
+  pavement.rotation.x = -Math.PI / 2;
+  s.root.add(pavement);
+  if (halfFloat) {
+    const shader = { uniforms, vertexShader, fragmentShader: '#define REAL_REFLECTION\n' + fragmentShader };
+    const road = new Reflector(shape, {
+      shader,
+      textureWidth: mobile ? 502 : 858,
+      textureHeight: mobile ? 366 : 534,
+      multisample: 0,
+      clipBias: 0.001,
+    });
     // Reflector clones uniforms. Restore references to the street clock and time of day.
-    const active=(road.material as ShaderMaterial).uniforms;
-    active.illuminated=s.exposure;
-    active.seconds=s.time;
-    active.offset=s.distance;
-    road.position.z=14;
-    road.rotation.x=-Math.PI/2;
+    const renderReflection = road.onBeforeRender;
+    const reuse = () => {};
+    const active = (road.material as ShaderMaterial).uniforms;
+    active.illuminated = s.exposure;
+    active.seconds = s.time;
+    active.offset = s.distance;
+    active.rain = s.rain;
+    active.color = uniforms.color;
+    pavement.visible = false;
+    road.position.z = 14;
+    road.rotation.x = -Math.PI / 2;
     s.root.add(road);
     return {
-      surface:road,color:active.color.value as Color,
-      dispose(){road.dispose();shape.dispose();},
+      color: uniforms.color.value,
+      mirror(active: boolean) {
+        road.visible = !active;
+        pavement.visible = active;
+      },
+      refresh(update: boolean, inside: boolean) {
+        road.visible = !inside;
+        pavement.visible = inside;
+        road.onBeforeRender = update ? renderReflection : reuse;
+      },
+      dispose() {
+        road.dispose();
+        paint.dispose();
+        shape.dispose();
+      },
     };
   }
-  const paint=new ShaderMaterial({vertexShader,fragmentShader,uniforms});
-  const road=new Mesh(shape,paint);
-  road.position.z=14;
-  road.rotation.x=-Math.PI/2;
-  s.root.add(road);
-  return {surface:road,color:uniforms.color.value,dispose(){paint.dispose();shape.dispose();}};
+  return {
+    color: uniforms.color.value,
+    mirror() {},
+    refresh() {},
+    dispose() {
+      paint.dispose();
+      shape.dispose();
+    },
+  };
 }

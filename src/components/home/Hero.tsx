@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type PointerEvent } from 'react';
 import { motion, useMotionValue, useSpring, useTransform, useScroll } from 'framer-motion';
 import { ArrowDown, ArrowUpRight, Braces, Maximize2, Pause, Play, X, ChevronUp, RotateCcw, MessageCircle, Radio, FlipHorizontal2 } from 'lucide-react';
 import * as Dialog from '@radix-ui/react-dialog';
@@ -35,15 +35,24 @@ export default function Hero() {
     return () => window.removeEventListener('latech:signal-visibility', visibility);
   }, []);
   const studio = useStudioExperience();
+  const dock = useRef<HTMLDetailsElement>(null);
+  const closingForSector=useRef(false);
+  const loadSector=useEffectEvent(()=>{
+    const scene=scenes.find(key=>window.location.hash==='#'+key);
+    if(!scene)return;
+    if(dock.current)dock.current.open=false;
+    if(studio.expanded)closingForSector.current=true;
+    studio.resetView();
+    setDemo(true);
+    setScreen({...defaultScreen,scene});
+    requestAnimationFrame(()=>{
+      if(window.innerWidth<768 || window.innerHeight<550) ref.current?.querySelector('[data-live-preview]')?.scrollIntoView({block:'center',behavior:'smooth'});
+      else if(window.scrollY>80)window.scrollTo({top:0,behavior:'smooth'});
+    });
+  });
   const showing = demo && !studio.browsing && !studio.teletext && !studio.photo && studio.page==='home';
   useEffect(()=>{
-    const sector=()=>{
-      const scene=scenes.find(key=>window.location.hash==='#'+key);
-      if(!scene)return;
-      setDemo(true);
-      setScreen({...defaultScreen,scene});
-      if(window.innerWidth<768) requestAnimationFrame(()=>ref.current?.querySelector('[data-live-preview]')?.scrollIntoView({block:'center',behavior:'smooth'}));
-    };
+    const sector=()=>loadSector();
     sector();
     window.addEventListener('hashchange',sector);
     return ()=>window.removeEventListener('hashchange',sector);
@@ -51,7 +60,16 @@ export default function Hero() {
   const interested=showing && screen.side!=='cover'?screen.scene:undefined;
   useEffect(()=>{window.dispatchEvent(new Event('latech:interest'))},[interested]);
   const flipped = showing && screen.side==='back';
-  const dock = useRef<HTMLDetailsElement>(null);
+
+  useEffect(()=>{
+    function dismiss(event:globalThis.PointerEvent) {
+      const current=dock.current;
+      if (!current?.open || !(event.target instanceof Element) || current.contains(event.target) || document.querySelector('[role="dialog"][data-state="open"]')) return;
+      current.open=false;
+    }
+    document.addEventListener('pointerdown',dismiss);
+    return ()=>document.removeEventListener('pointerdown',dismiss);
+  },[]);
   function openStudio(page:'home'|'projects'='home',keyboard=false) {
     if (dock.current) dock.current.open=false;
     setDemo(false);
@@ -69,6 +87,16 @@ export default function Hero() {
       const view=studio.expanded ? document.querySelector<HTMLElement>('[data-studio-window]'):ref.current;
       const button=view?.querySelector<HTMLButtonElement>(v.side==='back'?'[data-receiver] button':'[data-live-preview] button');
       button?.focus({preventScroll:true});
+      if(!studio.expanded && window.innerWidth<768 && v.side!=='cover'){
+        const glass = ref.current?.querySelector<HTMLElement>('[data-crt-television]');
+        const safe = document.querySelector<HTMLElement>('nav[aria-label="Contacto rápido"]')?.getBoundingClientRect().top || innerHeight;
+        if(!glass)return;
+        const {top,width}=glass.getBoundingClientRect();
+        // Keep the receiver, controls and booking action above the contact strip.
+        const panel = Math.max(innerHeight < 611 ? 262 : 286,width/1.1) + 229;
+        const shift = Math.min(top-102,Math.max(0,top+panel-safe));
+        if(shift>9) window.scrollBy({top:shift,behavior:'smooth'});
+      }
     });
   }
   const pointerX = useMotionValue(0);
@@ -98,7 +126,7 @@ export default function Hero() {
         <div className={styles.copy}>
           <p className={styles.motto}><span className="status-dot" aria-hidden="true" /><span>En diseño y SEO, nadie nos gana.</span></p>
           <h1 id="hero-title" tabIndex={-1} className={styles.heading}><span className={styles.lead}>Diseño web.</span>{' '}Rompe{' '}<br /><motion.span style={{ color: warmColor }} className={styles.warm}>el molde<span className={styles.fullStop}>.</span></motion.span></h1>
-          <p className={styles.description}>{flipped?'Así llegaría la consulta a tu equipo. ¿Qué te gustaría que pudieran hacer tus clientes?':!showing?'Explora el estudio con los mandos de la tele. Cambia de canal para descubrir lo que se esconde detrás de la pantalla.':'Prueba el catálogo de la tele. Elige dos productos y dale la vuelta para ver qué recibe el negocio.'}</p>
+          <p className={styles.description}><span className={styles.phoneIntro}>{flipped?'Así recibiría el negocio tu selección.':!showing?'Cambia de canal y explora Latech Studio.':screen.side==='cover'?'Elige un sector y prueba la tele.':'Toca cada ficha para cambiar tu selección.'}</span><span className={styles.desktopIntro}>{flipped?'Así llegaría la consulta a tu equipo. ¿Qué te gustaría que pudieran hacer tus clientes?':!showing?'Explora el estudio con los mandos de la tele. Cambia de canal para descubrir lo que se esconde detrás de la pantalla.':screen.side==='cover'?'Prueba el catálogo de la tele. Elige dos opciones y dale la vuelta para ver qué recibe el negocio.':'Pulsa cada ficha para cambiar tu selección y elige cuándo te gustaría ir. Gira la tele para ver la consulta.'}</span></p>
           <div className={styles.actions}>
             <Link href={flipped?'/propuesta#'+screen.scene:'/proyectos'} className={styles.primary}>{flipped?'Ver presupuesto':'Ver proyectos'} <ArrowUpRight size={19} /></Link>
             <a href={whatsappLink(interested ? showroomBrief(interested) : 'Hola, Latech. Me gustaría hablar de mi web.')} className={styles.whatsapp} target="_blank" rel="noopener noreferrer"><MessageCircle size={18} /> Hablemos por WhatsApp</a>
@@ -124,12 +152,12 @@ export default function Hero() {
           </motion.div>
           <div className={styles.previewDock} data-crt-controls>
           <button type="button" className={styles.consoleHint} onClick={()=>showing?change({...screen,side:flipped?'compare':'back'}):returnToDemo()}>{showing ? <FlipHorizontal2 size={16}/> : <Radio size={16}/>}<span>{showing ? (flipped?'Ver la otra cara':'Girar la tele'):'Volver a la demo'}</span></button>
-          <details ref={dock} className={styles.toolsMenu} onToggle={event => { if (event.currentTarget.open) event.currentTarget.scrollIntoView({ block: 'end', behavior: 'smooth' }); }} onKeyDown={event => { if (event.key === 'Escape') { event.currentTarget.open = false; event.currentTarget.querySelector('summary')?.focus(); } }}>
+          <details ref={dock} className={styles.toolsMenu} onToggle={event => { if (event.currentTarget.open && !matchMedia('(max-height:550px) and (orientation:landscape)').matches) event.currentTarget.scrollIntoView({ block: 'end', behavior: 'smooth' }); }} onKeyDown={event => { if (event.key === 'Escape') { event.currentTarget.open = false; event.currentTarget.querySelector('summary')?.focus(); } }}>
             <summary>Canales y mando <ChevronUp size={14} /></summary>
             <div className={styles.toolsPanel}>
               <div className={styles.toolsHeading}><span>Tu televisión</span><button type="button" aria-label="Cerrar herramientas" onClick={event => { const details = event.currentTarget.closest('details'); details?.removeAttribute('open'); details?.querySelector('summary')?.focus(); }}><X size={16} /></button></div>
               <button className={styles.studioLink} type="button" onClick={()=>showing?openStudio():returnToDemo()}>{showing?'Explorar Latech Studio':'Volver a la demo'} <ArrowUpRight size={14}/></button>
-              <TvRemoteHost studio={studio} onTune={()=>{setDemo(false); if(dock.current)dock.current.open=false}} /><p className={styles.mobileHelp}>En la vista local puedes usar el enlace del mando en otra pestaña.</p>
+              <TvRemoteHost studio={studio} onTune={()=>{setDemo(false); if(dock.current)dock.current.open=false}} />{process.env.NEXT_PUBLIC_LATECH_PREVIEW==='1'&&<p className={styles.mobileHelp}>En la vista local puedes usar el enlace del mando en otra pestaña.</p>}
               <div className={styles.extraTools}>
                 <button type="button" className={styles.viewToggle} aria-pressed={blueprint} onClick={() => {openStudio(); setBlueprint(value => !value)}}><Braces size={15} />{blueprint ? 'Volver al diseño' : 'Ver estructura'}</button>
                 <button type="button" className={styles.viewToggle} onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); window.scrollTo({ top: 0, behavior: 'instant' }); document.getElementById('hero-title')?.focus({ preventScroll: true }); window.dispatchEvent(new Event('latech:replay-intro')); }}><RotateCcw size={14} />Repetir entrada</button>
@@ -137,7 +165,7 @@ export default function Hero() {
             </div>
           </details>
           <div className={styles.previewTools}>
-            <Dialog.Root open={studio.expanded} onOpenChange={studio.setExpanded}><Dialog.Trigger className={styles.expand} aria-label="Ampliar Latech Studio"><Maximize2 size={15} /></Dialog.Trigger><Dialog.Portal><Dialog.Overlay className={styles.previewOverlay} /><Dialog.Content data-studio-window className={styles.previewDialog} onCloseAutoFocus={event => { const trigger = televisionTrigger.current; televisionTrigger.current = null; if (trigger?.checkVisibility()) { event.preventDefault(); trigger.focus({ preventScroll: true }); } }}><div className={styles.previewDialogHeader}><Dialog.Title>Latech Studio</Dialog.Title><StudioWindowHandle /><Dialog.Close aria-label="Volver a la web"><X size={19} /></Dialog.Close></div><Dialog.Description className="sr-only">Explora, crea tu marca y juega. La barra superior permite mover la ventana con el ratón o las flechas del teclado. Escape vuelve a la web.</Dialog.Description>{showing ? <div className={styles.bigScreen}><div className={styles.bigRotor} data-reverse={flipped}>
+            <Dialog.Root open={studio.expanded} onOpenChange={studio.setExpanded}><Dialog.Trigger className={styles.expand} aria-label="Ampliar Latech Studio"><Maximize2 size={15} /></Dialog.Trigger><Dialog.Portal><Dialog.Overlay className={styles.previewOverlay} /><Dialog.Content data-studio-window className={styles.previewDialog} onCloseAutoFocus={event => { const trigger = televisionTrigger.current; televisionTrigger.current = null; if(closingForSector.current){closingForSector.current=false;event.preventDefault();document.getElementById('hero-title')?.focus({preventScroll:true});return;} if (trigger?.checkVisibility()) { event.preventDefault(); trigger.focus({ preventScroll: true }); } }}><div className={styles.previewDialogHeader}><Dialog.Title>Latech Studio</Dialog.Title><StudioWindowHandle /><Dialog.Close aria-label="Volver a la web"><X size={19} /></Dialog.Close></div><Dialog.Description className="sr-only">Explora, crea tu marca y juega. La barra superior permite mover la ventana con el ratón o las flechas del teclado. Escape vuelve a la web.</Dialog.Description>{showing ? <div className={styles.bigScreen}><div className={styles.bigRotor} data-reverse={flipped}>
                 <div className={styles.bigFront} inert={flipped}><Screen state={screen} change={change} paused={pulsePaused}/></div>
                 <div className={styles.bigBack} inert={!flipped}><Receiver state={screen} change={change}/></div>
               </div></div> : <HeroPreview blueprint={false} expanded studio={studio} />}</Dialog.Content></Dialog.Portal></Dialog.Root>

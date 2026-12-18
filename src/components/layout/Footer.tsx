@@ -24,6 +24,7 @@ const cols = [
     links: [
       { href: '/tienda/web', label: 'Página web' },
       { href: '/tienda/online', label: 'Tienda online' },
+      { href: '/tienda/seo', label: 'Posicionamiento SEO' },
       { href: '/tienda/agente-ia', label: 'Agente de IA' },
       { href: '/contacto#proyecto', label: 'Cuéntanos tu proyecto' },
     ],
@@ -34,6 +35,7 @@ const cols = [
       { href: '/sobre-nosotros', label: 'Sobre nosotros' },
       { href: '/proyectos', label: 'Proyectos' },
       { href: '/blog', label: 'Blog' },
+      { href: '/distrito', label: 'Distrito Latech' },
       { href: '/lab', label: 'Laboratorio' },
       { href: '/briefing', label: 'Prepara tu proyecto' },
       { href: '/cobertura', label: 'Cobertura nacional' },

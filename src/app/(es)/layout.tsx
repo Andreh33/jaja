@@ -31,7 +31,7 @@ export const metadata: Metadata = {
     template: '%s · Latech',
   },
   description:
-    'Diseño web profesional, tiendas online y agentes de IA con n8n para empresas de toda España. Entrega en 24-48h, reuniones por videollamada, sin permanencia.',
+    'Diseño web, tiendas online, posicionamiento SEO y agentes de IA para empresas de toda España. Conoce nuestros proyectos y habla con el equipo por WhatsApp.',
   keywords: [
     'diseño web',
     'diseño web profesional',

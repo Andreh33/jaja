@@ -1,0 +1,294 @@
+.sheet {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 40px;
+  margin-top: 24px;
+  padding: clamp(35px, 5vw, 69px);
+  border-radius: 8px;
+  color: #0a2b3c;
+  background: linear-gradient(114deg, #eff9fb 10%, #f8fdfc 59%, #edf6ff);
+  box-shadow: 0 12px 55px #00131d35;
+  min-height: min(65vw, 750px);
+}
+.sheet::after {
+  content: '';
+  position: absolute;
+  inset: 20px;
+  pointer-events: none;
+  border: 1px solid #9db9ca;
+}
+.sheet > * {
+  position: relative;
+}
+.sheet .seal {
+  position: absolute;
+  inset: 0 auto auto 70%;
+  width: 67%;
+  height: auto;
+  transform: translate(-5%, -3%);
+  z-index: -1;
+  opacity: 0.76;
+  animation: draw 1.15s ease both;
+}
+.sheet .seal path {
+  fill: none;
+  stroke-width: 0.7;
+  vector-effect: non-scaling-stroke;
+}
+.head,
+.caption,
+.row,
+.row > div,
+.data,
+.tools,
+.tools button,
+.head > span {
+  display: flex;
+  align-items: center;
+}
+.head,
+.tools,
+.row {
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.head {
+  align-items: flex-start;
+}
+.head strong {
+  font:
+    800 21px/0.95 var(--font-syne),
+    sans-serif;
+  letter-spacing: -0.02em;
+  color: #082338;
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+}
+.head strong span {
+  width: 7px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #167bab;
+}
+.head div small {
+  display: block;
+  color: #365772;
+  font-size: 12px;
+  margin: 6px 0 0;
+}
+.head > span {
+  font-size: 13px;
+  font-weight: 650;
+  gap: 9px;
+  color: #1b5372;
+  padding: 8px 13px;
+  border: 1px solid #69a6b8;
+  border-radius: 6px;
+  background: #f3fbfed4;
+}
+.content {
+  width: min(84%, 765px);
+}
+.content .caption {
+  color: #175575;
+  font-size: 15px;
+  font-weight: 610;
+  gap: 13px;
+  letter-spacing: 0.01em;
+}
+.caption::before {
+  content: '';
+  width: 30px;
+  height: 2px;
+  background: #1583b0;
+}
+.content h1 {
+  font:
+    700 clamp(38px, 5vw, 66px) / 1.07 var(--font-syne),
+    sans-serif;
+  letter-spacing: -0.06em;
+  max-width: 16ch;
+  margin-top: 16px;
+  color: #052a40;
+}
+.content p {
+  font-size: clamp(16px, 1.6vw, 19px);
+  color: #244961;
+  line-height: 1.55;
+  max-width: 58ch;
+}
+.content h1 + p {
+  margin-top: 24px;
+}
+.content p strong {
+  display: block;
+  font:
+    600 clamp(25px, 3vw, 39px) / 1.22 var(--font-geist),
+    sans-serif;
+  color: #075b7d;
+  overflow-wrap: anywhere;
+  letter-spacing: -0.03em;
+  margin: 8px 0 14px;
+}
+.data {
+  gap: 20px 34px;
+  margin-top: 28px;
+  flex-wrap: wrap;
+}
+.data div {
+  display: grid;
+  gap: 4px;
+}
+.data dt {
+  font-size: 13px;
+  color: #346180;
+  line-height: 1.2;
+}
+.data dd {
+  font:
+    580 19px/1.35 var(--font-geist-mono),
+    monospace;
+  color: #062f47;
+}
+.row {
+  border-top: 1px solid #86a3b8;
+  padding-top: 20px;
+  font-size: 13px;
+}
+.row small {
+  display: block;
+  font-size: 12px;
+  color: #346180;
+}
+.row > div {
+  gap: 12px;
+  font-size: 14px;
+}
+.row > span {
+  font:
+    500 13px/1.6 var(--font-geist-mono),
+    monospace;
+  text-align: right;
+}
+.tools {
+  margin: 18px 0 0;
+}
+.tools p {
+  font-size: 14px;
+}
+@keyframes draw {
+  from {
+    transform: translate(1%, 2%) rotate(-12deg);
+    opacity: 0.2;
+  }
+}
+@media (max-width: 720px) {
+  .sheet {
+    padding: 32px 24px;
+    gap: 29px;
+  }
+  .sheet::after {
+    inset: 11px;
+  }
+  .sheet .seal {
+    width: 92%;
+    left: 58%;
+    opacity: 0.55;
+  }
+  .head {
+    display: grid;
+    gap: 15px;
+  }
+  .head > span {
+    font-size: 11px;
+    width: fit-content;
+    padding: 6px 10px;
+  }
+  .head strong {
+    font-size: 17px;
+  }
+  .content {
+    width: 100%;
+  }
+  .content .caption {
+    font-size: 12px;
+    gap: 7px;
+  }
+  .caption::before {
+    width: 18px;
+  }
+  .content h1 {
+    font-size: clamp(28px, 7vw, 34px);
+    line-height: 1.12;
+  }
+  .content p {
+    font-size: 15px;
+  }
+  .content p strong {
+    font-size: 23px;
+  }
+  .data {
+    gap: 15px 23px;
+    margin-top: 18px;
+  }
+  .data dt,
+  .row small,
+  .row > span {
+    font-size: 11px;
+  }
+  .data dd {
+    font-size: 16px;
+  }
+  .row > span {
+    text-align: left;
+  }
+  .row > div {
+    font-size: 13px;
+  }
+}
+@media print {
+  @page {
+    size: A4 landscape;
+    margin: 0;
+  }
+  .tools,
+  .navigation,
+  :global(#main-content):has(.sheet) > header {
+    display: none !important;
+  }
+  :global(#main-content):has(.sheet) > div {
+    max-width: none !important;
+    width: 100% !important;
+  }
+  .sheet {
+    margin: 0;
+    border-radius: 0;
+    box-shadow: none;
+    padding: 17mm;
+    gap: 0;
+    min-height: 0;
+    height: 209mm;
+    width: 296mm;
+    page-break-inside: avoid;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  .sheet .seal {
+    animation: none;
+  }
+  .content h1 {
+    font-size: 46pt;
+  }
+  .content p {
+    font-size: 14pt;
+  }
+  .content p strong {
+    font-size: 24pt;
+  }
+}
