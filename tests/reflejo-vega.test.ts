@@ -21,6 +21,7 @@ import {
 } from '../src/components/reflejo/vega/data';
 import { foundations } from '../src/components/reflejo/vega/solid';
 import { frontage } from '../src/components/reflejo/vega/geometry';
+import { mapArrival } from '../src/components/reflejo/rendezvous';
 import { Surface } from '../src/components/reflejo/navigation/surface';
 import { extension } from '../src/components/reflejo/vega';
 
@@ -293,6 +294,10 @@ test('bridge terrain renders across tile edges and disposes evicted geometry wit
       assert.equal(streets.facing({ ...p, y: 0 }, p.yaw)?.id, p.id);
       assert.equal(streets.facing({ ...p, y: 0 }, p.yaw + Math.PI), undefined);
       assert.equal(streets.street(p.x, p.z)?.id, p.id);
+      for (const seat of [1, 2, 3, 4]) {
+        const spawn = mapArrival(ground, p, seat);
+        assert.equal(streets.facing({ ...spawn, y: 0 }, p.yaw)?.id, p.id, p.name + ' ' + seat);
+      }
       assert.ok(fronts.some((f) => f.project === p.project && p.hint.startsWith(f.address!)));
       assert.ok(Number.isFinite(surface.find(p.x, p.z, 0)), p.name);
     }

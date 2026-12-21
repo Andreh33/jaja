@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { Ground, bodyAt } from '../src/components/reflejo/ground';
 import { addresses, inside, type Valley } from '../src/components/reflejo/vega/data';
+import { mapArrival, insidePeer } from '../src/components/reflejo/rendezvous';
 import { edition } from '../src/components/reflejo/vega/edition';
 import { foundations } from '../src/components/reflejo/vega/solid';
 
@@ -51,6 +52,30 @@ test('Cada destino deja al jugador a pie en la calle indicada, fuera de sólidos
       const gap = Math.hypot(body.x - p.x, body.z - p.z);
       if (gap > 0.3 || !ground.safe(body, true) || !Number.isFinite(p.yaw))
         invalid.push([p.zone, p.name, p.x, p.z, gap].join(' '));
+    }
+  } finally {
+    fixtures.dispose();
+  }
+  assert.deepEqual(invalid, []);
+});
+
+test('Cinco amigos pueden viajar a la vez sin compartir cámara ni aparecer tras otro muro', () => {
+  const ground = new Ground([]);
+  const fixtures = foundations(data, ground);
+  const invalid: string[] = [];
+  try {
+    for (const p of list) {
+      fixtures.focus(p.x, p.z);
+      const group = [0, 1, 2, 3, 4].map((seat) => mapArrival(ground, p, seat));
+      for (const [i, at] of group.entries()) {
+        if (
+          !ground.safe(bodyAt(at.x, at.z, at.y ?? 0), true) ||
+          group.slice(0, i).some((q) => Math.hypot(q.x - at.x, q.z - at.z) < 0.93)
+        )
+          invalid.push(p.name + ' ' + i);
+        assert.ok(insidePeer({ ...at, y: 1.55 }, { ...at, y: 0 }));
+        assert.equal(insidePeer({ ...at, y: 1.55 }, { ...at, x: at.x + 0.8, y: 0 }), false);
+      }
     }
   } finally {
     fixtures.dispose();

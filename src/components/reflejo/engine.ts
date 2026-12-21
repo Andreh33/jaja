@@ -14,7 +14,7 @@ import {cruise} from './vehicles/cruise';
 import {buttons} from './war/buttons';
 import {ally} from './war/ally';
 import {warKeys,type WarAction} from './war/rules';
-import {markers,rendezvous} from './rendezvous';
+import {markers,rendezvous,mapArrival,insidePeer} from './rendezvous';
 import {booking} from './fare';
 import {paseantes} from './paseantes';
 import {cableway} from './poniente/ride';
@@ -880,6 +880,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    }
    const unit=remote.get(id)!;
    const {model,last}=unit;
+   model.root.visible=true;
    if(driver.pilot(model,dt,elapsed,id)){
     unit.wing.root.visible=false;unit.last=v;
     if(unit.weapon){unit.weapon.dispose();unit.weapon=undefined}
@@ -907,6 +908,9 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
     const sample=war.ally(seat);
     (unit.weapon??=ally(model)).update(sample.gun,sample.shot,v.pitch);
    }else if(unit.weapon){unit.weapon.dispose();unit.weapon=undefined}
+   if(insidePeer(camera.position,model.root.position)){
+    model.root.visible=false;unit.wing.root.visible=false;
+   }
    unit.last=v;
   }
  }
@@ -1172,7 +1176,14 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   action:act,
   look:turn,steer(forward,strafe,at=performance.now()){if(view==='play')travel.thumb(forward,strafe,at)},
   reset(){if(!room){gadgets.clear();undress();driver.reset();movie.reset();trails.reset();gantry.reset();crowd.reset();fare.reset();workshopView.reset();ground.opening=opening=0;move(start);hooks.notify('Distrito restaurado')}},
-  move(place){fare.reset();move(place);war?.move()},mode,combat,cancel,pose,
+  move(place){
+   fare.reset();
+   if(room&&seat>0&&place.id.startsWith('vega-')){
+    valley.focus(place.x,place.z);
+    place=mapArrival(ground,place,seat);
+   }
+   move(place);war?.move()
+  },mode,combat,cancel,pose,
   meet,connect(value,id,spawn){
    if(value&&carsAbove.riding())carsAbove.leave(body);
    if(room!==value){exitCourt();court.clear();duel.clear();gadgets.clear();driver.reset()}
