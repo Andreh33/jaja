@@ -216,3 +216,44 @@ test('Remote repair returns a visitor to the nearest street, even inside a large
   assert.ok(ground.safe(visitor, true));
   assert.ok(Math.hypot(visitor.x - 3020, visitor.z - 270) < 15);
 });
+
+test('Roof trim follows the slab, disappears on impact and stays gone on streaming or sync', () => {
+  const a = house(), b = house();
+  const trim = 'Cubierta · remates en caída';
+  const empty = (root: T.Group) => {
+    assert.equal(root.getObjectByName(trim), undefined);
+    const shell = root.getObjectByName('Vegas Bajas · Alzados');
+    assert.ok(shell);
+    assert.equal(shell.children.length, 0, 'No cornices, chimneys, antennae or tiles above the debris');
+  };
+  try {
+    const broken = new Set(plan.base.map(c => c.key));
+    a.scene.sync(broken, false);
+    const cap = a.root.getObjectByName(trim)!;
+    assert.ok(cap.children.length);
+    const at = () => cap.getWorldPosition(new T.Vector3()).y;
+    const before = at();
+    a.scene.update(0.58);
+    assert.ok(at() < before - 0.4);
+    a.scene.update(3);
+    empty(a.root);
+    a.scene.unload(tile);
+    a.scene.mount(tile);
+    empty(a.root);
+    b.scene.sync(broken, true);
+    empty(b.root);
+    b.scene.sync(new Set(), true);
+    assert.equal(b.root.children.length, 0);
+    b.scene.sync(new Set([plan.first]), true);
+    const front = b.root.getObjectByName('Vegas Bajas · Alzados')!;
+    assert.ok(front.children.length);
+    front.traverse(child => {
+      if (!(child instanceof T.InstancedMesh)) return;
+      const m = new T.Matrix4();
+      for(let i=0;i<child.count;i++){
+        child.getMatrixAt(i,m);
+        assert.ok(m.elements[13] < row[0]/100);
+      }
+    });
+  } finally { a.dispose(); b.dispose(); }
+});

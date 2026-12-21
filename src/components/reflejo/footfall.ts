@@ -19,11 +19,11 @@ type Profile=[number,number,number,number,number,number,number,number];
 // Heel resonance, shoe bite, rasp, loose grains, ring, decay, pitch of
 // the second mode, and sole drag. These are dry signals, before panning.
 const profile:Record<Floor,Profile>={
- paving:[115,1050,.28,.19,.097,32,572,.148],
- asphalt:[86,735,.31,.34,.036,46,360,.195],
+ paving:[161,1470,.135,.011,.158,55,515,.018],
+ asphalt:[127,970,.184,.078,.073,54,395,.068],
  wood:[143,591,.147,.025,.225,21,298,.076],
  steel:[109,2270,.196,.071,.172,14,1460,.112],
- ceramic:[134,1920,.24,.048,.161,32,905,.117],
+ ceramic:[177,1840,.132,.007,.16,62,821,.023],
  earth:[72,470,.31,.44,.017,57,191,.36],
  felt:[80,326,.142,.03,.021,57,183,.097],
  wading:[75,1210,.235,.73,.079,26,480,.46],
@@ -48,7 +48,8 @@ export function footfall(floor:Floor,variant:number,wet:boolean){
  const vibration=1-exp(-tau*(body*1.16)/soleRate);
  const table=new Float32Array(Math.round(soleRate*.365));
  let low=0,mid=0,sub=0,chip=0,bubble=0,drop=0;
- const water=floor==='wading'?1:wet?.31:0;
+ const hard=floor==='paving'||floor==='ceramic'||floor==='asphalt';
+ const water=floor==='wading'?1:wet?(hard?.105:.31):0;
  const splash=tau*(1100+noise()*360);
  const cloth=floor==='felt'?.61:1;
  const rattle=floor==='wood'||floor==='steel';
@@ -72,6 +73,15 @@ export function footfall(floor:Floor,variant:number,wet:boolean){
   let sample=thump*tread+rasp*(tread+.21*coarse+.113*snap);
   sample+=ring*strike*(1-exp(-630*t))*exp(-decay*t)*(rattle?.86:.54);
   sample+=loose*chip*coarse*.85;
+  if(hard){
+   // A narrow heel strike excites several damped, inharmonic modes of
+   // masonry. Leave the second step of the sole quieter than the attack.
+   const t1=tau*body*t, tap=sin(t1*1.52)+.51*sin(t1*2.39)+.24*sin(t1*4.78);
+   const bodyTap=(1-exp(-1810*t))*exp(-58*t);
+   const contact=(mid-low)*.87+raw*.16;
+   sample=sample*.62+bodyTap*(.222*tap+.16*contact)+.38*contact*exp(-190*t)*(1-exp(-2100*t));
+   sample*=exp(-8*t);
+  }
   if(water){
    if(noise()>.992){drop=noise();bubble=splash*(1.1+drop*.71)}
    drop*=.982;

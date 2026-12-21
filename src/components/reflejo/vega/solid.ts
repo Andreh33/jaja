@@ -1,3 +1,4 @@
+import { muebles } from './hogar';
 import { plazaBarbano } from './barbano';
 import { breakable, type Plan, type Failure } from './fracture';
 import { rotondas } from './glorietas';
@@ -121,7 +122,12 @@ export function foundations(data: Valley, ground: Ground) {
         removeParts?.();
         const wound = ruined.get(row[4]);
         removeParts = ground.fixtures(
-          wound ? wound.plan.cells.filter((c) => !wound.state.gone.has(c.key)) : pieces,
+          wound
+            ? [
+                ...wound.plan.cells.filter((c) => !wound.state.gone.has(c.key)),
+                ...muebles(wound.plan, wound.state, data),
+              ]
+            : pieces,
         );
       };
       refresh();

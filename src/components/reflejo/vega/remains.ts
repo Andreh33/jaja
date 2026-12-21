@@ -1,3 +1,4 @@
+import { hogar } from './hogar';
 import { reveal, soffit } from './reveal';
 import * as T from 'three';
 import { Batch, building, wallPaint, frontage, type Textures } from './geometry';
@@ -44,7 +45,16 @@ function remaining(plan: Plan, state: Failure, batch: Batch) {
   for (let j = 0; j < row[6].length; j += 2) {
     const x = row[6][j] * 0.01,
       z = row[6][j + 1] * 0.01;
-    batch.point(x, 0.022, z, 0x84776a, x / 1.76, z / 1.76, 1, state.roof ? 0.78 : 0.4);
+    batch.point(
+      x,
+      0.022,
+      z,
+      [0xb59171, 0xababa1, 0xbeb9ac, 0x998e84][row[1]],
+      x / 1.76,
+      z / 1.76,
+      [4, 6, 9, 14][row[1]],
+      state.roof ? 0.78 : 0.51,
+    );
   }
   for (let i = 0; i < row[7].length; i += 3)
     batch.ids.push(floor + row[7][i], floor + row[7][i + 2], floor + row[7][i + 1]);
@@ -98,12 +108,16 @@ export function ruins(
     const falls: Drop[] = [];
     const b = new Batch();
     remaining(plan, state, b);
+    hogar(plan, state, mobile, data, b);
     const standing = b.build(main);
     group.add(standing);
     const holes = plan.cells.filter((c) => state.gone.has(c.key));
     const fronts = frontage([row], data);
     const missing = new Set(holes.map((c) => c.face));
-    const decoration = facades(fronts, mobile, textures, skyline, undefined, (f, x, y, w, h) => {
+    const supported = new Set(plan.cells.filter((c) => !state.gone.has(c.key)).map((c) => c.face));
+    const decoration = facades(fronts, mobile, textures, skyline, undefined, (f, x, y, w, h, onRoof) => {
+      if (onRoof) return !state.roof;
+      if (!supported.has(f.edgeId!) || (state.roof && y >= f.h)) return false;
       if (!missing.has(f.edgeId!)) return true;
       const dx = cos(f.yaw),
         dz = -sin(f.yaw);
@@ -132,6 +146,19 @@ export function ruins(
       const slab = batch.build(main);
       slab.geometry.translate(-cx, -height, -cz);
       slab.position.set(cx, height, cz);
+      // The same pivot drives the entire roof, including details authored in
+      // facade coordinates. Never rebuild these in the stationary ruin.
+      const fittings = facades(
+        fronts,
+        mobile,
+        textures,
+        skyline,
+        undefined,
+        (_f, _x, y, _w, _h, onRoof) => onRoof || y >= _f.h,
+      );
+      fittings.name = 'Cubierta · remates en caída';
+      fittings.position.set(-cx, -height, -cz);
+      slab.add(fittings);
       group.add(slab);
       let dx = state.tiltX,
         dz = state.tiltZ;
@@ -163,6 +190,7 @@ export function ruins(
           }
         },
         free() {
+          release(fittings);
           slab.removeFromParent();
           slab.geometry.dispose();
         },

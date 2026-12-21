@@ -1,3 +1,4 @@
+import { golpesMuebles } from './hogar';
 import { Vector3 } from 'three';
 import { FIRST_HOUSE } from '../network/wire';
 import { failure, holes, lots, partition } from './fracture';
@@ -59,9 +60,12 @@ export function demolition(
         old = scars.get(id);
       const plan = old?.plan ?? partition(row, index.starts[id]);
       const hits = new Set(old?.hits);
-      const add = holes(plan, point, reach, energy, collision, hits).filter((k) =>
-        k === plan.first ? !old?.state.roof : !old?.state.gone.has(k),
-      );
+      const add = [
+        ...new Set([
+          ...holes(plan, point, reach, energy, collision, hits),
+          ...(old ? golpesMuebles(plan, old.state, data, point, reach) : []),
+        ]),
+      ].filter((k) => (k === plan.first ? !old?.state.roof : !old?.state.gone.has(k)));
       if (!add.length) continue;
       for (const k of add) {
         hits.add(k);

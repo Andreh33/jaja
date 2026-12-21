@@ -783,6 +783,7 @@ function signs(b:Batch,names:Lettering[],weather:Weather){
 }
 
 interface Part{
+ roof?:boolean
  x:number;y:number;z:number;w:number;h:number;d:number;colour:number;code:number;bottom:number;top:number;
  rz:number;rx:number;ry?:number;seed:number;label?:Lettering
 }
@@ -796,7 +797,7 @@ function randomFor(seed:number){
  }
 }
 
-type Keep=(front:Front,x:number,y:number,w:number,h:number)=>boolean
+type Keep=(front:Front,x:number,y:number,w:number,h:number,roof:boolean)=>boolean
 type Batch={matrices:number[];finishes:number[];colours:number[];slices:Slice[]}
 const batch=():Batch=>({matrices:[],finishes:[],colours:[],slices:[]})
 function collection(weather:Weather,mobile:boolean,skyline?:Skyline,masks?:Masking,keep?:Keep){
@@ -809,7 +810,7 @@ function collection(weather:Weather,mobile:boolean,skyline?:Skyline,masks?:Maski
   const wallStart=wall.matrices.length,skinStart=skin.matrices.length
   const glassStart=glass.matrices.length,signStart=letters.matrices.length
   for(const p of parts){
-   if(keep&&!keep(f,p.x,p.y,p.w,p.h))continue
+   if(keep&&!keep(f,p.x,p.y,p.w,p.h,!!p.roof))continue
    const b=p.label?letters:p.code===30?glass:p.d?wall:skin
    if(p.label)names.push(p.label)
    const c=palette.get(p.colour)??new T.Color(p.colour)
@@ -1603,6 +1604,7 @@ function masonry(f:Front,mobile:boolean){
 
  const parapet=!modern&&h>2.968&&rng()>.482
  const cap=h-(parapet?min(.461,h*.114):.091)
+ const roofStart=mass.length
  rooftop()
  shade(0,cap-.089,.072,w-.015,.17,mainColour,.368)
  run(0,cap-.032,.214,w-.004,.103,.188,accent,stone)
@@ -1623,6 +1625,10 @@ function masonry(f:Front,mobile:boolean){
  }else{
   run(0,h-.045,modern?.224:.343,w-.007,.089,modern?.211:.317,modern?accent:0xb6603c,modern?metal:tiles)
  }
+ // Roof-mounted pieces follow the slab as one assembly. A chimney or an
+ // antenna can be entirely above the vertical extent of every broken bay.
+ for(let i=roofStart;i<mass.length;i++)mass[i].roof=true
+ for(const detail of extras)for(const p of detail)p.roof=true
  if(h<2.31||w<1.49)return mass
  if(!shed){
   for(let k=1;k<rooms;k++){
