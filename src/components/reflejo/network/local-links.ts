@@ -214,7 +214,7 @@ export class LocalLinks {
     }
   }
 
-  squad(value: SquadInput) {
+  squad(value: SquadInput | {turns:import('./arena').Turn[]}) {
     if (!this.links.size) return;
     const data = JSON.stringify(value);
     for (const link of this.links.values()) {

@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Frame, p, Q } from '../src/components/reflejo/city/kit';
 import { panelFactory } from '../src/components/reflejo/city/panelfactory';
+import { studio } from '../src/components/reflejo/city/studio';
 import { market } from '../src/components/reflejo/city/market';
 import type { City } from '../src/components/reflejo/city';
 import { Ground } from '../src/components/reflejo/ground';
@@ -126,4 +127,59 @@ test('Paneléx: lost bearings in an older room only affect the next hit to the d
   cut([roof[3].id]);
   assert.ok(roof.every((o) => o.dead));
   assert.ok(support.bias(roof[0].id)!.x > 0.9);
+});
+
+test('F5: clearing the façade drops the cantilever, trusses, clock tower and furniture but keeps the rear span', () => {
+  const { ground, support, cut } = setup(studio);
+  const front = ground.pieces.filter(
+    ({ part: p }) => Math.abs(p.x) < 11.95 && p.z > -3.72 && p.z < -1.5 && p.y > 0 && p.y < 7,
+  );
+  const floor = ground.pieces.filter(({ part: p }) => p.y === 7 && p.h === 0.24);
+  const trusses = ground.pieces.filter(({ part: p }) => p.w === 23.24);
+  const terrace = ground.pieces.filter(({ part: p }) => p.foliage && p.y > 7);
+  const tower = ground.pieces.filter(({ part: p }) => p.y > 8 && Math.abs(p.x) < 3);
+  const left = front.filter((o) => o.part.x < -1.4);
+  const right = front.filter((o) => o.part.x >= -1.4);
+  cut(left.map((o) => o.id));
+  assert.ok(floor.every((o) => !o.dead));
+  const lost = cut(right.map((o) => o.id));
+  assert.equal(floor.length, 24);
+  assert.equal(terrace.length, 2);
+  assert.equal(trusses.length, 3);
+  assert.ok(tower.length > 10);
+  for (const o of [...tower, ...trusses, ...terrace]) {
+    assert.ok(o.dead, 'floating ' + o.id);
+    if (lost.has(o.id)) assert.ok(support.bias(o.id)!.z > 0.99);
+  }
+  assert.equal(floor.filter((o) => o.dead).length, 18);
+  assert.ok(floor.every((o) => o.dead === o.part.z > -14));
+  const repair = support.connected([floor.at(-1)!.id]);
+  for (const post of front.filter((o) => o.part.h === 7.08)) assert.ok(repair.includes(post.id));
+});
+
+test('Opposing shop rows: the back wall cannot hold the full span after the front piers are removed', () => {
+  for (const [x, z, sign] of [
+    [-104, 2.1, 1],
+    [-80, 2.1, 1],
+    [-104, 17.74, -1],
+  ]) {
+    const { ground, support, cut } = setup(market);
+    const bay = ground.pieces.filter(
+      ({ part: p }) => Math.abs(p.x - x) < 9.59 && Math.abs(p.z - z) < 0.7 && p.y < 4.2,
+    );
+    const slab = ground.pieces.filter(
+      ({ part: p }) => Math.abs(p.x - x) < 9.55 && Math.abs(p.z - z) < 9.2 && p.y === 4.73 && p.h === 0.33,
+    );
+    const neighbor = ground.pieces.filter(
+      ({ part: p }) => Math.abs(p.x - x) > 15 && p.y === 4.73 && p.h === 0.33,
+    );
+    assert.equal(slab.length, 3);
+    assert.ok(neighbor.length >= 3);
+    const lost = cut(bay.map((o) => o.id));
+    for (const o of slab) {
+      assert.ok(lost.has(o.id), JSON.stringify({ x, z, sign, bay: bay.length }));
+      assert.ok(support.bias(o.id)!.z * sign > 0.99);
+    }
+    assert.ok(neighbor.every((o) => !o.dead));
+  }
 });

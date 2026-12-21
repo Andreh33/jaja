@@ -1,0 +1,92 @@
+import type {Ground,Body,Piece} from './ground';
+import type {instrument} from './sound';
+import type {structures} from './materials';
+import {tunnelLevel as service} from './geography';
+import {lines,subwayCar} from './metro-tags';
+
+const dwell=8,run=9,leg=run+dwell;
+const smooth=(t:number)=>t*t*(3-2*t);
+const clamp=(t:number)=>Math.max(0,Math.min(1,t));
+const stops=[-44,0,44,0,-44];
+
+// Absolute time, so joining a room or missing a frame never restarts a train.
+export function departure(epochMs:number,index:number){
+ const line=lines[index];
+ const period=leg*4000;
+ const phase=((epochMs+line.delay*1000)%period+period)%period*.001;
+ const n=Math.floor(phase/leg),t=phase-n*leg;
+ const u=clamp((t-dwell)/run);
+ const x=line.direction*(stops[n]+(stops[n+1]-stops[n])*smooth(u));
+ const open=smooth(clamp(Math.min(t-.38,dwell-.48-t)/1.07));
+ const stage=t<.38?0:t<dwell-1.55?1:t<dwell?2:3;
+ return {x,open,stage};
+}
+
+type Moving={piece:Piece;leaf:number};
+export function metro(ground:Ground,blocks:Pick<ReturnType<typeof structures>,'update'>,sound:Pick<ReturnType<typeof instrument>,'emit'>){
+ const tracks=lines.map((line,index)=>{
+  const pieces:Moving[]=[];
+  for(const piece of ground.pieces){
+   const tag=subwayCar.get(piece.part);
+   if(tag?.line===index)pieces.push({piece,leaf:tag.leaf});
+  }
+  return {line,index,pieces,x:line.origin as number,open:1,stage:-1};
+ });
+ const source={x:0,y:service+1.85,z:0};
+ let below=false;
+ return {
+  update(epochMs:number,body:Body){
+   if(!Number.isFinite(epochMs))return;
+   const continuing=below;
+   below=body.y<=-.11;
+   for(const train of tracks){
+    const {line,index,pieces}=train;
+    if(!pieces.length)continue;
+    const {x,open,stage}=departure(epochMs,index);
+    const distance=Math.abs(body.z-line.z);
+    const shift=x-train.x;
+    const closing=open<train.open;
+    // The underground shell completely occludes the platform above ground.
+    // Rejoin the current schedule on the first frame descending the stairs.
+    if(!below&&train.stage>=0)continue;
+    if(continuing&&stage!==train.stage&&train.stage>=0&&distance<21&&body.y< -4.7&&Math.abs(body.x-x)<46){
+     source.x=x+Math.min(24,Math.max(-24,body.x-x));source.z=line.z;
+     if(stage===1||stage===2)sound.emit('door',source,.64,index?.8:.88);
+     else sound.emit('train',source,stage===3?.48:.29,stage===3?1.07:.77);
+    }
+    const aboard=continuing&&body.y>service+.4&&body.y<service+4.82&&distance<1.46&&Math.abs(body.x-train.x)<26.69;
+    if(!shift&&open===train.open){train.stage=stage;continue}
+    const delta=x-line.origin;
+    for(const {piece,leaf} of pieces){
+     if(!shift&&!leaf)continue;
+     const m=piece.matrix;
+     m.elements[12]=piece.part.x+delta+leaf*(1-open);
+     ground.moveVehicle(piece,m);
+     if(!piece.dead)blocks.update(piece,m);
+    }
+    train.x=x;train.open=open;train.stage=stage;
+
+    // Ride the moving floor, including jumps and walks between coaches.
+    // Resolve a closing threshold toward the side the passenger chose.
+    if(distance>2.05||body.y<service-.3||body.y>service+4.82)continue;
+    if(aboard)body.x+=shift;
+    if(Math.abs(body.x-x)>28.25)continue;
+    if(ground.safe(body))continue;
+    const side=body.z<line.z?-1:1;
+    if(aboard&&closing&&distance>1){
+     body.z=line.z+side*1.103;
+     if(ground.safe(body))continue;
+    }
+    if(aboard&&distance<1.21)ground.reconcile(body);
+    else{
+     // A person standing on the rails is swept onto the closest platform,
+     // never pushed into a buffer or pinned under the leading wheelset.
+     body.z=line.z+side*1.987;
+     body.y=Math.max(body.y,service+.256);
+     body.vz=0;
+     if(!ground.safe(body))ground.reconcile(body);
+    }
+   }
+  }
+ };
+}

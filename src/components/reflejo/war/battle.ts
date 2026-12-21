@@ -1,10 +1,12 @@
+import {lockers,findWeapon} from './lockers';
+import {throwScale} from '../force';
 import {squad,type CoOp} from './squad';
 import type {SquadEvent} from './protocol';
 import * as T from 'three';
 import {clamp,type Ground,type Body} from '../ground';
 import type {instrument} from '../sound';
 import type {workshop} from '../workshop';
-import {Score,contact,kit,gunIndex,type WarAction,type Gun,type BattleFrame} from './rules';
+import {Score,contact,kit,type WarAction,type Gun,type BattleFrame} from './rules';
 import {director,type Enemy} from './director';
 import {ordnance} from './ordnance';
 import {salvo} from './salvo';
@@ -14,10 +16,12 @@ const {min,max,sin,cos,hypot,atan2,random}=Math;
 const target=new T.Vector3(),barrel=new T.Vector3(),ray=new T.Vector3();
 const point=new T.Vector3(),direction=new T.Vector3();
 type Arena={
+ places?:import('../city').Place[];
  coop?:CoOp;scene:T.Scene;camera:T.PerspectiveCamera;mobile:boolean;ground:Ground;body:Body;
  sound:ReturnType<typeof instrument>;tools:ReturnType<typeof workshop>;
 };
-export function battle({coop,scene,camera,mobile,ground,body,sound,tools}:Arena){
+export function battle({places=[],coop,scene,camera,mobile,ground,body,sound,tools}:Arena){
+ const stash=lockers(scene,ground,places);
  const hands=arsenal(camera,mobile);
  const models=troops(scene,mobile);
  const fx=salvo(scene,mobile);
@@ -73,7 +77,7 @@ export function battle({coop,scene,camera,mobile,ground,body,sound,tools}:Arena)
   if(o.life>0){sound.hit('steel',0,.11,1.4);return}
   o.fall=.0001;o.shot=0;
   if(source){
-   const f=clamp(7.5/hypot(o.x-source.x,o.z-source.z),.67,3);
+   const f=clamp(7.5/hypot(o.x-source.x,o.z-source.z),.67,3)*throwScale;
    o.vx=(o.x-source.x)*f;o.vz=(o.z-source.z)*f;
   }else{o.vx=direction.x*2.7;o.vz=direction.z*2.7}
   mark=3;markTime=.32;
@@ -147,7 +151,13 @@ export function battle({coop,scene,camera,mobile,ground,body,sound,tools}:Arena)
    score.missiles--;sound.emit('rocket',undefined,.54,.73);notice('Objetivo fijado · Misiles en vuelo',1.8);
    return;
   }
-  swapGun(gunIndex(gun,name));
+  const wanted=findWeapon(gun,name,stash.owned);
+  if(!(stash.owned&(1<<wanted))||wanted===gun&&stash.owned===1){
+   const at=stash.closest(body,wanted===gun?undefined:wanted);
+   if(at)notice(kit[at.id].name+' · '+at.name+' · '+Math.ceil(at.distance)+' m',2.2);
+   return;
+  }
+  swapGun(wanted);
  }
  function shoot(){
   const spec=kit[gun];
@@ -211,6 +221,8 @@ export function battle({coop,scene,camera,mobile,ground,body,sound,tools}:Arena)
    const spec=kit[gun];
    aim=T.MathUtils.damp(aim,scope&&load<=0&&swap<.1&&fuse===0?1:0,17,dt);
    if(!score.dead){
+    const pickup=visible&&fuse<=0?stash.update(body,clock):undefined;
+    if(pickup!==undefined){swapGun(pickup);notice(kit[pickup].name+' · '+kit.filter((_,i)=>stash.owned&(1<<i)).length+'/4 armas',2.3);sound.hit('bell')}
     if(advanced||((!net||net.host)&&round.update(dt,camera.position,direction,body,net?.peers()))){
      rounds.forEach((_,i)=>rounds[i]=kit[i].mag);load=0;
      notice('Zona despejada · Munición y vida',2.8);
@@ -247,7 +259,9 @@ export function battle({coop,scene,camera,mobile,ground,body,sound,tools}:Arena)
    const scale=1/max(30,hypot(dx,dz));
    return {x:(dx*c-dz*s)*scale,z:(dx*s+dz*c)*scale,heavy:o.kind===2,flash:o.shot>.1};
   });
-  return {shared:!!net,host:net?.host??true,waiting:!!net?.waiting,gun,round:score.round,incoming:round.pending,left:round.left,kills:score.kills,
+  const nearby=stash.closest(body);
+  const pickup=nearby?(kit[nearby.id].name+' · '+nearby.name+' · '+Math.ceil(nearby.distance)+' m'):'';
+  return {owned:stash.owned,pickup,shared:!!net,host:net?.host??true,waiting:!!net?.waiting,gun,round:score.round,incoming:round.pending,left:round.left,kills:score.kills,
    personalBest:score.personalBest,health:Math.ceil(score.health),bullets:rounds[gun],
    time:round.wait,load,aim,stock:score.stock,chain:score.chain,missiles:score.missiles,mark,
    feed:countdown>0?feed:'',bonus:alert>0?bonus:'',alert,hurt,from:heading-from,dead:score.dead,
@@ -261,6 +275,6 @@ export function battle({coop,scene,camera,mobile,ground,body,sound,tools}:Arena)
   get climb(){return recoil*(gun===0?.008:gun===1?.044:.025)},
   cancel(){trigger=tap=scope=false},
   move(){if(!net)round.relocate();projectiles.clear()},
-  dispose(){round.dispose();models.dispose();hands.dispose();fx.dispose();projectiles.dispose()}
+  dispose(){stash.dispose();round.dispose();models.dispose();hands.dispose();fx.dispose();projectiles.dispose()}
  };
 }

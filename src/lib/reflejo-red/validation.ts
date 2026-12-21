@@ -1,3 +1,4 @@
+import {validTurns,type Turn} from '../../components/reflejo/network/arena';
 import { MAX_HITS, validHit, validSky } from '../../components/reflejo/network/street';
 import { validSquad } from '../../components/reflejo/network/squad-check';
 import type { SquadInput } from '../../components/reflejo/network/wire';
@@ -90,7 +91,7 @@ export const roomRequest = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('leave'), ...seat, drive: drive.optional(), frame: counter.min(1).optional(), command: frame.command }),
   z.strictObject({ action: z.literal('pause'), ...frame }),
   z.strictObject({
-    action: z.literal('sync'), ...frame, squad: z.custom<SquadInput>(validSquad).optional(), revision: counter, trace: trace.optional(),
+    action: z.literal('sync'), ...frame, turns:z.custom<Turn[]>(validTurns).optional(), squad: z.custom<SquadInput>(validSquad).optional(), revision: counter, trace: trace.optional(),
     signals: z.record(token, signal).refine(map => Object.keys(map).length < MAX_SEATS).optional(),
   }),
 ]);

@@ -1,3 +1,4 @@
+import {propel} from '../force';
 import * as T from 'three';
 import {bodyAt,type Ground} from '../ground';
 import {validHit} from '../network/street';
@@ -48,6 +49,7 @@ export function paseantes(scene:T.Scene,ground:Ground,compact:boolean,sound:Retu
  const received=new Map<number,{time:number;hit:CrowdHit}>();
  const impulse=new T.Vector3(),contactPoint=new T.Vector3();
  function launch(person:Person,velocity:T.Vector3,point:T.Vector3,local=true){
+  if(local)propel(velocity);
   pose(person);
   figures[person.id].launch(velocity,point);
   if(local&&notify){

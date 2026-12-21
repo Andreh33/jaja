@@ -1,3 +1,4 @@
+import {armories,armoryName} from './war/lockers';
 import { useState } from 'react';
 import { Store, Search, ArrowUpRight, ChevronRight, MapPin, X, Navigation, LocateFixed } from 'lucide-react';
 import type { Place,Frame } from './controls';
@@ -48,9 +49,11 @@ export default function Atlas({places,frame,go,back,shop}:{places:Place[];frame:
  const zones=Array.from(new Set(places.map(p=>p.zone)));
  const z=(Math.round(frame.pose.yaw/Math.PI*4)+8)%8;
  const position=coordinate(chosen);
- const matches=(p:Place)=>!region||(region==='@'?!!p.project:p.zone===region);
+ const depot=(p:Place)=>frame.war?armoryName(p.project):'';
+ const available=(p:Place)=>p.project&&depot(p)&&!((frame.war?.owned??1)&(1<<armories[p.project]));
+ const matches=(p:Place)=>region==='#'?!!depot(p):!region||(region==='@'?!!p.project:p.zone===region);
  const needle=fold(query);
- const list=places.filter(p=>matches(p)&&(!needle||[fold(p.name+' '+p.zone+' '+p.hint),p.project?searchTerms.get(p.project):''].some(text=>text?.includes(needle))));
+ const list=places.filter(p=>matches(p)&&(!needle||[fold(p.name+' '+p.zone+' '+p.hint+' '+depot(p)),p.project?searchTerms.get(p.project):''].some(text=>text?.includes(needle))));
  const pick=(p:Place)=>{setChosen(p);if(!matches(p))setRegion('');if(!list.includes(p))search('')};
  const venue=shops.find(o=>o.id===chosen.project);
  const distance=gap(chosen,frame);
@@ -104,21 +107,21 @@ export default function Atlas({places,frame,go,back,shop}:{places:Place[];frame:
  <div className={css.venueTitle}>
  {chosen.project&&<Logo id={chosen.project}/>}<h3>{chosen.name}</h3>
  </div>
- <p>{venue?venue.location+' · '+venue.sector:chosen.id==='imprenta'?'Estampa un plano que muestre las piezas ausentes.':chosen.id==='arcilla'?'Junto al horno, nueve campanas. Acércate a cada una para tocarla.':chosen.id==='cine'?'Rompe algo en la ciudad y proyecta aquí tu última toma.':chosen.hint}</p>
+ <p>{depot(chosen)?depot(chosen)+(available(chosen)?' · Avanza hasta el aro dorado de la entrada.':' · En tu equipo'):venue?venue.location+' · '+venue.sector:chosen.id==='imprenta'?'Estampa un plano que muestre las piezas ausentes.':chosen.id==='arcilla'?'Junto al horno, nueve campanas. Acércate a cada una para tocarla.':chosen.id==='cine'?'Rompe algo en la ciudad y proyecta aquí tu última toma.':chosen.hint}</p>
  <div className={css.selection}>
  <button className={css.gold} onClick={travel}>Ir aquí <ChevronRight/></button>
- {chosen.project&&<button className={css.visitNow} onClick={()=>shop(chosen.project!)}><Store/>Entrar</button>}
+ {chosen.project&&!frame.war&&<button className={css.visitNow} onClick={()=>shop(chosen.project!)}><Store/>Entrar</button>}
  {venue&&<a href={venue.url} title={venue.domain} aria-label={'Visitar '+venue.domain} target="_blank" rel="noopener noreferrer"><ArrowUpRight/></a>}
  </div>
  </div>
  <label className={css.addressSearch}><Search size={17}/><input type="search" value={query} aria-label="Buscar en el distrito" placeholder="Negocio, producto o lugar" onChange={e=>{search(e.target.value);if(e.target.value)setRegion('')}} onKeyDown={e=>{if(e.key==='Enter'&&list[0]){pick(list[0]);e.currentTarget.blur()}}}/></label>
  <nav className={css.zones} aria-label="Filtrar por barrio">
- {['','@',...zones].map(s=><button key={s} onClick={()=>{setRegion(s);search('')}} aria-pressed={region===s}>{s==='@'?'Negocios':s||'Todo'}</button>)}
+ {['',...(frame.war?['#']:[]),'@',...zones].map(s=><button key={s} onClick={()=>{setRegion(s);search('')}} aria-pressed={region===s}>{s==='#'?'Armas':s==='@'?'Negocios':s||'Todo'}</button>)}
  </nav>
  <div className={css.sites}>
  {!list.length&&<p>No hay resultados para «{query}».</p>}
  {list.map(p=><button key={p.id} className={css.point} onClick={e=>{setChosen(p);e.currentTarget.closest('aside')?.scrollTo({top:0})}} aria-pressed={chosen.id===p.id}>
- <small>{number(places.indexOf(p))}</small><span className={css.venueLine}>{p.project&&<Logo id={p.project}/>}{p.name}</span><small>{gap(p,frame)} m</small>
+ <small>{number(places.indexOf(p))}</small><span className={css.venueLine}>{p.project&&<Logo id={p.project}/>}{p.name}{depot(p)?' · '+depot(p)+(available(p)?'':' ✓'):''}</span><small>{gap(p,frame)} m</small>
  </button>)}
  </div>
  </aside>

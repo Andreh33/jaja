@@ -1,3 +1,4 @@
+import {propel,blastScale} from '../force';
 import * as T from 'three'
 import { bounds, waterAt } from '../geography'
 import type { Body, Ground, Piece } from '../ground'
@@ -61,6 +62,7 @@ export function oddities(scene:T.Scene,ground:Ground,tools:Toolset,sound:Sound){
   const yaw=atan2(heading.x,heading.z)
   const v=heading.clone().multiplyScalar(spec.speed)
   v.y+=spec.lift
+  if(key!=='granja-orea')propel(v)
   const p=root.position
   const offset=spec.radius+.56
   const near=ground.ray(from,heading,offset,'aim',solid)
@@ -201,7 +203,7 @@ export function oddities(scene:T.Scene,ground:Ground,tools:Toolset,sound:Sound){
     if(o.hits>=2){o.rest=1.35;p.y=level+.49;o.spin=PI*.5}
    }else if(fruit){
     const burst=o.hits>=3||o.age>3.64
-    hit(impact,burst?3.21:1.49,burst?1:.49,collision)
+    hit(impact,burst?3.21*blastScale:1.49,burst?1:.49,collision)
     sound.hit(burst?'water':'rubber',0,.59,burst?.66:1.61)
     if(burst){fragments.burst(impact,'melon',5.15);return false}
     if(collision){v.x*=-.75;v.z*=-.75}

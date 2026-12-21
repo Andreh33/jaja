@@ -1,3 +1,4 @@
+import {subwayCar} from './metro-tags';
 import { civicSeal } from './city/town/seal';
 import {avenue} from './avenue';
 import {glOrigin,glSize} from './geography';
@@ -357,6 +358,7 @@ export function structures(scene:T.Scene,ground:Ground,textureLimit=8192,manager
  const selection=sightLines(compact);
  const trim=new Map<number,Address[]>();
  const relative=new T.Matrix4(),attachment=new T.Matrix4();
+ const trainRest=new Map<number,T.Matrix4>();
  const parent=new Map<Piece,number>();
  const batches:T.InstancedMesh[]=[];
  const blank=new T.Matrix4().makeScale(.00001,.00001,.00001).setPosition(0,-500,0);
@@ -364,12 +366,13 @@ export function structures(scene:T.Scene,ground:Ground,textureLimit=8192,manager
  function include(o:Piece,host=o.part){
  const {shape='box',w,h,d,surface,opaque}=o.part;
  const trans=surface==='glass'&&!opaque;
- const key=o.part.canvas?'fabric-'+o.part.canvas:o.part.foliage?leaves(o.part):(trans?'window-':acceptsRain(o.part,host)?'wet-':'')+shape+ (Math.max(w,h,d)<1.5||o.id<0?'detail-':'');
+ const key=o.part.canvas?'fabric-'+o.part.canvas:o.part.foliage?leaves(o.part):(trans?'window-':acceptsRain(o.part,host)?'wet-':'')+shape+ (Math.max(w,h,d)<1.5||o.id<0?'detail-':'')+(subwayCar.has(o.part)?'rail':'');
  if(!groups.has(key))groups.set(key,[]);
  groups.get(key)!.push(o);
  }
  for(const o of ground.pieces){
   if(o.part.automobile||o.part.carrier!==undefined)continue;
+  if(subwayCar.has(o.part))trainRest.set(o.id,o.inverse.clone());
   include(o);
   for(const p of o.part.extra??[]){
    const detail=pieceAt(p,-1);parent.set(detail,o.id);include(detail,o.part);
@@ -413,7 +416,14 @@ export function structures(scene:T.Scene,ground:Ground,textureLimit=8192,manager
  batch.setMatrixAt(i,part.decal&&part.d<.005?blank:matrix);
  selection.add(address,part,id>=0);
  });
- batch.computeBoundingSphere();scene.add(batch);batches.push(batch);
+ batch.computeBoundingSphere();
+ // The train's matrices have their own upload range. The full swept
+ // volume, not the initial parking position, bounds its moving instances.
+ if(subwayCar.has(items[0].part)){
+  batch.boundingSphere!.set(new T.Vector3(0,-9,-130.65),78);
+  batch.instanceMatrix.setUsage(T.DynamicDrawUsage);
+ }
+ scene.add(batch);batches.push(batch);
  }
  const plates=ground.pieces.filter(o=>o.part.text),boards:ReturnType<typeof lettering>[]=[];
  const art=new T.ImageLoader(manager);
@@ -437,10 +447,14 @@ export function structures(scene:T.Scene,ground:Ground,textureLimit=8192,manager
   return;
  }
  const {batch,i}=idx[o.id];
+ // The inverse of a moving coach is a live collision transform. Decorative
+ // mouldings instead use the original socket, even during a repair.
+ const carriage=trainRest.get(o.id);
+ if(carriage&&!o.dead)matrix??=o.matrix;
  if(!o.part.decal||o.part.d>=.005){batch.setMatrixAt(i,matrix??(o.dead?blank:o.matrix));batch.instanceMatrix.needsUpdate=true;}
  const attached=trim.get(o.id);
  if(attached){
-  if(matrix)relative.multiplyMatrices(matrix,o.inverse);
+  if(matrix)relative.multiplyMatrices(matrix,carriage??o.inverse);
   for(const d of attached){
    const pose=matrix?attachment.multiplyMatrices(relative,d.rest):o.dead?blank:d.rest;
    d.batch.setMatrixAt(d.i,pose);d.batch.instanceMatrix.needsUpdate=true;

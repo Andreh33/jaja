@@ -38,6 +38,7 @@ export function BattleHud({war:w,replay,leave,lobby,touch,busy}:{lobby:()=>void;
  </div>
  {w.time>0&&!w.waiting&&<div className={css.countdown}>Oleada {pad(w.round)} en {Math.ceil(w.time)} s</div>}
  {w.waiting&&<div className={css.countdown}>Sincronizando con la sala…</div>}
+ {w.pickup&&w.time<=0&&!w.waiting&&!w.bonus&&w.aim<.45&&<div className={css.loot}>{w.pickup}</div>}
  {w.bonus&&<div className={css.earned}>{w.bonus}</div>}
  {w.feed&&<span className={css.scoreline}><Crosshair size={13}/> {w.feed} · ×{w.chain}</span>}
  <div className={css.gauge}>
@@ -45,6 +46,6 @@ export function BattleHud({war:w,replay,leave,lobby,touch,busy}:{lobby:()=>void;
   <section><small>{item.name} · {item.optic}</small><strong>{w.side>0?'∞':pad(w.bullets)}</strong><small> / {pad(item.mag)}</small></section>
   {!touch&&<section><Bomb/><b>{w.stock}</b><kbd>G</kbd><Rocket/><b>{w.missiles}</b><kbd>Q</kbd></section>}
  </div>
- {!touch&&w.last<14&&<div className={css.combatHelp}>Clic para disparar · Derecho para apuntar · 1–4 armas · R recarga · G granada · Q misil · T repara</div>}
+ {!touch&&w.last<14&&<div className={css.combatHelp}>Clic para disparar · Derecho para apuntar · M tiendas · 1–4 armas · R recarga · G granada · Q misil · T repara</div>}
  </div>;
 }

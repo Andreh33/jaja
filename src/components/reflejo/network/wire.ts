@@ -19,7 +19,7 @@ export type PoseKey = [number, number, number, number, number, number, number];
 export type Trace = { at: number; frames: PoseKey[] };
 export const MAX_TRACE = 10;
 export type Signal = { type: 'offer' | 'answer'; call: string; to: string; sdp: string };
-export type Peer = Player & { connection: string; rtc: boolean; frame: number; trace?: Trace; signal?: Signal };
+export type Peer = Player & { turns?:import('./arena').Turn[]; connection: string; rtc: boolean; frame: number; trace?: Trace; signal?: Signal };
 export type Drive = { kind: 'take' | 'drive' | 'park'; car: VehiclePose; tick: number };
 export type FleetState = Vehicle & { tick: number; lease: number };
 export type Credentials = { id: string; connection: string };
@@ -30,6 +30,7 @@ export type SquadInput = {
   events?: SquadEvent[];
 };
 export type Sync = Credentials & {
+  turns?:import('./arena').Turn[];
   squad?: SquadInput;
   action: 'sync';
   revision: number;

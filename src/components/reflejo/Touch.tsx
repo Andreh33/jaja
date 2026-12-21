@@ -8,7 +8,7 @@ import css from './Experience.module.css';
 
 type Finger={id:number;x:number;y:number};
 const finger=(e:ReactPointerEvent<HTMLElement>):Finger=>({id:e.pointerId,...pointerSpace(e.currentTarget,e.clientX,e.clientY)});
-export default function Touch({api,holding,tip,flight,crane,war,driving}:{driving?:import('./vehicles/cruise').Dashboard;war?:import('./war/rules').BattleFrame;crane?:CranePanel;flight:boolean;api:RefObject<Engine|null>;holding:boolean;tip:boolean}){
+export default function Touch({tennis,api,holding,tip,flight,crane,war,driving}:{tennis?:boolean;driving?:import('./vehicles/cruise').Dashboard;war?:import('./war/rules').BattleFrame;crane?:CranePanel;flight:boolean;api:RefObject<Engine|null>;holding:boolean;tip:boolean}){
  const move=useRef<Finger|null>(null);
  const fire=useRef<Finger|null>(null);
  const sight=useRef<(Finger&{at:number;was:boolean})|null>(null);
@@ -55,7 +55,7 @@ export default function Touch({api,holding,tip,flight,crane,war,driving}:{drivin
   },onPointerCancel:up,onLostPointerCapture:up,onPointerUp:up};
  };
  return <div className={css.pad}>
- {tip&&!driving&&!war&&!crane&&<span className={css.teach}>Arrastra para mirar · Mantén para cargar</span>}
+ {tip&&!tennis&&!driving&&!war&&!crane&&<span className={css.teach}>Arrastra para mirar · Mantén para cargar</span>}
  <button type="button" aria-label="Joystick" className={css.stick}
  onPointerDown={e=>{
   if(move.current)return;
@@ -75,6 +75,8 @@ export default function Touch({api,holding,tip,flight,crane,war,driving}:{drivin
   <button aria-label="Marcha atrás" className={css.repair} {...pedal('reverse')}><ChevronDown/><span>Atrás</span></button>
   <button aria-label="Frenar" className={css.grip} {...pedal('leap')}><CirclePause/><span>Freno</span></button>
   <button aria-label="Claxon" className={css.jump} onPointerDown={tap('hello')}><Volume2/><span>Claxon</span></button>
+ </>:tennis?<><button aria-label="Golpear" className={css.break} onPointerDown={tap('pulse')} onClick={e=>{if(!e.detail)api.current?.action('pulse')}}><Radio/><span>Golpear</span></button>
+ <button className={css.grip} aria-label="Dejar pista" onClick={()=>api.current?.action('lever')}><X/><span>Salir</span></button>
  </>:crane?<>
   <button className={css.break} onClick={()=>api.current?.action('grab')}><Magnet/><span>{crane.hold?'Soltar':'Imán'}</span></button>
   <button className={css.grip} onClick={()=>api.current?.action('pulse',false)} disabled={!crane.hold}><Send/><span>Lanzar</span></button>
@@ -111,7 +113,7 @@ export default function Touch({api,holding,tip,flight,crane,war,driving}:{drivin
   <button disabled={!war.stock||war.grenadeTime>0} aria-label="Lanzar granada" onClick={combat('grenade')}><Bomb/><span>{war.stock}</span></button>
   <button disabled={!war.missiles} aria-label="Lanzar misil" onClick={combat('missile')}><Rocket/><span>{war.missiles}</span></button>
   <button aria-label="Reconstruir" onClick={combat('restore')}><Undo2/></button>
- </div>:!crane&&<div className={css.secondary}>
+ </div>:!crane&&!tennis&&<div className={css.secondary}>
  <button aria-label="Cambiar cámara" onClick={()=>api.current?.action('focus')}><ScanEye/></button>
  <button aria-label={flight?'Plegar el ala':'Desplegar el ala'} aria-pressed={flight} onClick={()=>api.current?.action('flight')}><Send/></button>
  <button aria-label="Mirar el reloj" onClick={()=>api.current?.action('inspect')}><Watch/></button>

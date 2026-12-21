@@ -1,4 +1,5 @@
 import { belowCity } from './geography';
+import { subwayCar } from './metro-tags';
 import type { Ground, Piece } from './ground';
 
 function gap(a: Piece, b: Piece) {
@@ -13,6 +14,7 @@ type Bias = { x: number; z: number };
 type Bearing = Bias & { id: number; area: number; rx: number; rz: number };
 type Storey = {
   truss?: boolean;
+  facade?: Bias;
   members: number[];
   supports: Bearing[];
   carried: number[];
@@ -38,6 +40,78 @@ const rigid = (o: Piece) =>
 function deck(o: Piece) {
   const { w, d, h } = o.part;
   return h >= 0.1 && h <= 1.05 && min(w, d) >= 1.25 && w * d >= 4 && o.box.min.y >= 1.8 && rigid(o);
+}
+
+// A façade is a line of bearings in its own right. Summing sections across
+// the whole building would let the opposite wall carry an arbitrarily long
+// cantilever. Split a failed edge at the first interior support line, or at
+// the middle of the span. A slab cast in one piece cannot split there.
+function perimeter(ground: Ground, result: Storey[], storey: Storey, floor: number, x: number, z: number) {
+  const { w, d } = storey;
+  if (min(w, d) < 6 || max(w, d) > 38 || floor > 8.2) return;
+  for (const [nx, nz] of [
+    [0, 1],
+    [0, -1],
+    [1, 0],
+    [-1, 0],
+  ]) {
+    const span = nx ? d : w,
+      depth = nx ? w : d;
+    const inset = (b: Bias) => depth * 0.5 - nx * (b.x - x) - nz * (b.z - z);
+    const along = (b: Bias) => nz * (b.x - x) + nx * (b.z - z);
+    const band = min(1.48, depth * 0.125);
+    const supports = storey.supports.filter((b) => {
+      const o = ground.pieces[b.id];
+      // Count posts, piers and long walls parallel to the façade. Headers
+      // suspended over an opening cannot take the place of the pier below.
+      return (
+        inset(b) <= band &&
+        (nx ? b.rx : b.rz) < band &&
+        o.box.min.y < max(0.32, floor - 3.85) &&
+        o.box.max.y >= floor - 1.42
+      );
+    });
+    if (supports.length < 2) continue;
+    const width = max(...supports.map(along)) - min(...supports.map(along));
+    if (width < span * 0.38) continue;
+    let reach = depth * 0.53;
+    for (const b of storey.supports) {
+      const offset = inset(b);
+      if (
+        offset > band &&
+        offset < reach &&
+        abs(along(b)) < span * 0.34 &&
+        ground.pieces[b.id].box.min.y < 0.3
+      )
+        reach = offset;
+    }
+    const members = storey.members.filter((id) => {
+      const o = ground.pieces[id];
+      return inset(o.part) < reach + (nx ? o.box.max.x - o.box.min.x : o.box.max.z - o.box.min.z) * 0.5 - 0.1;
+    });
+    if (!members.length) continue;
+    // Include entire loaded panels, including their far ends on one-piece
+    // shop shells. The attached objects above them cannot stay suspended.
+    for (const id of members) {
+      const o = ground.pieces[id];
+      reach = max(reach, inset(o.part) + (nx ? o.box.max.x - o.box.min.x : o.box.max.z - o.box.min.z) * 0.5);
+    }
+    const carried: number[] = [];
+    for (const o of ground.local(x, z, max(w, d) * 0.5 + 1.5)) {
+      if (inert(o) || o.part.tread || o.box.min.y < floor - 1.08) continue;
+      const a = o.part;
+      if (abs(along(a)) > span * 0.5 + 0.15 || inset(a) < -1.38 || inset(a) > reach + 0.05) continue;
+      carried.push(o.id);
+    }
+    result.push({
+      ...storey,
+      supports,
+      members,
+      carried,
+      facade: { x: nx, z: nz },
+      area: supports.reduce((sum, b) => sum + b.area, 0),
+    });
+  }
 }
 
 /** Identify contiguous floor panels once. A storey is checked across a
@@ -138,7 +212,9 @@ function levels(ground: Ground, edges: number[][]) {
       }
     }
     if (supports.length < 3) continue;
-    result.push({ members, supports, carried, x: mx / mass, z: mz / mass, w, d, area, mass });
+    const section = { members, supports, carried, x: mx / mass, z: mz / mass, w, d, area, mass };
+    result.push(section);
+    if (!folded) perimeter(ground, result, section, floor, x, z);
   }
   // Multi-member trusses are not simple two-point lintels. Their lower
   // chord must stay seated at both ends or its long free end will rotate.
@@ -174,7 +250,9 @@ function levels(ground: Ground, edges: number[][]) {
       });
     }
   }
-  return result;
+  // Lower storeys load first. Losing a row below can remove upper supports
+  // even when a roof mesh was authored before the floor underneath.
+  return result.sort((a, b) => parts[a.members[0]].box.min.y - parts[b.members[0]].box.min.y);
 }
 // Project the remaining footprint on both axes and diagonals. The nearest
 // supporting edge and remaining section provide independent ways to fail.
@@ -206,6 +284,12 @@ function failure(s: Storey, parts: Piece[], failed?: Uint8Array) {
     limits[7] = max(limits[7], b + d);
   }
   if (n === s.supports.length || (!s.truss && n && s.supports.length - n < 2)) return;
+  if (s.facade) {
+    // Unlike the entire section, an edge only has to lose its intermediate
+    // piers. A corner or two peripheral posts cannot bridge an open shop.
+    if (!n || (area < s.area * 0.35 && n <= 2)) return s.facade;
+    return;
+  }
   const balance = min(...limits);
   const reserve = area / s.area;
   const overload = reserve < 0.2 + min(0.14, (s.mass / (s.w * s.d)) * 0.103);
@@ -250,7 +334,7 @@ export class Support {
       const { x, y, z, automobile, carrier, fixed } = p.part;
       // An underground shelf needs brackets just like one at street level.
       // Keep the car assembly out of the building graph, even while parked.
-      const vehicle = automobile !== undefined || carrier !== undefined;
+      const vehicle = automobile !== undefined || carrier !== undefined || subwayCar.has(p.part);
       const buried = y < -0.26 && belowCity(x, z);
       const soil = buried ? ground.floor(x, z, y) : x < -135.2 ? ground.floor(x, z, y) : 0;
       if (fixed || vehicle || p.box.min.y < soil + 0.153 || (buried && p.box.max.y > -0.58))
@@ -276,7 +360,8 @@ export class Support {
         attachment = -1;
       let carrying = 0;
       for (const q of ground.local(p.part.x, p.part.z, r + 0.8)) {
-        if (q.id === p.id || q.part.carrier !== undefined || q.part.automobile) continue;
+        if (q.id === p.id || q.part.carrier !== undefined || q.part.automobile || subwayCar.has(q.part))
+          continue;
         const d = gap(p, q);
         if (q.part.fixed) {
           if (buried && d < contact && q.part.solid !== false) {

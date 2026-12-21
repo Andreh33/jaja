@@ -28,6 +28,9 @@ export type RoomHandlers = {
   status(status: RoomStatus, message?: string): void;
 };
 export type RoomClient = SquadLink & {
+  serverTime():number;
+  play(event:import('./arena').Play):void;
+  turns():import('./arena').Delivery[]|undefined;
   readonly id: string;
   readonly playerId: string;
   readonly inviteUrl: string;

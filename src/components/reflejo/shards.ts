@@ -1,3 +1,4 @@
+import {propel} from './force';
 import {waterAt} from './geography'
 import type {Climate} from './figures/particulate'
 import * as T from 'three'
@@ -80,6 +81,7 @@ function layer(scene:T.Scene,capacity:number,glass:boolean,tiles?:ReturnType<typ
    p.v.z+=.24*cos(theta)
    p.v.y+=.51+.7*p.seed
    p.v.multiplyScalar(impulse*attenuation).clampLength(0,16.3)
+   propel(p.v)
    const tumble=(2.18+energy*3.43)/(.46+load)
    p.spin.set(cos(theta),sin(theta*1.07),cos(theta*3.4)).multiplyScalar(tumble)
    p.target.identity()

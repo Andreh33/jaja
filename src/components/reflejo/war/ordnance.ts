@@ -1,3 +1,4 @@
+import {blastScale} from '../force';
 import * as T from 'three';
 import type {Ground} from '../ground';
 import type {salvo} from './salvo';
@@ -100,7 +101,7 @@ export function ordnance(scene:T.Scene,g:Ground,fx:Effects,opponents:Enemy[],bla
    if(detonate){
     const power=air?1.52:grenade?.68:1;
     fx.blast(pos,power);
-    blast(pos,air?7.2:grenade?4.6:5.7,power);
+    blast(pos,(air?7.2:grenade?4.6:5.7)*blastScale,power);
     o.mesh.removeFromParent();list.splice(i,1);
    }
   }

@@ -858,3 +858,24 @@
  .game .doorLabel{display:none}
  .game[data-touch=true] .power{max-width:calc(100cqw - 316px);font-size:12px}
 }
+
+
+.game .boutique .toCourt{position:absolute;z-index:3;left:var(--pad);top:max(179px,calc(var(--safe-t) + 154px));background:#182f2aea;color:#f8ffed;border:1px solid #d5ef9055;display:flex;align-items:center;gap:8px;border-radius:11px;padding:12px 15px;font-size:14px;min-height:44px}
+.game .boutique[data-album=true] .toCourt{visibility:hidden}
+.toCourt span{width:14px;height:14px;border:1px solid #f4ffae;border-radius:50%;background:radial-gradient(circle at 119% 37%,transparent 50%,white 52% 56%,transparent 59%),#c6eb58}
+.rally,.tension{position:absolute;top:max(24px,calc(10px + var(--safe-t)));left:50%;translate:-50% 0;display:grid;align-items:center;color:#fff;grid-template-columns:1fr auto;column-gap:17px;background:#102625ed;border-radius:15px;box-shadow:inset 0 0 0 1px #effff529;padding:10px 16px;pointer-events:none;z-index:2;min-width:192px;font-size:13px;font-weight:600;line-height:1.28;font-variant-numeric:tabular-nums}
+.rally small{font-size:10px;text-transform:uppercase;letter-spacing:.105em;color:#d9ff74;font-weight:800}
+.rally strong{grid-row:1/3;grid-column:2;font-size:22px;border-left:1px solid #f0ffe52b;padding-left:14px}
+.tension{min-width:178px;padding-bottom:15px;overflow:hidden}
+.tension span{color:#fbd27b}
+.tension i{position:absolute;inset:auto 0 0;height:4px;transform-origin:left;background:#ffbc53}
+@container glass (max-height:540px){
+ .game .boutique .toCourt{left:max(12px,var(--safe-l));top:max(118px,calc(106px + var(--safe-t)));padding:7px 10px;font-size:12px;min-height:40px}
+ .rally,.tension{top:max(12px,var(--safe-t));min-width:138px;font-size:11px;padding:7px 11px;gap:1px 9px;border-radius:10px}
+ .rally strong{font-size:17px;padding-left:9px}
+}
+@container glass (max-width:780px){.rally,.tension{top:max(67px,calc(57px + var(--safe-t)))}}
+
+
+.loot{position:absolute;left:50%;top:max(86px,calc(var(--safe-t) + 77px));translate:-50% 0;font-size:12px;padding:7px 13px;border-radius:20px;letter-spacing:.015em;font-weight:650;color:#ffdf91;background:#172422cb;white-space:nowrap;box-shadow:0 2px 6px #0001}
+@container glass (max-height:540px){.loot{top:max(65px,calc(56px + var(--safe-t)));padding:5px 10px;font-size:11px}}

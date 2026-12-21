@@ -1,3 +1,4 @@
+import {throwScale} from '../force';
 import * as T from 'three'
 import {clamp,type Ground,type Piece} from '../ground'
 
@@ -144,7 +145,7 @@ export function deposit(scene:T.Scene,ground:Ground){
    const axis=size*(fibre?.11+.15*random():.39+.63*random())
    source.set(random()-.5,random()-.5,random()-.5).applyMatrix4(piece.matrix)
    const bearing=random()*Math.PI*2
-   const range=(.11+random()**1.91)*(.42+.51*scale+.74*force)*(family<1?.63:1.04)
+   const range=throwScale*(.11+random()**1.91)*(.42+.51*scale+.74*force)*(family<1?.63:1.04)
    target.set(source.x+range*(cos(bearing)+impulse.x*.27),0,source.z+range*(sin(bearing)+impulse.z*.27))
    const level=ground.floor(target.x,target.z,source.y)
    const groundY=ground.surfaceHeight(target.x,target.z,level)

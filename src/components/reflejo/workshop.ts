@@ -1,3 +1,4 @@
+import {blastScale,propel,pulseRadius} from './force';
 import {descent,descend,type Descent} from './rubble/descent';
 import {craters} from './rubble/crater';
 import {collapseDust} from './rubble/dust';
@@ -44,7 +45,7 @@ export function workshop({scene,ground,blocks,sound,sparks,body,crowd,commit,rec
   if(kind==='repair')return marks.repair(point);
   if(!marks.strike(point,power,quiet))return false;
   if(!quiet){
-   cloud.emit(point,.54+power*.66,'#98897a',true);
+   cloud.emit(point,(.54+power*.66)*blastScale,'#98897a',true);
    if(kind==='hand')sound.emit('burst',point,.24+power*.31,1.36);
   }
   return true;
@@ -126,7 +127,7 @@ export function workshop({scene,ground,blocks,sound,sparks,body,crowd,commit,rec
    if(scar||target)announce(point,power,source);
   }
   if(!target){if(scar)return 0;if(!bumped)sound.hit('swoop');sparks.burst(point,'#f9d182','wave',.52);return 0}
-  const out=apply(ids,true,point,power,true,!!source||onTable);
+  const out=apply(ids,true,point,power,true,true);
   if(out.length>=2||target.part.surface==='brick'||target.part.surface==='lime'||target.part.surface==='stone'){
    cloud.emit(point,Math.min(2.4,.16+Math.sqrt(out.length)*.19+power*.57),target.part.color,false);
   }
@@ -149,13 +150,13 @@ export function workshop({scene,ground,blocks,sound,sparks,body,crowd,commit,rec
  function destroy(from:T.Vector3,direction:T.Vector3,charge:number){
   if(flight?.held){
    flight.held=false;
-   flight.velocity.copy(direction).multiplyScalar(23+charge*15);flight.velocity.y+=2.9;
+   flight.velocity.copy(direction).multiplyScalar(23+charge*15);flight.velocity.y+=2.9;propel(flight.velocity);
    sound.hit('swoop');return;
   }
 
   const mini=reliefHit(ground,from,direction);
   if(mini){
-   const count=fire(mini.point,1.53+charge*4.06,.25+.75*charge,mini.item,direction,true);
+   const count=fire(mini.point,(1.53+charge*4.06)*blastScale,.25+.75*charge,mini.item,direction,true);
    if(count){sound.hit('bell',0,.43,1.47);notify(count===1?'Se ha soltado una pieza':'Han caído '+count+' piezas')}
    return;
   }
@@ -164,7 +165,7 @@ export function workshop({scene,ground,blocks,sound,sparks,body,crowd,commit,rec
   const reach=!terrain&&direction.y<-.001&&from.y>floor&&from.x>=-135.2?Math.min(length,(floor-from.y)/direction.y):length;
   const pick=crowd?.trace(from,direction,reach)??Infinity;
   point.copy(from).addScaledVector(direction,Math.min(pick,reach));
-  fire(point,1.08+charge*4.06,.25+.75*charge,pick<reach||reach<length?undefined:item,direction,false,false,pick<reach?undefined:'hand');
+  fire(point,pulseRadius(charge),.25+.75*charge,pick<reach||reach<length?undefined:item,direction,false,false,pick<reach?undefined:'hand');
  }
  function restore(from:T.Vector3,direction:T.Vector3){
   if(flight?.held){
@@ -262,7 +263,7 @@ export function workshop({scene,ground,blocks,sound,sparks,body,crowd,commit,rec
     ballast.splice(i,1);
     if(step.item||step.terrain)pos.copy(step.point);else pos.y=Math.max(pos.y,level);
     const strength=clamp(speed/13,.32,1);
-    const count=ball.local?fire(pos,1.66+strength*2.35,strength,step.item):0;
+    const count=ball.local?fire(pos,(1.66+strength*2.35)*blastScale,strength,step.item):0;
     o.matrix.decompose(a,q,scale);
     fragments.launch({...o,matrix:mat.compose(pos,q,scale)},pos,strength);
     blocks.update(o);
@@ -290,7 +291,7 @@ export function workshop({scene,ground,blocks,sound,sparks,body,crowd,commit,rec
    pos.addScaledVector(velocity,dt);
    if(hit.item||hit.terrain||pos.y<ground.floor(pos.x,pos.z,pos.y)+.18||flight.remaining<0){
     if(hit.terrain)pos.copy(hit.point);
-    fire(pos,2.28,.72,hit.item);
+    fire(pos,2.28*blastScale,.72,hit.item);
     part.matrix.decompose(a,q,scale);
     fragments.launch({...part,matrix:mat.compose(pos,q,scale)},pos,.53);
     release();return;
@@ -369,7 +370,7 @@ export function workshop({scene,ground,blocks,sound,sparks,body,crowd,commit,rec
     if(visible&&dead){
      // The room publishes the final damage bitmap. Reconstruct the local
      // collapse from its nearby impact, without ever changing that bitmap.
-     const reach=hit?.kind==='rocket'?5.73:hit?1.12+hit.power*4.06:2.77;
+     const reach=hit?.kind==='rocket'?5.7*blastScale:hit?pulseRadius((hit.power-.25)/.75):2.77;
      const direct=ids.filter(id=>ground.pieces[id].box.distanceToPoint(point)<=reach);
      const struck=new Set(direct);
      apply(direct,true,point,hit?.power??.64,true,true);

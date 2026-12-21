@@ -106,7 +106,7 @@ function enter(
 function recover(input: Extract<Input, { action: 'resume' }>, user: Participant): InStatement {
   const { id, now, credential, connection, network } = user;
   return {
-    sql: `UPDATE reflejo_seats SET connection=?, seen=?, network=?, pose=json_remove(pose,'$.trace'), frame=0, rtc=?, paused=0, signals='{}', signaled=0
+    sql: `UPDATE reflejo_seats SET connection=?, seen=?, network=?, pose=json_remove(pose,'$.trace','$.turns','$.played'), frame=0, rtc=?, paused=0, signals='{}', signaled=0
       WHERE room=? AND credential=? AND connection=? AND seen>?
       AND EXISTS(SELECT 1 FROM reflejo_rooms WHERE id=? AND expires>? AND version=?)`,
     args: [connection, now, network, input.rtc, id, credential, input.previous, now - ROOM_GRACE_MS, id, now, user.version],
@@ -225,7 +225,8 @@ function update(input: Sync, user: Participant, pause = false): InStatement[] {
     });
   }
   const signals = input.signals ? JSON.stringify(input.signals) : null;
-  const pose = input.pose || input.squad?.events ? JSON.stringify({
+  const pose = input.pose || input.squad?.events || input.turns ? JSON.stringify({
+    turns: input.turns, played: input.turns ? now : undefined,
     ...input.pose, trace: input.pose ? input.trace ?? null : undefined, actions: input.squad?.events,
   }) : null;
   const avatar = input.avatar ? JSON.stringify(input.avatar) : null;
@@ -277,13 +278,13 @@ function snapshot(user: Participant, knownRevision: number): InStatement[] {
 
 function asPeer(row: Row, user: Participant): Peer {
   const direct = !!row.direct;
-  const { trace, ...pose } = JSON.parse(String(row.pose)) as Pose & { trace?: Trace };
+  const { trace, turns, played, ...pose } = JSON.parse(String(row.pose)) as Pose & { trace?: Trace; turns?: Peer['turns']; played?:number };
   const signal: Signal | undefined = row.signal ? JSON.parse(String(row.signal)) : undefined;
   return {
     id: String(row.player), connection: String(row.connection), seat: Number(row.seat),
     frame: Number(row.frame), online: !row.paused && Number(row.seen) > user.now - presence,
     avatar: JSON.parse(String(row.avatar)) as Avatar,
-    pose, ...(trace && !row.self ? { trace } : {}),
+    pose, ...(!row.self && turns && played && user.now-played<3800 ? {turns}:{}), ...(trace && !row.self ? { trace } : {}),
     rtc: direct,
     ...(direct && signal?.to === user.connection ? { signal } : {}),
   };

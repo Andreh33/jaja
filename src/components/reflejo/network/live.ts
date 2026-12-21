@@ -1,3 +1,4 @@
+import {Arena} from './arena';
 import type { Avatar, Player, RoomClient, RoomHandlers, RoomStatus } from './types';
 import { ROOM_GRACE_MS, type Peer, type RoomReply, type Sync } from './wire';
 import { Changes, readWorld } from './changes';
@@ -25,6 +26,8 @@ export function liveRoom(initial: RoomReply, room: SavedRoom, handlers: RoomHand
   const mine = initial.peers.find(p => p.id === playerId);
   if (!mine) throw new Error('No se pudo reservar tu plaza.');
   const motion = new Motion();
+  const arena = new Arena();
+  const offset = initial.now + transitMs - Date.now();
   const squad = new Squad(mine.seat, () => schedule(0), value => direct.squad(value));
   const fleet = new Fleet(playerId, () => schedule(0));
   const history = new PoseHistory();
@@ -76,7 +79,12 @@ export function liveRoom(initial: RoomReply, room: SavedRoom, handlers: RoomHand
         if (vehicle) heartbeat = true;
         schedule(0);
       }
-    }, (peer, data) => squad.direct(peer, data));
+    }, (id, data) => {
+      if(data && typeof data==='object' && 'turns' in data){
+        const peer=peers.find(p=>p.id===id&&p.online);
+        if(peer)arena.receive(peer,data.turns);
+      }else squad.direct(id,data);
+    });
   }
   let direct = links();
 
@@ -140,7 +148,7 @@ export function liveRoom(initial: RoomReply, room: SavedRoom, handlers: RoomHand
 
   function cadence() {
     if (avatar || direct.dirty || fleet.immediate) return 20;
-    if (squad.active) return 190;
+    if (squad.active || arena.active) return 190;
     if (direct.negotiating && performance.now() - lastRemote > 1400) return 275;
     if (!peers.some(p => p.online)) {
       // Detect returning members promptly. No extra write while waiting.
@@ -160,6 +168,7 @@ export function liveRoom(initial: RoomReply, room: SavedRoom, handlers: RoomHand
     seq = reply.seq;
     const wasHttp = viaHttp();
     peers = reply.peers.filter(p => p.id !== playerId);
+    for(const p of peers)if(p.turns)arena.receive(p,p.turns,reply===initial||!p.online);
     fleet.update(reply.vehicles, peers, now, latency, sent, reply === initial);
     if (motion.players(peers, playerId, now) || reply.vehicles?.some(v => Math.abs(v.speed) > .05)) lastRemote = now;
     direct.update(peers, playerId);
@@ -189,13 +198,13 @@ export function liveRoom(initial: RoomReply, room: SavedRoom, handlers: RoomHand
       pose: sendPose ? pose : undefined,
       trace: sendPose ? history.trace(now) : undefined,
       drive: fleet.request(history.time(now), now, viaHttp()),
-      squad: squad.request(),
+      squad: squad.request(), turns: arena.request(),
       avatar, command: changes.command(seq), signals: direct.signals,
     };
     // Defer bulky LAN negotiation to the next tick when a mass collapse
     // and a full combat frame happen together. Never drop either action.
     if (input.signals && JSON.stringify(input).length > 40 * 1024) input.signals = undefined;
-    const readOnly = !refreshing && !input.squad && !input.drive && !input.command && !input.signals && !input.pose && !input.avatar &&
+    const readOnly = !refreshing && !input.turns && !input.squad && !input.drive && !input.command && !input.signals && !input.pose && !input.avatar &&
       !failures && now - lastWrite < 2500 && room.until - start > 37_000;
     try {
       const reply = await exchange(readOnly ? { action: 'peek', id, connection, revision } : input, token, active.signal);
@@ -245,6 +254,7 @@ export function liveRoom(initial: RoomReply, room: SavedRoom, handlers: RoomHand
         // Rehydrate from a fresh authoritative bitmap even at equal revision.
         baseline = undefined;
       }
+      arena.ack(input.turns);
       squad.update(reply, input.squad);
       apply(reply, latency * .5, input.drive);
       if (refreshing) refreshWorld = false;
@@ -326,6 +336,13 @@ export function liveRoom(initial: RoomReply, room: SavedRoom, handlers: RoomHand
 
   return {
     id, playerId, inviteUrl: location.origin + '/distrito/reflejo#sala=' + room.invite,
+    serverTime:()=>Date.now()+offset,
+    play(event){
+      if(stopped||hidden)return;
+      const turns=arena.send(event);
+      if(turns){direct.squad({turns});schedule(0)}
+    },
+    turns:()=>arena.read(),
     squad: () => squad.packet,
     lead(value) { if (!stopped && !hidden) squad.lead(value); },
     assist(value) { if (!stopped && !hidden) squad.assist(value); },

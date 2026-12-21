@@ -1,3 +1,4 @@
+import {blastScale} from '../../force';
 import * as T from 'three';
 import {cloud} from './blastCloud';
 import {fragments} from './blastFragments';
@@ -14,7 +15,7 @@ export function explosions(root:T.Group,mobile:boolean){
  let serial=0,remaining=0,disposed=false;
  function blast(at:T.Vector3,power:number){
   if(disposed||!(power>0)||!Number.isFinite(at.x+at.y+at.z))return;
-  const scale=Math.min(1.5,Math.max(.32,power));
+  const scale=Math.min(1.5,Math.max(.32,power))*blastScale;
   const yaw=(++serial*2.39996323)%6.28318531;
   plumes.emit(at,scale,yaw);
   sparks.emit(at,scale,yaw+.33);

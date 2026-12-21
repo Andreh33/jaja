@@ -1,3 +1,4 @@
+import {lines,tagCoach} from './metro-tags';
 import {Frame,p,Q,sides,trim,type Paint} from './city/kit';
 import {throughArch} from './city/arcades';
 import {bedrock,festivalLevel as concourse,tunnelLevel as service,foundation} from './geography';
@@ -469,7 +470,7 @@ function coach(f:Frame,cab:boolean){
   end.trimOn(trim).box(0,2.84,.337,2.864,.129,.87,p.iron);
   const cap=f.box(9.004,3.147,0,1.071,.65,2.941,carriageGreen,{shape:'carNose',map:'esmalte'});
   f.trimOn(cap).box(9.528,3.067,0,.046,.388,1.791,p.shadow,{shape:'destination'});
-  end.sign(0,3.092,1.023,1.84,.363,'01   FARO',p.soot,cove);
+  end.sign(0,3.092,1.023,1.84,.363,f.yaw===0?'01   FARO':'02  CENTRAL',p.soot,cove);
  }
 }
 
@@ -610,6 +611,7 @@ export function undergroundStation(f:Frame){
  for(const z of [-120.88,-140.41])permanentWay(f.at(0,service,z));
  for(const [x,z,s] of [[-12,-120.88,0],[32,-140.41,2]]){
   const train=f.at(x,service,z,s);
+  const first=f.city.parts.length;
   for(let i=0;i<3;i++){
    coach(train.at(-i*17.82,0,0),i===0);
    if(i<2){
@@ -619,6 +621,7 @@ export function undergroundStation(f:Frame){
     gangway.box(0,2.89,0,.724,.139,1.275,p.steel);
    }
   }
+  for(let n=first;n<f.city.parts.length;n++)tagCoach(f.city.parts[n],s/2);
  }
  for(const x of [-48,0,48])lowerStair(f.at(x,concourse,-96));
  for(const [a,b] of [[-75.5,-51.49],[-44.51,-3.49],[3.49,44.51],[51.49,75.5]]){
@@ -627,6 +630,28 @@ export function undergroundStation(f:Frame){
  }
  for(const s of sides){
   entrance(f,s,false);entrance(f,s,true);
+ }
+ // Append after the station shell to preserve the established damage IDs.
+ for(const [index,line] of lines.entries())for(const k of [-1,0,1]){
+  const centre=line.origin+k*17.82;
+  for(const off of sides)for(const side of sides)for(const sign of sides){
+   const door=f.at(centre+off*5.35,service,line.z+side*1.548,side>0?0:2);
+   const x=sign*1.263;
+   const panel=door.box(x,1.707,0,.828,2.25,.029,p.sea);
+   const g=door.trimOn(panel);
+   g.box(x,1.108,0,.827,1.05,.069,carriageGreen,enamel);
+   g.box(x,2.734,0,.827,.196,.069,carriageGreen,enamel);
+   for(const d of sides){
+    g.box(x+d*.364,2.132,0,.098,1.014,.069,carriageGreen,enamel);
+    g.box(x+d*.313,2.132,0,.033,1.007,.056,p.rubber);
+    g.box(x,2.132+d*.49,0,.628,.034,.057,p.rubber);
+   }
+   g.box(x,1.474,.042,.82,.039,.021,p.brass);
+   g.box(x,1.238,.042,.827,.088,.023,p.coral);
+   g.box(x-sign*.389,1.707,0,.048,2.243,.094,p.rubber);
+   g.pole(x-sign*.236,1.168,.068,.035,.416,p.brass);
+   tagCoach(panel,index,-side*sign*.85);
+  }
  }
  f.at(0,concourse,-80,0).visit('intercambiador','Estación Central','Subsuelo','Dos galerías bajo la plaza. Busca los azulejos verdes para volver a la calle.',undefined,0,0).y=concourse;
 }

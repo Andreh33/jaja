@@ -65,7 +65,7 @@ export function navigation(ground: Ground){
     return blind(1.54)&&blind(1.693)&&blind(.81);
   }
 
-  function spawns(count:number,eye:Position,gaze:Flat,seed:number):Position[]{
+  function spawns(count:number,eye:Position,gaze:Flat,seed:number,preferred=0):Position[]{
     const field=active;
     if(!field||ended||!Number.isFinite(count)||count<=0)return [];
     const amount=Math.max(1,Math.min(14,Math.floor(count)));
@@ -87,14 +87,14 @@ export function navigation(ground: Ground){
       const x=field.x(index),z=field.z(index),y=levels[index];
       const u=x-eye.x,v=z-eye.z;
       const d=Math.hypot(u,v);
-      if(d<(elevated?9.5:10.5)||d>48||Math.abs(y-goal.y)>8.1)continue;
+      if(d<Math.max(preferred,elevated?9.5:10.5)||d>48||Math.abs(y-goal.y)>8.1)continue;
       if(elevated&&(field.length[index]>32||field.ascent[index]>Math.abs(y-goal.y)+2.5))continue;
       if(field.length[index]>Math.min(43,d*1.56+6)||field.ascent[index]>Math.max(8,Math.abs(y-goal.y)+4.2))continue;
       const dot=(u*dx+v*dz)/d;
       const protectedSide=cover[index]>0||cover[field.previous[index]]>0;
       const at={x,y,z};
       const bin=Math.floor((Math.atan2(v,u)+Math.PI)*4/Math.PI)%8;
-      const score=1.55*Number(protectedSide)+random()*.94-.039*Math.abs(d-23)+.19*dot-
+      const score=1.55*Number(protectedSide)+random()*.94-.039*Math.abs(d-(preferred?preferred+5:23))+.19*dot-
         (elevated?.062:.016)*field.length[index]-(elevated?.22:.09)*field.ascent[index];
       candidates.push({at,score,bin});
     }

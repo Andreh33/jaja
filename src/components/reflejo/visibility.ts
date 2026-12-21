@@ -1,3 +1,4 @@
+import {subwayCar} from './metro-tags';
 import type {Camera,InstancedBufferAttribute, InstancedMesh, PerspectiveCamera} from 'three';
 import { Frustum,Matrix4,Vector3 } from 'three';
 import {belowCity,portals} from './geography';
@@ -160,6 +161,20 @@ export function sightLines(compact:boolean){
    // A moving part may leave its original cell. Keep it permanently in
    // the inner prefix, before filling that prefix with nearby static lots.
    if(zone.split)exchange(zone,slot,zone.casters++);
+   return;
+  }
+  // Both platforms stay underground. A train can cross the entire platform,
+  // so its seats and windows must not be culled at their authored position.
+  const rail=subwayCar.get(p);
+  if(rail){
+   const key='rail/'+rail.line;
+   let lot=cells.get(key);
+   if(!lot){
+    lot={x:0,y:-9,z:p.z,radius:76,reach:far,slots:[],active:true,shadow:!compact,
+     bounds:{west:-76,east:76,low:-11,high:-7,north:p.z-3,south:p.z+3}};
+    cells.set(key,lot);
+   }
+   lot.slots.push(slot);
    return;
   }
   const x=Math.floor(p.x/tile),z=Math.floor(p.z/tile),y=Math.floor(p.y/tile);

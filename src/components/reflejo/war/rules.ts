@@ -12,6 +12,7 @@ export const warKeys:Record<string,WarAction>={
 };
 export type Radar={x:number;z:number;heavy:boolean;flash:boolean};
 export type BattleFrame={
+ owned?:number;pickup?:string;
  host:boolean;shared:boolean;waiting:boolean;gun:Gun;round:number;incoming:number;left:number;kills:number;personalBest:number;health:number;
  bullets:number;time:number;load:number;aim:number;stock:number;chain:number;missiles:number;
  mark:number;feed:string;bonus:string;alert:number;hurt:number;from:number;dead:boolean;radar:Radar[];

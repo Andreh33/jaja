@@ -10,7 +10,7 @@ const black='#232728',iron='#3e4547',nickel='#7c8481',amber='#da9a33'
 
 /** One low-poly skinned draw for a teammate's weapon and flare. The
  * origins of the two handles are also the two wrist IK constraints. */
-function prop(id:Gun){
+export function prop(id:Gun){
  const w=workshop(true)
  const frame=w.bone(w.rig,'Cuerpo de arma')
  const flash=w.bone(frame,'Fogonazo')
