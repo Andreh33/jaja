@@ -520,7 +520,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   flying=false;boost=0;flightAge=0;
   valley.focus(place.x,place.z,place.y);
   ground.recover(body,place);
-  yaw=place.yaw;pitch=place.id.startsWith('vega-tren-')?-.058:place.id.startsWith('vega-barbano-')?(place.id.endsWith('iglesia')?.28:.168):place.project&&place.id.startsWith('vega-local-')?.124:place.name==='San Pedro Apóstol'?.31:place.name==='Nuestra Señora de la Encarnación'?.385:place.id.startsWith('vega-local-')?.224:place.id.startsWith('vega-plaza-')?.091:place.id==='maqueta'?-.523:place.id==='estudio'?.005:0;
+  yaw=place.yaw;pitch=place.id==='vega-puente-molino'?.14:place.id.startsWith('vega-tren-')?-.058:place.id.startsWith('vega-barbano-')?(place.id.endsWith('iglesia')?.28:.168):place.project&&place.id.startsWith('vega-local-')?.124:place.name==='San Pedro Apóstol'?.31:place.name==='Nuestra Señora de la Encarnación'?.385:place.id.startsWith('vega-local-')?.224:place.id.startsWith('vega-plaza-')?.091:place.id==='maqueta'?-.523:place.id==='estudio'?.005:0;
   aim.clear();arrows.clear();mouse.clear();travel.reset();journey.snap();range=0;
   jump=0;coyote=0;
   if(started){room?.sendPose(pose());sound.hit('restore',0,.51)}

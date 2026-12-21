@@ -1,3 +1,4 @@
+import {molinoLevel} from './molino-bridge';
 import { grip } from '../paseantes/grip';
 import { hits, separate } from '../paseantes/impact';
 import { propel } from '../force';
@@ -431,7 +432,8 @@ export function neighbours(scene: T.Scene, ground: Ground, mobile: boolean, soun
       }
       if (path) {
         stroll(path, seconds - waited[id], person);
-        body.y=max(body.y,ground.extension?.paving?.(body.x,body.z)??0);
+        const deck=Math.abs(path.dz)>.65?molinoLevel(body.x,body.z):undefined;
+        body.y=deck??max(body.y,ground.extension?.paving?.(body.x,body.z)??0);
       } else if(visit){
         const {shop}=visit;
         if(Math.abs(viewer.x-shop.x)>far+11||Math.abs(viewer.z-shop.z)>far+11){
@@ -481,7 +483,7 @@ export function neighbours(scene: T.Scene, ground: Ground, mobile: boolean, soun
         continue;
       }
       const side = dx * cos(person.yaw) - dz * sin(person.yaw);
-      const near = d < 2.8 && viewer.y < 2.51;
+      const near = d < 2.8 && Math.abs(viewer.y-body.y) < 2.51;
       const away = near
         ? (Math.abs(side) < 0.16 ? (lateral[id] < 0 ? -1 : 1) : Math.sign(side)) *
           max(0, min(path ? .54 : visit ? .333 : role.allowance, 0.85 - Math.abs(side))) *

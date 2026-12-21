@@ -43,9 +43,9 @@ export const railPlaces = (): Place[] =>
     name: s.id === 'molino' ? 'Montijo-El Molino' : 'Estación de Montijo',
     zone: 'Montijo',
     // Face down the platform so the full front cab is in view on arrival.
-    ...world(s, s.id === 'molino' ? 36 : -36, s.id === 'molino' ? 5.34 : 4.93),
+    ...world(s, -36, s.id === 'molino' ? 4.32 : 4.93),
     y: H,
-    yaw: east(s) + (s.id === 'molino' ? 1.16 : -1.2),
+    yaw: east(s) + (s.id === 'molino' ? -1.716 : -1.2),
     hint: s.id === 'montijo' ? 'Andén 1 · Regional a Central' : 'Andén 1 · Central y Montijo',
   }));
 
@@ -218,11 +218,11 @@ function kit(s: Stop, f: Yard | undefined, mobile: boolean) {
         [0.982, 0.143, 0xe3ae35],
       ]
     : [
-        [0.131, 0.262, 0xffcb32],
-        [0.369, 0.214, 0xb64339],
-        [0.594, 0.236, 0xffcf34],
+        [0.131, 0.262, 0xe7bd62],
+        [0.369, 0.214, 0xa66458],
+        [0.594, 0.236, 0xe5cc8a],
         [0.862, 0.3, 0xf2e5cf],
-        [1.095, 0.166, 0xb25249],
+        [1.095, 0.166, 0xb77767],
       ]) {
     paving(0, railEdge + offset, length, w, H + 0.014, color, 7);
   }
@@ -261,32 +261,6 @@ function kit(s: Stop, f: Yard | undefined, mobile: boolean) {
   const lights = town ? [-62, -43, -21, 21, 43, 62] : [-39, -17, 16, 42];
   for (const x of lights) {
     const z = town ? back - 0.84 : 3.72;
-    if (!town) {
-      const black = 0x1b222c,
-        post = (y: number, h: number, r: number, t: number, c = black) =>
-          f?.rod([x, H + y, z], [x, H + y + h, z], r, c, 11, t, 8);
-      solid(x, z, 0.174, 0.174, 4.23);
-      post(0, 0.15, 0.165, 0.135);
-      post(0.15, 0.55, 0.117, 0.075);
-      post(0.7, 2.95, 0.069, 0.035);
-      post(3.55, 0.14, 0.091, 0.057);
-      post(3.69, 0.062, 0.105, 0.127);
-      f?.rod([x, H + 3.75, z], [x, H + 4.16, z], 0.119, 0xfbeace, 10, 0.21, 6);
-      for (let j = 0; j < 6; j++) {
-        const a = (j * PI) / 3;
-        f?.rod(
-          [x + 0.124 * sin(a), H + 3.74, z + 0.124 * cos(a)],
-          [x + 0.218 * sin(a), H + 4.17, z + 0.218 * cos(a)],
-          0.016,
-          black,
-          11,
-        );
-      }
-      post(4.16, 0.045, 0.243, 0.243);
-      post(4.205, 0.161, 0.236, 0.043);
-      post(4.366, 0.091, 0.039, 0.014);
-      continue;
-    }
     solid(x, z, 0.148, 0.148, 4.87);
     f?.rod([x, H, z], [x, H + 4.74, z], 0.081, grey, 11, 0.046);
     f?.rod([x, H, z], [x, H + 0.31, z], 0.132, iron, 11, 0.094);
@@ -306,9 +280,10 @@ function kit(s: Stop, f: Yard | undefined, mobile: boolean) {
   }
   if (!town) {
     const mid = -4.76;
-    // Double-sided boards, perpendicular to the track, on galvanized legs.
-    for (const x of [-30, 24]) {
-      const z = 5.59;
+    // Double-sided board, perpendicular to the track, on galvanized legs.
+    {
+      const x = 24,
+        z = 5.59;
       box(x, H + 2.03, z, 0.128, 0.81, 1.98, grey, 11);
       for (const side of sides) {
         const p = z + 0.937 * side;
@@ -326,6 +301,13 @@ function kit(s: Stop, f: Yard | undefined, mobile: boolean) {
         });
       }
     }
+    // Long green-edged station name on the screen, facing the tracks.
+    for (const x of [-31.5, -28.5]) {
+      solid(x, back - 0.28, 0.1, 0.1, 2.77);
+      f?.rod([x, H, back - 0.28], [x, H + 2.77, back - 0.28], 0.059, grey, 11);
+    }
+    sign(-30, H + 2.39, back - 0.32, 3.8, 0.59, title);
+    sign(mid + 3.46, H + 2.465, back - 0.065, 1.93, 0.386, 'Badajoz  →');
     for (let i = -49; i <= 49; i += 1) {
       box(i, H + 0.004, (back + railEdge + 1.18) * 0.5, 0.015, 0.009, back - railEdge - 1.18, 0x928982);
     }
@@ -373,15 +355,15 @@ function kit(s: Stop, f: Yard | undefined, mobile: boolean) {
     ]) {
       const n = Math.ceil((hi - lo) / 2.96);
       box((lo + hi) * 0.5, H + 0.092, back, hi - lo, 0.184, 0.198, 0xffcd38, 1);
-      for (const y of [0.196, 1.136, 2.388])
+      for (const y of [0.196, 1.136, 2.388, 3.46])
         box((lo + hi) * 0.5, H + y, back, hi - lo, 0.035, 0.073, iron, 11);
-      solid((lo + hi) * 0.5, back, hi - lo, 0.102, 2.41);
+      solid((lo + hi) * 0.5, back, hi - lo, 0.102, 3.49);
       for (let i = 0; i <= n; i++)
-        box(lo + ((hi - lo) * i) / n, H + 1.245, back, 0.071, 2.49, 0.082, iron, 11);
+        box(lo + ((hi - lo) * i) / n, H + 1.745, back, 0.071, 3.49, 0.082, iron, 11);
       for (const h of [0.19, 1.2, 2.43]) box((lo + hi) * 0.5, H + h, back, hi - lo, 0.045, 0.066, grey, 11);
       if (f)
         for (let x = lo + 0.108; x < hi; x += mobile ? 0.169 : 0.092)
-          f.panel(x, H + 1.308, back - 0.011, 0.013, 2.25, grey, 11);
+          f.panel(x, H + 1.827, back - 0.011, 0.013, 3.28, grey, 11);
     }
     for (const x of [9, 40]) stair(x, back, 4);
   } else {

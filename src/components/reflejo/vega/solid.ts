@@ -1,3 +1,4 @@
+import {molinoLevel,molinoFixtures} from './molino-bridge';
 import { railFixtures } from './rail-stops';
 import { murosMontijo } from './montijo-suelo';
 import { plazaLift, murosPuebla } from './puebla-suelo';
@@ -45,7 +46,7 @@ export function foundations(data: Valley, ground: Ground) {
   }
   for (const [x, z, r, h] of rotondas)
     masonry.push({ ...wall(x, z, 2 * r, 2 * r, h, 0), shape: 'cylinder' });
-  masonry.push(...bridgeSolids(), ...railFixtures());
+  masonry.push(...bridgeSolids(), ...railFixtures(), ...molinoFixtures());
   const shops = portals(data);
   const clear = ground.fixtures(masonry);
   const loaded = new Map<number, () => void>();
@@ -84,6 +85,7 @@ export function foundations(data: Valley, ground: Ground) {
     }
   }
   function paving(x: number, z: number) {
+    if(z > -1326.19 && z < -1281.75 && Math.abs(x-3446.2)<4.5) return 0;
     const plaza = square(x, z);
     if (plaza > floorY) return plaza;
     const row = homeAt(x, z);
@@ -289,6 +291,8 @@ export function foundations(data: Valley, ground: Ground) {
       return nearest;
     },
     roof(x, z, y) {
+      const overpass=molinoLevel(x,z,y);
+      if(overpass!==undefined)return overpass;
       if (insideHall(x, z, y)) return civicLevel;
       if (y < 1.6) return paving(x, z);
       const h = covering(x, z);

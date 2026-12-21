@@ -445,6 +445,8 @@ export function furniture(scene: T.Scene, ground: Ground, data: Valley, mobile: 
       plans.set(data, list)
     }
     for (const p of list) {
+      // Keep damage IDs stable, but do not plant old street lamps in the tracks.
+      if (p.z > -1326.19 && p.z < -1281.75 && Math.abs(p.x-3446.2) < 5) continue
       const key = sector(field(p.x), field(p.z))
       const bucket = buckets.get(key)
       if (bucket) bucket.push(p)

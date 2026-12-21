@@ -1,3 +1,4 @@
+import { molinoBridge } from './molino-bridge';
 import * as T from 'three';
 import type { Part } from '../city';
 import { field, sector, valleyReady } from './data';
@@ -138,18 +139,17 @@ export function siding(d: number) {
 type Station = (typeof stops)[number];
 export type RailStop = Station;
 const crossings = [
-  { distance: along(3446.17), left: 8, right: 8, width: 5.7 },
   { distance: along(4436.12), left: 8, right: 8, width: 7.4 },
   { distance: along(4534.96), left: 9, right: 16, width: 5.7 },
 ];
-// The road mesh is level with the land, so the two real road overpasses and
-// the old diagonal route use traversable rubber panels at track level.
+// Rubber panels only at the two remaining level crossings.
 const entrance = 95;
 const sleeperGap = 0.616;
 const steel = 0xa9a6a0,
   rust = 0x774938,
   chalk = 0xe6decb;
 const railBlue = 0x365367;
+const contactPosts = [-8, 43, 94, 152, 196];
 const key = (n: number) => (Math.imul(n ^ (n >>> 9), 2654435761) >>> 0) / 4294967296;
 const trackTop = 0.245;
 const deck = 0.226;
@@ -175,6 +175,12 @@ function rect(d: number, s: number, w: number, l: number, base: number, top: num
 
 function solids() {
   const parts: Part[] = [];
+  const molino = stops[0].distance;
+  for (const offset of contactPosts) {
+    parts.push(rect(molino + offset, -3.88, 0.38, 0.38, 0, 7.24));
+  }
+  for (let offset = 16; offset < 130; offset += 3)
+    parts.push(rect(molino + offset + 1.5, -6.54, 0.15, 3.01, 0, 2.38));
   for (const a of crossings) {
     const center = a.distance + (a.right - a.left) / 2;
     for (let i = 0; i < 2; i++) {
@@ -339,7 +345,7 @@ function express(batch: Batch, start: number, end: number, detailed: boolean) {
   const west = railPoint(start).x,
     east = railPoint(end).x;
   function road(x: number) {
-    return abs(x - 3446.26) < 8 || abs(x - 4435.92) < 8 || abs(x - 4544.03) < 9;
+    return abs(x - 4435.92) < 8 || abs(x - 4544.03) < 9;
   }
   const n = ceil((east - west) / 4.21);
   for (let i = 0; i < n; i++) {
@@ -493,6 +499,46 @@ function track(batch: Batch, start: number, end: number, detailed: boolean) {
       }
     }
   }
+  // Along the halt the local line has its own contact wire. Keep the
+  // lattice supports off the platform and clear of the return siding.
+  const west = stops[0].distance;
+  const entry = max(west - 43, start),
+    exit = min(along(3515), end);
+  for (let d = entry; d < exit;) {
+    const e = min(d + 4, exit, d < west + 16 ? west + 16 : d < west + 130 ? west + 130 : exit);
+    for (const y of [5.66, 6.21]) ribbon(d, e, 0, y, 0.031, 0x353934);
+    if (d >= west + 16 && d < west + 130) {
+      flank(d, e, -6.54, 0.02, 2.38, 0x838689, 14);
+      const p = line(d, -6.54);
+      batch.column(p.x, p.z, 0, 2.43, 0.108, 0.094, 0x3e4646);
+      ribbon(d, e, -6.54, 2.38, 0.13, 0x525457);
+    }
+    d = e;
+  }
+  for (const offset of contactPosts) {
+    const d = west + offset;
+    if (d < start || d >= end) continue;
+    const p = line(d, -3.88),
+      q = line(d, 0.45);
+    batch.column(p.x, p.z, 0, 0.4, 0.325, 0.302, 0x99978c, 14);
+    for (const dir of [-1, 1]) batch.column(p.x + dir * 0.169, p.z, 0.33, 6.91, 0.039, 0.037, 0x46534d);
+    for (let i = 0; i < 10; i++) {
+      const sign = i % 2 === 0 ? 1 : -1,
+        y = 0.39 + i * 0.68;
+      const k = batch.pts.length / 3;
+      for (const [x, h] of [
+        [-0.17, y],
+        [0.17, y + 0.68],
+        [0.17, y + 0.731],
+        [-0.17, y + 0.05],
+      ])
+        batch.point(p.x + x * sign, h, p.z, 0x59645f, 0, 0, 16);
+      batch.ids.push(k, k + 1, k + 2, k, k + 2, k + 3);
+    }
+    batch.wall(p.x, p.z, q.x, q.z, 6.4, 6.48, 0x6a726e, 16);
+    const mid = line(d);
+    batch.column(mid.x, mid.z, 5.63, 0.8, 0.034, 0.034, 0x656963);
+  }
   // Passing track on approach and the existing loop at Montijo.
   for (const [lo, hi, offset] of [
     [stops[0].distance - 380, stops[0].distance - 33, siding],
@@ -523,6 +569,7 @@ function track(batch: Batch, start: number, end: number, detailed: boolean) {
     }
   }
   express(batch, start, end, detailed);
+  if (start <= along(3446.17) && end > along(3446.17)) molinoBridge(batch, detailed);
   if (start <= 0) tunnel(batch);
   for (const a of crossings) {
     if (a.distance < start || a.distance >= end) continue;

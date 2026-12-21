@@ -194,6 +194,10 @@ export default function Experience(){
          if(plaza){const destination={...plaza,name:'Plaza de España',zone:'Barbaño',yaw:2.49};api.current?.beginAt(destination);setDestination({...destination,name:'Barbaño'});return}
         }
         const shop=list.find(p=>p.zone===towns[town]&&p.project&&localKey(p)===params.get('local'));
+        if(town===0&&params.get('lugar')==='puente-molino'){
+         const bridge={id:'vega-puente-molino',x:3421,y:0,z:-1287,yaw:-1,zone:'Montijo',name:'Puente de El Molino',hint:'Calle Tentudía'};
+         api.current?.beginAt(bridge);setDestination(bridge);return;
+        }
         const rail=town===0&&list.find(p=>p.id==='vega-tren-'+params.get('lugar'));
         const hall=rail||(params.get('lugar')==='puente'?list.find(p=>p.id==='vega-local-puente-cabrillas'):params.get('lugar')==='mercadona'&&town===0?list.find(p=>p.id==='vega-local-mercadona'):params.get('lugar')==='ayuntamiento'?list.find(p=>p.zone===towns[town]&&p.name.startsWith('Ayuntamiento de ')):undefined);
         api.current?.beginAt(shop??hall??list[town]);

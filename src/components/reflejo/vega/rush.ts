@@ -1,3 +1,4 @@
+import {molinoLevel,roadGrade} from './molino-bridge';
 import type {TrafficSound} from '../road-audio';
 import * as T from 'three';
 import { commutersCars } from '../traffic/cars';
@@ -125,6 +126,14 @@ export function rush(scene: T.Scene, ground: Ground, data: Valley, mobile: boole
   root.name = 'Tráfico comarcal';
   scene.add(root);
   const active = new Map<Trip, Unit>();
+  function align(group:T.Group,p:Arrival) {
+    // The east-west street at the northern junction goes under the bridge.
+    const c=cos(p.yaw);
+    const level=abs(c)>.65?molinoLevel(p.x,p.z):undefined;
+    group.position.set(p.x,level??max(.026,ground.surfaceHeight(p.x,p.z,0)),p.z);
+    const pitch=level===undefined?0:Math.atan2(roadGrade(p.z-c)-roadGrade(p.z+c),2);
+    group.rotation.set(pitch,p.yaw,0,'YXZ');
+  }
   const undamaged = new Set<number>();
   let state = () => undamaged;
   function* targets(): Iterable<Target> {
@@ -208,7 +217,7 @@ export function rush(scene: T.Scene, ground: Ground, data: Valley, mobile: boole
       let index = trip.id % groups.length;
       while (groups[index].parent) index = (index + 1) % groups.length;
       const group = groups[index];
-      group.position.set(spot.x, Math.max(0.026, ground.surfaceHeight(spot.x, spot.z, 0)), spot.z);
+      align(group,spot);
       const u: Unit = {
         group,
         index,
@@ -234,8 +243,8 @@ export function rush(scene: T.Scene, ground: Ground, data: Valley, mobile: boole
       let safe = ahead(u, ground, t) > 1;
       for (const v of active.values())
         if (
-          clearance(u, v.p.x, v.p.z, v.w, v.d, v.s, v.c) < 1 ||
-          clearance(v, spot.x, spot.z, u.w, u.d, u.s, u.c) < 0.35
+          abs(u.group.position.y-v.group.position.y)<3.15 && (clearance(u, v.p.x, v.p.z, v.w, v.d, v.s, v.c) < 1 ||
+          clearance(v, spot.x, spot.z, u.w, u.d, u.s, u.c) < 0.35)
         )
           safe = false;
       if (!safe) continue;
@@ -270,7 +279,7 @@ export function rush(scene: T.Scene, ground: Ground, data: Valley, mobile: boole
       let gap = min(u.gap, person(u, local));
       for (const peer of peers) if (peer.online) gap = min(gap, person(u, peer.pose));
       for (const v of active.values())
-        if (u !== v) {
+        if (u !== v && abs(group.position.y-v.group.position.y)<3.15) {
           const dist = clearance(u, v.p.x, v.p.z, v.w, v.d, v.s, v.c);
           if (dist < gap) {
             const reverse = clearance(v, p.x, p.z, u.w, u.d, u.s, u.c);
@@ -291,8 +300,7 @@ export function rush(scene: T.Scene, ground: Ground, data: Valley, mobile: boole
       u.gap -= travel;
       u.s = sin(p.yaw);
       u.c = cos(p.yaw);
-      group.position.set(p.x, Math.max(0.026, ground.surfaceHeight(p.x, p.z, 0)), p.z);
-      group.rotation.y = p.yaw;
+      align(group,p);
       if((p.x-x)**2+(p.z-z)**2<44**2)sound?.road?.(commuterBase+trip.id,group.position,p.speed*u.pace,trip.bus);
       const braking = u.pace < 0.94 || p.speed < velocity - 0.002 || p.speed < 2.1;
       if (trip.bus)

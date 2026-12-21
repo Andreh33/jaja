@@ -1,3 +1,4 @@
+import { tentudia } from './molino-bridge';
 import { field, sector, type Valley } from './data';
 import { rotondas } from './glorietas';
 
@@ -85,6 +86,10 @@ function block(first: Link) {
   if (turn > 2.12 || total < 132 || total > 2600) return;
   const busy = main > total * 0.23;
   const bus = busy && room && total >= 280 && width >= 570 && turn < 1.83;
+  return circuit(links, busy, bus);
+}
+
+function circuit(links: Link[], busy: boolean, bus: boolean) {
   const speed = busy ? 8.6 : 6.8;
   // The quadratic runs from one right-hand lane to the next. Keep the
   // tangent handles inside both approach links, including very short bends.
@@ -103,6 +108,16 @@ function block(first: Link) {
     const dx = out.s + prev.s,
       dz = out.c + prev.c;
     const angle = Math.abs(atan2(prev.s * out.c - prev.c * out.s, prev.s * out.s + prev.c * out.c));
+    // A terminal turnaround joins the two lanes with a tangent semicircle.
+    if (angle > Math.PI - 0.001) {
+      for (let j = 0; j <= 16; j++) {
+        const a = (j * Math.PI) / 16,
+          h = offset * cos(a),
+          d = offset * sin(a);
+        add(x - prev.c * h + prev.s * d, z + prev.s * h + prev.c * d);
+      }
+      continue;
+    }
     const bend = min((bus ? 5.7 : 4.2) * min(1, angle * 2), prev.length * 0.46, out.length * 0.46);
     const r = min(
       offset / max(0.4, 1 + prev.s * out.s + prev.c * out.c),
@@ -164,31 +179,51 @@ function block(first: Link) {
   return { line, length, period: line[count].time, main: busy, bus };
 }
 
+// The road north of the tracks is a through route, pruned by the block
+// finder. Follow its surveyed bends in each direction past both approaches.
+function overpassRoute() {
+  const way: Corner[] = tentudia.map(([x, z]) => ({ x, z, edges: [] }));
+  const loop = way.concat(way.slice(1, -1).reverse());
+  const links = loop.map((a, i) => {
+    const b = loop[(i + 1) % loop.length],
+      dx = b.x - a.x,
+      dz = b.z - a.z,
+      length = hypot(dx, dz);
+    return { a, b, s: dx / length, c: dz / length, length, width: 570, used: false, main: true };
+  });
+  return circuit(links, true, false);
+}
+
 export function schedules(data: Valley) {
   const map = new Map<number, Trip[]>();
   let id = 0;
+  function register(track: Circuit) {
+    const count = Math.ceil(track.length / (track.main ? 115 : 240));
+    const trips: Trip[] = [];
+    const seed = (id * 0.61803398875) % 1;
+    for (let j = 0; j < count; j++) {
+      const phase = (track.period * (j + seed)) / count;
+      trips.push({ id: id++, track, phase, bus: track.bus && j === 0 });
+    }
+    const touched = new Set<number>();
+    for (const p of track.line) {
+      const key = sector(field(p.x), field(p.z));
+      if (touched.has(key)) continue;
+      touched.add(key);
+      const local = map.get(key);
+      if (local) local.push(...trips);
+      else map.set(key, trips.slice());
+    }
+  }
   for (const node of junctions(data).values())
     for (const edge of node.edges) {
       if (edge.used) continue;
       const track = block(edge);
-      if (!track) continue;
-      const count = Math.ceil(track.length / (track.main ? 115 : 240));
-      const trips: Trip[] = [];
-      const seed = (id * 0.61803398875) % 1;
-      for (let j = 0; j < count; j++) {
-        const phase = (track.period * (j + seed)) / count;
-        trips.push({ id: id++, track, phase, bus: track.bus && j === 0 });
-      }
-      const touched = new Set<number>();
-      for (const p of track.line) {
-        const key = sector(field(p.x), field(p.z));
-        if (touched.has(key)) continue;
-        touched.add(key);
-        const local = map.get(key);
-        if (local) local.push(...trips);
-        else map.set(key, trips.slice());
-      }
+      if (track) register(track);
     }
+  // Append so existing multiplayer vehicle IDs do not change.
+  const bridge = overpassRoute();
+  if (bridge) register(bridge);
   return map;
 }
 
