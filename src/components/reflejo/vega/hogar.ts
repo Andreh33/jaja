@@ -1,16 +1,22 @@
 import { inside, edge, segments, type Valley } from './data';
 import type { Plan, Failure, Bay } from './fracture';
-import type { Batch } from './geometry';
+import { Batch } from './geometry';
 import type { Part } from '../city';
 import { furnish } from './hogar-mobiliario';
 
+import { storeys, overlap, touches, type Storeys, type Point, type Rect } from './hogar-planta';
+import { roomsAt, aboveGap, floorRubble, floorY } from './hogar-pisos';
+import { entry } from './access';
 const { abs, cos, sin, min, max, PI } = Math;
-const floorY = 0.022;
 // Width, depth, primary collision height, surface. All dimensions in metres.
 // Smaller cabinets can fit the narrow service annexes behind the main volume.
 const sizes = {
   sofa: [2.26, 0.95, 0.88, 'cloth'],
   bed: [1.64, 2.12, 0.59, 'cloth'],
+  single: [2.01, 0.96, 0.58, 'cloth'],
+  loveseat: [1.58, 0.9, 0.88, 'cloth'],
+  bath: [1.86, 2.08, 2.13, 'tile'],
+  wash: [1.64, 0.87, 2.02, 'tile'],
   kitchen: [2.6, 0.69, 0.94, 'wood'],
   dresser: [1.34, 0.48, 0.85, 'wood'],
   media: [1.92, 0.48, 0.57, 'wood'],
@@ -26,8 +32,6 @@ const sizes = {
   stool: [0.43, 0.39, 0.46, 'wood'],
 } as const;
 type Style = keyof typeof sizes;
-type Point = { x: number; z: number };
-type Rect = Point & { c: number; s: number; w: number; d: number };
 export type Fixture = Rect & {
   style: Style;
   ry: number;
@@ -36,8 +40,10 @@ export type Fixture = Rect & {
   anchors: number[];
   seed: number;
 };
-const cache = new WeakMap<Plan, Fixture[]>();
+type Interior = { rooms: Storeys; furnishings: Fixture[][] };
+const cache = new WeakMap<Plan, Interior>();
 const living: Style[] = ['sofa', 'media', 'kitchen', 'table', 'books', 'dresser', 'wardrobe', 'bed'];
+const downstairs: Style[] = ['sofa', 'media', 'kitchen', 'table', 'books', 'dresser', 'desk', 'wardrobe'];
 const sleeping: Style[] = ['bed', 'wardrobe', 'desk', 'books', 'dresser', 'sofa'];
 const industrial: Style[] = ['rack', 'workshop', 'stock', 'rack', 'stock'];
 const office: Style[] = ['desk', 'books', 'wardrobe', 'table'];
@@ -55,46 +61,21 @@ function programme(plan: Plan, data: Valley) {
   return row[4] % 4 === 1 || (area < 39 && !row[8].length) ? sleeping : living;
 }
 
-// A rectangle can straddle a courtyard or notch even when all corners lie
-// inside. Check the centre and separate every boundary segment on all axes.
-function touches(r: Rect, a: Point, b: Point, pad: number) {
-  const x = (a.x + b.x) * 0.5 - r.x,
-    z = (a.z + b.z) * 0.5 - r.z;
-  const u = (a.x - b.x) * 0.5,
-    v = (a.z - b.z) * 0.5;
-  const X = x * r.c - z * r.s,
-    Z = x * r.s + z * r.c;
-  const U = u * r.c - v * r.s,
-    V = u * r.s + v * r.c;
-  const hw = r.w * 0.5 + pad,
-    hd = r.d * 0.5 + pad;
-  return abs(X) <= hw + abs(U) && abs(Z) <= hd + abs(V) && abs(U * Z - V * X) <= hw * abs(V) + hd * abs(U);
-}
-function overlap(a: Rect, b: Rect, pad: number) {
-  const x = a.x - b.x,
-    z = a.z - b.z;
-  const c = abs(a.c * b.c + a.s * b.s),
-    s = abs(a.c * b.s - a.s * b.c);
-  return (
-    abs(x * a.c - z * a.s) < (a.w + c * b.w + s * b.d) * 0.5 + pad &&
-    abs(x * a.s + z * a.c) < (a.d + s * b.w + c * b.d) * 0.5 + pad &&
-    abs(x * b.c - z * b.s) < (b.w + c * a.w + s * a.d) * 0.5 + pad &&
-    abs(x * b.s + z * b.c) < (b.d + s * a.w + c * a.d) * 0.5 + pad
-  );
-}
 function backedBy(f: Rect, bay: Bay) {
   return overlap(f, { x: bay.x, z: bay.z, w: bay.w, d: bay.d, c: cos(bay.ry), s: sin(bay.ry) }, 0.24);
 }
 
-function arrange(plan: Plan, data: Valley) {
+function arrange(plan: Plan, data: Valley, rooms: Storeys, level: number) {
   const { row, base, area } = plan;
-  const styles = programme(plan, data);
+  const styles =
+    rooms.levels > 1 && row[1] === 0 ? (level > 0 ? sleeping : downstairs) : programme(plan, data);
   const items: Fixture[] = [];
   if (!styles || area < 1.9) return items;
   const streets = new Set(row[8].map(([i]) => i));
+  const streetDoor = entry(row);
   const outline: { a: Point; b: Point }[] = [];
   const faces: { side: number; x: number; z: number; w: number; yaw: number; rank: number }[] = [];
-  const lanes: Rect[] = [];
+  const lanes: Rect[] = [...rooms.reserve];
   const point = (i: number) => ({ x: row[6][2 * i] * 0.01, z: row[6][2 * i + 1] * 0.01 });
   segments(row, (i, j) => {
     outline.push({ a: point(i), b: point(j) });
@@ -102,11 +83,11 @@ function arrange(plan: Plan, data: Valley) {
     const f = edge(row, i, j);
     if (f.w < 0.99) return;
     faces.push({ side: i, ...f, rank: f.w * (streets.has(i) ? 0.47 : 1) });
-    if (streets.has(i) && f.w > 2.65) {
+    if (streetDoor?.face === i && level === 0 && f.w > 2.65) {
       const c = cos(f.yaw),
         s = sin(f.yaw);
       // Leave a clear central aisle through street-facing shells.
-      lanes.push({ x: f.x - s * 6, z: f.z - c * 6, w: min(1.34, 0.32 * f.w), d: 12, c, s });
+      lanes.push({ x: f.x - s * 2.2, z: f.z - c * 2.2, w: min(1.34, 0.32 * f.w), d: 4.4, c, s });
     }
   });
   faces.sort((a, b) => b.rank - a.rank);
@@ -114,25 +95,57 @@ function arrange(plan: Plan, data: Valley) {
   const tight = row[1] === 1 || row[1] === 3 ? 'crate' : 'stool';
   // Spread items around the perimeter before filling the extra long walls.
   // Never move a piece to a new wall when the original support disappears.
-  for (let pass = 0; pass < 3 && items.length < count; pass++) {
+  const home = row[1] === 0 && area >= 54;
+  const essentials: Style[] = !home
+    ? []
+    : rooms.levels === 1
+      ? ['bed', 'bath', 'sofa']
+      : level === 0
+        ? ['bath', 'sofa', 'kitchen']
+        : ['bed', 'bath', 'wardrobe'];
+  const shifts =
+    rooms.dividers.length || home ? [0.157, -0.157, 0.355, -0.355, 0, 0.248, -0.248] : [0.236, -0.236, 0];
+  // Place large furnishings before using the best walls for cabinets.
+  // An enclosed washroom has its own open entrance. A narrow, irregular
+  // plan gets the compact sanitary fixtures against a tiled partition.
+  for (let step = home ? -shifts.length : 0; step < shifts.length && items.length < count; step++) {
+    const pass = step < 0 ? step + shifts.length : step;
     for (const f of faces) {
       if (items.length >= count) break;
       const ry = f.yaw + PI,
         c = cos(ry),
         s = sin(ry);
-      const shift = ((row[4] + f.side) % 2 ? 1 : -1) * [0.236, -0.236, 0][pass];
-      const seed = (Math.imul(row[4] + 3, 2654435761) + f.side * 229 + pass * 97) >>> 0;
+      const shift = ((row[4] + f.side) % 2 ? 1 : -1) * shifts[pass];
+      const seed = (Math.imul(row[4] + 3 + level * 79, 2654435761) + f.side * 229 + pass * 97) >>> 0;
       const next = styles[items.length % styles.length];
-      const choices: Style[] = [
-        next,
-        styles[(items.length + 1) % styles.length],
-        row[1] === 1 ? 'stock' : 'books',
-        tight,
-      ];
+      const missing = essentials.filter(
+        (s) =>
+          !items.some(
+            (i) =>
+              i.style === s ||
+              (s === 'bath' && i.style === 'wash') ||
+              (s === 'bed' && i.style === 'single') ||
+              (s === 'sofa' && i.style === 'loveseat'),
+          ),
+      );
+      if (step < 0 && !missing.length) break;
+      const choices: Style[] =
+        step < 0
+          ? missing
+          : [
+              ...missing,
+              ...(missing.includes('bed') ? ['single' as const] : []),
+              ...(missing.includes('sofa') ? ['loveseat' as const] : []),
+              ...(missing.includes('bath') ? ['wash' as const] : []),
+              next,
+              styles[(items.length + 1) % styles.length],
+              row[1] === 1 ? 'stock' : 'books',
+              tight,
+            ];
       if (items.at(-1)?.style === choices[0]) [choices[0], choices[1]] = [choices[1], choices[0]];
       for (const style of choices) {
         const [w, d, h] = sizes[style];
-        if (f.w < w + 0.54 || (pass === 2 && f.w < 6)) continue;
+        if (h + 0.21 > rooms.rise || f.w < w + 0.54 || (step >= 2 && f.w < 6 && !missing.length)) continue;
         const u = Math.sign(shift) * min(abs(shift * f.w), (f.w - w) * 0.5 - 0.29);
         const v = d * 0.5 + 0.32;
         const x = f.x + c * u + s * v,
@@ -157,6 +170,7 @@ function arrange(plan: Plan, data: Valley) {
         };
         if (
           outline.some(({ a, b }) => touches(front, a, b, 0.26)) ||
+          rooms.dividers.some((r) => overlap(r, front, 0.12)) ||
           items.some((r) => overlap(r, front, 0.12))
         )
           continue;
@@ -165,19 +179,26 @@ function arrange(plan: Plan, data: Valley) {
           dist = Infinity;
         for (const bay of base) {
           if (!backedBy(slot, bay)) continue;
-          anchors.push(bay.key);
+          const bottom = Math.min(plan.levels - 1, Math.floor((level * rooms.rise + floorY) / bay.h));
+          anchors.push(bay.key + bottom * plan.n);
           const top = style === 'kitchen' ? 2.094 : style === 'media' ? 1.47 : style === 'desk' ? 1.32 : h;
-          for (let band = 1; band < plan.levels && band * bay.h < top + floorY; band++) {
+          for (
+            let band = bottom + 1;
+            band < plan.levels && band * bay.h < top + floorY + level * rooms.rise;
+            band++
+          ) {
             anchors.push(bay.key + band * plan.n);
           }
           const delta = abs((bay.x - x) * c - (bay.z - z) * s);
           if (bay.face === f.side && delta < dist) {
-            support = bay.key;
+            support = bay.key + bottom * plan.n;
             dist = delta;
           }
         }
         if (!support) continue;
         items.push({ ...slot, ry, style, h, support, anchors, seed });
+        if (style === 'bath' || style === 'wash')
+          lanes.push({ ...front, w: 1.04, x: front.x - 0.24 * c, z: front.z + 0.24 * s });
         break;
       }
     }
@@ -186,21 +207,24 @@ function arrange(plan: Plan, data: Valley) {
 }
 
 function layout(plan: Plan, data: Valley) {
-  let items = cache.get(plan);
-  if (!items) {
-    items = arrange(plan, data);
-    cache.set(plan, items);
+  let item = cache.get(plan);
+  if (!item) {
+    const rooms = storeys(plan);
+    const furnishings = Array.from({ length: rooms.levels }, (_, i) => arrange(plan, data, rooms, i));
+    item = { rooms, furnishings };
+    cache.set(plan, item);
   }
-  return items;
+  return item;
 }
-const gone = (f: Fixture, state: Failure) => state.roof || f.anchors.some((k) => state.gone.has(k));
-
-function parts(f: Fixture): Part[] {
+function gone(plan: Plan, rooms: Storeys, f: Fixture, state: Failure, level: number) {
+  return f.anchors.some((k) => state.gone.has(k)) || aboveGap(plan, rooms, state, level, f);
+}
+function parts(f: Fixture, base: number): Part[] {
   const block = (w: number, h: number, d: number, y: number, v: number, surface: Part['surface']): Part => ({
     x: f.x + f.s * v,
     z: f.z + f.c * v,
     ry: f.ry,
-    y: y + floorY,
+    y: y + base,
     w,
     h,
     d,
@@ -209,6 +233,20 @@ function parts(f: Fixture): Part[] {
     surface,
     color: surface === 'steel' ? '#616869' : '#966943',
   });
+  if (f.style === 'bath' || f.style === 'wash') {
+    const wall = (u: number, v: number, w: number, d: number, h = f.h) => {
+      const p = block(w, h, d, h * 0.5, v, 'tile');
+      p.x += u * f.c;
+      p.z -= u * f.s;
+      return p;
+    };
+    const parts = [wall(0, 0.045 - f.d * 0.5, f.w, 0.09), wall(0, 0.44 - f.d * 0.5, f.w - 0.14, 0.7, 0.87)];
+    if (f.style === 'bath') {
+      for (const sign of [-1, 1]) parts.push(wall(sign * (f.w * 0.5 - 0.045), 0, 0.09, f.d));
+      parts.push(wall(0.57, f.d * 0.5 - 0.045, 0.54, 0.09));
+    }
+    return parts;
+  }
   const result = [block(f.w, f.h, f.d, f.h * 0.5, 0, sizes[f.style][3])];
   if (f.style === 'media') result.push(block(1.36, 0.8, 0.084, 1.07, -0.055, 'glass'));
   if (f.style === 'kitchen') result.push(block(f.w, 0.66, 0.35, 1.77, -0.17, 'wood'));
@@ -216,12 +254,25 @@ function parts(f: Fixture): Part[] {
   return result;
 }
 
-export function muebles(plan: Plan, state: Failure, data: Valley): Part[] {
-  return layout(plan, data).flatMap((f) => (gone(f, state) ? [] : parts(f)));
+function solids(plan: Plan, state: Failure, data: Valley, fn: (p: Part, id: number) => void) {
+  if (!programme(plan, data)) return;
+  const { furnishings, rooms } = layout(plan, data);
+  for (let level = 0; level < rooms.levels; level++) {
+    roomsAt(plan, rooms, state, level, fn);
+    for (const f of furnishings[level])
+      if (!gone(plan, rooms, f, state, level))
+        for (const p of parts(f, floorY + level * rooms.rise)) fn(p, f.support);
+  }
 }
 
-// Hits release the base panel anchoring the item. Existing wall keys keep this
-// deterministic in multiplayer and saves, including when a sector is reloaded.
+export function muebles(plan: Plan, state: Failure, data: Valley): Part[] {
+  const result: Part[] = [];
+  solids(plan, state, data, (p) => result.push(p));
+  return result;
+}
+
+// Reuse the anchoring wall IDs for stairs, furniture and floor sectors, so
+// the same edit reproduces the same interior on another client or on reload.
 export function golpesMuebles(
   plan: Plan,
   state: Failure,
@@ -231,29 +282,43 @@ export function golpesMuebles(
 ): number[] {
   const ids = new Set<number>();
   const r = max(0.06, radius * 0.81);
-  for (const f of layout(plan, data)) {
-    if (gone(f, state)) continue;
-    for (const piece of parts(f)) {
-      const x = p.x - piece.x,
-        z = p.z - piece.z;
-      const d =
-        max(0, abs(x * f.c - z * f.s) - piece.w * 0.5) ** 2 +
-        max(0, abs(x * f.s + z * f.c) - piece.d * 0.5) ** 2 +
-        max(0, abs(p.y - piece.y) - piece.h * 0.5) ** 2;
-      if (d <= r * r) ids.add(f.support);
-    }
-  }
+  solids(plan, state, data, (part, id) => {
+    const x = p.x - part.x,
+      z = p.z - part.z,
+      c = cos(part.ry!),
+      s = sin(part.ry!);
+    const d =
+      max(0, abs(x * c - z * s) - part.w * 0.5) ** 2 +
+      max(0, abs(x * s + z * c) - part.d * 0.5) ** 2 +
+      max(0, abs(p.y - part.y) - part.h * 0.5) ** 2;
+    if (d <= r * r) ids.add(id);
+  });
   return [...ids];
 }
 
-export function hogar(plan: Plan, state: Failure, mobile: boolean, data: Valley, b: Batch) {
+export function hogar(
+  plan: Plan,
+  state: Failure,
+  mobile: boolean,
+  data: Valley,
+  b: Batch,
+  light = false,
+  rubble = b,
+) {
   if (!programme(plan, data)) return;
-  const items = layout(plan, data);
+  const { rooms, furnishings } = layout(plan, data);
+  const door = entry(plan.row);
+  floorRubble(plan, rooms, state, rubble, mobile);
   // Skirting is attached to surviving panels rather than a continuous loop,
   // leaving every opening free even on long, very narrow service annexes.
   if (!state.roof)
     for (const bay of plan.base) {
-      if (bay.w < 0.38 || state.gone.has(bay.key)) continue;
+      if (
+        bay.w < 0.38 ||
+        state.gone.has(bay.key) ||
+        (door?.face === bay.face && abs(bay.along) < door.half + bay.w * 0.5)
+      )
+        continue;
       const c = cos(bay.ry),
         s = sin(bay.ry),
         half = bay.w * 0.5;
@@ -266,34 +331,66 @@ export function hogar(plan: Plan, state: Failure, mobile: boolean, data: Valley,
       if (!inside(plan.row, a, d) || !inside(plan.row, h, j)) continue;
       b.wall(a, d, h, j, floorY, 0.141, plan.row[1] === 1 ? 0x4d5656 : 0x715341, 4, 0.34, 0.65);
     }
-  for (const f of items) {
-    const high = f.anchors.every((k) => !state.gone.has(k + plan.n) && !state.gone.has(k + plan.n * 2));
-    if (f.style === 'sofa' && !gone(f, state)) {
-      const { x, z, s, c } = f;
-      const rug = { x: x + s * 1.49, z: z + c * 1.49, w: 2.41, d: 1.55, c, s };
-      let fit = inside(plan.row, rug.x, rug.z);
-      for (const bay of plan.base) {
-        if (!fit) break;
-        if (overlap(rug, { x: bay.x, z: bay.z, c: cos(bay.ry), s: sin(bay.ry), w: bay.w, d: bay.d }, 0.18))
-          fit = false;
-      }
-      if (fit) {
-        const l = rug.w * 0.5;
-        for (const [i, tint] of [0x783c2f, 0xcdab7b, 0x444843, 0xb99264, 0x8e4f36].entries()) {
-          const r = l - 0.06 * i;
-          b.strip(
-            rug.x - c * r,
-            rug.z + s * r,
-            rug.x + c * r,
-            rug.z - s * r,
-            floorY + 0.006 + 0.002 * i,
-            rug.d - 0.12 * i,
-            tint,
-            10,
-          );
+  for (let level = 0; level < rooms.levels; level++) {
+    if (light && level > 1) break;
+    roomsAt(plan, rooms, state, level, undefined, b, !mobile && !light);
+    if (light && level > 0) break;
+    const y = floorY + level * rooms.rise;
+    for (const f of furnishings[level]) {
+      const broken = gone(plan, rooms, f, state, level);
+      const fell = level > 0 && aboveGap(plan, rooms, state, level, f);
+
+      const high = f.anchors.every((k) => !state.gone.has(k + plan.n) && !state.gone.has(k + plan.n * 2));
+      if (level === 0 && f.style === 'sofa' && !broken && !light) {
+        const { x, z, s, c } = f;
+        const rug = { x: x + s * 1.49, z: z + c * 1.49, w: 2.41, d: 1.55, c, s };
+        let fit = inside(plan.row, rug.x, rug.z) && !rooms.reserve.some((r) => overlap(r, rug, 0.02));
+        for (const bay of plan.base) {
+          if (!fit) break;
+          if (overlap(rug, { x: bay.x, z: bay.z, c: cos(bay.ry), s: sin(bay.ry), w: bay.w, d: bay.d }, 0.18))
+            fit = false;
+        }
+        if (fit) {
+          const l = rug.w * 0.5;
+          for (const [i, tint] of [0x783c2f, 0xcdab7b, 0x444843, 0xb99264, 0x8e4f36].entries()) {
+            const r = l - 0.06 * i;
+            b.strip(
+              rug.x - c * r,
+              rug.z + s * r,
+              rug.x + c * r,
+              rug.z - s * r,
+              floorY + 0.006 + 0.002 * i,
+              rug.d - 0.12 * i,
+              tint,
+              10,
+            );
+          }
         }
       }
+      furnish(broken ? rubble : b, f, mobile || light, broken, fell ? floorY : y, high && !light);
     }
-    furnish(b, f, mobile, gone(f, state), floorY, high);
   }
+}
+export function caidas(
+  plan: Plan,
+  prior: Failure | undefined,
+  state: Failure,
+  mobile: boolean,
+  data: Valley,
+) {
+  const result: { batch: Batch; x: number; y: number; z: number }[] = [];
+  if (!programme(plan, data)) return result;
+  const before = prior ?? { gone: new Set<number>(), roof: false, tiltX: 0, tiltZ: 0 };
+  const { rooms, furnishings } = layout(plan, data);
+  for (let level = rooms.levels - 1; level >= 0; level--) {
+    const batch = new Batch(),
+      y = floorY + rooms.rise * level;
+    roomsAt(plan, rooms, before, level, undefined, batch, !mobile, state);
+    for (const f of furnishings[level]) {
+      if (!gone(plan, rooms, f, before, level) && gone(plan, rooms, f, state, level))
+        furnish(batch, f, mobile, false, y, true);
+    }
+    if (batch.ids.length) result.push({ batch, x: plan.cx, z: plan.cz, y });
+  }
+  return result;
 }

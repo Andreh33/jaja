@@ -1,5 +1,8 @@
+import { bridgeSolids } from './cauces';
+import { landmarks, entry as doorway, walls, portals, containsShop, shopFixtures, exposed } from './access';
 import { muebles } from './hogar';
 import { plazaBarbano } from './barbano';
+import { civicFixtures, civicFront, civicInterior } from './barbano-civic';
 import { breakable, type Plan, type Failure } from './fracture';
 import { rotondas } from './glorietas';
 import { marketPlot } from './data';
@@ -25,8 +28,9 @@ export function foundations(data: Valley, ground: Ground) {
       masonry.push({ ...wall(x, z, r * 2, r * 2, h, 0), shape: 'cylinder' });
     for (const rect of plaza.walls) masonry.push(wall(...rect));
   }
-  for (const [x, z, r, h] of rotondas)
-    masonry.push({ ...wall(x, z, 2 * r, 2 * r, h, 0), shape: 'cylinder' });
+  for (const [x, z, r, h] of rotondas) masonry.push({ ...wall(x, z, 2 * r, 2 * r, h, 0), shape: 'cylinder' });
+  masonry.push(...bridgeSolids());
+  const shops = portals(data);
   const clear = ground.fixtures(masonry);
   const loaded = new Map<number, () => void>();
   type Box = { minX: number; maxX: number; minZ: number; maxZ: number; row: Shell };
@@ -46,6 +50,7 @@ export function foundations(data: Valley, ground: Ground) {
               e.minX <= x + r &&
               e.minZ <= z + r &&
               e.maxZ >= z - r &&
+              !landmarks.has(e.row[4]) &&
               breakable(e.row)
             )
               rows.add(e.row);
@@ -53,6 +58,7 @@ export function foundations(data: Valley, ground: Ground) {
     return rows;
   }
   function covering(x: number, z: number, solid = false) {
+    if (solid && shops.some((p) => containsShop(p, x, z))) return 0;
     const found = buckets.get(sector(field(x), field(z)));
     if (!found) return 0;
     let h = 0;
@@ -60,6 +66,7 @@ export function foundations(data: Valley, ground: Ground) {
       if (x < entry.minX || x > entry.maxX || z < entry.minZ || z > entry.maxZ) continue;
       const wound = ruined.get(entry.row[4]);
       if (wound && (solid || wound.state.roof)) continue;
+      if (solid && (doorway(entry.row) || civicInterior(entry.row[4], x, z))) continue;
       if (inside(entry.row, x, z)) h = Math.max(h, entry.row[0] * 0.01);
     }
     return h;
@@ -68,14 +75,21 @@ export function foundations(data: Valley, ground: Ground) {
     const cleanup: (() => void)[] = [];
     for (const row of shells) {
       if (row[1] === 5) continue;
-      const pieces: Part[] = [];
+      const pieces: Part[] = landmarks.has(row[4]) ? civicFixtures(row[4]) : [];
       let minX = Infinity,
         maxX = -Infinity,
         minZ = Infinity,
         maxZ = -Infinity;
       segments(row, (a, b) => {
-        const { x, z, w, h, yaw } = edge(row, a, b);
-        if (w > 0.014) pieces.push(wall(x, z, w + 0.036, 0.158, h, yaw));
+        if (!civicFront(row[4], a))
+          walls(row, a, b, (x, z, u, v, base, top) => {
+            const w = Math.hypot(u - x, v - z);
+            if (w > 0.014)
+              pieces.push({
+                ...wall((x + u) * 0.5, (z + v) * 0.5, w + 0.036, 0.158, top - base, Math.atan2(v - z, x - u)),
+                y: (top + base) * 0.5,
+              });
+          });
         const sx = row[6][2 * a] * 0.01,
           sz = row[6][2 * a + 1] * 0.01;
         minX = Math.min(minX, sx);
@@ -86,9 +100,7 @@ export function foundations(data: Valley, ground: Ground) {
       if (row[8].some(([, index]) => data.places[index]?.[0].startsWith('Ermita de'))) {
         const j = row[8][0][0],
           f = edge(row, j, (j + 1) % row[5][0]);
-        pieces.push(
-          wall(f.x + Math.sin(f.yaw) * 3.55, f.z + Math.cos(f.yaw) * 3.55, 5.31, 0.36, 7.3, f.yaw),
-        );
+        pieces.push(wall(f.x + Math.sin(f.yaw) * 3.55, f.z + Math.cos(f.yaw) * 3.55, 5.31, 0.36, 7.3, f.yaw));
         const c = Math.cos(f.yaw),
           s = Math.sin(f.yaw);
         for (const side of [-1, 1])
@@ -115,7 +127,9 @@ export function foundations(data: Valley, ground: Ground) {
           });
         pieces.push(wall(f.x + c * 5.2 + s * 1.05, f.z - s * 5.2 + c * 1.05, 5.84, 2, 1.81, f.yaw));
       }
-      const editable = breakable(row);
+      const shop = shops.find((p) => p.id === row[4]);
+      if (shop) pieces.push(...shopFixtures(shop));
+      const editable = !landmarks.has(row[4]) && breakable(row);
       if (editable) for (const p of pieces) p.group = 'vega-casa';
       let removeParts: (() => void) | undefined;
       const refresh = () => {
@@ -124,7 +138,9 @@ export function foundations(data: Valley, ground: Ground) {
         removeParts = ground.fixtures(
           wound
             ? [
-                ...wound.plan.cells.filter((c) => !wound.state.gone.has(c.key)),
+                ...wound.plan.cells
+                  .filter((c) => !wound.state.gone.has(c.key))
+                  .flatMap((c) => exposed(row, c)),
                 ...muebles(wound.plan, wound.state, data),
               ]
             : pieces,

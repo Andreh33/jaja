@@ -8,7 +8,7 @@ import type {figure} from '../figures';
 import {motorpool} from './motorpool';
 import {vehiclePhysics} from './physics';
 import {services} from '../transit/signs';
-import {models,decodeStyle,encodeStyle,type Tuning} from './custom/catalog';
+import {models,decodeStyle,encodeStyle,rideHeight,type Tuning} from './custom/catalog';
 import type {Parking} from '../checkpoint';
 import {compactCar} from '../network/fleet';
 import {modelIndex,trafficSpec,trafficSeat} from './traffic-physics';
@@ -28,6 +28,7 @@ export const motorSpeed=(v:number,gas:number)=>{
  return {rpm,gear:v<-.1?'R':speed<.1?'N':String(ratio+1)};
 };
 export type Ride={
+ cockpit?(id?:number,rpm?:number):void;
  motion(id:number):VehiclePose|undefined;
  pose(pose:VehiclePose,pitch:number,roll:number,spin:number,driven:boolean,door:number):void;
  reset():void;
@@ -74,7 +75,8 @@ export function cruise({ground,blocks,body,sound,notify,room,active,changed,scen
   const s=index===undefined?pool.rig.seat(car.id):trafficSeat(index);
   const local=mine?.car.id===car.id?mine.physics:null;
   rotate.set(local?.pitch??0,car.yaw,local?.roll??0,'YXZ');
-  return point.set(s.x,s.y,s.z).applyEuler(rotate).add(vec.set(car.x,car.y,car.z));
+  const suspension=index!==undefined&&index>=5?rideHeight(car.tuning):0;
+  return point.set(s.x,s.y+suspension,s.z).applyEuler(rotate).add(vec.set(car.x,car.y,car.z));
  };
  function onFoot(car:VehiclePose,side:number,z:number){
   const c=cos(car.yaw),s=sin(car.yaw);
@@ -172,6 +174,7 @@ export function cruise({ground,blocks,body,sound,notify,room,active,changed,scen
   p.speed=0;p.lights&=1;old.driver=null;
   room()?.park(p);
   apply(old,0,0,false,0);
+  ride?.cockpit?.();
   mine=undefined;sound.motor();
   if(!forced)sound.emit('door',undefined,.41,1.14);
   ground.recover(body,landing??p);
@@ -250,8 +253,11 @@ export function cruise({ground,blocks,body,sound,notify,room,active,changed,scen
   if(effects){
    effects.tick(dt);
    for(const e of lot.values()){
-    const p=e.car;
-    if((p.damage??0)>.283&&!ground.pieces[p.id].dead&&dist(p,body)<69)effects.smoke(p,e.bus,dt);
+    const p=ride?.motion(e.car.id)??e.car;
+    const piece=ground.pieces[p.id];
+    if(e.index===undefined&&piece.handDamage!==undefined&&!e.remote&&e!==mine)apply(e,0,0,false,door(e));
+    const damage=Math.max(p.damage??0,piece.handDamage??0);
+    if(damage>.283&&!piece.dead&&dist(p,body)<69)effects.smoke(damage===p.damage?p:{...p,damage},e.bus,dt);
    }
   }
   if(!mine)return;
@@ -282,14 +288,16 @@ export function cruise({ground,blocks,body,sound,notify,room,active,changed,scen
   if(!mine)return false;
   const {car:p,physics}=mine;
   const around=photo||exterior;
+  const custom=model(mine)!==-1;
   const yaw=p.yaw+PI+pan+(photo?angle:0);
   camera.fov=around?65:74+min(5,abs(p.speed)*.23);
   camera.near=around?.055:.031;
   right.set(cos(yaw),0,-sin(yaw));
   driverSeat(p,here);
   if(!around){
+   if(custom)ride?.cockpit?.(p.id,repair>0||p.damage===1?0:motorSpeed(p.speed,gas).rpm);
    camera.position.copy(start).lerp(here,ease((.75-mine.timer)/.46));
-   camera.rotation.set(tilt-physics.pitch*.74,yaw,-physics.roll*.54,'YXZ');
+   camera.rotation.set(tilt-physics.pitch*.74-(custom?.069:0),yaw,-physics.roll*.54,'YXZ');
    return false;
   }
   // Start the spring arm over the car. Ignore only parts of our own chassis.
@@ -300,9 +308,11 @@ export function cruise({ground,blocks,body,sound,notify,room,active,changed,scen
   const wall=ground.ray(target,offset,reach+.18,'camera',o=>o.id!==p.id&&o.part.carrier!==p.id).length-.18;
   chase=chase===0?min(reach,wall):min(wall,MathUtils.damp(chase,reach,5.9,dt));
   if(chase<(mine.bus?5.43:2.34)){
-   camera.position.copy(here);camera.rotation.set(tilt,yaw,0,'YXZ');
+   if(custom)ride?.cockpit?.(p.id,repair>0||p.damage===1?0:motorSpeed(p.speed,gas).rpm);
+   camera.position.copy(here);camera.rotation.set(tilt-(custom?.069:0),yaw,0,'YXZ');
    camera.near=.031;return false;
   }
+  if(custom)ride?.cockpit?.();
   camera.position.copy(target).addScaledVector(offset,chase);
   camera.position.y=max(camera.position.y,ground.floor(camera.position.x,camera.position.z,camera.position.y)+.41);
   if(!photo)target.addScaledVector(vec.set(-sin(yaw),0,-cos(yaw)),1.44);

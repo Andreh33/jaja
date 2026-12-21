@@ -1,4 +1,6 @@
 export const models = ['Vértice GT', 'Brío R', 'Senda S', 'Alcor X', 'Cénit V10'];
+const suspension = [0, -0.021, -0.039, -0.047, 0.071];
+export const rideHeight = (code?: string) => suspension[Number(code?.[9])] ?? 0;
 export const paint = [0x304256, 0xb02f36, 0x327761, 0xf5f2e7, 0xf1a62f];
 export const calipers = [0x313336, 0xec3232, 0xeaba24, 0x22b4ed, 0x9fe239];
 export const neon = [0, 0x61efff, 0xff4277, 0xa868ff, 0xffac41];

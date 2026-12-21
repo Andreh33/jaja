@@ -21,26 +21,52 @@ export function pass(material: T.Material) {
     }
   }
   const plain = new Batch();
-  const field = (x: number, z: number, u: number, v: number) => {
-    const k = plain.pts.length / 3;
-    for (const [a, d] of [
-      [x, z],
-      [x, v],
-      [u, v],
-      [u, z],
-    ])
-      plain.point(a, -0.008, d, 0xffffff, (a + d * 0.19) / 73.54, (d - a * 0.19) / 121.71, 18);
-    plain.ids.push(k, k + 1, k + 2, k, k + 2, k + 3);
+  // Reuse a single camera-relative patch. The origin only moves in 25 m
+  // increments so every retained vertex stays registered to the same sample.
+  const vertices = new Map<number, number>();
+  const vertex = (x:number,z:number) => {
+    const key=x*4096+z, old=vertices.get(key);
+    if(old!==undefined) return old;
+    const id=plain.pts.length/3;
+    vertices.set(key,id);
+    plain.point(x,-.036,z,0xffffff,0,0,18);
+    return id;
   };
+  const close=275;
+  function grid(radius:number,step:number) {
+    for(let x=-radius;x<radius;x+=step)for(let z=-radius;z<radius;z+=step) {
+      if(step===25 && x>=-close&&x<close&&z>=-close&&z<close) continue;
+      const u=x+step,v=z+step;
+      const a=vertex(x,z),b=vertex(x,v),c=vertex(u,v),d=vertex(u,z);
+      if(step===25 && ((x===close||u===-close)&&z>=-close&&z<close ||
+          (z===close||v===-close)&&x>=-close&&x<close)) {
+        // Stitch each 25 m edge to all five fine edges. No T-junctions.
+        const anchor=vertex(x+12.5,z+12.5);
+        const edge=(x0:number,z0:number,x1:number,z1:number,n:number)=>{
+          let from=vertex(x0,z0);
+          for(let i=1;i<=n;i++) {
+            const to=vertex(x0+(x1-x0)*i/n,z0+(z1-z0)*i/n);
+            plain.ids.push(anchor,from,to);
+            from=to;
+          }
+        };
+        edge(x,z,x,v,x===close?5:1);
+        edge(x,v,u,v,v===-close?5:1);
+        edge(u,v,u,z,u===-close?5:1);
+        edge(u,z,x,z,z===close?5:1);
+      } else plain.ids.push(a,b,c,a,c,d);
+    }
+  }
   // Background terrain does not cast shadows, preventing a full-map shadow
   // pass for every update of the local sun.
   const bridge = b.build(material);
   const ground = new T.Group();
   ground.add(bridge);
-  for (let x = 350; x < 12500; x += 530)
-    for (let z = -15500; z < 5800; z += 530) field(x, z, x + 530, z + 530);
+  grid(close,5);
+  grid(1000,25);
   const land = plain.build(material);
   land.castShadow = false;
+  land.name='Terreno · Vegas Bajas';
   ground.add(land);
   const panel = document.createElement('canvas');
   panel.width = 1024;
@@ -80,6 +106,9 @@ export function pass(material: T.Material) {
   ground.add(rail.build(material));
   return {
     ground,
+    update(x:number,z:number){
+      land.position.set(Math.round(x/25)*25,0,Math.round(z/25)*25);
+    },
     dispose() {
       ground.removeFromParent();
       ground.traverse((o) => {

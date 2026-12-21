@@ -1,5 +1,5 @@
 import {validTurns,type Turn} from '../../components/reflejo/network/arena';
-import { MAX_HITS, validHit, validSky } from '../../components/reflejo/network/street';
+import { MAX_HITS, validHit, validHold, validSky } from '../../components/reflejo/network/street';
 import { validSquad } from '../../components/reflejo/network/squad-check';
 import type { SquadInput } from '../../components/reflejo/network/wire';
 import { z } from 'zod';
@@ -21,7 +21,8 @@ const avatar = z.strictObject({
 const pose = z.strictObject({
   x: position, y: altitude, z: position, yaw: angle, pitch: angle,
   action: z.int().min(0).max(255),
-}).refine(mapped);
+  hold: z.strictObject({id:z.int(),x:position,y:altitude,z:position,yaw:angle}).optional(),
+}).refine(mapped).refine(validHold);
 
 const trace = z.strictObject({
   at: counter,

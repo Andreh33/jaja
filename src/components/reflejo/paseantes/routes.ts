@@ -160,7 +160,7 @@ export function routes(ground: Ground,traffic:readonly Car[]=[]){
    if(dx*(x-a)+dz*(z-b)>0){w.to-=w.dir;w.dir=-w.dir}
   }
  }
- function update(dt:number,time:number,camera:T.PerspectiveCamera){
+ function update(dt:number,time:number,camera:T.PerspectiveCamera,held?:(p:Person)=>boolean){
   if(!(dt>0))return;
   event.prepare(dt,time,camera);
   near.length=moving.length=0;
@@ -169,7 +169,7 @@ export function routes(ground: Ground,traffic:readonly Car[]=[]){
    const d=(p.x-camera.position.x)**2+(p.z-camera.position.z)**2;
    // Include the neighbours just outside the active disc in collision queries.
    if(d<108*108||event.active(w.person.id))near.push(w);
-   if((d<105*105||event.active(w.person.id))&&!w.person.stunned)moving.push(w);
+   if((d<105*105||event.active(w.person.id))&&!w.person.stunned&&!held?.(w.person))moving.push(w);
   }
   const slices=Math.ceil(dt/.066);
   for(let i=0;i<slices;i++){

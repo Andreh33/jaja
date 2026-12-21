@@ -76,7 +76,7 @@ test('Puente de Levante joins the district to the valley in both directions on f
       [367, 63, -Math.PI / 2, 350, -1],
       [268, roadZ, 0, 93.2, 1],
       [268, roadZ, Math.PI, 80.8, -1],
-      [11988, 400, Math.PI / 2, 12000, 1],
+      [18538, 400, Math.PI / 2, 18550, 1],
     ]) {
       const wall = vehiclePhysics(ground, spec);
       const approach = { ...spec.rest, x, y: 0, z, yaw };
@@ -119,9 +119,9 @@ test('port remains closed away from the access road, bridge rails and valley lim
     assert.ok(go(280, roadZ, 0, 8).z < 93.2 - radius);
     assert.ok(go(280, roadZ, 0, 8, 7).z <= 94 - radius);
     assert.ok(go(352, roadZ, -8, 0).x < 350);
-    assert.ok(go(11997, 1200, 8, 0).x <= 12000 - radius);
-    assert.ok(go(4000, -14996, 0, -8).z >= -15000 + radius);
-    assert.ok(go(4000, 5396, 0, 8).z <= 5400 - radius);
+    assert.ok(go(18547, 1200, 8, 0).x <= 18550 - radius);
+    assert.ok(go(4000, -15796, 0, -8).z >= -15800 + radius);
+    assert.ok(go(4000, 15996, 0, 8).z <= 16000 - radius);
     assert.ok(go(-220, 0, -8, 0).x >= -222 + radius);
   } finally {
     streets.dispose();
@@ -167,16 +167,16 @@ test('client and room API agree on distant player, trace and car coordinates', (
     [280, 87],
     [to, 87],
     [11999.999, -14999.998],
-    [351, 5399.9],
+    [351, 5399.9], [-12000, 25], [18400, 0], [2700,15900],
   ])
     compare(x, z, true);
   for (const [x, z] of [
-    [-601, 0],
+    [-12451, 0],
     [0, 601],
     [299, -760],
-    [12201, 0],
-    [360, -15101],
-    [700, 5501],
+    [18651, 0],
+    [360, -15901],
+    [700, 16101],
     [Infinity, 0],
     [0, NaN],
   ])

@@ -92,10 +92,10 @@ export const unproject = (cam: Camera, v: Viewport, p: Position) => ({
 // position under both fingers instead of zooming the centre of the screen.
 export function gesture(cam: Camera, v: Viewport, from: Position, to: Position, factor: number): Camera {
   const at = unproject(cam, v, from);
-  const scale = Math.min(Math.min(v.w, v.h) / 64, Math.max(Math.min(v.w, v.h) / 21600, cam.scale * factor));
+  const scale = Math.min(Math.min(v.w, v.h) / 64, Math.max(Math.min(v.w, v.h) / 33500, cam.scale * factor));
   return {
-    x: Math.min(12600, Math.max(-260, at.x - (to.x - v.w / 2) / scale)),
-    z: Math.min(5700, Math.max(-15400, at.z - (to.z - v.h / 2) / scale)),
+    x: Math.min(18750, Math.max(-12500, at.x - (to.x - v.w / 2) / scale)),
+    z: Math.min(16250, Math.max(-16000, at.z - (to.z - v.h / 2) / scale)),
     scale,
   };
 }

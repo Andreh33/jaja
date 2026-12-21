@@ -1,6 +1,7 @@
 import { Guide, type Target } from './vega/Guide';
 import { addresses, getValley, valleyReady, type Valley } from './vega/data';
 import { area, areas, districts, label, type Scope } from './vega/atlas';
+import { terrainReady } from './vega/altimetry';
 import { panorama } from './vega/street-view';
 import styles from './vega/Guide.module.css';
 import { armories, armoryName } from './war/lockers';
@@ -67,6 +68,9 @@ export default function Atlas({ places: district, frame, go, back, shop }: Props
   const onDistrict = area(chosen) === 'district';
   const distance = gap(chosen, frame);
   const venue = onDistrict && shops.find((o) => o.id === chosen.project);
+  const terrain=onDistrict?undefined:terrainReady();
+  const elevation=terrain?.elevation(chosen.x,chosen.z);
+  const grade=terrain?.slope(chosen.x,chosen.z).percent;
   const street = onDistrict ? undefined : panorama(chosen);
   const zones = useMemo(() => Array.from(new Set(district.map((p) => p.zone))), [district]);
   const valley = useMemo(
@@ -244,14 +248,14 @@ export default function Atlas({ places: district, frame, go, back, shop }: Props
               {chosen.project && <Logo id={chosen.project} />}
               <h3>{label(chosen)}</h3>
             </div>
-            <p>{hint}</p>
+            <p>{hint}{elevation!==undefined&&grade!==undefined&&Number.isFinite(elevation+grade)?' · '+elevation.toFixed(1).replace('.',',')+' m s. n. m. · '+grade.toFixed(1).replace('.',',')+' % de pendiente':''}</p>
             {street && (
               <a
                 href={street}
                 target="_blank"
                 rel="noopener noreferrer"
                 className={styles.panorama}
-                title="La fecha de la panorámica puede ser anterior a la apertura del negocio"
+                title="Google elige la panorámica disponible para este punto"
               >
                 <MapPin size={14} />
                 Ver calle en Google Street View ↗

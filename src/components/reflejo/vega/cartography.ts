@@ -1,3 +1,4 @@
+import { riversReady } from './cauces';
 import type { Place } from '../controls';
 import { field, sector, towns, type Valley, type Block } from './data';
 import { coordinate, project, villageIsland, type Camera, type Viewport } from './atlas';
@@ -36,6 +37,7 @@ export function cartography(data?: Valley) {
         for (let j = 2; j < xy.length; j += 2) p.lineTo(xy[j] * 0.1, xy[j + 1] * 0.1);
       }
   }
+  let water: Path2D[] | undefined;
   const labels = data?.streets.slice().sort((a, b) => b[5] - a[5]) ?? [];
   const plazas = data?.plazas ?? [];
   return function draw(canvas: HTMLCanvasElement, v: Viewport, cam: Camera, point: Place, bridge: number) {
@@ -53,7 +55,30 @@ export function cartography(data?: Valley) {
     ctx.scale(scale, scale);
     ctx.translate(-cam.x, -cam.z);
     ctx.fillStyle = '#143d42';
-    ctx.fillRect(350, -15500, 12400, 21500);
+    ctx.fillRect(-12500, -16000, 31250, 32250);
+    const hydro = riversReady();
+    if (hydro && !water) {
+      water = [new Path2D(), new Path2D(), new Path2D()];
+      for (const [name, type, width, line, holes] of hydro.rows) {
+        if (!((name && (type <= 2 || type >= 4)) || width >= 50)) continue;
+        const path = water[type >= 4 ? 2 : type === 1 ? 1 : 0];
+        for (const points of [line, ...(holes ?? [])]) {
+          path.moveTo(points[0] * 0.1, points[1] * 0.1);
+          for (let k = 2; k < points.length; k += 2) path.lineTo(points[k] * 0.1, points[k + 1] * 0.1);
+          if (type >= 4) path.closePath();
+        }
+      }
+    }
+    if (water) {
+      ctx.fillStyle = '#20556a';
+      ctx.fill(water[2], 'evenodd');
+      ctx.strokeStyle = '#34748a';
+      ctx.lineWidth = Math.max(0.9 / scale, 3);
+      ctx.stroke(water[0]);
+      ctx.strokeStyle = '#388ba2';
+      ctx.lineWidth = Math.max(1.7 / scale, 6);
+      ctx.stroke(water[1]);
+    }
     const step = scale < 0.08 ? 1000 : scale < 0.3 ? 500 : 100;
     const minX = cam.x - w / (2 * scale),
       maxX = cam.x + w / (2 * scale);

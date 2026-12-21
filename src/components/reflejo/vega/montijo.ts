@@ -228,7 +228,10 @@ export function montijo(mobile: boolean, foliage?: T.Texture): T.Group {
   }
   function ironwork(x:number,y:number,z:number,width:number,h=.92,ornate=false) {
     const n=Math.max(2,Math.round(width/.128))
-    for(const dy of [.09,h-.055,h]) box(x,y+dy,z,width,.028,.032,iron,detail)
+    for(const dy of [.09,h-.055,h]){
+      if(mobile)line([x-width/2,y+dy,z],[x+width/2,y+dy,z],.015)
+      else box(x,y+dy,z,width,.028,.032,iron,detail)
+    }
     for(let j=0;j<=n;j++){
       const u=x-width/2+j*width/n
       line([u,y,z],[u,y+h,z],j===0||j===n?.023:.011)
@@ -692,20 +695,24 @@ export function montijo(mobile: boolean, foliage?: T.Texture): T.Group {
     })
   }
 
-  // Pale granite esplanade with travertine bands and a raised open bandstand.
-  poly([[-24,-10],[-20,-16],[14,-22],[23,-21],[27,-5],[27,14],[18,17],[14,20],[-14,21],[-22,16],[-24,9]],.055,0xaaa095)
+  // Staggered granite pavers with a narrow, darker perimeter course.
+  poly([[-24,-10],[-20,-16],[14,-22],[23,-21],[27,-5],[27,14],[18,17],[14,20],[-14,21],[-22,16],[-24,9]],.055,0x908981)
   const paving = new Layer()
   function squareFloor() {
     // staggered courses of granite, veins, curbs and recessed drain gratings
     const a=20.12,b=13.991
-    const shades=[0xc4b8aa,0xc3b7ab,0xc8bcad,0xbfb5ac,0xbbada4,0xc2b7ae,0xcbbfb3]
+    const shades=[0xc7c3bb,0xbdbab6,0xc5c2bb,0xbdbcb8,0xb8b7b2,0xc1beba,0xc7c5c2]
     for(let i=0;i<42;i++){
       const d=-b+i*b/21
       let x=-a
       while(x<a){
         const w=Math.min(a-x,x===-a&&i%2===1?.715:1.381)
-        paving.quad(pt(x,.0704,d),pt(x,.0704,d+b/21-.01),pt(x+w-.01,.0704,d+b/21-.01),pt(x+w-.01,.0704,d),shades[Math.floor(random()*shades.length)],.952)
-        paving.uv.push(0,0,0,1,w*.72,1,w*.72,0)
+        paving.quad(pt(x,.0704,d),pt(x,.0704,d+b/21-.006),pt(x+w-.006,.0704,d+b/21-.006),pt(x+w-.006,.0704,d),shades[Math.floor(random()*shades.length)],.99)
+        // Vary the cut of each slab while keeping mineral flecks at the
+        // same real scale on the half pieces and under the afternoon sun.
+        const u=(i*.373+x*.293)%1,v=(x*.281+i*.674)%1
+        const end=u+w*.713*(i%3===0?-1:1)
+        paving.uv.push(u,v,u,v+.48,end,v+.48,end,v)
         x+=w
       }
     }
@@ -717,7 +724,10 @@ export function montijo(mobile: boolean, foliage?: T.Texture): T.Group {
       for(let i=-1;i<=1;i++) {
         const x=i*w*.35
         box(x,.082,-.496,.68,.019,.287,0x615d58)
-        for(let l=-6;l<=6;l++)box(x+l*.048,.094,-.496,.023,.01,.238,0x332d2a,detail)
+        for(let l=-6;l<=6;l++){
+          const a=x+l*.048-.0115,b=a+.023
+          detail.quad(pt(a,.095,-.615),pt(a,.095,-.377),pt(b,.095,-.377),pt(b,.095,-.615),0x332d2a)
+        }
       }
     }
     for (const j of [-1,1]) {
@@ -728,10 +738,40 @@ export function montijo(mobile: boolean, foliage?: T.Texture): T.Group {
     }
   }
   at(0,0,.22,squareFloor)
+  const glows:[Point,number][]=[]
+  // A shallow catenary between steel ties. Cable vertices coincide with
+  // socket positions so the pendants stay attached at both detail levels.
+  function festoon(x0:number,x1:number,z:number,y0:number,y1:number,sag:number){
+    const steps=Math.round(Math.abs(x1-x0)/.924)
+    const facets=mobile?4:6
+    let last:Point=[x0,y0,z]
+    for(let i=1;i<=steps;i++){
+      const u=i/steps,x=x0+(x1-x0)*u
+      const drop=(Math.cosh(.78)-Math.cosh(.78*(2*u-1)))/(Math.cosh(.78)-1)
+      const y=y0+(y1-y0)*u-sag*drop
+      const next:Point=[x,y,z]
+      line(last,next,.0085,0x35312d)
+      last=next
+      if(i===steps)continue
+      const b=y-.124-.009*sin(i*4.771+z)
+      line(next,[x,b+.047,z],.0145,0x282728)
+      const col=i%4===0?0xffead0:0xfff0d7
+      const top=bulbs.vertex(pt(x,b+.052,z),col,.78)
+      const foot=bulbs.vertex(pt(x,b-.058,z),col)
+      for(let j=0;j<facets;j++){
+        const angle=j*pi*2/facets
+        const v=bulbs.vertex(pt(x+.047*sin(angle),b,z+.047*cos(angle)),col)
+        const following=j+1<facets?v+1:foot+1
+        bulbs.indices.push(v,following,top,v,foot,following)
+      }
+      glows.push([pt(x,b,z),.196])
+    }
+  }
   function bandstand(){
     const r=4.462
-    post(0,.065,0,r,.585,0xbcb4a8,r,8,solid,pi/8)
-    post(0,.65,0,r+.052,.123,0xd7d0c3,r+.052,8,solid,pi/8)
+    post(0,.065,0,r,.585,0xb8b7b1,r,8,solid,pi/8)
+    post(0,.65,0,r+.052,.11,0xd0cec7,r+.052,8,solid,pi/8)
+    poly(Array.from({length:8},(_,i):Pair=>[r*sin(pi/8+i*pi/4),r*cos(pi/8+i*pi/4)]),.762,0xbebdb8)
     const w=2*r*sin(pi/8),d=r*cos(pi/8)
     for(let j=0;j<8;j++){
       at(0,0,j*pi/4,()=>{
@@ -739,7 +779,7 @@ export function montijo(mobile: boolean, foliage?: T.Texture): T.Group {
         for(let k=0;k<3;k++){
           for(let l=-1;l<=1;l++)box(l*.98+.348*(k%2),.162+k*.202,d,.009,.194,.009,ash,detail)
         }
-        for(const y of [.128,.607])box(0,y,d+.013,w,.092,.055,stone)
+        for(const y of [.128,.607])box(0,y,d+.013,w,.092,.055,0xb3b2ac)
         const rail=(x:number,width:number)=>{
           ironwork(x,.769,d-.068,width,.948,true)
           for(const k of [-1,1]){
@@ -752,10 +792,17 @@ export function montijo(mobile: boolean, foliage?: T.Texture): T.Group {
         }
         if(j===2||j===6){
           const width=1.624
-          for(let k=0;k<4;k++){
-            const h=.1735*(4-k)
-            box(0,.073+h/2,d+.161+k*.302,width,h,.315,0xd2cbbf)
-            box(0,.063+h,d+.179+k*.302,width+.012,.033,.331,ivory)
+          // These are the four existing collision tops in the local plaza
+          // data. The dressed nosing is included in each rise.
+          const levels=[.767,.593,.420,.246]
+          for(let k=0;k<levels.length;k++){
+            const top=levels[k],z=d+.161+k*.302
+            box(0,(top+.019)/2,z,width,top-.121,.301,k%2?0xb6b5b0:0xc2c0bb)
+            box(0,top-.0255,z+.01,width+.018,.051,.319,0xd1d0ca)
+            box(0,top-.055,z+.152,width-.004,.009,.009,0x787777,detail)
+            for(const offset of [.089,.111]){
+              box(0,top+.001,z+offset,width-.117,.002,.006,0x797771,detail)
+            }
           }
           for(const k of [-1,1]){
             rail(k*(w+width)/4,(w-width)/2)
@@ -764,13 +811,18 @@ export function montijo(mobile: boolean, foliage?: T.Texture): T.Group {
           }
           box(-1.136,.439,d+.044,.516,.227,.029,iron)
         }else rail(0,w-.032)
-        for(let k=1;k<=2;k++)box(0,.775,d*k/3,w*k/3,.002,.016,0xa19a8b,detail)
-        line([0,.772,0],[w*.5,.772,d],.007,0x958c7a)
+        for(let k=1;k<=2;k++)box(0,.764,d*k/3,w*k/3,.002,.011,0x95938e,detail)
+        line([0,.763,0],[w*.5,.763,d],.004,0x95938e)
       })
     }
-    // Tension wires and paired overhead shade fabrics. The four centre posts
-    // are tied into the railing, outside the two stair openings.
+    // The central frame remains open to the sky. Long strings span it
+    // east to west. Shorter bays share anchors with the southern awnings.
     const dyes=[0xa82222,0xe5641b,0xf5c93c,0x187646,0x243b84,0x573480]
+    for(const k of [-1,1]){
+      const x=k*18.136
+      line([x,5.364,-4.045],[x,5.364,4.045],.012)
+      festoon(-18.136,18.136,k*1.847,5.364,5.364,k<0?.476:.534)
+    }
     for(const k of [-1,1])for(const j of [-1,1]){
       const x=k*1.683,z=j*4.045
       post(x,.77,z,.073,4.52,iron,.054)
@@ -783,67 +835,122 @@ export function montijo(mobile: boolean, foliage?: T.Texture): T.Group {
       line([x,5.349,target],[b,5.39,target],.009)
       post(b,.069,z0,.064,5.41,iron,.044)
       line([a,5.232,z0],[b,5.364,z0],.011)
-      line([a,5.334,z1],[b,5.366,z1],.011)
       line([b,5.364,z0],[b,5.39,target],.012)
       post(b,.069,target,.058,5.346,iron,.043)
+      if(j<0){
+        const t=.491
+        festoon(a,b,z0+(target-z0)*t,5.238+.112*t,5.364+.026*t,.239)
+        continue
+      }
+      const t=(z1-z0)/(target-z0)
+      const y1=5.238+.112*t,y2=5.364+.026*t
+      line([a,y1,z1],[b,y2,z1],.011)
       for(let p=0;p<6;p++){
-        const a0=(a+b)*.653+(p-3)*1.217,a1=a0+1.07
+        const a0=k*(8.764+p*1.217),a1=a0+k*1.076
         const level=(u:number,y:number,Y:number)=>y+(u-a)*(Y-y)/(b-a)
         cloth([a0,level(a0,5.232,5.364),z0],[a1,level(a1,5.232,5.364),z0],
-          [a0,level(a0,5.334,5.366),z1],[a1,level(a1,5.334,5.366),z1],dyes[k===1?p:5-p],.593,.067)
+          [a0,level(a0,y1,y2),z1],[a1,level(a1,y1,y2),z1],dyes[p],.666+.075*sin(p*1.652),.074)
       }
     }
   }
   at(0,0,.191,bandstand)
 
-  function lamp() {
-    const seg=mobile?6:9
-    for(const [y,h,r,t] of [[.06,.091,.224,.247],[.151,.12,.231,.186],[.271,.619,.181,.166],[.89,.111,.186,.223],[1.001,.102,.205,.157],[1.103,.187,.153,.104],[1.29,2.77,.111,.066],[4.06,.153,.137,.096],[4.213,.367,.085,.179],[4.58,.294,.181,.093],[4.874,.243,.11,.08]]){
-      post(0,y,0,r,h,iron,t,seg)
-    }
-    const cup=(x:number,y:number)=>{
-      post(x,y,0,.067,.067,iron,.091,6)
-      post(x,y+.067,0,.078,.304,0xffecd4,.15,6,bulbs)
-      for(let i=0;i<3;i++){
-        const t=i*pi*2/3
-        line([x+.081*cos(t),y+.025,.081*sin(t)],[x+.154*cos(t),y+.386,.154*sin(t)],.01)
+  // Cast-iron turned pieces. Adjacent collars share their rings to avoid
+  // stacks of hidden caps. The flutes catch sunlight along the shaft.
+  function turning(x:number,profile:[number,number][],colour:number,n:number,flute=0){
+    let bottom=detail.positions.length/3
+    for(let i=0;i<profile.length;i++){
+      const [y,radius]=profile[i]
+      for(let j=0;j<n;j++){
+        const a=pi*2*j/n,r=radius*(j%2===0?1:1-flute)
+        const v=detail.vertex(pt(x+r*sin(a),y,r*cos(a)),colour,j%2===0?1:.86)
+        if(!i)continue
+        const u=bottom+j,q=bottom+(j+1)%n
+        detail.indices.push(u,q,q+n,u,q+n,v)
       }
-      post(x,y+.363,0,.168,.049,iron,.197,6)
-      post(x,y+.412,0,.193,.111,iron,.063,6)
-      post(x,y+.523,0,.071,.128,iron,.018,6)
+      bottom=detail.positions.length/3-n
     }
-    cup(0,5.15)
+  }
+  function lamp() {
+    const enamel=0x32353a,bronze=0x665342,edging=0x4c4946
+    const n=mobile?6:10
+    turning(0,[[.064,.235],[.121,.245],[.163,.226],[.213,.199],[.843,.186],[.881,.22],
+      [.95,.239],[1.031,.197],[1.111,.154],[1.178,.159],[1.33,.105]],enamel,n)
+    turning(0,[[1.31,.111],[1.445,.096],[3.851,.067],[3.944,.074]],enamel,n*2,.104)
+    turning(0,[[3.93,.077],[3.985,.128],[4.086,.164],[4.171,.116],[4.243,.083],
+      [4.405,.111],[4.48,.142],[4.54,.088],[4.669,.131],[4.72,.083],[4.771,.114],
+      [4.86,.074],[4.988,.091],[5.077,.052]],enamel,n)
+    // Moulded beads at the plinth and the brass bobbin below the top lantern.
+    for(const [h,r] of [[.217,.21],[.799,.197],[1.132,.174],[1.384,.119],[3.794,.083],[4.33,.116]]){
+      if(!mobile||h<1.38)turning(0,[[h-.018,r*.9],[h,r],[h+.018,r*.89]],edging,n)
+    }
+    turning(0,[[4.833,.069],[4.889,.102],[4.964,.112],[5.018,.083],[5.044,.061]],bronze,n)
+    const cup=(x:number,y:number)=>{
+      // Open cradle, frosted taper, stepped rain cap and leaf crown.
+      turning(x,mobile?[[y,.054],[y+.059,.042],[y+.147,.115]]:
+        [[y,.054],[y+.044,.071],[y+.062,.042],[y+.129,.107],[y+.147,.115]],enamel,6)
+      post(x,y+.139,0,.104,.312,0xffefd7,.158,6,bulbs)
+      for(let i=0;i<6;i+=mobile?2:1){
+        const t=i*pi/3
+        line([x+.108*sin(t),y+.115,.108*cos(t)],[x+.164*sin(t),y+.45,.164*cos(t)],.0078,enamel)
+      }
+      turning(x,mobile?[[y+.443,.155],[y+.489,.198],[y+.577,.063],[y+.651,.012]]:
+        [[y+.443,.155],[y+.463,.191],[y+.489,.198],[y+.513,.159],
+          [y+.567,.086],[y+.594,.054],[y+.618,.069],[y+.651,.012]],enamel,n)
+      for(let i=0;i<4;i++){
+        const a=i*pi/2,dx=sin(a),dz=cos(a)
+        detail.quad(pt(x+.035*dx,y+.56,.035*dz),pt(x+.085*dx-.032*dz,y+.632,.085*dz+.032*dx),
+          pt(x+.091*dx,y+.681,.091*dz),pt(x+.085*dx+.032*dz,y+.632,.085*dz-.032*dx),edging)
+      }
+      glows.push([pt(x,y+.287,0),.682])
+    }
+    cup(0,5.04)
     for(let k=0;k<4;k++){
       at(0,0,k*pi/2,()=>{
-        let p:Point=[.085,4.093,0]
-        for(let i=1;i<=8;i++){
-          const u=i*pi/16
-          const q:Point=[.085+.49*sin(u),4.093+.477*(1-cos(u)),0]
-          line(p,q,.032)
+        const high=k%2===0, reach=high?.581:.498
+        const base=high?4.278:4.052, rise=high?.588:.298
+        const segments=mobile?5:8
+        let p:Point=[.085,base,0]
+        for(let i=1;i<=segments;i++){
+          const u=i*pi/(2*segments)
+          const q:Point=[.085+(reach-.085)*sin(u),base+rise*(1-cos(u)),0]
+          line(p,q,.038-.009*i/segments,enamel)
           p=q
         }
-        for(let i=0;i<10;i++){
-          const j=i*pi/5,q=j+pi/5
-          line([.335+.111*cos(j),4.389+.113*sin(j),0],[.335+.111*cos(q),4.389+.113*sin(q),0],.014)
+        // Each C-scroll grows out of its own branch and curls back inward.
+        const span=high?.165:.114, turns=mobile?9:14
+        p=[reach*.524,base+rise*.088,0]
+        for(let i=1;i<=turns;i++){
+          const t=i/turns,a=t*pi*2.35-pi/2,r=span*(1-.79*t)
+          const q:Point=[reach*.524+r*cos(a),base+rise*.088+span+r*sin(a),0]
+          line(p,q,.014,edging)
+          p=q
         }
-        post(.575,4.485,0,.091,.127,iron,.054,6)
-        cup(.575,4.612)
+        if(!mobile)post(p[0],p[1]-.023,0,.027,.046,bronze,.019,5)
+        turning(reach,[[base+rise-.09,.048],[base+rise-.043,.079],[base+rise,.053]],edging,6)
+        cup(reach,base+rise)
       })
     }
   }
   for(const [x,z] of lamps)at(x,z,.2,lamp)
-  // 1988, set into the pavement beside a lamp.
-  at(lamps[0][0],lamps[0][1]+.412,.2,()=>{
-    const digits=['06','0123456','0123456','0123456']
-    const bars:Pair[][]=[[[.02,0],[.02,.18]],[[-.063,0],[.061,0]],[[-.063,-.183],[.061,-.183]],[[-.063,.18],[.061,.18]],[[-.063,-.183],[-.063,.18]],[[.061,-.183],[.061,.18]],[[.02,-.183],[.02,0]]]
-    digits.forEach((v,i)=>{
-      const x=(i-1.5)*.177
-      for(const id of v){
-        if(i>0&&id==='0'||i>0&&id==='6')continue
-        const [p,q]=bars[Number(id)]
-        line([x+p[0],.077,p[1]],[x+q[0],.077,i===1&&id==='4'?0:q[1]],.009,iron)
+  // Stone inlay at the foot of the west lamp, flush with the pavers.
+  at(lamps[0][0],lamps[0][1]+.55,.2,()=>{
+    const inset=(ax:number,az:number,bx:number,bz:number)=>{
+      const w=.013/hypot(bx-ax,bz-az),u=w*(bz-az),v=w*(ax-bx)
+      detail.quad(pt(ax-u,.074,az-v),pt(bx-u,.074,bz-v),pt(bx+u,.074,bz+v),pt(ax+u,.074,az+v),0x433f3a)
+    }
+    inset(-.299,-.122,-.245,-.177)
+    inset(-.245,-.177,-.245,.177)
+    inset(-.306,.177,-.184,.177)
+    for(let i=0;i<3;i++){
+      const x=-.067+i*.185
+      for(const z of [-.177,0,.177])inset(x-.057,z,x+.057,z)
+      for(const k of [-1,1]){
+        const edge=x+k*.068
+        inset(edge,-.169,edge,-.008)
+        if(k===1||i>0)inset(edge,.008,edge,.169)
       }
-    })
+    }
   })
 
   function bistro(x:number,z:number,angle:number,colour:number,silver=false) {
@@ -998,23 +1105,34 @@ export function montijo(mobile: boolean, foliage?: T.Texture): T.Group {
     })
     shadow(x,z,1.385)
   }
-  // Seamless variation, generated locally. Avoid a fetch and another street-level atlas.
-  const tile=typeof document==='undefined'?null:document.createElement('canvas')
-  if(tile){
-    tile.width=256;tile.height=256
-    const ctx=tile.getContext('2d')
-    if(ctx){
-      const bitmap=ctx.createImageData(256,256)
-      for(let j=0;j<65536;j++){
-        const d=Math.min(255,244+random()*19-(j%256<3||j%256>253||j<768||j>64767?16:0)-Math.pow(random(),12)*62)
-        bitmap.data.set([d,d,d,255],j*4)
-      }
-      ctx.putImageData(bitmap,0,0)
+  // Quartz, warm feldspar and flakes of dark mica. The two coarse fields
+  // wrap independently, allowing the same mipmapped stone to be cut at
+  // arbitrary offsets across the square without a grid in the texture.
+  const side=256, pixels=new Uint8ClampedArray(side*side*4)
+  const field=(size:number)=>{
+    const grid=Float32Array.from({length:size*size},()=>random()-.5)
+    return (x:number,y:number)=>{
+      const u=x*size/side,v=y*size/side,i=Math.floor(u),j=Math.floor(v)
+      const row=(n:number)=>grid[n*size+i]*(1-u+i)+grid[n*size+(i+1)%size]*(u-i)
+      return row(j)*(1-v+j)+row((j+1)%size)*(v-j)
     }
   }
-  const marble=tile?new T.CanvasTexture(tile):null
-  if(marble){marble.wrapS=marble.wrapT=T.RepeatWrapping;marble.anisotropy=4}
-  const pavingMaterial=new T.MeshStandardMaterial({map:marble,vertexColors:true,roughness:.718})
+  const mineral=field(91),vein=field(13)
+  for(let y=0;y<side;y++)for(let x=0;x<side;x++){
+    const i=4*(x+y*side), salt=random(), grain=mineral(x,y)
+    const rose=vein(x,y)*17, quartz=grain>.21?22:0
+    const mica=salt<.047||grain<-.32?72:0
+    const v=218+42*grain+23*salt+quartz-mica
+    pixels[i]=v+rose;pixels[i+1]=v;pixels[i+2]=v-rose*.57;pixels[i+3]=255
+  }
+  const granite=new T.DataTexture(new Uint8Array(pixels.buffer),side,side)
+  granite.wrapS=granite.wrapT=T.RepeatWrapping
+  granite.generateMipmaps=true
+  granite.minFilter=T.LinearMipmapLinearFilter
+  granite.magFilter=T.LinearFilter
+  granite.anisotropy=4
+  granite.needsUpdate=true
+  const pavingMaterial=new T.MeshStandardMaterial({map:granite,vertexColors:true,roughness:.756})
   pavingMaterial.userData.vegaPaving=true
   paving.bake(town,'Solería',pavingMaterial)
   const finish = {vertexColors:true,side:T.DoubleSide}
@@ -1047,8 +1165,32 @@ export function montijo(mobile: boolean, foliage?: T.Texture): T.Group {
       lightPool.indices.push(centre,centre+i+1,centre+(i+1)%n+1)
     }
   }
+  // Project the glass diffusion in the same additive pass as the ground
+  // pools. Face the lens in the vertex shader without one sprite per lamp.
+  const offsets:number[]=Array(lightPool.positions.length).fill(0)
+  for(const [[x,y,z],r] of glows){
+    const steps=mobile?6:10
+    const centre=lightPool.vertex([x,y,z],0xffcc79,r>.5?.77:.91)
+    const depth=r*.255
+    offsets.push(0,0,depth)
+    for(let j=0;j<steps;j++){
+      const dx=r*cos(2*pi*j/steps),dy=r*sin(2*pi*j/steps)
+      lightPool.vertex([x+dx,y+dy,z],0)
+      offsets.push(dx,dy,depth)
+      lightPool.indices.push(centre,centre+j+1,centre+(j+1)%steps+1)
+    }
+  }
   const lampMat = new T.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:0,depthWrite:false,blending:T.AdditiveBlending})
+  lampMat.customProgramCacheKey=()=> 'montijo-evening-1'
+  lampMat.onBeforeCompile=shader=>{
+    shader.vertexShader='attribute vec3 diffusion;\n'+shader.vertexShader.replace('#include <project_vertex>',`
+      vec4 mvPosition=modelViewMatrix*vec4(transformed-vec3(diffusion.xy,0.),1.);
+      mvPosition.xyz+=diffusion;
+      gl_Position=projectionMatrix*mvPosition;
+    `)
+  }
   const spill=lightPool.bake(town,'Luz sobre el granito',lampMat)
+  spill.geometry.setAttribute('diffusion',new T.Float32BufferAttribute(offsets,3))
   let lastTime=-1, nextClock=-1
   const localClock = new Intl.DateTimeFormat('es-ES',{timeZone:'Europe/Madrid',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
   town.userData.tick=(elapsed:number,dusk:number)=>{

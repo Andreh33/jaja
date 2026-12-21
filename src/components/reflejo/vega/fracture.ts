@@ -1,10 +1,10 @@
 import type { Part } from '../city';
 import { FIRST_HOUSE, HOUSE_LIMIT } from '../network/wire';
-import { edge, inside, segments, type Valley, type Shell } from './data';
+import { addressHeight, edge, inside, segments, type Valley, type Shell } from './data';
 import type { Vector3 } from 'three';
 
 const { max, abs, ceil, round, hypot } = Math;
-const levels = (row: Shell) => max(1, round(row[0] / 142));
+const levels = (row: Shell) => max(1, round(addressHeight(row) / 142));
 const columns = (xy: number[], a: number, b: number) => {
   // All arithmetic in cadastral cm, including the comparison at a cut.
   const dx = xy[a * 2] - xy[b * 2],

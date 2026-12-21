@@ -1,3 +1,8 @@
+import { barbanoPlaces } from './barbano';
+import { cafePlaces } from './hosteleria';
+import { supplement } from './supplement';
+import { loadTerrain } from './altimetry';
+import { loadRivers } from './cauces';
 import site from './mercado.json';
 import type { Place } from '../city';
 import { edition } from './edition';
@@ -42,7 +47,44 @@ export const towns = ['Montijo', 'Puebla de la Calzada', 'Distrito Latech'];
 let ready: Valley | undefined;
 export const valleyReady = () => ready;
 let pending: Promise<Valley> | undefined;
+const originals = new WeakMap<Shell, number>();
+export const addressHeight = (row: Shell) => originals.get(row) ?? row[0];
+export function survey(data: Valley, source: { edition: string; dm: number[] }) {
+  if (source.edition !== edition || !Array.isArray(source.dm)) return;
+  for (const [rows] of Object.values(data.tiles))
+    for (const row of rows) {
+      const dm = source.dm[row[4]];
+      if (!Number.isInteger(dm) || dm < 25 || dm > 720 || originals.has(row)) continue;
+      originals.set(row, row[0]);
+      row[0] = dm * 10;
+    }
+}
+export function outerLanes(data: Valley, lines: number[][]) {
+  for (const line of lines) {
+    if (line.length < 4 || line.length % 2) continue;
+    data.network.push([0, -1, 3, line]);
+    for (let i = 2; i < line.length; i += 2) {
+      const x = line[i - 2] * 10,
+        z = line[i - 1] * 10,
+        dx = line[i] * 10 - x,
+        dz = line[i + 1] * 10 - z;
+      const n = Math.ceil(Math.hypot(dx, dz) / 5900);
+      for (let j = 0; j < n; j++) {
+        const a = x + Math.round((dx * j) / n),
+          b = z + Math.round((dz * j) / n),
+          u = x + Math.round((dx * (j + 1)) / n),
+          v = z + Math.round((dz * (j + 1)) / n);
+        const tile = sector(field((a + u) / 200), field((b + v) / 200));
+        (data.tiles[tile] ??= [[], []])[1].push([a, b, u, v, 441, 3, -1, 0, 1]);
+      }
+    }
+  }
+}
 export function getValley() {
+  if (typeof window !== 'undefined' && !pending) {
+    void loadTerrain().catch(() => {});
+    void loadRivers().catch(() => {});
+  }
   return (pending ??= fetch('/district/reflejo/vega/valle.json?v=' + edition, {
     signal: AbortSignal.timeout?.(25000),
   })
@@ -50,6 +92,20 @@ export function getValley() {
       if (!response.ok) throw Error('Mapa no disponible');
       const data: Valley = await response.json();
       if (data.plazas?.length !== 3 || !data.tiles || !data.streets?.length) throw Error('Mapa incompleto');
+      if (typeof window !== 'undefined') {
+        const extra = async (name: string) => {
+          const r = await fetch('/district/reflejo/vega/' + name + '-v1.json?v=' + edition, {
+            signal: AbortSignal.timeout?.(8000),
+          });
+          if (!r.ok) throw Error('Datos auxiliares no disponibles');
+          return r.json();
+        };
+        await Promise.allSettled([
+          extra('alturas').then((v) => survey(data, v)),
+          extra('vias').then((v) => outerLanes(data, v)),
+        ]);
+      }
+      supplement(data);
       ready = data;
       return data;
     })
@@ -120,7 +176,15 @@ export function addresses(data: Valley) {
                     ? 'Plaza de España'
                     : 'Patrimonio y cultura',
     });
-  result.push(market);
+  result.push(...barbanoPlaces, ...cafePlaces, market, {
+    id: 'vega-local-puente-cabrillas',
+    zone: towns[1],
+    name: 'Puente del arroyo de las Cabrillas',
+    x: 3065.75,
+    z: 388.16,
+    yaw: -0.355,
+    hint: 'Calle Francisco Pizarro · Camino de Montijo',
+  });
   for (const [t, i, x, z, yaw, length] of data.streets) {
     const name = data.names[i];
     if (name === 'Plaza de España' || name === 'España') continue;

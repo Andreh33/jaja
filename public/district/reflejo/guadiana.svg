@@ -1,0 +1,125 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 2100 920" preserveAspectRatio="none">
+ <defs>
+  <linearGradient id="stone" x2="0" y2="1">
+   <stop stop-color="#592f35"/><stop offset="1" stop-color="#23232f"/>
+  </linearGradient>
+  <linearGradient id="mist" x2="0" y2="1">
+   <stop stop-color="#cd6043"/><stop offset="1" stop-color="#ef9259"/>
+  </linearGradient>
+  <linearGradient id="pier" x2="0" y2="1">
+   <stop stop-color="#21202b"/><stop offset="1" stop-color="#101c27"/>
+  </linearGradient>
+  <pattern id="ivy" patternUnits="userSpaceOnUse" width="70" height="22">
+    <path d="M0 22V10l4-1 5 2 3-4 4 2 2-1 2-3 5 1 4-2 2 2 6 1 5 6 2 2 5-6 8-2 6 2 3-8 4 3v18Z"/>
+  </pattern>
+  <pattern id="windows" width="10" height="12" patternUnits="userSpaceOnUse">
+   <path fill="#ffb571" d="M2 3h3v5H2zm4 0h1v5H6z" opacity=".8"/>
+  </pattern>
+  <pattern id="fence" width="15" height="6" patternUnits="userSpaceOnUse">
+   <path d="M0 1h15M0 1v6m4 0V1m4 6V1m4 6V1" fill="none" stroke="#291f2a" stroke-width="1.1"/>
+  </pattern>
+  <g id="tree">
+   <path d="M1 0l-.4-14-4-7 3 3-2-8 4 9 2-3 3-9-2 12-1 2L4 0Z"/>
+   <path d="M0-12l-3-1-5-4v-3l-2-3-3-2 1-4-2-3 3-2 1-8 3-2-1-3 3-6 1-4 2-2 1-4v-5l2-3 3 14 2 4v4l3 5-1 4 3 4v6l1 4-3 4 1 4-5 5Z"/>
+  </g>
+  <g id="poplar">
+   <path d="M-1 0L0-27l-6-12 5 5 3-24 1 23 4-3-4 12L4 0Z"/>
+   <path d="M-4-21q-12-5-10-10l-6-4-1-7-6-1-1-7 3-1-3-6 6-1 4-9 7 1 7-5 9 2 4-3 9 5-1 3 9 4 2 8-2 5 4 6-2 4-6-1-2 7-8 4-5-2-3 5Z"/>
+  </g>
+  <g id="homes">
+   <path d="M0 0v-29l6-3h26v-10h8v-4h35v-8h4v8h14l4 4v8h16l8-6 22 1v-8h3v9h5l4 6v11h16v-6h10v-6h13v-25h3v8h8v21h9v-6l10-6 19-1 12 9h20v7h11v-4h13V0Z"/>
+   <path fill="#a55c4a" opacity=".65" d="M0-29l5-4h27v4zm31-13l9-5h55l4 5zm67 8h14l10-6h32l5 8h-54zm121-4l6-5h18l12 9h-29zm-158 0h23v2H61z"/>
+   <path d="M13-22h17v18H13zm37-16h38v20H50zm54 21h37v9h-37zm135-14h14v22h-14zm22 6h13v15h-13z" fill="url(#windows)"/>
+   <use xlink:href="#tree" x="170"/><use xlink:href="#tree" transform="translate(158)scale(.74)"/>
+   <use xlink:href="#poplar" transform="translate(204 -1)scale(.72)"/>
+  </g>
+  <g id="tower">
+   <path d="M-31 0v-123h-4v-4h4v-38h-3v-4h3v-4h2v-6h2v5h5v-6h3v4h8v-5h2v4h7v-4h3v4h8v-4h2v5h10v-4h2v5h6v-8h2v14h3v4h-3v38h3v4h-3V0Z"/>
+   <path fill="#7e413a" d="M-31-124h19V0h-19zm0-42h19v39h-19z"/>
+   <path d="M-27-134v-16a5 8 0 1 1 10 0v16zm20 0v-16a7 8 0 1 1 14 0v16zm18 0v-16a7 8 0 1 1 14 0v16z" fill="#ef9557"/>
+   <path fill="#160f1d" d="M-6-136h13l-2-4v-11H-3v11zm17 0h13l-2-4v-11h-8v11z"/>
+   <path d="M-32-166h62m-64 39h66m-63 2h60m-57 28h55M-26-54h53" opacity=".8" stroke="#b65a3c" stroke-width="1.5"/>
+   <circle cx="8" cy="-111" r="9" stroke="#341f27" stroke-width="3" fill="#fac178"/>
+   <path d="M8-118v7h6" fill="none" stroke="#27202d" stroke-width="2"/>
+   <path d="M-23-174L-8-193l6-24 5 2 4 22 17 19Zm21-41v-18h4v18z"/>
+   <path d="M-1-216v34l-22 8 15-19z" fill="#ae5742"/>
+   <path d="M-7-229H8" stroke="#562c2e" stroke-width="2"/>
+   <path d="M-28-177l-5-13 6 5 3-5-1 14zm50 0v-13l3 4 5-5v14z"/>
+  </g>
+  <g id="sanctuary">
+   <path d="M-88 0v-81l-6-3 33-22 68-11 38 6 2-6 5 6 21 9 12 17v18l12 11V0Z"/>
+   <path d="M-92-83l33-24 64-12 33 4-69 11-27 21z" fill="#8b4738"/>
+   <path d="M-84-83h3v68h-3zm29 0h3v67h-3zm27 0h3v62h-3zm29 0h3v66h-3zm20 0h3v69h-3z" fill="#6c3a36"/>
+   <path d="M-74-58v-11a3 5 0 1 1 6 0v11zm27 0v-11a3 5 0 1 1 6 0v11zm29 0v-11a3 5 0 1 1 6 0v11zm29 0v-11a3 5 0 1 1 6 0v11z" fill="#f3a558"/>
+   <use xlink:href="#tower" x="54"/>
+  </g>
+  <g id="viaduct">
+   <path fill="url(#pier)" d="M0 12h160v92h-15V74c0-57-130-57-130 0v30H0Z"/>
+   <path fill="none" stroke="#693b35" stroke-width="1.2" d="M11 80C11 10 149 10 149 80M8 80C8 6 152 6 152 80"/>
+   <path d="M0 0h160v9H0Z" fill="url(#fence)"/>
+   <path d="M0 6h160v7H0zm0 73h22v20H0zm138 0h22v20h-22z"/>
+   <path stroke="#b75b3a" stroke-width=".8" d="M1 9h159M1 18h159M1 82h20m118 0h21"/>
+  </g>
+  <g id="land">
+   <path d="M0 340l67 20 85 56 94-48 54 11 67 21 121-18 83 21 56 11 213 47 142-41 31 12 33-9 93 47 72-19 40 14 62-23 34 8 59 23 96-45 89 6 49-31 72-22 35 6 58 16 101-26 99 30 134-43V584H0Z" fill="url(#mist)"/>
+   <path d="M0 440l139-25 65 32 48-5 139 40 94-8 31 13 99-2 94 13 114-36 37 2 150 62 87-22 14 8 59-7 69 14 61-16 30 17 105-13 55 18 105-13 123-63 44 14 105-10 89-62 116 25 86-52V584H0Z" fill="#aa5140"/>
+   <g fill="#803e37">
+    <use xlink:href="#homes" transform="translate(0 523)scale(1.7)"/>
+    <use xlink:href="#homes" transform="translate(504 536)scale(.85)"/>
+    <use xlink:href="#homes" transform="translate(728 552)scale(.77)"/>
+    <use xlink:href="#homes" transform="translate(949 551)scale(.66)"/>
+    <use xlink:href="#homes" transform="translate(1139 553)scale(.53)"/>
+    <use xlink:href="#homes" transform="translate(1288 550)scale(.58)"/>
+    <use xlink:href="#homes" transform="translate(1459 547)scale(.78)"/>
+    <use xlink:href="#homes" transform="translate(1650 519)scale(.84)"/>
+    <use xlink:href="#homes" transform="translate(1895 492)scale(.93)"/>
+    <path d="M0 512l598 8 230 26h726l230-42 316-42V584H0Z"/>
+   </g>
+   <g fill="url(#stone)">
+    <use xlink:href="#sanctuary" transform="translate(530 557)scale(-.553 .553)"/>
+    <use xlink:href="#tree" transform="translate(538 519)scale(.99)"/>
+    <use xlink:href="#tree" transform="translate(566 522)scale(.75)"/>
+    <use xlink:href="#homes" transform="translate(-8 547)scale(1.51)"/>
+    <use xlink:href="#homes" transform="translate(438 555)scale(1.17)"/>
+    <use xlink:href="#homes" transform="translate(767 581)scale(1.11)"/>
+    <use xlink:href="#homes" transform="translate(1067 581)scale(.81)"/>
+    <use xlink:href="#homes" transform="translate(1305 569)scale(.61)"/>
+    <use xlink:href="#sanctuary" transform="translate(1581 542)scale(.94)"/>
+    <use xlink:href="#homes" transform="translate(1463 559)scale(.87)"/>
+    <use xlink:href="#homes" transform="translate(1718 533)scale(1.58)"/>
+    <path d="M0 540h651l268 26h158l209 7 186-16 245-29 383-52v98l-416 60h-143l-243-54H922l-225 30H0Z"/>
+   </g>
+   <g fill="#372531">
+    <use xlink:href="#tree" transform="translate(1781 491)scale(1.56)"/>
+    <use xlink:href="#tree" transform="translate(1754 498)scale(1.2)"/>
+    <use xlink:href="#tree" transform="translate(1714 506)scale(1.08)"/>
+    <use xlink:href="#tree" transform="translate(1742 512)scale(1.14)"/>
+    <use xlink:href="#poplar" transform="translate(1936 466)scale(1.44)"/>
+    <use xlink:href="#tree" transform="translate(871 595)scale(1.43)"/>
+    <use xlink:href="#tree" transform="translate(887 592)scale(1.22)"/>
+    <use xlink:href="#tree" transform="translate(905 593)scale(.9)"/>
+   </g>
+   <g transform="translate(0 566)" fill="#121e28">
+    <use xlink:href="#viaduct" x="0"/><use xlink:href="#viaduct" x="160"/>
+    <use xlink:href="#viaduct" x="320"/><use xlink:href="#viaduct" x="480"/>
+    <use xlink:href="#viaduct" x="640"/><use xlink:href="#viaduct" x="800"/>
+    <use xlink:href="#viaduct" x="960"/><use xlink:href="#viaduct" x="1120"/>
+    <use xlink:href="#viaduct" x="1280"/><use xlink:href="#viaduct" x="1440"/>
+    <use xlink:href="#viaduct" x="1600"/><use xlink:href="#viaduct" x="1760"/>
+    <use xlink:href="#viaduct" x="1920"/><use xlink:href="#viaduct" x="2080"/>
+   </g>
+   <path fill="#151d2b" d="M0 514l521 103 274 34H0zm2100-30l-219 71-159 44-31 52h409z"/>
+  </g>
+  <linearGradient id="wash" x1="0" y1="0" x2="0" y2="1">
+    <stop stop-color="#182133"/><stop offset=".04" stop-color="#db7957" stop-opacity=".16"/><stop offset=".39" stop-color="#382536" stop-opacity=".84"/><stop offset="1" stop-color="#071725"/>
+  </linearGradient>
+  <pattern id="eddies" width="410" height="61" patternUnits="userSpaceOnUse" patternTransform="skewX(-35)">
+    <path fill="#212335" opacity=".67" d="M0 6h200L50 9ZM40 19h210l-92 3zm86 4h214l-71 2zm66 19h284l-131 4zM34 59h139l-46-4z"/>
+    <path fill="#fa9a6a" opacity=".61" d="M5 8h144l-33 2zm100 28h45l-27 2zm-49 14h72l-28 1zm194-33h101l-12 1z"/>
+  </pattern>
+ </defs>
+ <use xlink:href="#land"/>
+ <use xlink:href="#land" transform="translate(0 1298)scale(1 -1)" opacity=".74"/>
+ <path d="M0 650h2100v270H0Z" fill="url(#wash)"/>
+ <path d="M0 650h2100v270H0Z" fill="url(#eddies)" opacity=".55"/>
+</svg>

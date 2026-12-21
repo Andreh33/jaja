@@ -1,3 +1,4 @@
+import { landmarks, entry, portals, containsShop } from './access';
 import { golpesMuebles } from './hogar';
 import { Vector3 } from 'three';
 import { FIRST_HOUSE } from '../network/wire';
@@ -15,6 +16,8 @@ export function demolition(
   view: ReturnType<typeof ruins>,
 ) {
   const index = lots(data);
+  const stores = portals(data);
+  const bare = { roof: false, gone: new Set<number>(), tiltX: 0, tiltZ: 0 };
   const scars = new Map<number, Scar>();
   const tiles = new Map<number, Set<number>>();
   const loaded = new Set<number>();
@@ -63,7 +66,18 @@ export function demolition(
       const add = [
         ...new Set([
           ...holes(plan, point, reach, energy, collision, hits),
-          ...(old ? golpesMuebles(plan, old.state, data, point, reach) : []),
+          ...(old || entry(row) ? golpesMuebles(plan, old?.state ?? bare, data, point, reach) : []),
+          ...(!old &&
+          point.y < 3 &&
+          stores.some((shop) => shop.id === id && containsShop(shop, point.x, point.z))
+            ? [
+                plan.base.reduce((a, b) =>
+                  Math.hypot(a.x - point.x, a.z - point.z) < Math.hypot(b.x - point.x, b.z - point.z)
+                    ? a
+                    : b,
+                ).key,
+              ]
+            : []),
         ]),
       ].filter((k) => (k === plan.first ? !old?.state.roof : !old?.state.gone.has(k)));
       if (!add.length) continue;
@@ -80,7 +94,7 @@ export function demolition(
     for (const key of damage) {
       if (key < FIRST_HOUSE) continue;
       const row = index.find(key);
-      if (!row) continue;
+      if (!row || landmarks.has(row[4])) continue;
       if (!requests.has(row)) requests.set(row, new Set());
       requests.get(row)!.add(key);
     }
@@ -131,6 +145,7 @@ export function demolition(
     return ids;
   }
   return {
+    index,
     mount,
     unload,
     damage,

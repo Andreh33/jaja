@@ -170,9 +170,7 @@ export function dashboardAtlas(){
 
 export const panelVarying='varying vec3 vPanel;varying vec2 vBearing;varying float vAwake;\n'
 
-export const dashboardGLSL=`
-${panelVarying}
-uniform sampler2D carDisplays;
+export const digitGLSL=`
 float dialBar(vec2 p,vec2 size,float width){
  vec2 q=abs(p)-size;
  return 1.-smoothstep(-width,width,max(q.x,q.y));
@@ -190,6 +188,12 @@ float digits(vec2 p,float digit,float edge){
  float b=(code&horizontal)!=0?dialBar(p-vec2(0.,p.y<12.5?0.:25.),vec2(10.,4.),edge):0.;
  return max(a,b);
 }
+`
+
+export const dashboardGLSL=`
+${panelVarying}
+uniform sampler2D carDisplays;
+${digitGLSL}
 vec3 mountedDisplay(vec2 uv,float slot,vec2 world,vec3 driving){
  vec2 p=vec2(uv.x,1.-uv.y);
  float row=floor((slot-.5)*.5);

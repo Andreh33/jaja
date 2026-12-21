@@ -360,6 +360,8 @@ export class Support {
         attachment = -1;
       let carrying = 0;
       for (const q of ground.local(p.part.x, p.part.z, r + 0.8)) {
+        // Streamed fixtures (tunnel linings, local walls) have no persistent graph ID.
+        if (q.id < 0 || q.id >= n) continue;
         if (q.id === p.id || q.part.carrier !== undefined || q.part.automobile || subwayCar.has(q.part))
           continue;
         const d = gap(p, q);

@@ -7,7 +7,7 @@ import {commuters} from './commuters';
 import {roadTraffic} from './traffic';
 import {trafficParts} from './traffic/route';
 import {tennis,nearCourt} from './tennis';
-import {StreetInbox} from './network/street';
+import {StreetInbox,validHold} from './network/street';
 import {powers,atCouncil,momentum} from './powers/catalog';
 import {oddities} from './powers/throws';
 import {outfit} from './powers/outfit';
@@ -150,16 +150,16 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  report(1,.16);
  const blocks=structures(scene,ground,renderer.capabilities.maxTextureSize,loading);
  coastLine.atlas(blocks.atlasSet,blocks.canopy);
- const visitors=neighbours(scene,ground,mobile);
  const valley=extension(scene,ground,mobile,blocks);
  const carsAbove=cableway(scene,ground,blocks);
  const ornaments=mechanisms(ground,blocks);
  const bridge=lock(scene,ground,blocks);
  const sparks=effects(scene);
  const sound=instrument(ground);
+ const visitors=neighbours(scene,ground,mobile,sound);
  const crowd=paseantes(scene,ground,mobile,sound,blocks.irradiance);
  const body=bodyAt();
- const trains=metro(ground,blocks,sound);
+ const trains=metro(ground,blocks,sound,scene);
  const commutersView=commuters(scene,ground,mobile);
  const ride=roadTraffic(scene,ground,mobile,sound,blocks.probe);
  const fare=booking(ground,city.places,sound,p=>{cancel();move(p);if(p.y&&p.y>24)pitch=-.198;stamp=0});
@@ -169,7 +169,12 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  const bells=ground.pieces.filter(o=>['cone','bell'].includes(o.part.shape??'')&&Math.abs(o.part.x+37.4)<4.5&&Math.abs(o.part.z-74.78)<4);
  const pressBed=ground.pieces.find(o=>Math.abs(o.part.x+46.03)<.07&&Math.abs(o.part.z-25.93)<.05&&Math.abs(o.part.y-1.34)<.05);
  const cinema=city.places.find(p=>p.id==='cine');
- const workshopView=workshop({scene,ground,blocks,sparks,sound,body,crowd,valley,record:(point,parts,count)=>movie.take(point,parts,count,body),commit:c=>room?.change(c),notify:hooks.notify});
+ const heldCivilian=()=>visitors.grasp.person?visitors.grasp:crowd.grasp.person?crowd.grasp:undefined;
+ const walkers={
+   impact(...args:Parameters<typeof crowd.impact>){return args[0].x>350?visitors.impact(...args):crowd.impact(...args)},
+   trace(...args:Parameters<typeof crowd.trace>){return args[0].x>350?visitors.trace(...args):crowd.trace(...args)}
+ };
+ const workshopView=workshop({scene,ground,blocks,sparks,sound,body,crowd:walkers,valley,record:(point,parts,count)=>movie.take(point,parts,count,body),commit:c=>room?.change(c),notify:hooks.notify});
  const gantry=gantries({ground,blocks,body,sound,workshop:workshopView,send:c=>room?.change(c),notify:hooks.notify});
  const here=new T.Vector3(),target=new T.Vector3(),direction=new T.Vector3();
  const framePos=new T.Vector3(),cleanDir=new T.Vector3();
@@ -323,6 +328,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  let view:View='cover';
  let inspect=0,boom=-1,shoulder=1,buoyancy=0;
  const streetInbox=new StreetInbox();
+ visitors.onHit(hit=>room?.change({kind:'crowd',hits:[hit]}),id=>!room||driver.drivingId===id);
  crowd.onHit(hit=>room?.change({kind:'crowd',hits:[hit]}),id=>!room||driver.drivingId===id);
  let third=false,night=false,rain=false;
  let running=false,action=0,opening=0;
@@ -420,7 +426,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    case 'my-special-hair':
     for(let i=2;i<15;i+=3){
      const point=tmp.set(body.x-i*Math.sin(yaw),body.y+1,body.z-i*Math.cos(yaw));
-     crowd.impact(point,3.8,1.28,direction);
+     walkers.impact(point,3.8,1.28,direction);
      sparks.burst(point,'#ebe2ff','wave',.44);
     }
     sound.hit('air',0,.91,.76);return;
@@ -473,7 +479,12 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   sail.dispose();sail=wing(player);scene.add(sail.root);
   local=figure(player,seat,false,blocks.light.sheet);scene.add(local.root);prepareBody(local.root);kit=outfit(local);
  }
- function pose():Pose{return {x:body.x,y:body.y,z:body.z,yaw,pitch,action}}
+ function pose():Pose{
+  const sample:Pose={x:body.x,y:body.y,z:body.z,yaw,pitch,action};
+  const h=room&&(action&16)?heldCivilian()?.carried:undefined;
+  if(h){sample.hold=h;if(!validHold(sample))delete sample.hold}
+  return sample;
+ }
  function resize(){
   const w=Math.max(1,canvas.clientWidth),h=Math.max(1,canvas.clientHeight);
   // Pixel-for-pixel output, including HiDPI and mobile landscape. Change
@@ -493,7 +504,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   flying=false;boost=0;flightAge=0;
   valley.focus(place.x,place.z,place.y);
   ground.recover(body,place);
-  yaw=place.yaw;pitch=place.project&&place.id.startsWith('vega-local-')?.124:place.name==='San Pedro Apóstol'?.31:place.name==='Nuestra Señora de la Encarnación'?.385:place.id.startsWith('vega-local-')?.224:place.id.startsWith('vega-plaza-')?.091:place.id==='maqueta'?-.523:place.id==='estudio'?.005:0;
+  yaw=place.yaw;pitch=place.id.startsWith('vega-barbano-')?(place.id.endsWith('iglesia')?.28:.168):place.project&&place.id.startsWith('vega-local-')?.124:place.name==='San Pedro Apóstol'?.31:place.name==='Nuestra Señora de la Encarnación'?.385:place.id.startsWith('vega-local-')?.224:place.id.startsWith('vega-plaza-')?.091:place.id==='maqueta'?-.523:place.id==='estudio'?.005:0;
   aim.clear();arrows.clear();mouse.clear();travel.reset();journey.snap();range=0;
   jump=0;coyote=0;
   if(started){room?.sendPose(pose());sound.hit('restore',0,.51)}
@@ -601,7 +612,8 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   if(name==='pulse'){
    if(down){if(charge<0&&cooldown<=0)charge=0}
    else if(charge>=0){
-    if(room&&!workshopView.carrying&&duel.punch(camera.position,direction,charge))sound.hit('swoop',0,.85,.85);
+    if(heldCivilian()?.fling(direction,charge))sound.hit('swoop',0,.85,.85);
+    else if(room&&!workshopView.carrying&&duel.punch(camera.position,direction,charge))sound.hit('swoop',0,.85,.85);
     else workshopView.destroy(camera.position,direction,charge);
     charge=-1;flash=.28;cooldown=.19;
    }
@@ -624,8 +636,11 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   if(name==='focus'){third=!third;hooks.notify(third?'Cámara exterior':'Primera persona')}
   if(name==='repair'){workshopView.restore(camera.position,direction);restore=.51}
   if(name==='grab'){
-   if(room&&!workshopView.carrying&&duel.grab(camera.position,direction)){sound.hit('lift',0,.35);stamp=0}
-   else workshopView.carry(camera.position,direction);
+   if(heldCivilian()?.fling()){sound.hit('lift',0,.21)}
+   else if(room&&!workshopView.carrying&&duel.grab(camera.position,direction)){sound.hit('lift',0,.35);stamp=0}
+   else if(!workshopView.carrying&&!duel.holding&&(body.x>350?visitors:crowd).grasp.grab(camera.position,direction)){
+     sound.hit('lift',0,.35);stamp=0;
+   }else workshopView.carry(camera.position,direction);
   }
   if(name==='hello'){
    gesture=1.45;sound.hit('bell');
@@ -661,7 +676,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   stamp=0;
  }
  function cancel(){
-  gunButtons.reset();war?.cancel();driver.release();duel.release();
+  gunButtons.reset();war?.cancel();driver.release();duel.release();heldCivilian()?.fling();
   aim.clear();mouse.clear();arrows.clear();gantry.releaseKeys();
   travel.reset();inspect=0;running=false;jump=0;charge=-1;
   pointer=null;
@@ -740,7 +755,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    try{await getValley()}catch{return false}
   }
   if(room||war||preparing||disposed||view!==entry)return false;
-  cancel();driver.reset();fare.reset();crowd.reset();gantry.reset();trails.reset();gadgets.clear();movie.reset();undress();
+  cancel();driver.reset();fare.reset();crowd.reset();visitors.reset();gantry.reset();trails.reset();gadgets.clear();movie.reset();undress();
   const ids=compatible?data.broken:[];
   valley.sync(ids);
   workshopView.sync({version:ROOM_VERSION,revision:0,bridge:data.bridge,broken:ids.map(String)},true);
@@ -840,7 +855,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  const readButtons=(e:MouseEvent)=>{
   // Pointer events only report the first button down and last button up.
   // Read the second button too when throwing with the grab button held.
-  if(view==='play'&&!war&&e.button===0&&duel.holding&&(e.buttons&2)&&(document.pointerLockElement===canvas||e.target===canvas)){
+  if(view==='play'&&!war&&e.button===0&&(duel.holding||heldCivilian())&&(e.buttons&2)&&(document.pointerLockElement===canvas||e.target===canvas)){
    if(e.type==='mousedown')act('pulse');
    if(e.type==='mouseup')act('pulse',false);
    return;
@@ -959,7 +974,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
 
  function actions(){
   const speed=Math.hypot(body.vx,body.vz);
-  action=(body.grounded?0:1)|(flash>0?2:0)|(restore>0?4:0)|(gesture>0?8:0)|(workshopView.carrying||duel.holding?16:0)|(speed>5?32:0)|(charge>=0?64:0)|(flying?128:0);
+  action=(body.grounded?0:1)|(flash>0?2:0)|(restore>0?4:0)|(gesture>0?8:0)|(workshopView.carrying||duel.holding||heldCivilian()?16:0)|(speed>5?32:0)|(charge>=0?64:0)|(flying?128:0);
  }
  function footstep(x:number,y:number,z:number,angle:number,side:number,intensity:number,local:boolean,volume=0){
   if(y<sea+.03&&waterAt(x,z)){
@@ -1166,7 +1181,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    greeted=true;
    hooks.notify(room&&!driver.driving?'Autos RS · Ven al volante de un coche de tráfico':(touch?'Toca Taller':'Y · Taller')+' · Soy el mecánico de Autos RS');
   }else if(distanceToShop(body)>23)greeted=false;
-  hooks.paint({workshop,court:courtSide?court.status():undefined,hero:room&&!courtSide&&!war&&!driver.driving&&(duel.heldBy||duel.holding||duel.energy<1)?{energy:duel.energy,holding:!!duel.holding,held:!!duel.heldBy}:undefined,perk:!war&&!driver.driving&&!gantry.current&&(perk||mayor)?{id:perk,time:timer,mayor}:undefined,driving:driver.panel(),leader:room?.squad().host,war:war?.panel(),signals:people.length?markers(people,camera):undefined,relief,pose:pose(),place:nearest,range,people,charge,bridge:opening,station:cue(),ticket:fare.ticket(body),crane:gantry.panel(),inspecting:inspect>0,carrying:workshopView.carrying||!!duel.holding,lost:ground.broken.size+valley.damage.size});
+  hooks.paint({workshop,court:courtSide?court.status():undefined,hero:room&&!courtSide&&!war&&!driver.driving&&(duel.heldBy||duel.holding||duel.energy<1)?{energy:duel.energy,holding:!!duel.holding,held:!!duel.heldBy}:undefined,perk:!war&&!driver.driving&&!gantry.current&&(perk||mayor)?{id:perk,time:timer,mayor}:undefined,driving:driver.panel(),leader:room?.squad().host,war:war?.panel(),signals:people.length?markers(people,camera):undefined,relief,pose:pose(),place:nearest,range,people,charge,bridge:opening,station:cue(),ticket:fare.ticket(body),crane:gantry.panel(),inspecting:inspect>0,carrying:workshopView.carrying||!!duel.holding||!!heldCivilian(),lost:ground.broken.size+valley.damage.size});
  }
  function adjust(dt:number){
   if(elapsed<1.8)return;
@@ -1246,7 +1261,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   if(!local.root.visible)sail.root.visible=false;
   if(room)room.sendPose(pose(),now);
   inspect=flying||body.swimming||!body.grounded||charge>=0||gesture>0||restore>0||Math.hypot(body.vx,body.vz)>=.375?0:Math.max(0,inspect-dt);
-  hands.update(dt,elapsed,playing&&!war&&!driver.driving&&!local.root.visible,charge,flash,restore,workshopView.carrying||!!duel.holding,gesture,flying,body.swimming,Math.hypot(body.vx,body.vz),!body.grounded,inspect>0,local.gait(),ground.ascent(body),drizzle.exposure(stance.x,stance.level,stance.z),gantry.hands);
+  hands.update(dt,elapsed,playing&&!war&&!driver.driving&&!local.root.visible,charge,flash,restore,workshopView.carrying||!!duel.holding||!!heldCivilian(),gesture,flying,body.swimming,Math.hypot(body.vx,body.vz),!body.grounded,inspect>0,local.gait(),ground.ascent(body),drizzle.exposure(stance.x,stance.level,stance.z),gantry.hands);
   visit(dt,now);
   athletes.clear();
   for(const person of remote.values())athletes.set(person.seat,person.model);
@@ -1261,7 +1276,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   workshopView.update(dt,elapsed,camera,camera.position,direction);
   workshopView.show(camera.position,direction,playing&&charge>=0,playing&&!war&&!driver.driving&&!gantry.current&&!inspect);
   bridge.update(ground.opening,elapsed,camera.position,body,people);
-  crowd.update(playing||room||view==='cover'?dt:0,elapsed,camera,blocks.sunset.value,blocks.wet.value,!!war);
+  crowd.update(playing||room||view==='cover'?dt:0,elapsed,camera,blocks.sunset.value,blocks.wet.value,!!war,people);
   sparks.update(dt,elapsed);
   const wet=drizzle.update(dt,elapsed,camera,rain,blocks.sunset.value,renderer,body.x>350&&body.y< -2.5);
   blocks.wet.value=wet;
@@ -1280,8 +1295,8 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   commutersView.update(epoch,camera);
   forecourt.update(body,elapsed);
   if(body.x>350)valley.headlights(driver.trafficLights(),body.x,body.z);
-  valley.update(body.x,body.z,elapsed,body.y);
-  visitors.update(epoch,camera);
+  valley.update(body.x,body.z,elapsed,body.y,epoch,people);
+  visitors.update(epoch,camera,people);
   blocks.prepare(camera);
   if(started||warmFrame>0)blocks.reflect(renderer,scene,camera,elapsed,detail);
   const priming=!started&&warmFrame===0;
@@ -1320,7 +1335,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   mix(value){sound.mix(value)},
   action:act,
   look:turn,steer(forward,strafe,at=performance.now()){if(view==='play')travel.thumb(forward,strafe,at)},
-  reset(){if(!room){valley.sync([]);gadgets.clear();undress();driver.reset();movie.reset();trails.reset();gantry.reset();crowd.reset();fare.reset();workshopView.reset();ground.opening=opening=0;move(start);hooks.notify('Distrito restaurado')}},
+  reset(){if(!room){valley.sync([]);gadgets.clear();undress();driver.reset();movie.reset();trails.reset();gantry.reset();crowd.reset();visitors.reset();fare.reset();workshopView.reset();ground.opening=opening=0;move(start);hooks.notify('Distrito restaurado')}},
   move(place){
    fare.reset();
    if(room&&seat>0&&place.id.startsWith('vega-')){
@@ -1354,7 +1369,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
     rain=snapshot.sky?.rain??false;
     hooks.weather?.(night,rain);
    }
-   streetInbox.accept(snapshot.volleys,quiet,crowd.remoteHit);
+   streetInbox.accept(snapshot.volleys,quiet,h=>h.id>=256?visitors.remoteHit(h):crowd.remoteHit(h));
    const changes=quiet||!snapshot.damageUnchanged||snapshot.broken.length!==ground.broken.size+valley.damage.size;
    if(changes){
     valley.sync(snapshot.broken.map(Number),quiet);
@@ -1382,7 +1397,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   dispose(){
    disposed=true;driver.release();leaveShop();cancelAnimationFrame(frame);observer.disconnect();lifetime.abort();
    if(document.pointerLockElement===canvas)document.exitPointerLock();
-   forecourt.dispose();bay?.dispose();visitors.dispose();valley.dispose();driver.dispose();ride.dispose();commutersView.dispose();
+   forecourt.dispose();bay?.dispose();visitors.dispose();valley.dispose();driver.dispose();ride.dispose();commutersView.dispose();trains.dispose();
    court.dispose();kit.dispose();gadgets.dispose();war?.dispose();carsAbove.dispose();crowd.dispose();sound.dispose();movie.dispose();drizzle.dispose();lamps.dispose();soot.dispose();trails.dispose();workshopView.dispose();bridge.dispose();sparks.dispose();blocks.dispose();
    for(const unit of remote.values()){unit.weapon?.dispose();unit.model.dispose();unit.wing.dispose()}
    sail.dispose();

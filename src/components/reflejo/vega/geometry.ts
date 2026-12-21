@@ -1,3 +1,4 @@
+import { entry, walls, landmarks } from './access';
 import { pavingHead, roadFinish, type paving } from './paving';
 import { sidewalk as lane } from './aceras';
 
@@ -36,7 +37,10 @@ export function finish({ atlasSet, wet, sunset, paving: p }: Textures) {
       'varying vec3 vStreetWorld; attribute vec3 surfaceRef; varying vec3 vRegion;\n' +
       s.vertexShader.replace(
         '#include <begin_vertex>',
-        '#include <begin_vertex>\n vRegion=surfaceRef;vStreetWorld=position;',
+        `#include <begin_vertex>
+         vRegion=surfaceRef;vStreetWorld=(modelMatrix*vec4(position,1.)).xyz;
+         // Keep foundation slabs below asphalt even on a change of grade.
+         if(surfaceRef.z==1. && position.y>.008 && position.y<.011) transformed.y-=.025;`,
       );
     s.fragmentShader =
       pigment +
@@ -60,7 +64,8 @@ export function finish({ atlasSet, wet, sunset, paving: p }: Textures) {
    diffuseColor.rgb*=1.-storm*(road*.36+stone*.21);
    if(pattern==17.)totalEmissiveRadiance+=vec3(1.,.62,.23)*(.27+3.*dusk);
    if(pattern==18.){
-    vec2 p=vRegion.xy;
+    if(vStreetWorld.x > -500. && vStreetWorld.x < 350. && abs(vStreetWorld.z) < 1000.) discard;
+    vec2 p=vec2((vStreetWorld.x+vStreetWorld.z*.19)/73.54,(vStreetWorld.z-vStreetWorld.x*.19)/121.71);
     vec2 cell=floor(p);
     vec2 st=fract(p);
     float field=fract(sin(dot(cell,vec2(23.62,74.07)))*1282.71);
@@ -178,6 +183,10 @@ export class Batch {
     }
   }
   build(material: T.Material) {
+    // Tessellate only low, horizontal paving and lane markings. Existing
+    // index offsets are also damage masks. Keep the first child triangle
+    // in the original slot, appending subdivisions after every mask.
+    if (this.uv[2] !== 18) gradePaving(this);
     const g = new T.BufferGeometry();
     g.setAttribute('position', new T.Float32BufferAttribute(this.pts, 3));
     g.setAttribute('color', new T.Float32BufferAttribute(this.tint, 3));
@@ -191,6 +200,47 @@ export class Batch {
 }
 const lime = [0xe7dcca, 0xe3dbc7, 0xf4eadc, 0xe2cbae, 0xebe4d4, 0xe1d1b3, 0xe5ded6, 0xcda997, 0xe2cb9c];
 const tile = [0xb76343, 0xa9563e, 0xb65b39, 0xbd6b49, 0x99533c];
+function gradePaving(b: Batch) {
+  const {pts,tint,uv,ids}=b;
+  const end=ids.length;
+  const length=(a:number,c:number)=>{
+    const dx=pts[a*3]-pts[c*3],dz=pts[a*3+2]-pts[c*3+2];
+    return dx*dx+dz*dz;
+  };
+  const halves=new Map<number,number>();
+  const middle=(a:number,c:number)=>{
+    const key=Math.min(a,c)*0x1000000+Math.max(a,c);
+    const found=halves.get(key);
+    if(found!==undefined)return found;
+    const at=pts.length/3;
+    for(let i=0;i<3;i++){
+      const u=a*3+i,v=c*3+i;
+      pts.push(.5*(pts[u]+pts[v]));
+      tint.push(.5*(tint[u]+tint[v]));
+      uv.push(.5*(uv[u]+uv[v]));
+    }
+    halves.set(key,at);
+    return at;
+  };
+  function split(a:number,c:number,d:number,at:number) {
+    const ac=length(a,c),cd=length(c,d),da=length(d,a);
+    if(Math.max(ac,cd,da)<=36) {
+      ids[at]=a;ids[at+1]=c;ids[at+2]=d;
+      return;
+    }
+    if(cd>ac&&cd>=da){ const prev=a;a=c;c=d;d=prev; }
+    else if(da>ac){ const prev=a;a=d;d=c;c=prev; }
+    const mid=middle(a,c);
+    split(a,mid,d,at);
+    split(mid,c,d,ids.length);
+  }
+  for(let i=0;i<end;i+=3) {
+    const a=ids[i],c=ids[i+1],d=ids[i+2];
+    const y=pts[a*3+1];
+    if(y<.005||y>.089||y!==pts[c*3+1]||y!==pts[d*3+1])continue;
+    if(length(a,c)>36||length(c,d)>36||length(d,a)>36)split(a,c,d,i);
+  }
+}
 export function wallPaint(row: Shell) {
   const industrial = row[1] === 1,
     id = row[4],
@@ -226,13 +276,8 @@ export function building(b: Batch, row: Shell, roofOnly = false) {
     industrial = kind === 1;
   if (!roofOnly) {
     const { col, brick } = wallPaint(row);
-    segments(row, (j, k) => {
-      const x = xy[j * 2] * 0.01,
-        z = xy[j * 2 + 1] * 0.01,
-        u = xy[k * 2] * 0.01,
-        v = xy[k * 2 + 1] * 0.01;
-      b.wall(x, z, u, v, 0, h, col, brick ? 2 : 0, 0.51, 1.08);
-    });
+    segments(row,(j,k)=>walls(row,j,k,(x,z,u,v,base,top)=>
+      b.wall(x,z,u,v,base,top,col,brick ? 2 : 0,0.51,1.08)));
   }
   const roof = industrial ? 0x9a9993 : tile[id % 5];
   const start = b.pts.length / 3;
@@ -266,7 +311,9 @@ export function frontage(rows: Shell[], data: Valley) {
   const result: Front[] = [];
   for (const row of rows)
     for (const [i, p] of row[8]) {
-      const f = { ...edge(row, i, (i + 1) % row[5][0]), shellId: row[4], edgeId: i };
+      if(landmarks.has(row[4]))continue;
+      const door=entry(row);
+      const f = { ...edge(row, i, (i + 1) % row[5][0]), shellId: row[4], edgeId: i, threshold:door?.face===i?door.half:undefined };
       const branch = data.places[p]?.[6];
       if (branch) {
         const shift = (offset: number, w: number): Front => ({
@@ -343,7 +390,7 @@ export function fabric([buildings, lanes]: Block, mat: T.Material, places: Valle
     slices: Slice[] = [],
     trees: number[][] = [];
   for (const shell of buildings) {
-    if (shell[1] >= 4) continue;
+    if (shell[1] >= 4 || landmarks.has(shell[4])) continue;
     apron(b, shell);
     const first = b.ids.length;
     building(b, shell);

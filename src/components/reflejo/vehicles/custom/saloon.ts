@@ -20,11 +20,12 @@ import {
   PI,
 } from './layout';
 
-export function saloon(c: Casting, l: Layout, mobile: boolean) {
+export function saloon(shell: Casting, l: Layout, mobile: boolean, basic: Casting) {
   const { id, dx, eye, dz, B, bottom, belt, head, A, D, W, top } = l;
   const raised = eye - 0.319,
     front = dz + 0.498;
-  c.block([0, bottom + 0.088, 0], [1.359, 0.113, 2.573], ink, 0);
+  const c = basic;
+  shell.block([0, bottom + 0.088, 0], [1.359, 0.113, 2.573], ink, 0);
   c.block([0, raised - 0.182, B - 0.238], [1.485, 0.321, 0.487], seat, 0.059);
   c.block([0, raised - 0.031, B - 0.249], [1.499, 0.082, 0.478], ink, 0.032);
   c.panel(
@@ -109,18 +110,18 @@ export function saloon(c: Casting, l: Layout, mobile: boolean) {
       }
     for (const z of l.coupe ? [dz - 0.334] : [dz - 0.334, Math.max(dz - 1.304, A + 0.243)]) {
       const x = s * dx;
-      c.block([x, eye - 0.432, z], [0.458, 0.642, 0.186], seat, 0.078, [-0.134, 0, 0]);
-      c.block([x, eye - 0.05, z - 0.069], [0.252, 0.203, 0.128], seat, 0.061, [-0.109, 0, 0]);
+      shell.block([x, eye - 0.432, z], [0.458, 0.642, 0.186], seat, 0.078, [-0.134, 0, 0]);
+      shell.block([x, eye - 0.05, z - 0.069], [0.252, 0.203, 0.128], seat, 0.061, [-0.109, 0, 0]);
       if (!mobile)
         for (const side of sides) {
-          c.block(
+          shell.block(
             [x + side * 0.176, eye - 0.453, z + 0.058],
             [0.107, 0.495, 0.149],
             rubber,
             0.049,
             [-0.157, 0, 0],
           );
-          c.line(
+          shell.line(
             [
               [x + side * 0.164, eye - 0.682, z + 0.167],
               [x + side * 0.163, eye - 0.494, z + 0.144],
@@ -130,11 +131,11 @@ export function saloon(c: Casting, l: Layout, mobile: boolean) {
             steel,
             5,
           );
-          c.pipe([x + 0.065 * side, eye - 0.116, z - 0.063], 0.008, 0.111, chrome);
+          shell.pipe([x + 0.065 * side, eye - 0.116, z - 0.063], 0.008, 0.111, chrome);
         }
     }
-    c.block([s * dx, eye - 0.674, dz - 0.062], [0.462, 0.151, 0.428], seat, 0.048);
-    c.block([s * (W - 0.201), bottom + 0.196, -0.716], [0.121, 0.311, 1.304], ink, 0.02);
+    shell.block([s * dx, eye - 0.674, dz - 0.062], [0.462, 0.151, 0.428], seat, 0.048);
+    shell.block([s * (W - 0.201), bottom + 0.196, -0.716], [0.121, 0.311, 1.304], ink, 0.02);
   }
   c.block([0, raised - 0.041, front - 0.033], [0.281, 0.141, 0.041], ink, 0.012);
   c.block([0, raised - 0.041, front - 0.056], [0.246, 0.112, 0.006], '#1b3853', 0);
@@ -149,10 +150,10 @@ export function saloon(c: Casting, l: Layout, mobile: boolean) {
     dial,
     3,
   );
-  c.block([0, eye - 0.556, dz + 0.094], [0.258, 0.263, 0.69], seat, 0.035);
-  c.block([0, eye + 0.051, D + 0.059], [0.266, 0.073, 0.043], seat, 0.017);
-  c.block([0, eye + 0.051, D + 0.034], [0.245, 0.054, 0.008], '#00ff55', 0.003);
-  c.line(
+  shell.block([0, eye - 0.556, dz + 0.094], [0.258, 0.263, 0.69], seat, 0.035);
+  shell.block([0, eye + 0.051, D + 0.059], [0.266, 0.073, 0.043], seat, 0.017);
+  shell.block([0, eye + 0.051, D + 0.034], [0.245, 0.054, 0.008], '#00ff55', 0.003);
+  shell.line(
     [
       [0, eye + 0.072, D + 0.078],
       [0, head(D, 0)[1] - 0.024, D - 0.028],
@@ -161,8 +162,8 @@ export function saloon(c: Casting, l: Layout, mobile: boolean) {
     ink,
     1,
   );
-  c.block([0, belt - 0.237, A + 0.141], [1.342, 0.337, 0.216], ink, 0.012);
-  c.block([0, belt - 0.079, A + 0.084], [1.277, 0.044, 0.274], seat, 0.009);
+  shell.block([0, belt - 0.237, A + 0.141], [1.342, 0.337, 0.216], ink, 0.012);
+  shell.block([0, belt - 0.079, A + 0.084], [1.277, 0.044, 0.274], seat, 0.009);
   const person = new Casting();
   const hair = ['#382821', '#181818', '#4a3326', '#6d5443', '#241c1a'][id];
   const skin = ['#bd7e57', '#9b5942', '#e1b594', '#d29c71', '#7b4937'][id];

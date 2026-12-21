@@ -97,7 +97,14 @@ export function roadTraffic(
     return u && !u.claimed ? u.pos : undefined;
   }
   let last = -Infinity;
+  let driver: number | undefined,
+    rpm = 0;
+  function cockpit(id?: number, revs = 0) {
+    driver = id;
+    rpm = revs;
+  }
   function reset() {
+    cockpit();
     last = -Infinity;
     for (const u of units) {
       Object.assign(u, empty());
@@ -129,8 +136,7 @@ export function roadTraffic(
   function obstruction(u: Unit, piece: Piece) {
     const e = piece.matrix.elements;
     const other = byId.get(piece.id);
-    if (piece === u.piece || piece.dead || (other && !other.claimed && u.bus !== other.bus))
-      return Infinity;
+    if (piece === u.piece || piece.dead || (other && !other.claimed && u.bus !== other.bus)) return Infinity;
     const p = other?.pos ?? {
       x: e[12],
       z: e[14],
@@ -199,8 +205,8 @@ export function roadTraffic(
       if (!group.visible) continue;
       const brake = !!(p.lights & 10),
         headlamps = p.lights & 1 ? 1 : night;
-      if (bus)
-        busView.motion(index, spin, door, -p.steer * 0.725, brake, headlamps, p.speed, p.damage ?? 0);
+      const damage = Math.max(p.damage ?? 0, piece.handDamage ?? 0);
+      if (bus) busView.motion(index, spin, door, -p.steer * 0.725, brake, headlamps, p.speed, damage);
       else {
         if (!u.rig) {
           u.rig = customCar(u.model, mobile, probe);
@@ -210,12 +216,24 @@ export function roadTraffic(
           u.rig.tune(decodeStyle(p.tuning, u.model));
           u.finish = p.tuning ?? '';
         }
-        u.rig.update(spin, p.steer, p.lights | (night > 0.55 ? 1 : 0), p.damage ?? 0, !u.claimed, door, d);
+        u.rig.update(
+          spin,
+          p.steer,
+          p.lights | (night > 0.55 ? 1 : 0),
+          damage,
+          !u.claimed,
+          door,
+          d,
+          p.speed,
+          p.id === driver,
+          rpm,
+        );
       }
     }
   }
   reset();
   return {
+    cockpit,
     motion,
     pose,
     advance,

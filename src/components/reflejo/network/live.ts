@@ -155,6 +155,7 @@ export function liveRoom(initial: RoomReply, room: SavedRoom, handlers: RoomHand
       return peers.length ? 650 : 1350;
     }
     if (!viaHttp()) return 1350;
+    if (pose.hold || peers.some(p => p.online && p.pose.hold)) return 250;
     const idle = performance.now() - Math.max(lastRemote, lastMotion);
     return idle < 1400 ? 190 : idle < 8000 ? 350 : idle < 45000 ? 720 : 1350;
   }
@@ -193,7 +194,9 @@ export function liveRoom(initial: RoomReply, room: SavedRoom, handlers: RoomHand
     const now = lastSent = performance.now();
     const start = Date.now();
     const changed = moved(pose, delivered) || fresh;
-    const sendPose = heartbeat || ((changed || settle) && (viaHttp() || now - lastPose > 2400));
+    const sendPose = heartbeat || pose.hold?.id !== delivered.hold?.id ||
+      (pose.hold ? (changed || now - lastPose > 380) && (viaHttp() || now - lastPose > 1100)
+        : (changed || settle) && (viaHttp() || now - lastPose > 2400));
     const refreshing = refreshWorld;
     const input: Sync = {
       action: 'sync', id, connection, revision: refreshing ? 0x7fffffff : revision, frame: ++frame,
@@ -296,7 +299,7 @@ export function liveRoom(initial: RoomReply, room: SavedRoom, handlers: RoomHand
     rememberRoom(room);
     void exchange({
       action: 'pause', id, connection, frame: ++frame,
-      pose: { ...pose, action: 0 }, avatar, command,
+      pose: { ...pose, action: 0, hold: undefined }, avatar, command,
       drive: fleet.request(history.time(performance.now()), performance.now(), true, 'pause'),
     }, token).catch(() => undefined);
   }
@@ -364,7 +367,8 @@ export function liveRoom(initial: RoomReply, room: SavedRoom, handlers: RoomHand
       if (!validPose(next)) return;
       const tick = performance.now();
       const now = timestamp !== undefined && timestamp <= tick && timestamp > tick - 300 ? timestamp : tick;
-      const tapped = next.action !== pose.action;
+      const attachment = next.hold?.id !== pose.hold?.id;
+      const tapped = next.action !== pose.action || attachment;
       if (moved(next, pose)) {
         pose = next;
         fresh = true;
@@ -372,7 +376,7 @@ export function liveRoom(initial: RoomReply, room: SavedRoom, handlers: RoomHand
       }
       history.record(pose, now);
       direct.broadcast(pose, revision, history.time(now), tapped, fleet.local);
-      if (viaHttp() && (fresh || settle)) schedule(0);
+      if (attachment || (viaHttp() && (fresh || settle))) schedule(0);
     },
     sendAvatar(value) {
       if (stopped) return;

@@ -2,28 +2,29 @@ import type {Ground,Body,Piece} from './ground';
 import type {instrument} from './sound';
 import type {structures} from './materials';
 import {tunnelLevel as service} from './geography';
-import {lines,subwayCar} from './metro-tags';
+import {lines,subwayCar,timetable,visitMs,dwell,run,turnback} from './metro-tags';
+import {boreFixtures,railLights} from './railway';
+import type {Scene} from 'three';
 
-const dwell=8,run=9,leg=run+dwell;
 const smooth=(t:number)=>t*t*(3-2*t);
 const clamp=(t:number)=>Math.max(0,Math.min(1,t));
-const stops=[-44,0,44,0,-44];
 
 // Absolute time, so joining a room or missing a frame never restarts a train.
 export function departure(epochMs:number,index:number){
  const line=lines[index];
- const period=leg*4000;
- const phase=((epochMs+line.delay*1000)%period+period)%period*.001;
- const n=Math.floor(phase/leg),t=phase-n*leg;
- const u=clamp((t-dwell)/run);
- const x=line.direction*(stops[n]+(stops[n+1]-stops[n])*smooth(u));
+ const leg=visitMs*.001,t=timetable(epochMs,index).age*.001;
+ const returning=t>leg-run;
+ const direction=line.direction*(t<leg*.5?1:-1);
+ const u=clamp((returning?leg-t:t-dwell)/run);
+ const x=direction*turnback*smooth(u);
  const open=smooth(clamp(Math.min(t-.38,dwell-.48-t)/1.07));
- const stage=t<.38?0:t<dwell-1.55?1:t<dwell?2:3;
- return {x,open,stage};
+ const stage=t<.38?0:t<dwell-1.55?1:t<dwell?2:t<dwell+run?3:returning?5:4;
+ return {x,open,stage,heading:line.direction};
 }
 
 type Moving={piece:Piece;leaf:number};
-export function metro(ground:Ground,blocks:Pick<ReturnType<typeof structures>,'update'>,sound:Pick<ReturnType<typeof instrument>,'emit'>){
+export function metro(ground:Ground,blocks:Pick<ReturnType<typeof structures>,'update'>,sound:Pick<ReturnType<typeof instrument>,'emit'>,scene?:Scene){
+ const remove=boreFixtures(ground),lamps=scene&&railLights(scene,ground);
  const tracks=lines.map((line,index)=>{
   const pieces:Moving[]=[];
   for(const piece of ground.pieces){
@@ -35,20 +36,29 @@ export function metro(ground:Ground,blocks:Pick<ReturnType<typeof structures>,'u
  const source={x:0,y:service+1.85,z:0};
  let below=false;
  return {
+  dispose(){remove();lamps?.dispose()},
   update(epochMs:number,body:Body){
    if(!Number.isFinite(epochMs))return;
    const continuing=below;
    below=body.y<=-.11;
+   if(lamps){
+    lamps.root.visible=below;
+    if(below)lamps.boards(epochMs);
+   }
    for(const train of tracks){
     const {line,index,pieces}=train;
     if(!pieces.length)continue;
-    const {x,open,stage}=departure(epochMs,index);
+    const {x,open,stage,heading}=departure(epochMs,index);
+    if(below)lamps?.update(index,x,heading,stage,body);
     const distance=Math.abs(body.z-line.z);
     const shift=x-train.x;
     const closing=open<train.open;
     // The underground shell completely occludes the platform above ground.
     // Rejoin the current schedule on the first frame descending the stairs.
     if(!below&&train.stage>=0)continue;
+    if(continuing&&distance<21&&body.y< -4.7&&stage===5&&Math.abs(x)<=99&&Math.abs(train.x)>99){
+     source.x=Math.sign(x)*73;source.z=line.z;sound.emit('train',source,.72,.81);
+    }
     if(continuing&&stage!==train.stage&&train.stage>=0&&distance<21&&body.y< -4.7&&Math.abs(body.x-x)<46){
      source.x=x+Math.min(24,Math.max(-24,body.x-x));source.z=line.z;
      if(stage===1||stage===2)sound.emit('door',source,.64,index?.8:.88);

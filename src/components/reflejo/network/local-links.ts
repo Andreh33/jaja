@@ -115,9 +115,9 @@ export class LocalLinks {
           this.combat?.(link.id, sample);
           return;
         }
-        if (!Array.isArray(sample) || (sample.length !== 9 && sample.length !== 17 && sample.length !== 18 && sample.length !== 19)) return;
+        if (!Array.isArray(sample) || (sample.length !== 9 && sample.length !== 10 && sample.length !== 17 && sample.length !== 18 && sample.length !== 19)) return;
         const [sequence, revision, stamp, x, y, z, yaw, pitch, action] = sample;
-        const pose = { x, y, z, yaw, pitch, action };
+        const pose: Pose = { x, y, z, yaw, pitch, action, ...(sample.length === 10 ? {hold:sample[9]} : {}) };
         if (!Number.isInteger(stamp) || stamp < 0 || stamp > 2147483647 || !Number.isSafeInteger(sequence) || sequence <= link.received ||
             !Number.isSafeInteger(revision) || revision < 0 || !validPose(pose)) return;
         let car: VehiclePose | undefined;
@@ -208,6 +208,7 @@ export class LocalLinks {
       try {
         channel.send(JSON.stringify([
           ++link.sent, revision, stamp, pose.x, pose.y, pose.z, pose.yaw, pose.pitch, pose.action,
+          ...(!car && pose.hold ? [pose.hold] : []),
           ...(car ? [car.id, car.x, car.y, car.z, car.yaw, car.speed, car.steer, car.lights] : []),
           ...(car?.tuning ? [car.damage??0,car.tuning] : car?.damage === undefined ? [] : [car.damage]),
         ]));

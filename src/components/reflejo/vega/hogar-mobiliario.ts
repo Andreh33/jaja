@@ -169,7 +169,7 @@ export function furnish(
     // every client. Keep all fragments inside the old footprint, at rest.
     let noise = seed;
     const rand = () => (noise = (Math.imul(noise, 1664525) + 1013904223) >>> 0) / 4294967296;
-    const soft = style === 'sofa' || style === 'bed';
+    const soft = style === 'sofa' || style === 'bed' || style === 'loveseat' || style === 'single';
     const metal = style === 'rack' || style === 'goods' || style === 'workshop';
     const n = max(3, min(mobile ? 6 : 11, Math.ceil(w * d * 7)));
     for (let i = 0; i < n; i++) {
@@ -235,17 +235,52 @@ export function furnish(
     }
   }
   switch (style) {
+    case 'bath':
+    case 'wash': {
+      const rear = -front + 0.09;
+      const glaze = seed % 2 ? 0xb9c9bc : 0xb0c3c6;
+      body(0, 0, rear - 0.045, w, f.h, 0.09, glaze, tile);
+      if (style === 'bath') {
+        for (const sign of signs) body(sign * (w * 0.5 - 0.045), 0, 0.045, 0.09, f.h, d - 0.09, glaze, tile);
+        body(0.57, 0, front - 0.045, 0.54, f.h, 0.09, glaze, tile);
+        body(0, 0.001, 0, w - 0.18, 0.012, d - 0.18, 0xc0ad96, stone);
+        body(0.285, 0, front - 0.045, 0.034, f.h, 0.113, wood);
+      }
+      // Recessed mirror, basin and warm oak vanity.
+      body(-0.39, 0.012, rear + 0.258, 0.73, 0.75, 0.516, wood, oak, 0.016);
+      body(-0.39, 0.762, rear + 0.269, 0.764, 0.06, 0.538, porcelain, stone, 0.022);
+      body(-0.39, 0.822, rear + 0.291, 0.508, 0.081, 0.346, 0xeceae1, stone, 0.064);
+      body(-0.39, 0.902, rear + 0.291, 0.431, 0.003, 0.271, 0x939d98, stone, 0.061);
+      round(-0.39, 0.822, rear + 0.079, 0.221, 0.018, 0.018, steel);
+      body(-0.39, 1.017, rear + 0.15, 0.032, 0.029, 0.15, steel, iron, 0.009);
+      body(-0.39, 1.133, rear + 0.022, 0.66, 0.784, 0.044, wood, oak, 0.013);
+      stripe(-0.39, 1.165, rear + 0.045, 0.606, 0.72, 0x99aeb4, iron);
+      stripe(-0.39, 0.43, rear + 0.517, 0.694, 0.018, dark);
+      // The concealed cistern and bowl leave a clear route to the doorway.
+      body(0.388, 0.012, rear + 0.106, 0.435, 0.8, 0.212, porcelain, stone, 0.04);
+      round(0.388, 0.012, rear + 0.422, 0.355, 0.133, 0.227, porcelain, stone);
+      body(0.388, 0.366, rear + 0.41, 0.414, 0.075, 0.49, 0xeee7db, stone, 0.11);
+      if (!mobile) {
+        body(0.388, 0.812, rear + 0.097, 0.095, 0.011, 0.046, steel, iron, 0.011);
+        body(-0.668, 0.822, rear + 0.2, 0.087, 0.134, 0.09, paint, stone, 0.023);
+        body(-0.668, 0.956, rear + 0.2, 0.038, 0.045, 0.038, steel, iron);
+        stripe(-0.39, 1.889, rear + 0.046, 0.58, 0.018, 0xf3e7d6, brass);
+      }
+      break;
+    }
+    case 'loveseat':
     case 'sofa': {
+      const seat = (w - 0.46) * 0.5;
       legs(w - 0.29, d - 0.21, 0.136);
       body(0, 0.132, 0, w - 0.06, 0.183, d - 0.06, fabric, textile, 0.044);
       body(0, 0.276, -0.317, w - 0.24, 0.57, 0.204, fabric, textile, 0.043);
       for (const i of signs) {
         body(i * (w / 2 - 0.121), 0.19, 0.014, 0.174, 0.47, 0.843, fabric, textile, 0.047);
-        body(0.456 * i, 0.295, 0.088, 0.891, 0.178, 0.678, fabric, textile, 0.06);
-        body(0.456 * i, 0.47, -0.201, 0.89, 0.394, 0.169, fabric, textile, 0.046);
+        body((seat * 0.5 + 0.006) * i, 0.295, 0.088, seat - 0.009, 0.178, 0.678, fabric, textile, 0.06);
+        body((seat * 0.5 + 0.006) * i, 0.47, -0.201, seat - 0.01, 0.394, 0.169, fabric, textile, 0.046);
         if (!mobile)
           body(
-            0.673 * i,
+            seat * 0.746 * i,
             0.458,
             -0.007,
             0.337,
@@ -257,6 +292,16 @@ export function furnish(
             i * 0.19,
           );
       }
+      break;
+    }
+    case 'single': {
+      legs(w - 0.21, d - 0.18, 0.154);
+      body(0, 0.134, 0, w, 0.162, d, wood);
+      body(-0.96, 0.122, 0, 0.088, 0.82, d, wood);
+      body(0.024, 0.286, 0, w - 0.11, 0.231, d - 0.08, porcelain, textile, 0.044);
+      body(0.322, 0.51, 0, 1.31, 0.074, d - 0.054, fabric, textile, 0.044);
+      body(-0.244, 0.58, 0, 0.19, 0.031, d - 0.052, 0xc4b698, textile, 0.016);
+      body(-0.66, 0.51, 0, 0.396, 0.138, 0.72, 0xf2e5d0, textile, 0.072);
       break;
     }
     case 'bed': {

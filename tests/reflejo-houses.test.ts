@@ -124,9 +124,9 @@ test('Unsupported walls fail progressively and a roof falls towards its missing 
 test('Breach is passable, remains in sync through unload and restore, roof removes floor and debris survives', () => {
   const a = house(),
     b = house();
-  const point = new Vector3(1000, 1.3, 200),
+  const point = new Vector3(998.1, 1.3, 200),
     direction = new Vector3(0, 0, 1),
-    from = new Vector3(1000, 1.3, 194);
+    from = new Vector3(998.1, 1.3, 194);
   try {
     const roof = new Vector3(1000, 12, 204),
       down = new Vector3(0, -1, 0);
@@ -138,8 +138,8 @@ test('Breach is passable, remains in sync through unload and restore, roof remov
     b.scene.sync(new Set(hit), true);
     for (const client of [a, b]) {
       assert.ok(client.ground.ray(from, direction, 30).length > 14);
-      assert.ok(client.ground.safe(bodyAt(1000, 200)));
-      const walker = bodyAt(1000, 199);
+      assert.ok(client.ground.safe(bodyAt(998.1, 200)));
+      const walker = bodyAt(998.1, 199);
       walker.vz = 4;
       client.ground.advance(walker, 0.58);
       assert.ok(walker.z > 201);
@@ -149,7 +149,7 @@ test('Breach is passable, remains in sync through unload and restore, roof remov
       assert.equal(client.root.children.length, 0);
       client.fixtures.focus(1000, 200);
       client.scene.mount(tile);
-      assert.ok(client.ground.safe(bodyAt(1000, 200)));
+      assert.ok(client.ground.safe(bodyAt(998.1, 200)));
     }
     const whole = new Set(plan.base.map((c) => c.key));
     const pulses: number[] = [];
@@ -175,7 +175,8 @@ test('Breach is passable, remains in sync through unload and restore, roof remov
     assert.deepEqual(new Set(a.scene.restore(from, direction)), whole);
     assert.equal(a.root.children.length, 0);
     assert.equal(a.masks.has(0), false);
-    assert.equal(a.ground.safe(bodyAt(1000, 200)), false);
+    assert.equal(a.ground.safe(bodyAt(998.1, 200)), false);
+    assert.ok(a.ground.safe(bodyAt(1000,200)), "The street door stays open on repair");
   } finally {
     a.dispose();
     b.dispose();

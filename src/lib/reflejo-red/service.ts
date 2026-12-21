@@ -1,4 +1,4 @@
-import { HIT_LIFETIME, MAX_VOLLEYS, type Volley } from '../../components/reflejo/network/street';
+import { HIT_LIFETIME, HOLD_LIFETIME, MAX_VOLLEYS, type Volley } from '../../components/reflejo/network/street';
 import type { Client, InStatement, Row } from '@libsql/client';
 import { createHash, createHmac, randomBytes } from 'node:crypto';
 import type { Avatar, Pose } from '../../components/reflejo/network/types';
@@ -107,7 +107,7 @@ function enter(
 function recover(input: Extract<Input, { action: 'resume' }>, user: Participant): InStatement {
   const { id, now, credential, connection, network } = user;
   return {
-    sql: `UPDATE reflejo_seats SET connection=?, seen=?, network=?, pose=json_remove(pose,'$.trace','$.turns','$.played'), frame=0, rtc=?, paused=0, signals='{}', signaled=0
+    sql: `UPDATE reflejo_seats SET connection=?, seen=?, network=?, pose=json_remove(pose,'$.trace','$.turns','$.played','$.hold','$.heldAt'), frame=0, rtc=?, paused=0, signals='{}', signaled=0
       WHERE room=? AND credential=? AND connection=? AND seen>?
       AND EXISTS(SELECT 1 FROM reflejo_rooms WHERE id=? AND expires>? AND version=?)`,
     args: [connection, now, network, input.rtc, id, credential, input.previous, now - ROOM_GRACE_MS, id, now, user.version],
@@ -242,6 +242,8 @@ function update(input: Sync, user: Participant, pause = false): InStatement[] {
   const pose = input.pose || input.squad?.events || input.turns ? JSON.stringify({
     turns: input.turns, played: input.turns ? now : undefined,
     ...input.pose, trace: input.pose ? input.trace ?? null : undefined, actions: input.squad?.events,
+    hold: input.pose ? input.pose.hold ?? null : undefined,
+    heldAt: input.pose ? input.pose.hold ? now : null : undefined,
   }) : null;
   const avatar = input.avatar ? JSON.stringify(input.avatar) : null;
   // A read of an idle world does not rewrite any rows until a heartbeat is due.
@@ -294,7 +296,8 @@ function snapshot(user: Participant, knownRevision: number): InStatement[] {
 
 function asPeer(row: Row, user: Participant): Peer {
   const direct = !!row.direct;
-  const { trace, turns, played, ...pose } = JSON.parse(String(row.pose)) as Pose & { trace?: Trace; turns?: Peer['turns']; played?:number };
+  const { trace, turns, played, heldAt, ...pose } = JSON.parse(String(row.pose)) as Pose & { trace?: Trace; turns?: Peer['turns']; played?:number; heldAt?:number };
+  if (pose.hold && (row.self || row.paused || heldAt === undefined || user.now - heldAt >= HOLD_LIFETIME)) delete pose.hold;
   const signal: Signal | undefined = row.signal ? JSON.parse(String(row.signal)) : undefined;
   return {
     id: String(row.player), connection: String(row.connection), seat: Number(row.seat),

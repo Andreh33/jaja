@@ -1,0 +1,408 @@
+.flight {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  overflow: hidden;
+  background: linear-gradient(
+    180deg,
+    #121d33,
+    #394960 14%,
+    #b2625a 34%,
+    #f99350 55%,
+    #feb155 63%,
+    #532f40 78%,
+    #08141d
+  );
+  color: #fff5da;
+  isolation: isolate;
+}
+.flight::after {
+  content: '';
+  inset: 0;
+  position: absolute;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 75% 74% at 63% 45%, transparent 34%, #0d162421 68%, #06121fa8 100%),
+    linear-gradient(0deg, #050e18 0%, #05131e27 23%, transparent 51%);
+}
+.art {
+  position: absolute;
+  width: max(107%, 179cqh);
+  height: max(100%, 37cqw);
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+  overflow: hidden;
+  animation: drift 18s cubic-bezier(0.39, 0.27, 0.25, 1) alternate infinite;
+  transform-origin: 58% 64%;
+}
+.sun {
+  position: absolute;
+  left: 62%;
+  top: 52%;
+  width: min(14.1%, 26cqh);
+  aspect-ratio: 1;
+  border-radius: 100%;
+  translate: -50% -50%;
+  background: linear-gradient(#fffada 13%, #ffea93 54%, #ffa145 87%);
+  box-shadow:
+    0 0 3cqh #ffd1689c,
+    0 0 11cqh #ff9a45c7;
+  animation: dawn 16s ease-in-out alternate infinite;
+}
+.sun::after {
+  content: '';
+  position: absolute;
+  inset: -170%;
+  border-radius: 100%;
+  background: radial-gradient(closest-side, #ffcd5c7d, #ff88445c 41%, #ff85391a 72%, transparent);
+}
+.mist {
+  position: absolute;
+  inset: 0;
+  opacity: 0.8;
+  background:
+    radial-gradient(ellipse 26% 1.2% at 61% 45%, #ffc58695, transparent),
+    radial-gradient(ellipse 26% 1.5% at 73% 48%, #ffb96da6, transparent),
+    radial-gradient(ellipse 31% 1% at 90% 30%, #ee825b7a, transparent),
+    radial-gradient(ellipse 34% 0.6% at 31% 43%, #e6845b6b, transparent),
+    radial-gradient(ellipse 26% 0.28% at 28% 42%, #eda56957, transparent),
+    radial-gradient(ellipse 24% 0.34% at 63% 46%, #fcd282ac, transparent),
+    radial-gradient(ellipse 28% 1.42% at 35% 36%, #944d526e, transparent);
+  margin: 0 -16%;
+  animation: mist 25s ease-in-out alternate infinite;
+}
+.distant {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(118deg, transparent 58%, #ffd9860f 61%, transparent 63%),
+    linear-gradient(130deg, transparent 61%, #ffd98615 62%, transparent 65%);
+}
+.river {
+  position: absolute;
+  inset: 62.6% 0 0;
+  background: radial-gradient(ellipse 20% 140% at 62% -13%, #ffe790, #e67b4a 45%, #8d4a4b 78%, #402637);
+}
+.horizon {
+  position: absolute;
+  inset: 0;
+  background: url('/district/reflejo/guadiana.svg') center/100% 100% no-repeat;
+}
+.reflection {
+  position: absolute;
+  z-index: 1;
+  left: 62%;
+  top: 70.5%;
+  width: 19%;
+  height: 28%;
+  translate: -50%;
+  opacity: 0.94;
+  mix-blend-mode: screen;
+  mask-image: radial-gradient(ellipse 50% 56% at 50% 0%, black 24%, transparent);
+}
+.reflection::before,
+.reflection::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform-origin: 50% 0;
+  background: repeating-linear-gradient(
+    179deg,
+    transparent 0 5px,
+    #ffe5a382 5px 6px,
+    transparent 7px 15px,
+    #ffd28291 16px 18px,
+    transparent 19px 23px,
+    #ffb059 23px 24px
+  );
+  animation: ripples 6s ease-in-out infinite alternate;
+}
+.reflection::after {
+  rotate: 6deg;
+  animation-delay: -4s;
+}
+.rail {
+  position: absolute;
+  left: 0;
+  top: 59.485%;
+  width: 23.33%;
+  height: 2.61%;
+  animation: journey 17s -6s linear infinite;
+}
+.rail svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.rail::after {
+  content: '';
+  position: absolute;
+  right: -4%;
+  top: 12%;
+  width: 8%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(#fff1bb, #ffaf377e 18%, transparent 64%);
+}
+.birds {
+  position: absolute;
+  left: 60%;
+  top: 27%;
+  width: 14%;
+  height: 12%;
+  animation: flock 26s linear -6s infinite;
+}
+.birds i {
+  display: block;
+  position: absolute;
+  left: 35%;
+  width: min(1.33cqw, 26px);
+  aspect-ratio: 2.9;
+  rotate: 7deg;
+}
+.birds i::before,
+.birds i::after {
+  content: '';
+  position: absolute;
+  inset: 0 50% 0 0;
+  border-top: 2px solid #271f2d;
+  border-radius: 0 100% 0 0;
+  transform-origin: 100% 100%;
+  animation: wing 1.42s alternate ease-in-out infinite;
+}
+.birds i::after {
+  left: 50%;
+  right: 0;
+  transform-origin: 0 100%;
+  border-radius: 100% 0 0 0;
+}
+.birds i:nth-child(2) {
+  left: 14%;
+  top: 29%;
+  scale: 0.71;
+  rotate: 12deg;
+}
+.birds i:nth-child(3) {
+  left: 58%;
+  top: 16%;
+  scale: 0.97;
+  rotate: -15deg;
+}
+.birds i:nth-child(4) {
+  left: 47%;
+  top: 49%;
+  scale: 0.61;
+  rotate: -1deg;
+}
+.birds i:nth-child(5) {
+  left: 55%;
+  top: 70%;
+  scale: 0.82;
+  rotate: -5deg;
+}
+.birds i:nth-child(6) {
+  left: 71%;
+  top: 52%;
+  scale: 0.53;
+  rotate: 14deg;
+}
+.birds i:nth-child(even)::before,
+.birds i:nth-child(even)::after {
+  animation-delay: -1s;
+}
+.birds i:nth-child(3n)::before,
+.birds i:nth-child(3n)::after {
+  animation-delay: -1.6s;
+}
+.reeds {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 41% 32% at 0% 100%, #051620, transparent),
+    radial-gradient(ellipse 28% 31% at 100% 100%, #061320, transparent);
+}
+.identity {
+  position: absolute;
+  z-index: 1;
+  left: max(8cqw, var(--safe-l));
+  top: 12%;
+  color: #fff8e4;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(13px, 2.1cqh, 29px);
+  animation: focus 0.78s cubic-bezier(0.16, 0.84, 0.35, 1) both;
+}
+.label {
+  display: flex;
+  align-items: center;
+  gap: clamp(10px, 1.15cqw, 22px);
+  font:
+    590 clamp(11px, 1.04cqw, 19px) / 1 var(--font-geist-mono),
+    monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.166em;
+}
+.label svg {
+  color: #ffd17a;
+  width: clamp(28px, 2.85cqw, 52px);
+  height: auto;
+}
+.word {
+  width: min(38cqw,65cqh);
+  color:#fff5da;
+  filter:drop-shadow(0 3px 14px #45161428);
+}
+.status {
+  position: absolute;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: clamp(8px, 2cqh, 28px) 20px;
+  align-items: baseline;
+  left: max(8cqw, var(--safe-l));
+  right: max(8cqw, var(--safe-r));
+  bottom: max(7.5cqh, var(--safe-b) + 10px);
+}
+.status > span {
+  font:
+    540 clamp(10px, 0.88cqw, 17px) / 1.35 var(--font-geist-mono),
+    monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+}
+.status strong {
+  color: #ffdf9a;
+  font:
+    540 min(7cqw, 10cqh) / 0.92 var(--font-geist),
+    sans-serif;
+  letter-spacing: -0.066em;
+  font-variant-numeric: tabular-nums;
+}
+.status strong i {
+  display: inline-block;
+  vertical-align: top;
+  font:
+    545 0.397em/1.2 var(--font-geist),
+    sans-serif;
+  margin-left: 0.17em;
+}
+.status progress {
+  grid-column: 1/-1;
+  appearance: none;
+  width: 100%;
+  height: 3px;
+  border: 0;
+  background: #ffe5cb35;
+  color: #ffda8b;
+}
+.status progress::-webkit-progress-bar {
+  background: transparent;
+}
+.status progress::-webkit-progress-value {
+  background: linear-gradient(90deg, #d79159, #ffda8b 94%, #fff6d8);
+  transition: width 0.34s cubic-bezier(0.21, 0.57, 0.53, 1);
+}
+.status progress::-moz-progress-bar {
+  background: #ffda8b;
+}
+@container glass (max-aspect-ratio: 1/1) {
+  .art {
+    left: 15%;
+  }
+  .identity {
+    top: 19%;
+  }
+  .word {
+    width: 80cqw;
+  }
+  .label {
+    font-size: clamp(10px, 2cqw, 15px);
+  }
+  .status strong {
+    font-size: 12cqw;
+  }
+  .status > span {
+    letter-spacing: 0.06em;
+  }
+}
+@container glass (max-height:490px) {
+  .identity {
+    top: 10%;
+    gap: 8px;
+  }
+  .word {
+    width:min(37cqw,74cqh);
+  }
+  .label {
+    font-size: 10px;
+  }
+  .label svg {
+    width: 24px;
+  }
+  .status {
+    bottom: max(6.7cqh, var(--safe-b) + 9px);
+  }
+}
+@keyframes focus {
+  from {
+    transform: translateY(3.5cqh);
+    opacity: 0;
+  }
+}
+@keyframes drift {
+  from {
+    transform: scale(1.045) translateX(0.77%);
+  }
+  to {
+    transform: scale(1) translateX(-0.82%);
+  }
+}
+@keyframes dawn {
+  from {
+    translate: -50% -44%;
+  }
+  to {
+    translate: -50% -66%;
+  }
+}
+@keyframes mist {
+  from {
+    translate: -6% 0;
+  }
+  to {
+    translate: 5% -1%;
+  }
+}
+@keyframes ripples {
+  from {
+    transform: scale(0.88, 0.9) translateY(-4px);
+  }
+  to {
+    transform: scale(1.15, 1.17) translateY(3px);
+  }
+}
+@keyframes journey {
+  from {
+    transform: translateX(-104%);
+  }
+  to {
+    transform: translateX(434%);
+  }
+}
+@keyframes flock {
+  from {
+    transform: translate(-140%, 64%);
+  }
+  to {
+    transform: translate(260%, -95%);
+  }
+}
+@keyframes wing {
+  from {
+    transform: scaleY(0.75) rotate(-23deg);
+  }
+  to {
+    transform: scaleY(1.46) rotate(7deg);
+  }
+}

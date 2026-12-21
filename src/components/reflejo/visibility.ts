@@ -170,8 +170,8 @@ export function sightLines(compact:boolean){
    const key='rail/'+rail.line;
    let lot=cells.get(key);
    if(!lot){
-    lot={x:0,y:-9,z:p.z,radius:76,reach:far,slots:[],active:true,shadow:!compact,
-     bounds:{west:-76,east:76,low:-11,high:-7,north:p.z-3,south:p.z+3}};
+    lot={x:0,y:-9,z:p.z,radius:136,reach:far,slots:[],active:true,shadow:!compact,
+     bounds:{west:-136,east:136,low:-11,high:-7,north:p.z-3,south:p.z+3}};
     cells.set(key,lot);
    }
    lot.slots.push(slot);

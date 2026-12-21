@@ -1,3 +1,4 @@
+import { roomFor } from './access';
 import * as T from 'three';
 import type { Front } from './facades';
 import { claim, type Masking, type Slice } from './masking';
@@ -32,6 +33,8 @@ export function windowPrints(fronts: Front[], mobile: boolean, night: T.IUniform
       cut: Cut = whole,
       rot = false,
     ) {
+      const room=roomFor(f);
+      if(room && Math.abs(x-room[0])<w*.5+1 && y-h*.5<2.36)return;
       const n = cells.length;
       cells.push({ url, cut, ratio: w / h, rot });
       const i = pos.length / 3;

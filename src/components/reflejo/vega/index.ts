@@ -1,3 +1,11 @@
+import { contours } from './contours';
+import { dwellings } from './dwellings';
+import { avenidas } from './avenidas';
+import { rush } from './rush';
+import type { Player } from '../network/types';
+import { roomFor, portals, containsShop } from './access';
+import { retail } from './retail';
+import { cauces } from './cauces';
 import { barbano, plazaBarbano } from './barbano';
 import { isBarbano } from './atlas';
 import { masking } from './masking';
@@ -52,6 +60,7 @@ function release(group: T.Group, common?: T.Texture) {
 type Patch = { body: T.Mesh; trees?: T.InstancedMesh; detail?: T.Group; dist: number };
 function district(scene: T.Scene, ground: Ground, mobile: boolean, textures: Textures, data: Valley) {
   const fixtures = foundations(data, ground);
+  const cars = rush(scene, ground, data, mobile);
   const props = furniture(scene, ground, data, mobile);
   const pavingMaps = paving();
   const clock = { value: 0 };
@@ -62,12 +71,16 @@ function district(scene: T.Scene, ground: Ground, mobile: boolean, textures: Tex
   rain?.bind(main, true);
   const root = new T.Group();
   root.name = 'Vegas Bajas';
+  const water = cauces(root, () => 0, mobile, textures.wet, textures.canopy);
+  const stores = portals(data);
   const houses = demolition(
     data,
     fixtures,
     masks,
     ruins(root, main, data, textures, mobile, rain?.skyline, release),
   );
+  const homes = dwellings(root, ground, data, main, mobile, fixtures, houses.index, masks);
+  const relief = contours(scene, mobile);
   const port = pass(main);
   root.add(port.ground);
   scene.add(root);
@@ -78,6 +91,7 @@ function district(scene: T.Scene, ground: Ground, mobile: boolean, textures: Tex
   function focus(x: number, z: number, y = 0) {
     fixtures.focus(x, z);
     props.focus(x, z);
+    homes.update(x, z);
     if (x > 210) pavingMaps.load();
     const h = insideHall(x, z, y);
     if (!h || chambers.has(h)) return;
@@ -140,18 +154,29 @@ function district(scene: T.Scene, ground: Ground, mobile: boolean, textures: Tex
     settled = false;
   const far = mobile ? 311 : 360,
     near = mobile ? 105 : 145;
-  function update(x: number, z: number, elapsed: number, y = 0) {
+  function update(
+    x: number,
+    z: number,
+    elapsed: number,
+    y = 0,
+    epoch = Date.now(),
+    peers: readonly Player[] = [],
+  ) {
     focus(x, z, y);
     props.update(x, z, elapsed, textures.sunset.value);
     clock.value = elapsed;
     houses.update(elapsed);
+    relief.update(x, z, elapsed, y);
+    port.update(x, z);
+    water.update(x, z, elapsed);
+    cars.update(x, z, epoch, textures.sunset.value, peers, y);
     const inside = insideHall(x, z, y);
     for (const [h, item] of chambers) item.group.visible = inside === h;
-    root.visible = x > 0 && !inside;
+    root.visible = (x > 0 || x < -460 || Math.abs(z) > 800) && !inside;
     if (inside) return;
     rain?.update(x, z);
     for (const entry of places) {
-      const show = Math.hypot(entry.x - x, entry.z - z) < far;
+      const show = Math.hypot(entry.x - x, entry.z - z) < (entry.x === plazaBarbano.at[0] ? 623 : far);
       if (show && !entry.group) entry.group = entry.create();
       if (entry.group) {
         entry.group.visible = show;
@@ -159,7 +184,7 @@ function district(scene: T.Scene, ground: Ground, mobile: boolean, textures: Tex
       }
     }
     if (x > 2150 && x < 4100 && Math.abs(z) < 1900 && !squares) {
-      squares = plazoletas(mobile, textures.canopy);
+      squares = [...plazoletas(mobile, textures.canopy), ...avenidas(data, mobile, textures.canopy)];
       for (const square of squares) rain?.group(square);
       root.add(...squares);
     }
@@ -178,7 +203,7 @@ function district(scene: T.Scene, ground: Ground, mobile: boolean, textures: Tex
     settled = true;
     const queue: { id: number; dist: number }[] = [];
     for (const p of visible.values()) p.dist = Infinity;
-    if (x > 35) {
+    if (x > 35 || x < -460 || Math.abs(z) > 800) {
       for (let i = field(x - far); i <= field(x + far); i++)
         for (let j = field(z - far); j <= field(z + far); j++) {
           const id = sector(i, j);
@@ -248,6 +273,15 @@ function district(scene: T.Scene, ground: Ground, mobile: boolean, textures: Tex
         if (fronts.some((f) => f.project)) {
           const panels = windowPrints(fronts, mobile, textures.sunset, masks);
           if (panels) patch.detail.add(panels);
+          for (const f of fronts) {
+            const room = roomFor(f);
+            if (!room) continue;
+            const shop = retail(f, ...room, mobile);
+            shop.traverse((m) => {
+              if (m instanceof T.Mesh) masks.object(m, f.shellId);
+            });
+            patch.detail.add(shop);
+          }
         }
         root.add(patch.detail);
       }
@@ -270,6 +304,10 @@ function district(scene: T.Scene, ground: Ground, mobile: boolean, textures: Tex
   });
   function facing({ x, y, z }: { x: number; y: number; z: number }, yaw: number) {
     if (x < 350 || y > 4 || y < -0.5) return;
+    const interior = stores.find((p) => containsShop(p, x, z));
+    if (interior && !masks.has(interior.id))
+      return doors.find((p) => p.place.project === interior.project && Math.hypot(p.x - x, p.z - z) < 18)
+        ?.place;
     let best = Infinity,
       store: (typeof doors)[number]['place'] | undefined;
     for (const door of doors) {
@@ -293,7 +331,7 @@ function district(scene: T.Scene, ground: Ground, mobile: boolean, textures: Tex
     if (onMarket(x, z)) return market;
     let closest = 9.5,
       point: Place | undefined;
-    for (let i = 0; i < data.places.length + 2; i++) {
+    for (let i = 0; i < data.places.length + 10; i++) {
       const d = Math.hypot(x - list[i].x, z - list[i].z);
       if (d < closest) {
         closest = d;
@@ -335,6 +373,7 @@ function district(scene: T.Scene, ground: Ground, mobile: boolean, textures: Tex
   return {
     props,
     houses,
+    cars,
     headlights: rain?.lights,
     access,
     focus,
@@ -347,7 +386,10 @@ function district(scene: T.Scene, ground: Ground, mobile: boolean, textures: Tex
         release(group);
       }
       chambers.clear();
+      homes.dispose();
       houses.dispose();
+      water.dispose();
+      cars.dispose();
       masks.clear();
       props.dispose();
       pavingMaps.dispose();
@@ -356,6 +398,7 @@ function district(scene: T.Scene, ground: Ground, mobile: boolean, textures: Tex
       for (const e of places) if (e.group) release(e.group, textures.canopy);
       for (const g of squares ?? []) release(g, textures.canopy);
       for (const g of rings ?? []) release(g, textures.canopy);
+      relief.dispose();
       port.dispose();
       leaves.dispose();
       grove.dispose();
@@ -375,6 +418,7 @@ export function extension(scene: T.Scene, ground: Ground, mobile: boolean, textu
   const load = (data: Valley) => {
     if (disposed || local) return;
     local = district(scene, ground, mobile, textures, data);
+    local.cars.bind(() => damage);
     local.props.sync(damage);
     local.houses.sync(damage, true);
     if (effects) local.houses.listen(effects);
@@ -395,6 +439,8 @@ export function extension(scene: T.Scene, ground: Ground, mobile: boolean, textu
   }
   request();
   return {
+    ambient: () => local?.cars.targets() ?? [],
+    motorDamage: () => damage,
     headlights(
       cars: Iterable<{ car: import('../network/types').VehiclePose; half: number }>,
       x: number,
@@ -448,14 +494,14 @@ export function extension(scene: T.Scene, ground: Ground, mobile: boolean, textu
       local?.focus(x, z, y);
     },
     street(x: number, z: number) {
-      return x > 222 ? local?.street(x, z) : undefined;
+      return x > 222 || x < -460 || Math.abs(z) > 800 ? local?.street(x, z) : undefined;
     },
-    update(x: number, z: number, time: number, y = 0) {
+    update(x: number, z: number, time: number, y = 0, epoch = Date.now(), peers: readonly Player[] = []) {
       if (!local) {
         if (x > 130) request();
         return;
       }
-      local.update(x, z, time, y);
+      local.update(x, z, time, y, epoch, peers);
     },
     dispose() {
       disposed = true;

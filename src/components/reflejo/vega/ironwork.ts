@@ -1,3 +1,4 @@
+import { opening } from './access';
 import type { Batch } from './geometry';
 import { edge, valleyReady, type Lane, type Shell } from './data';
 
@@ -107,7 +108,7 @@ export function returns(b: Batch, row: Shell) {
     h = height * 0.01;
   const industrial = kind === 1;
   for (let i = 0; i < n; i++) {
-    if (fronts.some(([j]) => j === i)) continue;
+    if (opening(row,i) || fronts.some(([j]) => j === i)) continue;
     const adjacent = fronts.some(([j]) => (j + 1) % n === i || (i + 1) % n === j);
     if (!adjacent && !industrial) continue;
     const face = edge(row, i, (i + 1) % n);

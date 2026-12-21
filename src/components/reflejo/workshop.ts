@@ -1,4 +1,5 @@
 import {blastScale,propel,pulseRadius} from './force';
+import {powerTraffic,type Target,type Flow} from './vehicles/force-impact';
 import {descent,descend,type Descent} from './rubble/descent';
 import {craters} from './rubble/crater';
 import {collapseDust} from './rubble/dust';
@@ -15,7 +16,7 @@ import { Support } from './structure';
 import { shards } from './shards';
 
 type Toolset={
- valley?:Pick<ReturnType<typeof import('./vega').extension>,'listen'|'impact'|'mend'>;
+ valley?:Pick<ReturnType<typeof import('./vega').extension>,'listen'|'impact'|'mend'>&Partial<Flow>;
  crowd?:Pick<ReturnType<typeof import('./paseantes').paseantes>,'impact'|'trace'>;
  scene:T.Scene; ground:Ground; blocks:ReturnType<typeof structures>; sound:ReturnType<typeof instrument>;
  sparks:ReturnType<typeof effects>; body:Body;
@@ -74,6 +75,24 @@ export function workshop({scene,ground,blocks,sound,sparks,body,crowd,valley,com
   }
  }
  const fragments=shards(scene,ground,p=>sparks.burst(p,'#85eff9','splash',.4),blocks.atlasSet,{wet:blocks.wet,sunset:blocks.sunset,beacon:blocks.beacon.uniforms});
+ const offline=new Set<number>();
+ const motors=powerTraffic(ground,{motorDamage:valley?.motorDamage??(()=>offline),ambient:valley?.ambient??(()=>[])},(t,dead)=>{
+  if(Math.hypot(body.x-t.x,body.z-t.z)>94)return;
+  const at=new T.Vector3(t.x,t.y+t.h*.58,t.z);
+  sparks.burst(at,dead?'#ff8b37':'#f9d182','break',dead?1.2:.57);
+  sound.emit('alloy',at,dead?.93:.67,dead?.61:1.04);
+  if(dead){
+   sound.emit('burst',at,1.05,t.bus?.62:.87);
+   cloud.emit(at,t.bus?1.81:1.26,'#615853',true);
+   for(const side of [-1,1]){
+    const pane=pieceAt({x:t.x+Math.cos(t.yaw)*t.w*.47*side,z:t.z-Math.sin(t.yaw)*t.w*.47*side,
+      y:t.y+t.h*.68,w:.027,d:t.d*.63,h:t.h*.32,ry:t.yaw,color:'#94bfc9',surface:'glass'},-1);
+    fragments.launch(pane,at,.94,true);
+   }
+   const shell=pieceAt({x:t.x,y:t.y+t.h*.36,z:t.z,w:t.w,h:t.h*.51,d:t.d,ry:t.yaw,color:'#4b545b',surface:'steel'},-1);
+   fragments.launch(shell,at,1,true);
+  }
+ });
  valley?.listen((at,strength,roof,panels)=>{
   if(Math.hypot(body.x-at.x,body.z-at.z)>94||body.y<-.6)return;
   if(roof){
@@ -131,17 +150,21 @@ export function workshop({scene,ground,blocks,sound,sparks,body,crowd,valley,com
   if(recover)ground.recover(body);
   return done;
  }
- function fire(point:T.Vector3,r:number,power:number,hit?:Piece,direction?:T.Vector3,onTable=false,military=false,source?:Strike['kind'],collision=false){
+ function fire(point:T.Vector3,r:number,power:number,hit?:Piece,direction?:T.Vector3,onTable=false,military=false,source?:Strike['kind'],collision=false,car?:Target){
   const bumped=military?0:crowd?.impact(point,r+.58,power,direction)??0;
   const holes=point.x>350&&point.y>=-.4?valley?.impact(point,r,power,collision)??[]:[];
+  if(source==='hand'){
+   const strike=motors.strike(point,r,power,car);
+   holes.push(...strike.ids,...apply(strike.panels,true,point,power,false));
+  }
   if(holes.length)commit({kind:'break',ids:holes.map(String)});
   const affected=ground.cluster(point,r,false,hit);
   // A bumper strike cracks the masonry ahead of the driver, without
   // deleting the car that struck it, the road deck, or an adjacent car.
-  const ids=collision?affected.filter(id=>{
+  const ids=collision||source==='hand'?affected.filter(id=>{
    const o=ground.pieces[id];
-   return !o.part.automobile&&o.part.carrier===undefined&&!o.part.tread&&
-    (o===hit||o.box.max.y>point.y-.31);
+   return !o.part.automobile&&o.part.carrier===undefined&&
+    (!collision||!o.part.tread&&(o===hit||o.box.max.y>point.y-.31));
   }):affected;
   const target=ground.pieces[ids[0]];
   let scar=false;
@@ -186,15 +209,23 @@ export function workshop({scene,ground,blocks,sound,sparks,body,crowd,valley,com
   const {item,point,terrain,length}=ground.ray(from,direction,68);
   const floor=ground.floor(from.x,from.z,from.y);
   const reach=!terrain&&direction.y<-.001&&from.y>floor&&from.x>=-135.2?Math.min(length,(floor-from.y)/direction.y):length;
-  const pick=crowd?.trace(from,direction,reach)??Infinity;
-  point.copy(from).addScaledVector(direction,Math.min(pick,reach));
-  fire(point,pulseRadius(charge),.25+.75*charge,pick<reach||reach<length?undefined:item,direction,false,false,pick<reach?undefined:'hand');
+  const car=motors.nearest(from,direction,reach);
+  const contact=car?.reach??reach;
+  const pick=crowd?.trace(from,direction,contact)??Infinity;
+  point.copy(from).addScaledVector(direction,Math.min(pick,contact));
+  fire(point,pulseRadius(charge),.25+.75*charge,pick<contact||contact<length?undefined:item,direction,false,false,pick<contact?undefined:'hand',false,pick<contact?undefined:car?.t);
  }
  function restore(from:T.Vector3,direction:T.Vector3){
   if(flight?.held){
    const o=flight.part;
    release();
    repair([o.id],o.box.getCenter(center));return;
+  }
+  const fixed=motors.mend(from,direction,ground.ray(from,direction,68).length);
+  if(fixed.ids.length){
+   const panels=apply(fixed.panels,false,from,0,false);
+   commit({kind:'repair',ids:[...fixed.ids,...panels].map(String)});
+   sound.hit('restore');notify('Vehículo restaurado');return;
   }
   if(valley&&from.x>350&&mendHouse(from,direction))return;
   if(direction.y<-.005){
@@ -246,7 +277,9 @@ export function workshop({scene,ground,blocks,sound,sparks,body,crowd,valley,com
   return true;
  }
  function repair(ids:number[],point:T.Vector3){
-  const out=apply(support.connected(ids),false,point,0);
+  const connected=support.connected(ids);
+  const fixed=motors.rebuild(connected);
+  const out=[...fixed.ids,...apply(fixed.panels,false,point,0,false),...apply(connected,false,point,0)];
   if(!out.length)return;
   commit({kind:'repair',ids:out.map(String)});
   sparks.burst(point,'#94ffe9','repair',.95);
@@ -387,16 +420,24 @@ export function workshop({scene,ground,blocks,sound,sparks,body,crowd,valley,com
    }
   },
   sync(snapshot:World,quiet=false){
+   motors.sync(quiet);
    if(quiet){
     strikes.clear();marks.clear();masonry.clear();cloud.clear();fragments.clear();
     for(const id of falls.keys())blocks.update(ground.pieces[id]);falls.clear();
    }
    const hits=(snapshot.impacts??[]).filter(s=>!strikes.has(s.key));
    for(const s of hits)remember(s.key);
-   const expected=new Set(snapshot.broken.map(Number).filter(n=>ground.pieces[n]&&!ground.pieces[n].part.fixed));
+   const expected=new Set(snapshot.broken.map(Number).filter(n=>ground.pieces[n]&&(!ground.pieces[n].part.fixed||ground.pieces[n].part.traffic!==undefined)));
    for(const dead of [true,false]){
     const from=dead?expected:ground.broken,to=dead?ground.broken:expected;
-    const ids=Array.from(from).filter(id=>!to.has(id));
+    const pending=Array.from(from).filter(id=>!to.has(id));
+    const ids=pending.filter(id=>{
+     const o=ground.pieces[id];
+     if(o.part.traffic===undefined&&!o.handDamage&&o.part.carrier===undefined)return true;
+     if(o.part.carrier!==undefined&&!ground.pieces[o.part.carrier]?.handDamage&&dead)return true;
+     apply([id],dead,origin,0,false);
+     return false;
+    });
     const o=ground.pieces[ids[0]];
     if(!o)continue;
     const point=o.box.getCenter(new T.Vector3());
@@ -432,11 +473,13 @@ export function workshop({scene,ground,blocks,sound,sparks,body,crowd,valley,com
    }
    if(quiet)for(const id of expected){
     const p=ground.pieces[id];
+    if(p.part.traffic!==undefined||p.handDamage||p.part.carrier!==undefined)continue;
     masonry.spray(p,p.box.getCenter(a),.62,true);
    }
    for(const s of hits)groundStrike(a.set(s.x,s.y,s.z),s.kind,s.power,quiet);
   },
   reset(){
+   offline.clear();motors.sync(true);
    strikes.clear();marks.clear();cloud.clear();masonry.clear();
    ballast.length=0;reliefHistory.length=0;release();
    for(const step of rising.values())blocks.update(step.part);

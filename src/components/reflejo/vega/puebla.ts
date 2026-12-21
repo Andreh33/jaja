@@ -1,5 +1,7 @@
 import * as T from 'three';
 import { crown } from '../orchard';
+import { beds, flowerRing, magnolia, palmStem } from './puebla-jardines';
+import { bench, fountainFence, gardenFence, rail } from './puebla-hierro';
 
 type XY = readonly [number, number];
 type Point = [number, number, number];
@@ -31,7 +33,6 @@ const plaster = 1,
   spray = 9,
   bulb = 10,
   bronze = 11,
-  leaf = 12,
   awning = 13;
 const shader = `
   varying vec3 vSite;
@@ -98,18 +99,48 @@ if(k==5){
  diffuseColor.rgb*=.76+.24*smoothstep(.11,.29,l)-.10*smoothstep(.59,.98,l);
 }
 if(k==8){
- vec2 q=vSite.xz;float d=length(q);
- float wave=sin(d*15.3-uPuebla.x*6.3+chip(q*4.2)*.79)+.7*cos(q.x*14.+q.y*3.1+uPuebla.x*2.7);
- totalEmissiveRadiance+=vec3(.17,.65,.68)*(.044+.18*smoothstep(1.25,1.7,wave)+uPuebla.y*(.55+.24*cos(d*3.)));
- roughnessFactor=.156;
- diffuseColor.rgb*=.94+wave*.21;
+ vec2 q=vSite.xz;
+ float d=length(q);
+ float t=uPuebla.x, eddy=chip(q*4.2+vec2(.16,-.28)*t);
+ float wave=sin(d*15.3-t*6.3+eddy*.79)+.7*cos(q.x*14.+q.y*3.1+t*2.7);
+ // The inner arcs strike the surface around the brass distribution head.
+ float foam=(1.-smoothstep(.06,.68,abs(d-.54)))*smoothstep(.11,.88,eddy+.19*wave);
+ float caustic=smoothstep(1.15,1.7,wave);
+ vec2 slope=.043*vec2(wave,cos(d*15.3-t*6.3+eddy*2.1));
+ normal=normalize(normal+mat3(viewMatrix)*vec3(slope.x,0.,slope.y));
+ float grazing=1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.);
+ vec3 sky=vec3(.22,.41,.58)*(1.-uPuebla.y)*grazing*grazing;
+ totalEmissiveRadiance+=sky+vec3(.17,.65,.68)*(.044+.18*caustic+uPuebla.y*(.55+.24*cos(d*3.)));
+ totalEmissiveRadiance+=vec3(.48,.73,.77)*foam;
+ roughnessFactor=.174+.16*foam;
+ diffuseColor.rgb*=.878+.18*wave+.15*eddy;
 }
 if(k==9){
- totalEmissiveRadiance+=vec3(.44,.699,.82)*(.31+.35*uPuebla.y+.18*sin(vSite.y*12.3-uPuebla.x*12.1+vSite.x*7.9));
+ float pulse=sin(vSite.y*12.3-uPuebla.x*12.1+vSite.x*7.9);
+ float shine=pow(max(0.,dot(normal,normalize(vViewPosition))),4.);
+ totalEmissiveRadiance+=vec3(.44,.699,.82)*(.19+.35*uPuebla.y+.12*pulse+.26*shine);
+ roughnessFactor=.124;
 }
 if(k==10) totalEmissiveRadiance+=vec3(1.,.721,.401)*(.117+uPuebla.y*2.34);
 if(k==11){metalnessFactor=.47;roughnessFactor=.461;}
 if(k==12) diffuseColor.rgb*=.834+.25*chip(face*9.);
+if(k==14){
+ // Layered cut fronds taper up towards the crown of the date palm.
+ float angle=atan(plane.z,plane.x)*2.22817;
+ vec2 grid=vec2(angle,vSite.y*6.37);
+ float course=floor(grid.y);
+ float x=abs(fract(grid.x+course*.5)-.5);
+ float cut=fract(grid.y+.73*x);
+ float scar=smoothstep(.35,.91,cut)*(1.-smoothstep(.76,.994,cut));
+ float detail=1.-smoothstep(.12,.7,fwidth(grid.y));
+ diffuseColor.rgb*=.84+.27*dust(vec2(floor(grid.x+.5*course),course))+.15*chip(face*27.);
+ diffuseColor.rgb+=detail*scar*vec3(.118,.061,.031);
+}
+if(k==15){
+ float moss=chip(vSite.xz*4.2);
+ float tuft=dust(floor(vSite.xz*48.));
+ diffuseColor.rgb*=.71+.42*moss+.24*(tuft-.5)*(1.-smoothstep(.01,.033,fwidth(vSite.x)));
+}
 if(k==13) diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.794,.701,.588),.81*step(.49,fract(face.x*8.46)));
 `;
 
@@ -541,6 +572,23 @@ function flag(f: Yard, x: number, y: number, colors: number[], height: number) {
       f.quad(at(i / 8, w), at((i + 1) / 8, w), at((i + 1) / 8, v), at(i / 8, v), colors[j]);
     }
 }
+// Preserve the tread heights and footprints used by the collision map.
+// A darker rebate, beveled nose and expansion joints pick out the steps.
+function tread(f: Yard, w: number, front: number, top: number, bottom: number) {
+  const x = w * 0.5;
+  f.box(0, (top + bottom) * 0.5, front * 0.5, w, top - bottom, front - 0.022, granite, marble);
+  f.panel(0, top - 0.046, front - 0.01, w - 0.014, 0.014, 0x746956);
+  f.box(0, top - 0.024, front - 0.013, w + 0.006, 0.021, 0.034, 0xcebfa5, marble);
+  f.quad([-x, top - 0.014, front + 0.004], [x, top - 0.014, front + 0.004], [x, top, front - 0.011],
+    [-x, top, front - 0.011], 0xd4c9b5);
+  for (const s of lr) {
+    const u = s * w / 6;
+    f.panel(u, (bottom + top) * 0.5, front - 0.009, 0.008, top - bottom, 0x897e69);
+    f.quad([u - 0.004, top + 0.001, front], [u + 0.004, top + 0.001, front],
+      [u + 0.004, top + 0.001, 0.05], [u - 0.004, top + 0.001, 0.05], 0x8e8472);
+  }
+}
+
 function hall(f: Yard, sign: Labels) {
   // Five-bay saffron facade. The single continuous wrought-iron balcony
   // clears the three central doorways, below a small clock and open bell cage.
@@ -552,7 +600,11 @@ function hall(f: Yard, sign: Labels) {
     [8.484, 0.235, 0.31],
     [9.507, 0.163, 0.34],
   ]) {
-    f.box(0, y, d * 0.45, w + 0.13, h, d, white, marble);
+    if (y < 1) {
+      // The stone string course returns into each jamb, never across the door.
+      const span = (w + 0.13) * 0.5 - 1.33;
+      for (const side of lr) f.box(side * (1.33 + span * 0.5), y, d * 0.45, span, h, d, white, marble);
+    } else f.box(0, y, d * 0.45, w + 0.13, h, d, white, marble);
   }
   for (let i = -2; i <= 2; i++) {
     const x = i * 3.554;
@@ -561,9 +613,40 @@ function hall(f: Yard, sign: Labels) {
       f.arch(0, 2.875, 0.121, 2.71, 1.475, -0.41, white);
       f.arch(0, 2.875, 0.117, 2.31, 1.207, -1.13, dark);
       for (const side of lr) f.box(side * 1.276, 1.454, 0.185, 0.29, 2.856, 0.46, white, marble);
-      glazing(f, 0, 0.118, 1.626, 2.453, frame, true);
-      f.box(0, 0.137, 0.639, 2.81, 0.141, 1.26, granite, marble);
-      f.box(0, 0.257, 0.396, 2.67, 0.131, 0.786, granite, marble);
+      f.panel(0, 1.58, 0.141, 2.24, 2.534, 0x44332c);
+      f.panel(0, 2.704, 0.154, 2.27, 0.241, 0x382820);
+      f.box(0, 2.59, 0.18, 2.26, 0.072, 0.089, 0x694730);
+      for (const s of lr) {
+        const u = s * 0.544;
+        f.box(u, 1.435, 0.144, 1.064, 2.21, 0.049, 0x66442d);
+        for (const [rise, height] of [[0.622, 0.405], [1.637, 1.275]]) {
+          f.panel(u, rise, 0.171, 0.806, height, 0x362b25);
+          f.panel(u, rise, 0.173, 0.738, height - 0.068, 0x855634);
+          f.panel(u, rise, 0.176, 0.706, height - 0.104, rise > 1 ? glass : 0x68412a, rise > 1 ? reflect : 0);
+        }
+        for (const offset of [-0.174, 0, 0.174]) f.panel(u + offset, 1.637, 0.186, 0.018, 1.204, black, bronze);
+        for (const y of [1.32, 1.84, 2.11]) f.panel(u, y, 0.184, 0.727, 0.019, black, bronze);
+        f.rod([s * 0.098, 1.224, 0.17], [s * 0.098, 1.224, 0.231], 0.042, 0xb9975a, bronze, 0.031, 7);
+        f.rod([s * 0.098, 1.224, 0.229], [s * 0.098, 1.451, 0.23], 0.017, 0x976937, bronze);
+      }
+      tread(f, 2.81, 1.269, 0.2075, 0.0665);
+      tread(f, 2.67, 0.789, 0.3225, 0.1915);
+      // The recessed arch returns over the two pilasters. Reveal the
+      // lower part of the fanlight through a fan of fine ribs.
+      f.arch(0, 2.875, 0.333, 2.35, 1.21, 0.078, shell, marble);
+      f.arch(0, 2.875, 0.345, 2.65, 1.384, 0.072, white, marble);
+      for (let j = 1; j <= 7; j++) {
+        const a = PI * j / 8;
+        f.rod([0, 2.875, 0.18], [1.113 * cos(a), 2.875 + 1.166 * sin(a), 0.18], 0.021, black, bronze, 0.013, 4);
+      }
+      f.box(0, 2.855, 0.195, 2.28, 0.074, 0.054, frame);
+      f.rod([0, 2.877, 0.189], [0, 2.877, 0.24], 0.108, 0x836748, bronze, 0.116, 14);
+      f.quad([-0.126, 3.985, 0.366], [0.126, 3.985, 0.366], [0.183, 4.282, 0.372], [-0.183, 4.282, 0.372], white, marble);
+      for (const s of lr) {
+        f.box(s * 1.277, 2.846, 0.196, 0.411, 0.115, 0.47, shell, marble);
+        f.box(s * 1.277, 2.766, 0.18, 0.349, 0.052, 0.429, white);
+        f.box(s * 1.277, 0.55, 0.215, 0.399, 0.455, 0.423, shell, marble);
+      }
     } else {
       glazing(f, x, 0.653, 1.35, 2.434, shell, false, true);
       f.panel(x, 3.126, 0.223, 1.51, 0.173, white);
@@ -694,7 +777,18 @@ function church(f: Yard, sign: Labels) {
   f.panel(0, 1.237, 0.109, 2.193, 2.322, 0x50251d);
   for (let i = -5; i <= 5; i++) f.panel(i * 0.189, 1.286, 0.122, 0.016, 2.301, dark);
   for (const y of [1.124, 2.264]) f.panel(0, y, 0.124, 2.151, 0.053, 0x2b221c);
-  f.box(0, 0.096, 0.352, 3.607, 0.173, 0.832, granite, marble);
+  tread(f, 3.607, 0.768, 0.1825, 0.0095);
+  for (let i = 0; i < 13; i++) {
+    const a = PI * i / 13 + 0.012, b = PI * (i + 1) / 13 - 0.012;
+    const edge = (t: number, outer: boolean): Point => [(outer ? 1.45 : 1.101) * cos(t),
+    2.35 + (outer ? 1.544 : 1.205) * sin(t), 0.168 + (outer ? 0.019 : 0)];
+    f.quad(edge(a, false), edge(a, true), edge(b, true), edge(b, false), i % 3 === 0 ? 0xd4c19e : trim, marble);
+  }
+  for (const s of lr) {
+    f.rod([s * 0.143, 1.22, 0.171], [s * 0.143, 1.22, 0.22], 0.046, 0x987247, bronze, 0.039, 8);
+    f.rod([s * 0.143, 1.209, 0.208], [s * 0.143, 1.046, 0.224], 0.014, 0x67472e, bronze);
+    f.box(s * 1.351, 0.418, 0.114, 0.522, 0.477, 0.351, trim, marble);
+  }
   const [x, , z] = f.point(0, 0, -3);
   const angle = Math.atan2(f.s, f.c);
   for (let i = 0; i < 4; i++) {
@@ -850,10 +944,20 @@ function storefront(f: Yard, sign: Labels) {
     else f.panel(x, 1.527, 0.043, 2.16, 2.937, shade);
   }
   f.box(-1.201, 3.752, 0.337, 9.561, 0.637, 0.817, white);
+  f.box(-1.201, 3.432, 0.421, 9.66, 0.076, 0.804, 0xc5ac88, marble);
+  f.box(-1.201, 3.95, 0.681, 9.624, 0.105, 0.224, white);
+  // Narrow striped canvas and the exposed return of the casino balcony.
+  for (const u of [-4.98, -2.49]) {
+    f.quad([u - 1.09, 6.461, 0.274], [u + 1.09, 6.461, 0.274],
+      [u + 1.09, 4.79, 0.891], [u - 1.09, 4.79, 0.891], 0xc79c4f, awning);
+    f.box(u, 4.717, 0.893, 2.18, 0.158, 0.028, 0xc79c4f, awning);
+    for (const d of lr) f.rod([u + d, 4.401, 0.092], [u + d, 4.777, 0.88], 0.017, zinc, bronze, 0.013, 4);
+  }
   for (let i = 0; i < 58; i++) f.panel(-5.952 + i * 0.164, 4.206, 0.758, 0.029, 0.561, black);
   f.box(-1.192, 4.507, 0.724, 9.543, 0.059, 0.089, black);
   sign.add(f, -1.173, 3.127, 0.18, 8.666, 0.446, 'CAFÉ  ·  BAR EL CASINO', '#f6eed9', '#66422d', true);
   f.box(0, 7.013, 0.064, 13.106, 0.215, 0.334, shell);
+  f.box(0, 7.131, 0.106, 13.14, 0.063, 0.43, 0x937557);
   f.quad(
     [-6.563, 7.115, 0.313],
     [6.563, 7.115, 0.313],
@@ -951,11 +1055,13 @@ function fountain(f: Yard, mobile: boolean) {
     f.ring(0, y + h, 0, r, t, col, k, n);
   };
   f.ring(0, 0.075, 0, 5.08, 0.94, 0xdec697, marble, n);
-  f.ring(0, 0.078, 0, 4.76, 0.41, 0x7d9473, leaf, n);
+  f.ring(0, 0.078, 0, 4.76, 0.41, 0x687d43, 15, n);
   rim(4.46, 0.079, 0.26, 0.18, stone);
   rim(4.3, 0.259, 0.22, 0.33, granite);
   rim(4.38, 0.589, 0.43, 0.09, shell);
   rim(4.33, 0.429, 0.026, 0.057, 0x776a57);
+  fountainFence(f, mobile);
+  flowerRing(f, mobile);
   for (let i = 0; i < 42; i++) {
     const a = (i * tau) / 42;
     f.quad(
@@ -985,9 +1091,7 @@ function fountain(f: Yard, mobile: boolean) {
     ];
     f.rod([dx * 2.94, 0.53, dz * 2.94], p(0), 0.052, zinc, bronze, 0.031);
     const steps = mobile ? 7 : 12;
-    for (let j = 0; j < steps; j++) {
-      f.rod(p(j / steps), p((j + 1) / steps), 0.019, 0xadd9e8, spray, 0.018, 3);
-    }
+    rail(f, Array.from({ length: steps + 1 }, (_, j) => p(j / steps)), [-dz, 0, dx], 0.018, 0xb9d8e2, 3, spray);
   }
   for (let i = 0; i < 14; i++) {
     const h = i === 0 ? 4.7 : 1.9 + f.random() * 2.46;
@@ -1003,98 +1107,25 @@ function fountain(f: Yard, mobile: boolean) {
   }
 }
 
-function bench(f: Yard, x: number, z: number) {
-  const grey = 0x5d625f;
-  for (let j = 0; j < 6; j++) f.box(x, 0.525, z - 0.23 + 0.09 * j, 2.13, 0.052, 0.066, grey, bronze);
-  for (let j = 0; j < 5; j++)
-    f.box(x, 0.643 + j * 0.09, z - 0.225 - j * 0.019, 2.13, 0.064, 0.043, grey, bronze);
-  for (const d of lr) {
-    const u = x + d * 0.93;
-    f.rod([u, 0.094, z - 0.25], [u, 0.53, z - 0.194], 0.042, grey, bronze, 0.025);
-    f.rod([u, 0.094, z + 0.24], [u, 0.53, z + 0.166], 0.042, grey, bronze, 0.025);
-    f.rod([u, 0.45, z - 0.187], [u, 1.091, z - 0.329], 0.046, grey, bronze, 0.033);
-    f.box(u, 0.479, z, 0.066, 0.059, 0.536, grey, bronze);
-    f.rod([u, 0.758, z - 0.225], [u, 0.739, z + 0.16], 0.029, grey, bronze);
-    f.rod([u, 0.739, z + 0.16], [u, 0.521, z + 0.201], 0.029, grey, bronze);
-    f.rod([u, 0.418, z], [x, 0.211, z], 0.018, grey, bronze);
-  }
-}
 function garden(f: Yard, ax: number, az: number, bx: number, bz: number, mobile: boolean) {
   const half = f.face(ax, az, bx, bz) * 0.5;
-  const depth = 2.83;
-  f.box(0, 0.143, 0, half * 2, 0.15, depth, stone, marble);
-  f.box(0, 0.227, 0, half * 2 - 0.25, 0.031, depth - 0.22, 0x739045, leaf);
-  const hoops = Math.round((half * 2) / 0.57);
-  for (const d of lr) {
-    const z = d * 1.35;
-    f.box(0, 0.39, z, half * 2, 0.013, 0.013, granite);
-    f.box(0, 0.222, z, half * 2, 0.014, 0.014, granite);
-    for (let j = 0; j <= hoops; j++) {
-      const x = -half + (half * 2 * j) / hoops;
-      f.box(x, 0.36, z, 0.018, 0.36, 0.018, granite);
-      if (j === hoops || mobile || d < 0) continue;
-      const pt = (a: number): Point => [x + (half / hoops) * (1 + cos(a)), 0.52 + 0.22 * sin(a), z];
-      for (let s = 0; s < 5; s++) {
-        const a = pt((s * PI) / 5),
-          b = pt(((s + 1) * PI) / 5);
-        f.quad(a, b, [b[0], b[1] + 0.017, z], [a[0], a[1] + 0.017, z], granite);
-      }
-    }
-  }
-  for (let i = 0; i < (mobile ? 43 : 164); i++) {
-    const x = (f.random() - 0.5) * (half * 2 - 0.45),
-      z = (f.random() - 0.5) * 2.53;
-    f.quad(
-      [x - 0.102, 0.231, z],
-      [x + 0.154, 0.231, z],
-      [x + 0.19, 0.284, z + 0.027],
-      [x - 0.048, 0.33, z + 0.042],
-      i % 4 ? 0x709348 : 0xa2b961,
-      leaf,
-    );
-  }
-  for (const x of [-0.68, -0.26, 0.26, 0.68]) bench(f, x * half, 2.062);
-}
-function fern(f: Yard, x: number, z: number, mobile: boolean, h: number) {
-  f.place(x, z);
-
-  const stem = (a: number): Point => [0.064 * a, h * a, 0.07 * a];
-  const knots = mobile ? 8 : 18;
-  for (let i = 0; i < knots; i++) {
-    const y = i / knots;
-    const w = 0.31 - 0.064 * sin(y * PI) + 0.147 * max(0, y - 0.61) * 2.67;
-    f.rod(
-      stem(y),
-      stem(y + 1 / knots),
-      w,
-      i % 3 === 0 ? 0x887057 : 0x73583f,
-      brick,
-      w + 0.042,
-      mobile ? 6 : 9,
-    );
-  }
-}
-function magnolia(f: Yard, x: number, z: number, h: number) {
-  f.place(x, z);
-  f.rod([0, 0.17, 0], [0.09, 2.32, 0], 0.174, 0x73604b, plaster, 0.11, 7);
-  for (let i = 0; i < 8; i++) {
-    const a = i * 2.4;
-    const cx = cos(a) * (i === 7 ? 0.13 : 1),
-      cz = sin(a) * (i === 7 ? 0.13 : 1),
-      cy = h + f.random() * 0.39 + (i === 7 ? 1.03 : -0.47);
-    f.rod([0.08, 1.956, 0], [cx, cy, cz], 0.08, 0x6a5845, plaster, 0.027, 6);
-  }
+  beds(f, half, mobile);
+  gardenFence(f, half, mobile);
+  for (const x of [-0.68, -0.26, 0.26, 0.68]) bench(f, x * half, 2.062, mobile);
 }
 function lamp(f: Yard, x: number, z: number) {
   f.place(x, z);
-  const coat = 0x918e85;
+  const coat = 0xabaea8;
   const line = (y: number, r: number, h: number, w: number, col = coat, k = bronze, steps = 8) =>
     f.rod([0, y, 0], [0, h, 0], r, col, k, w, steps);
   line(0.07, 0.178, 0.322, 0.155);
   line(0.322, 0.11, 0.953, 0.105);
+  line(0.298, 0.167, 0.378, 0.125);
+  line(0.866, 0.117, 0.953, 0.161);
   line(0.953, 0.161, 1.066, 0.089);
   line(1.066, 0.065, 3.98, 0.039);
   line(3.84, 0.041, 4.02, 0.16);
+  line(3.974, 0.139, 4.038, 0.164, coat, bronze, 6);
   line(4.02, 0.136, 4.51, 0.223, 0xffefcf, bulb, 6);
   for (let i = 0; i < 6; i++)
     f.rod(
@@ -1104,6 +1135,7 @@ function lamp(f: Yard, x: number, z: number) {
       coat,
       bronze,
     );
+  line(4.482, 0.239, 4.51, 0.29, coat, bronze, 6);
   line(4.51, 0.29, 4.672, 0.069, coat, bronze, 6);
   line(4.672, 0.051, 4.798, 0.006);
 }
@@ -1144,7 +1176,23 @@ function pavement(f: Yard) {
   ];
   for (const w of walks) f.prism(w, 0.009, 0.045, 0xc9bca6, marble);
 }
-function square(f: Yard, mobile: boolean) {
+// S-18 marker on the garden edge. Its exact position is an estimate.
+// Keep the post inside the existing bed so the crossing remains open.
+function taxi(f: Yard, sign: Labels) {
+  f.place(-14.63, 14.956, -1.133);
+  f.rod([0, 0.222, 0], [0, 2.781, 0], 0.033, 0x868985, bronze, 0.031, 7);
+  for (const y of [2.242, 2.658]) {
+    f.box(0, y, -0.002, 0.274, 0.043, 0.086, zinc, bronze);
+    f.box(0, y, -0.046, 0.084, 0.037, 0.021, granite, bronze);
+  }
+  f.box(0, 2.45, 0.052, 0.617, 0.617, 0.035, 0xadafa8, bronze);
+  f.panel(0, 2.45, 0.071, 0.606, 0.606, 0x174884);
+  f.panel(0, 2.45, 0.072, 0.571, 0.571, white);
+  f.panel(0, 2.45, 0.073, 0.545, 0.545, 0x174884);
+  sign.add(f, 0, 2.45, 0.076, 0.495, 0.163, 'TAXI', '#15487b', '#ffffff');
+}
+
+function square(f: Yard, mobile: boolean, sign: Labels) {
   pavement(f);
   const island = [
     -13.7, -20.4, 15.3, -17.2, 19.1, -13.1, 16.3, 14.4, 12.3, 18.75, -15.1, 15.8, -19.7, 10.8, -16.81,
@@ -1170,6 +1218,7 @@ function square(f: Yard, mobile: boolean) {
   garden(f, 9.68, 16.96, -15.23, 14.02, mobile);
   garden(f, -18.04, 8.65, -15.72, -13.83, mobile);
   for (const [x, z] of lamps) lamp(f, x, z);
+  taxi(f, sign);
 }
 
 function plantings(
@@ -1186,7 +1235,7 @@ function plantings(
     roughness: 0.736,
     alphaTest: 0.32,
   });
-  mat.customProgramCacheKey = () => 'puebla-hojas-1';
+  mat.customProgramCacheKey = () => 'puebla-hojas-2';
   mat.onBeforeCompile = (s) => {
     s.uniforms.plazaTime = clock;
     s.vertexShader =
@@ -1205,6 +1254,14 @@ function plantings(
       '#include <normal_fragment_begin>',
       `#include <normal_fragment_begin>
    normal=normalize(normal*faceDirection+vec3(.02,.19,.02));
+   #ifdef USE_MAP
+    // Broad leaves in the upper half of the atlas are glossier on top,
+    // with cinnamon-coloured undersides in the magnolia crowns.
+    if(vMapUv.y>.5){
+     roughnessFactor=.55;
+     diffuseColor.rgb*=mix(vec3(1.13,.91,.76),vec3(.96,1.,1.),step(0.,faceDirection));
+    }
+   #endif
    totalEmissiveRadiance+=diffuseColor.rgb*vec3(.099,.121,.071);
   `,
     );
@@ -1221,12 +1278,12 @@ function plantings(
     const matrix = new T.Matrix4(),
       v = new T.Vector3();
     for (const [i, [x, z]] of points.entries()) {
-      const h = palm ? [4.22, 5.02, 3.54, 4.38, 4.31, 4.73, 3.55, 4.15][i] : 3.85 + 0.28 * sin(i * 3.1);
-      if (palm) fern(f, x, z, mobile, h);
-      else magnolia(f, x, z, h);
+      const h = palm ? [4.22, 5.02, 3.54, 4.38, 4.31, 4.73, 3.55, 4.15][i] : 4.04 + 0.24 * sin(i * 2.61);
+      if (palm) palmStem(f, x, z, mobile, h);
+      else magnolia(f, x, z, h, mobile);
       const r = palm ? (i === 2 ? 5.4 : 6.25) : 4.53 + 0.46 * cos(7.43 * i);
       matrix.makeRotationY(i * 2.39);
-      matrix.scale(v.set(r, palm ? 4.71 : 3.37, r));
+      matrix.scale(v.set(r, palm ? 4.71 : 3.1 + 0.21 * cos(i * 2.57), palm ? r : r * 0.939));
       matrix.setPosition(x, palm ? h + 0.29 : h, z);
       mesh.setMatrixAt(i, matrix);
     }
@@ -1235,6 +1292,11 @@ function plantings(
     trees.push(mesh);
     if (!texture) {
       for (let j = 0; j < mesh.count; j++) mesh.setColorAt(j, new T.Color(j % 2 ? 0x5c732e : 0x647636));
+    }
+    if (texture && !palm) {
+      // Dark, cool evergreen crowns with different exposures.
+      const shades = [0xcee0dc, 0xc3e0d4, 0xe9f0e2, 0xb9d2cf];
+      for (let j = 0; j < mesh.count; j++) mesh.setColorAt(j, new T.Color(shades[j % shades.length]));
     }
     root.add(mesh);
   }
@@ -1250,7 +1312,13 @@ function mist(f: Yard, root: T.Group, mobile: boolean, clock: T.IUniform<T.Vecto
   for (let i = 0; i < count; i++) {
     const a = i * 2.39,
       b = 0.25 + f.random();
-    data.push(cos(a) * b, f.random(), sin(a) * b);
+    if (i % 3 === 0) {
+      // The integer slot selects one of the nozzles, the fraction
+      // seeds its droplet. Keep the same point budget for both jets.
+      const nozzle = Math.floor(i / 3) % 24;
+      const theta = nozzle * tau / 24;
+      data.push(cos(theta), 1 + (nozzle % 2) + f.random(), sin(theta));
+    } else data.push(cos(a) * b, f.random(), sin(a) * b);
   }
   const mat = new T.ShaderMaterial({
     uniforms: { uPuebla: clock },
@@ -1263,6 +1331,13 @@ function mist(f: Yard, root: T.Group, mobile: boolean, clock: T.IUniform<T.Vecto
      float r=length(position.xz);
      float t=fract(position.y+uPuebla.x*(.47+.107*r));
      vec3 p=vec3(position.x*t,.7+4.*t*(1.-t)*(4.32-r*r*1.35),position.z*t);
+     if(position.y>=1.){
+       float head=position.y<2.?1.77:1.04;
+       float u=fract(position.y+uPuebla.x*inversesqrt(.816*head));
+       float scatter=.006+.066*u*u;
+       p.xz=position.xz*(2.94-2.43*u)+scatter*vec2(sin(position.y*89.),cos(position.y*61.));
+       p.y=.59+4.*head*u*(1.-u)-scatter;
+     }
      vec4 mv=modelViewMatrix*vec4(p,1.);
      gl_Position=projectionMatrix*mv;
      gl_PointSize=clamp(17./(-mv.z),.1,4.);
@@ -1295,13 +1370,13 @@ export function puebla(mobile: boolean, texture?: T.Texture): T.Group {
   church(f, sign);
   storefront(f, sign);
   f.place();
-  square(f, mobile);
+  square(f, mobile, sign);
   const clock = { value: new T.Vector2() };
   mist(f, root, mobile, clock);
   plantings(f, root, mobile, texture, clock);
   const mat = new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: 0.833 });
   mat.userData.vegaPaving = true;
-  mat.customProgramCacheKey = () => 'puebla-1';
+  mat.customProgramCacheKey = () => 'puebla-3';
   mat.onBeforeCompile = (s) => {
     s.uniforms.uPuebla = clock;
     s.vertexShader =
@@ -1317,7 +1392,9 @@ export function puebla(mobile: boolean, texture?: T.Texture): T.Group {
     transformed.y+=.083*wave*smoothstep(1.8,4.6,position.y);
    }
    if(coat==12.){
-    transformed.x+=.051*sin(uPuebla.x*1.72+position.z*.86-position.x*.48)*smoothstep(3.,6.,position.y);
+    float breeze=sin(uPuebla.x*1.72+position.z*.86-position.x*.48);
+    transformed.x+=.016*breeze*smoothstep(.249,.485,position.y);
+    transformed.z+=.008*breeze*smoothstep(.249,.485,position.y);
    }
   `,
       );

@@ -224,7 +224,7 @@ test('Reflejo · HTTP guards enforce same origin, version, body size, finite pos
   }
   assert.equal((await request({ ...check, pose: { ...pose, action: 256 } })).status, 400);
   assert.equal((await request({ ...check, pose: { ...pose, x: -600, y: 180, z: 600 } })).status, 200);
-  for (const bad of [{x:-600.01},{y:180.01},{z:600.01}]) {
+  for (const bad of [{x:-12450.01},{y:180.01},{z:600.01}]) {
     assert.equal((await request({ ...check, pose: { ...pose, ...bad } })).status, 400);
   }
   assert.equal((await request({ ...check, signals: { [guest(10).connection]: {
@@ -281,7 +281,7 @@ test('Reflejo · timeline is limited and ordered, hidden from the sender and res
   await sync(id, 1, 1, move);
   assert.equal((await sync(id, 2, 2)).peers[0].trace?.at, 1900);
   for (const frames of [[sample, sample], [[1600, ...sample.slice(1)]], [[1, ...sample.slice(1)]],
-    [[1450, -601, ...sample.slice(2)]], [[...sample.slice(0, 6), 256]],
+    [[1450, -12451, ...sample.slice(2)]], [[...sample.slice(0, 6), 256]],
     Array.from({ length: 11 }, (_, i) => [1200 + i, ...sample.slice(1)])]) {
     await fails(sync(id, 1, 3, { pose, trace: { ...trace, frames } }), 400);
   }
@@ -592,7 +592,7 @@ test('Reflejo · reject duplicate units, impossible coordinates, forged seats an
     { state: { ...army(), units: [army().units[0],army().units[0]] } },
     { state: { ...army(), units: [...army().units, army().units[0]] } },
     { state: { ...army(), ack: [0,0,0,-1,0] } },
-    { state: { ...army(), units: [[1,1220001,0,0,0,0,0,0,0,0,0,0]] } },
+    { state: { ...army(), units: [[1,1900001,0,0,0,0,0,0,0,0,0,0]] } },
     { events: [{ ...event(1), seat: 3 }] },
     { events: [{ ...event(1), hits: [[1,5001]] }] },
     { events: [event(2),event(1)] },
@@ -641,7 +641,7 @@ test('Reflejo · last 16 impacts survive loss, reload, late joins, crane control
   assert.deepEqual(joining.snapshot?.cranes,first.snapshot?.cranes);
   assert.deepEqual(readWorld(joining)?.broken,['31']);
   assert.equal((await sync(id,3,1,{ revision:3 })).snapshot,undefined);
-  for (const bad of [{ key:0 },{ power:1.1 },{ kind:'arm' },{ x:12201 }]) {
+  for (const bad of [{ key:0 },{ power:1.1 },{ kind:'arm' },{ x:18651 }]) {
     const invalid = { ...rocket, strike: { ...rocket.strike, ...bad } };
     await fails(sync(id,3,2,{command:{seq:1,changes:[invalid]}}),400);
   }

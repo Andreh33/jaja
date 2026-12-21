@@ -34,6 +34,7 @@ export function motorpool(ground: Ground, blocks: Blocks) {
 
   function apply(pose:VehiclePose,pitch:number,roll:number,spin:number,driven:boolean,door:number){
     const {id,x,y,z,yaw,steer,lights,speed}=pose;
+    const damage=Math.max(ground.pieces[id]?.handDamage??0,pose.damage??0);
     const last=previous.get(id);
     if(!last || !Number.isFinite(x+y+z+yaw+pitch+roll+spin+speed+steer+door+lights)) return;
     door=Math.min(1,Math.max(0,door));
@@ -45,9 +46,9 @@ export function motorpool(ground: Ground, blocks: Blocks) {
       last.x=x;last.y=y;last.z=z;last.yaw=yaw;last.steer=steer;
       last.pitch=pitch;last.roll=roll;last.spin=spin;
     }
-    if(last.lights!==lights||last.speed!==speed||last.driven!==driven||last.door!==door||last.damage!==pose.damage) {
-      blocks.signals(id,lights,speed,driven,door,pose.damage??0);
-      last.damage=pose.damage;
+    if(last.lights!==lights||last.speed!==speed||last.driven!==driven||last.door!==door||last.damage!==damage) {
+      blocks.signals(id,lights,speed,driven,door,damage);
+      last.damage=damage;
       last.lights=lights;last.speed=speed;last.driven=driven;last.door=door;
     }
   }

@@ -2,7 +2,7 @@ import {Vector3} from 'three';
 import {planarContact,type Contact} from '../contact';
 import {supportTop} from '../city/pavement';
 import {underside} from '../city/ray';
-import {bounds,waterAt} from '../geography';
+import {waterAt} from '../geography';
 import {sea,type Ground,type Piece} from '../ground';
 import {rest} from './rig';
 import {bound,type Pose} from './motionPose';
@@ -191,6 +191,7 @@ export class Particles {
    pos.y=floor+r;
    node.n.copy(up);
   }
+  const bounds=this.ground.limits(pos.x,pos.z);
   const x=bound(pos.x,bounds.west+r,bounds.east-r);
   const z=bound(pos.z,bounds.north+r,bounds.south-r);
   if(x!==pos.x)node.n.set(Math.sign(x-pos.x),0,0);

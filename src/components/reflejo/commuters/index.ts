@@ -26,7 +26,7 @@ export function commuters(scene:T.Scene,ground:Ground,mobile:boolean){
  function update(epochMs:number,camera:T.PerspectiveCamera){
   if(disposed||!Number.isFinite(epochMs))return;
   const eye=camera.position;
-  root.visible=eye.y<-.42&&eye.z< -72&&eye.z> -184&&Math.abs(eye.x)<113;
+  root.visible=eye.y<-.42&&eye.z< -72&&eye.z> -184&&Math.abs(eye.x)<138;
   if(!root.visible)return;
   frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
   const seconds=epochMs*.001;

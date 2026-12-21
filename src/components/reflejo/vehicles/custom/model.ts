@@ -1,5 +1,6 @@
 import * as T from 'three';
-import { models, decodeStyle, encodeStyle, type Tuning } from './catalog';
+import { models, decodeStyle, encodeStyle, rideHeight, type Tuning } from './catalog';
+import { cockpit } from './cockpit';
 import { bake, Casting, layout } from './layout';
 import { finish } from './finish';
 import { coach } from './coach';
@@ -45,10 +46,12 @@ export function customCar(model: number, mobile: boolean, probe?: T.CubeTexture)
   const prefix = id + '-' + Number(mobile) + '-';
   const shellPack = acquire(prefix + 'shell', () => {
     const { c, glass, door: panel, pane } = coach(l, mobile);
-    const driver = saloon(c, l, mobile);
-    return [bake(c), bake(glass), bake(panel), bake(pane), driver, distant(l), brake()];
+    const basic = new Casting();
+    const driver = saloon(c, l, mobile, basic);
+    return [bake(c), bake(glass), bake(panel), bake(pane), driver, distant(l), brake(), bake(basic)];
   });
-  const [hull, glass, inner, doorGlass, driver, lowBody, caliper] = shellPack.parts;
+  const [hull, glass, inner, doorGlass, driver, lowBody, caliper, basic] = shellPack.parts;
+  let cabin: ReturnType<typeof cockpit> | undefined;
   let wheelPack: ReturnType<typeof acquire> | undefined;
   let optionPack: ReturnType<typeof acquire> | undefined;
   let disposed = false;
@@ -74,6 +77,7 @@ export function customCar(model: number, mobile: boolean, probe?: T.CubeTexture)
   mesh(inner, 'Puerta', door);
   mesh(doorGlass, 'Luna', door, true);
   const person = mesh(driver, 'Conductor');
+  const dashboard = mesh(basic, 'Salpicadero');
   const options = mesh(new T.BufferGeometry(), 'Accesorios');
   const tyres = new T.InstancedMesh(new T.BufferGeometry(), material.surface, 4);
   const pads = new T.InstancedMesh(caliper, material.surface, 4);
@@ -152,7 +156,7 @@ export function customCar(model: number, mobile: boolean, probe?: T.CubeTexture)
     const t = decodeStyle(next, id);
     old = next;
     material.tune(t);
-    body.position.y = [0, -0.021, -0.039, -0.047, 0.071][t.stance];
+    body.position.y = rideHeight(next);
     camber = [0, 0.019, 0.043, 0.098, 0][t.stance];
     offset = [0, 0.005, 0.009, 0.01, 0.004][t.stance] + [0, 0.009, 0.015, 0.022, 0.042][t.kit];
     if (t.wheels !== rims) {
@@ -202,6 +206,9 @@ export function customCar(model: number, mobile: boolean, probe?: T.CubeTexture)
     occupied: boolean,
     open: number,
     distance = 0,
+    speed = 0,
+    inside = false,
+    rpm = 0,
   ) {
     material.drive.set(lights & 1, lights & 10 ? 1 : 0);
     material.damage.value = T.MathUtils.clamp(damage, 0, 1);
@@ -213,7 +220,16 @@ export function customCar(model: number, mobile: boolean, probe?: T.CubeTexture)
       body.visible = tyres.visible = !low;
     }
     far.position.y = body.position.y * 0.498;
-    person.visible = occupied && !low;
+    person.visible = occupied && !low && !inside;
+    dashboard.visible = !inside;
+    if (inside && !low) {
+      if (!cabin) {
+        cabin = cockpit(l, mobile);
+        body.add(cabin.root);
+      }
+      cabin.update(steer, speed, rpm, lights, damage);
+    }
+    if (cabin) cabin.root.visible = inside && !low;
     pads.visible = !low && distance < 37;
     shadow.visible = distance < 79;
     shell.castShadow = distance < (mobile ? 37 : 61);
@@ -228,6 +244,7 @@ export function customCar(model: number, mobile: boolean, probe?: T.CubeTexture)
     disposed = true;
     root.removeFromParent();
     shellPack.release();
+    cabin?.dispose();
     wheelPack?.release();
     optionPack?.release();
     shadow.geometry.dispose();

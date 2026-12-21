@@ -59,7 +59,11 @@ function railing(pos:Pick<Body,'x'|'y'|'z'>,opening:number,r:number,tall:number,
  out.depth=r-gap;
  return true;
 }
-const outer={west:350,east:12000,north:-15000,south:5400};
+const outer={west:350,east:18550,north:-15800,south:16000};
+const valleyBounds={...outer,west:-12350};
+const northern={...valleyBounds,south:-1000},southern={...valleyBounds,north:1000};
+const farWest={...valleyBounds,east:-500};
+const rural=(x:number,z:number)=>Math.abs(z)>999||x< -499;
 const connected={...outer,west:bounds.west};
 const crossing={...connected,north:80,south:94};
 const exit={...bounds,east:outer.east};
@@ -72,6 +76,7 @@ const v=new Vector3(),p=new Vector3();
 const probe=new Ray();
 const hit:Contact={x:0,z:0,depth:0};
 export type Piece={
+ handDamage?:number;
  id:number;part:Part;box:Box3;hull:Hull;matrix:Matrix4;inverse:Matrix4;dead:boolean;seen:number;
 };
 export type Body = {x:number;y:number;z:number;vx:number;vy:number;vz:number;grounded:boolean;swimming:boolean};
@@ -131,7 +136,12 @@ export class Ground {
  // Streamed colliders use separate damage IDs and stay out of the district light atlas.
  extension?:{roof(x:number,z:number,y:number):number;blocked(x:number,z:number,y:number):boolean;roofRay?(from:Vector3,dir:Vector3,limit:number):number};
  limits(x:number,z:number){
-  if(!this.extension||x<202)return bounds;
+  if(!this.extension)return bounds;
+  if(rural(x,z)){
+   if(x>350||x< -500)return Math.abs(z)>1000?valleyBounds: x< -500?farWest:outer;
+   return z<0?northern:southern;
+  }
+  if(x<202)return bounds;
   if(x>=350&&Math.abs(z-87)>7)return outer;
   if(x>222&&x<350)return crossing;
   if(Math.abs(z-87)<=7)return x>=350?connected:exit;
@@ -264,7 +274,7 @@ export class Ground {
  }
  local(x:number,z:number,r:number){return this.area(x-r,z-r,x+r,z+r)}
  floor(x:number,z:number,y=0){
-  if(x>350&&this.extension)return this.extension.roof(x,z,y);
+  if((x>350||rural(x,z))&&this.extension)return this.extension.roof(x,z,y);
   if(x < -135.2)return westHeight(x,z,y);
   if(underground(x,z,y))return bedrock;
   if(!waterAt(x,z))return 0;
@@ -279,7 +289,7 @@ export class Ground {
  }
  private paving(x:number,z:number,y:number){
   const base=this.pavement.at(x,z);
-  return x < -135.2?Math.max(base,westHeight(x,z,y)):base;
+  return x < -135.2&&!rural(x,z)?Math.max(base,westHeight(x,z,y)):base;
  }
  surfaceHeight(x:number,z:number,bodyY:number){
   if(waterAt(x,z))return bodyY;
@@ -372,13 +382,13 @@ export class Ground {
  }
  set(id:number,dead:boolean){
   const item=this.pieces[id];
-  if(!item||item.dead===dead||item.part.fixed)return;
+  if(!item||item.dead===dead||(item.part.fixed&&item.part.traffic===undefined))return;
   item.dead=dead;this.edits[this.revision%this.edits.length]=id;this.revision++;
   if(dead)this.broken.add(id);else this.broken.delete(id);
   return item;
  }
  ray(origin:Vector3,dir:Vector3,limit:number,mode:'aim'|'camera'|'repair'|'grab'='aim',filter?:(o:Piece)=>boolean,table=false){
-  const mountain=!table&&Math.min(origin.x,origin.x+limit*dir.x)<-135.2?westRay(origin,dir,limit):Infinity;
+  const mountain=!table&&!rural(origin.x,origin.z)&&Math.min(origin.x,origin.x+limit*dir.x)<-135.2?westRay(origin,dir,limit):Infinity;
   limit=Math.min(limit,mountain);
   const dest=v.copy(dir).multiplyScalar(limit).add(origin);
   const a=this.lineCells(origin,dest);
@@ -414,7 +424,7 @@ export class Ground {
  cluster(at:Vector3,r:number,dead:boolean,center?:Piece){
   const ids=new Set<number>();
   const add=(o:Piece)=>{
-   if(o.part.fixed||o.dead!==dead||ids.has(o.id))return;
+   if((o.part.fixed&&(!dead||o.part.traffic===undefined))||o.dead!==dead||ids.has(o.id))return;
    const others=o.part.group&&this.groups.get(o.part.group);
    if(others){for(const m of others)if(!m.part.fixed&&m.dead===dead)ids.add(m.id)}
    else ids.add(o.id);

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Mesh, InstancedMesh } from 'three';
-import { models } from '../src/components/reflejo/vehicles/custom/catalog';
+import { decodeStyle, models, rideHeight } from '../src/components/reflejo/vehicles/custom/catalog';
+import { trafficSeat } from '../src/components/reflejo/vehicles/traffic-physics';
 import { layout, sides, type Vec } from '../src/components/reflejo/vehicles/custom/layout';
 import { customCar } from '../src/components/reflejo/vehicles/custom/model';
 
@@ -30,6 +31,37 @@ test('wings meet the bonnet, bumper and curved glazing on all five frames', () =
           assert.ok(l.beltline(arc) > l.R + l.arch * Math.sin(Math.PI * t) + 0.034);
         }
       }
+    }
+  }
+});
+
+test('driver camera, steering and gauges follow the fitted chassis and revert on exit', () => {
+  for (const id of models.keys()) {
+    const l = layout(id),
+      seat = trafficSeat(id + 5);
+    joint([l.dx, l.eye, l.dz], [seat.x, seat.y, seat.z]);
+    const car = customCar(id, id % 2 === 0);
+    try {
+      assert.equal(car.root.getObjectByName('Puesto de conducción'), undefined);
+      const code = '00000000040000000000';
+      car.tune(decodeStyle(code, id));
+      car.update(0, 0.5, 1, 0.05, false, 0, 1.3, 25.162, true, 3800);
+      const cabin = car.root.getObjectByName('Puesto de conducción')!;
+      assert.equal(cabin.parent?.position.y, rideHeight(code));
+      assert.equal(car.root.getObjectByName('Salpicadero')?.visible, false);
+      const wheel = cabin.getObjectByName('Volante')!;
+      const screens = cabin.getObjectByName('Cuadro digital') as Mesh;
+      const live = screens.material as import('three').ShaderMaterial;
+      assert.deepEqual(live.uniforms.engine.value.toArray(), [25.162, 3800, 0.05, 4]);
+      assert.ok(wheel.rotation.z > 0);
+      car.update(0, -0.8, 0, 0.2, false, 0, 1.3, -1.15, true, 1245);
+      assert.ok(wheel.rotation.z < 0);
+      assert.deepEqual(live.uniforms.engine.value.toArray(), [-1.15, 1245, 0.2, -1]);
+      car.update(0, 0, 0, 0.2, false, 0, 2);
+      assert.equal(cabin.visible, false);
+      assert.equal(car.root.getObjectByName('Salpicadero')?.visible, true);
+    } finally {
+      car.dispose();
     }
   }
 });

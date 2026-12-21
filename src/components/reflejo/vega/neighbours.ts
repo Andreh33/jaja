@@ -1,3 +1,10 @@
+import { grip } from '../paseantes/grip';
+import { hits, separate } from '../paseantes/impact';
+import { propel } from '../force';
+import { validHit } from '../network/street';
+import type { Carry, Player } from '../network/types';
+import type { CrowdHit } from '../paseantes';
+import type { instrument } from '../sound';
 import * as T from 'three';
 import { bodyAt, type Ground } from '../ground';
 import { wardrobe } from '../paseantes/wardrobe';
@@ -8,10 +15,14 @@ import type { Person, Detail } from '../paseantes/rig';
 import { valleyReady } from './data';
 import { avoidCars, stroll, walksNear, type Stroll } from './promenade';
 import { shoppingBags } from './shopping-bags';
+import { portals } from './access';
+import { customers, inTraffic, shoppingTrip } from './shopper';
 import { plazaBarbano } from './barbano';
 
 type Plan = [count: number, speed: number, points: number[]];
 const { sin, cos, hypot, PI, min, max, atan2 } = Math;
+const streetCapacity=18;
+const detours=[0,.49,-.49,.91,-.91,1.41,-1.41];
 // Meter offsets from the origin of the compiled valley (703200, 4308633).
 // Montijo's bandstand, Puebla's fountain, Campo de la Iglesia and Barbaño.
 const locations = [
@@ -217,7 +228,7 @@ function localFloor(x: number, z: number) {
   return max(0.022, 0.071 - 0.13 * max(0, u - 17.28, v - 17.79, u + v - 30.5));
 }
 
-export function neighbours(scene: T.Scene, ground: Ground, mobile: boolean) {
+export function neighbours(scene: T.Scene, ground: Ground, mobile: boolean, sound?:ReturnType<typeof instrument>) {
   const root = new T.Group();
   root.name = 'Vecinos de las Vegas Bajas';
   root.visible = false;
@@ -249,12 +260,13 @@ export function neighbours(scene: T.Scene, ground: Ground, mobile: boolean) {
     }
   // Street slots share the same skin, pose texture and three draw calls as the
   // main plazas. Do not allocate a character per street in the cadastral map.
-  const streetStart = cast.length, capacity = mobile ? 11 : 18;
+  const shopperStart=cast.length, streetStart = shopperStart+customers.length, capacity = mobile ? 11 : streetCapacity;
+  let visits: (ReturnType<typeof shoppingTrip>|undefined)[]=[];
   const routes = new Map<number, Stroll>();
   const cars = traffic(ground);
-  const bags = shoppingBags(root, capacity);
+  const bags = shoppingBags(root, capacity+customers.length);
   let centerX = Infinity, centerZ = Infinity;
-  for (let i = 0; i < capacity; i++) {
+  for (let i = 0; i < capacity+customers.length; i++) {
     const id = cast.length;
     cast.push({
       id, body: bodyAt(), scale: .994 + .081 * sin(id * 2.849),
@@ -266,15 +278,83 @@ export function neighbours(scene: T.Scene, ground: Ground, mobile: boolean) {
   const paving: Ground = Object.create(ground);
   let streetHeight: number | undefined;
   paving.footHeight = (x, z) => streetHeight ?? localFloor(x, z);
-  // Ray queries use Ground's own sequence counter, shared by every collider.
-  // Binding keeps the shadow ray from stamping a second copy of that counter.
+  // Queries use Ground's own sequence counter, shared by every collider.
+  // A second copy can silently skip a wall in a fall or during recovery.
   paving.ray = ground.ray.bind(ground);
+  paving.local = ground.local.bind(ground);
+  paving.safe = ground.safe.bind(ground);
+  paving.recover = ground.recover.bind(ground);
+  paving.reconcile = ground.reconcile.bind(ground);
   const sun = mobile
     ? scene.children.find((o): o is T.DirectionalLight => o instanceof T.DirectionalLight && o.castShadow)
     : undefined;
   const clothing = wardrobe(cast, root, undefined, !!sun);
   const shadow = contact(paving, root, cast.length, sun);
   const figures = cast.map((p) => motion(paving, p));
+  const active:Person[]=[], falling:Person[]=[];
+  const received=new Map<number,{time:number;hit:CrowdHit}>();
+  const returning=new Uint8Array(cast.length);
+  let notify:((hit:CrowdHit)=>void)|undefined,authority:((car:number)=>boolean)|undefined;
+  const grasp=grip(ground,active,launch,256,findWalker);
+  function findWalker(id:number,h:Carry) {
+    if(id>=streetStart+streetCapacity||hypot(h.x-viewer.x,h.z-viewer.z)>far+9)return;
+    if(id<streetStart)return cast[id];
+    // Streamed slot numbers can differ across desktop and phone. Bind once
+    // by position and keep that binding through the subsequent throw.
+    let nearest=Infinity, person:Person|undefined;
+    for(const q of active){
+      if(q.id<streetStart)continue;
+      const d=hypot(q.body.x-h.x,q.body.z-h.z);
+      if(d<nearest){nearest=d;person=q}
+    }
+    return person??cast[id];
+  }
+  function pose(p:Person){
+    if(!p.stunned){
+      streetHeight=p.body.y;
+      figures[p.id].update(0,last*.001,0);
+    }
+    return figures[p.id].rig;
+  }
+  function launch(p:Person,v:T.Vector3,at:T.Vector3,local=true){
+    if(grasp.person===p)grasp.clear();
+    if(local)propel(v);
+    v.clampLength(0,39.9);
+    returning[p.id]=1;
+    pose(p);
+    figures[p.id].launch(v,at);
+    const {x,y,z}=p.body;
+    if(local&&notify)notify({id:256+p.id,x,y,z,yaw:atan2(sin(p.yaw),cos(p.yaw)),vx:v.x,vy:v.y,vz:v.z,dx:at.x-x,dy:at.y-y,dz:at.z-z});
+    if(sound?.enabled&&at.distanceToSquared(viewer)<400)sound.emit('vault',at,.57,.86);
+  }
+  const interaction=hits(ground,active,pose,launch);
+  function remoteHit(h:CrowdHit){
+    if(disposed||!root.visible||!validHit(h)||h.id<256||hypot(h.x-viewer.x,h.z-viewer.z)>far+9)return false;
+    const id=h.id-256;
+    if(id>=streetStart+streetCapacity)return false;
+    const previous=received.get(id);
+    if(previous&&last-previous.time<450){
+      const a=previous.hit;
+      if(a.x===h.x&&a.y===h.y&&a.z===h.z&&a.vx===h.vx&&a.vy===h.vy&&a.vz===h.vz&&a.dx===h.dx&&a.dy===h.dy&&a.dz===h.dz)return false;
+    }
+    const p=grasp.mirrored(h.id)??findWalker(id,h);
+    if(!p)return false;
+    received.set(id,{time:last,hit:{...h}});
+    if(!p.stunned||hypot(p.body.x-h.x,p.body.y-h.y,p.body.z-h.z)>.8){
+      Object.assign(p.body,bodyAt(h.x,h.z,h.y));p.yaw=h.yaw;
+      streetHeight=p.body.y;
+      p.speed=p.look=p.talk=0;figures[p.id].reset();
+    }
+    cars.suppress(p,last*.001);
+    launch(p,new T.Vector3(h.vx,h.vy,h.vz),new T.Vector3(h.x+h.dx,h.y+h.dy,h.z+h.dz),false);
+    return true;
+  }
+  function reset(){
+    grasp.reset();cars.reset();centerX=centerZ=Infinity;
+    returning.fill(0);received.clear();lateral.fill(0);
+    for(const p of cast)if(p.stunned)figures[p.id].reset();
+    active.length=0;seen.fill(0);waited.fill(0);
+  }
   const view = new T.Matrix4(),
     frustum = new T.Frustum(),
     sphere = new T.Sphere(new T.Vector3(), 1.19);
@@ -287,32 +367,39 @@ export function neighbours(scene: T.Scene, ground: Ground, mobile: boolean) {
   function populate() {
     const data = valleyReady();
     if (!data || !ground.extension || hypot(viewer.x - centerX, viewer.z - centerZ) < 11) return;
+    if(!visits.length){
+      const doors=portals(data);
+      visits=customers.map(id=>{
+        const shop=doors.find(door=>door.id===id);
+        return shop&&shoppingTrip(shop);
+      });
+    }
     centerX = viewer.x;
     centerZ = viewer.z;
     const chosen = walksNear(data, ground, viewer, far).slice(0, capacity);
     const keep = new Set(chosen.map(p => p.key));
     for (const [id, route] of routes) {
-      if (keep.delete(route.key)) continue;
+      if (keep.delete(route.key)||cast[id].stunned||grasp.carries(cast[id])) continue;
       routes.delete(id);
       clothing.show(id, -1);
       levels[id] = -1;
-      seen[id] = lateral[id] = waited[id] = 0;
+      seen[id] = lateral[id] = waited[id] = returning[id] = 0;
     }
     let slot = streetStart;
     for (const path of chosen) {
       if (!keep.delete(path.key)) continue;
       while (routes.has(slot)) slot++;
-      routes.set(slot++, path);
+      if(slot<cast.length)routes.set(slot++, path);
     }
   }
   let last = 0,
     disposed = false;
-  function update(epochMs: number, camera: T.Camera) {
+  function update(epochMs: number, camera: T.Camera, peers:readonly Player[]=[]) {
     if (disposed || !Number.isFinite(epochMs)) return;
     camera.updateMatrixWorld();
     viewer.setFromMatrixPosition(camera.matrixWorld);
     root.visible = viewer.x > 350 && viewer.y >= -.72 && !!ground.extension;
-    if (!root.visible) return;
+    if (!root.visible) {active.length=0;grasp.reset();return;}
     populate();
     view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     frustum.setFromProjectionMatrix(view);
@@ -320,15 +407,44 @@ export function neighbours(scene: T.Scene, ground: Ground, mobile: boolean) {
     const seconds = epochMs * 0.001;
     last = epochMs;
     cars.sample(dt);
+    grasp.update(camera,dt);
+    grasp.mirror(peers,dt);
+    cars.collide(dt,seconds,active,launch,authority);
+    active.length=falling.length=0;
     // Float32 shadow cache times need a small local epoch, not Unix time.
     shadow.begin(dt, seconds % 4096);
     bags.begin();
     for (const person of cast) {
       const { id, body } = person;
-      const path = routes.get(id), px = body.x, pz = body.z;
+      const path = routes.get(id), px = body.x, pz = body.z, py=body.y;
       const role = roles[id];
+      const visit=visits[id-shopperStart];
+      let purchase:string|undefined;
+      if(person.stunned||grasp.carries(person)){
+        const fig=figures[id];
+        const d=hypot(body.x-viewer.x,body.z-viewer.z);
+        streetHeight=person.stunned?undefined:body.y;
+        const level:Detail=d<14?0:d<29?1:2;
+        fig.update(dt,seconds,level);
+        if(person.stunned)falling.push(person);
+        active.push(person);
+        if(d<=far){
+          clothing.pose(person,fig.rig,seconds);
+          clothing.show(id,level);
+          shadow.draw(person,fig.rig,d);
+          if(sound?.enabled&&fig.thump>1&&d<21)sound.emit('vault',new T.Vector3(body.x,body.y,body.z),.33,.68);
+        }else clothing.show(id,-1);
+        levels[id]=level;seen[id]=0;
+        continue;
+      }
       if (path) {
         stroll(path, seconds - waited[id], person);
+      } else if(visit){
+        const {shop}=visit;
+        if(Math.abs(viewer.x-shop.x)>far+11||Math.abs(viewer.z-shop.z)>far+11){
+          clothing.show(id,-1);continue;
+        }
+        purchase=visit.at(seconds-waited[id],person);
       } else {
         if (!role) continue;
         const [cx, cz] = locations[role.town];
@@ -337,7 +453,32 @@ export function neighbours(scene: T.Scene, ground: Ground, mobile: boolean) {
           continue;
         }
         role.route.at(seconds - waited[id], person, role.slot);
+        if(!role.route.count)person.speed=0;
         body.y = localFloor(body.x, body.z);
+      }
+      if(returning[id]){
+        // The fall solver ends at the landing point. Rejoin the normal walk
+        // on foot while visible, steering round kerbs, vehicles and walls.
+        // Keep shop purchases paused until the customer reaches the counter.
+        const tx=body.x-px,tz=body.z-pz,gap=hypot(tx,tz);
+        if(gap<.15||hypot(px-viewer.x,pz-viewer.z)>far+2){
+          returning[id]=0;
+        }else{
+          if(visit){waited[id]+=dt;purchase=undefined;}
+          const pace=min(2.42,gap/dt),heading=atan2(-tx,-tz);
+          const side=id%2?1:-1;
+          person.speed=person.talk=person.look=0;
+          lateral[id]=0;
+          for(const angle of detours){
+            const yaw=heading+side*angle;
+            body.x=px-pace*dt*sin(yaw);body.z=pz-pace*dt*cos(yaw);
+            body.y=ground.footHeight(body.x,body.z,py);
+            if(Math.abs(body.y-py)>.29||!ground.safe(body)||inTraffic(body,cars.cars))continue;
+            person.speed=pace;person.yaw=yaw;
+            break;
+          }
+          if(!person.speed){body.x=px;body.z=pz;body.y=py;}
+        }
       }
       const dx = body.x - viewer.x,
         dz = body.z - viewer.z;
@@ -350,11 +491,12 @@ export function neighbours(scene: T.Scene, ground: Ground, mobile: boolean) {
       const near = d < 2.8 && viewer.y < 2.51;
       const away = near
         ? (Math.abs(side) < 0.16 ? (lateral[id] < 0 ? -1 : 1) : Math.sign(side)) *
-          max(0, min(path ? .54 : role.allowance, 0.85 - Math.abs(side))) *
+          max(0, min(path ? .54 : visit ? .333 : role.allowance, 0.85 - Math.abs(side))) *
           (1 - T.MathUtils.smoothstep(d, 0.66, 2.38))
         : 0;
-      const dodge = avoidCars(body, cars.cars, person.yaw, person.speed);
-      lateral[id] += ((dodge || away) - lateral[id]) * (1 - Math.exp(-dt * (dodge ? 13 : 9.3)));
+      const predicted = returning[id]?0:avoidCars(body, cars.cars, person.yaw, person.speed);
+      const dodge=visit?T.MathUtils.clamp(predicted,-.326,.326):predicted;
+      if(!returning[id])lateral[id] += ((dodge || away) - lateral[id]) * (1 - Math.exp(-dt * (dodge ? 13 : 9.3)));
       const x = body.x, z = body.z;
       const recent = seen[id] > 0 && epochMs - seen[id] < 220 && epochMs >= seen[id];
       if (Math.abs(lateral[id]) > .001) {
@@ -374,7 +516,7 @@ export function neighbours(scene: T.Scene, ground: Ground, mobile: boolean) {
       }
       // When both sides of a narrow pavement are blocked, wait for the car.
       // Holding the walk clock here avoids a jump through the other side.
-      if (recent && !ground.safe(body)) {
+      if (recent && (!ground.safe(body)||(visit&&inTraffic(body,cars.cars)))) {
         body.x = px;
         body.z = pz;
         person.speed = 0;
@@ -387,10 +529,11 @@ export function neighbours(scene: T.Scene, ground: Ground, mobile: boolean) {
           if (path && id % 4 === 1) person.talk = .31 * (1 + sin(seconds * 3.7));
         }
       } else if (dodge) person.look -= Math.sign(dodge) * .54;
+      if(d<37&&ground.safe(body))active.push(person);
       sphere.center.set(body.x, body.y + 0.96, body.z);
       if (
         (near && hypot(body.x - viewer.x, body.z - viewer.z) < 0.24) ||
-        !frustum.intersectsSphere(sphere) || !ground.safe(body)
+        !frustum.intersectsSphere(sphere) || !ground.safe(body) || (visit&&inTraffic(body,cars.cars))
       ) {
         clothing.show(id, -1);
         continue;
@@ -400,7 +543,7 @@ export function neighbours(scene: T.Scene, ground: Ground, mobile: boolean) {
       const level: Detail = d < close ? 0 : d < mid ? 1 : 2;
       const age = (epochMs - seen[id]) * 0.001;
       const figure = figures[id];
-      streetHeight = path?.y;
+      streetHeight = visit||returning[id]?body.y:path?.y;
       if (age > 0.38 || age < 0) figure.reset();
       if (level !== levels[id] || level < 2 || age > 0.055 || age < 0) {
         figure.update(age > 0.38 || age <= 0 ? dt : age, seconds, level);
@@ -409,9 +552,10 @@ export function neighbours(scene: T.Scene, ground: Ground, mobile: boolean) {
         clothing.pose(person, figure.rig, seconds);
       }
       clothing.show(id, level);
-      if (path?.bag && d < 36) bags.draw(person, figure.rig, seconds);
+      if ((purchase||path?.bag) && d < 36) bags.draw(person, figure.rig, seconds,purchase);
       shadow.draw(person, figure.rig, d);
     }
+    separate(falling,figures,dt);
     shadow.end();
     bags.end();
     clothing.update(0, 0);
@@ -419,10 +563,14 @@ export function neighbours(scene: T.Scene, ground: Ground, mobile: boolean) {
   function dispose() {
     if (disposed) return;
     disposed = true;
+    grasp.reset();active.length=falling.length=0;received.clear();
+    notify=authority=undefined;
     root.removeFromParent();
     clothing.dispose();
     bags.dispose();
     shadow.dispose();
   }
-  return { update, dispose };
+  return { update, dispose, grasp, reset, remoteHit, ...interaction,
+   onHit(fn:typeof notify,owns:typeof authority){notify=fn;authority=owns;}
+  };
 }

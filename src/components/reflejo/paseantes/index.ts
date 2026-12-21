@@ -1,7 +1,9 @@
+import {grip} from './grip';
 import {propel} from '../force';
 import * as T from 'three';
 import {bodyAt,type Ground} from '../ground';
 import {validHit} from '../network/street';
+import type {Player} from '../network/types';
 import type {instrument} from '../sound';
 import {contact} from './contact';
 import {hits,separate} from './impact';
@@ -49,6 +51,7 @@ export function paseantes(scene:T.Scene,ground:Ground,compact:boolean,sound:Retu
  const received=new Map<number,{time:number;hit:CrowdHit}>();
  const impulse=new T.Vector3(),contactPoint=new T.Vector3();
  function launch(person:Person,velocity:T.Vector3,point:T.Vector3,local=true){
+  if(grasp.person===person)grasp.clear();
   if(local)propel(velocity);
   pose(person);
   figures[person.id].launch(velocity,point);
@@ -90,6 +93,7 @@ export function paseantes(scene:T.Scene,ground:Ground,compact:boolean,sound:Retu
   launch(person,velocity,point);
   paths.startle(point,Math.min(11,3+velocity.length()*.54));
  }
+ const grasp=grip(ground,people,launch);
  const interaction=hits(ground,people,pose,launch);
  function walkSound(person:Person,side:number,wet:number){
   const e=figures[person.id].rig[side===1?14:11].elements;
@@ -100,7 +104,7 @@ export function paseantes(scene:T.Scene,ground:Ground,compact:boolean,sound:Retu
   sound.step(ground.floorSound(e[12],e[14],e[13]),.32+person.speed*.12,side,
    source.dot(right),distance,wet>.16&&e[13]<.42,wall);
  }
- function update(dt:number,time:number,camera:T.PerspectiveCamera,night:number,wet:number,war:boolean){
+ function update(dt:number,time:number,camera:T.PerspectiveCamera,night:number,wet:number,war:boolean,peers:readonly Player[]=[]){
   if(disposed)return;
   hidden=war;
   root.visible=!war;
@@ -115,7 +119,9 @@ export function paseantes(scene:T.Scene,ground:Ground,compact:boolean,sound:Retu
   right.setFromMatrixColumn(camera.matrixWorld,0);
   road.sample(dt);
   if(dt>0){
-   paths.update(dt,clock,camera);
+   paths.update(dt,clock,camera,grasp.carries);
+   grasp.update(camera,dt);
+   grasp.mirror(peers,dt);
    fresh.fill(0);
    road.collide(dt,clock,people,carStrike,ownsCar);
   }
@@ -168,6 +174,7 @@ export function paseantes(scene:T.Scene,ground:Ground,compact:boolean,sound:Retu
  }
  return {
   update,party:paths.party,remoteHit,
+  grasp,
   onHit(callback?:(hit:CrowdHit)=>void,authority?:(carId:number)=>boolean){
    if(disposed)return;
    notify=callback;ownsCar=authority;
@@ -183,7 +190,7 @@ export function paseantes(scene:T.Scene,ground:Ground,compact:boolean,sound:Retu
   },
   reset(){
    if(disposed)return;
-   clock=0;lastSound=-1;received.clear();road.reset();paths.reset();spray.reset();
+   clock=0;lastSound=-1;grasp.reset();received.clear();road.reset();paths.reset();spray.reset();
    for(const figure of figures)figure.reset();
    detail.fill(-1);fresh.fill(0);root.visible=false;
   },

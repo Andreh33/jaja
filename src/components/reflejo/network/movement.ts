@@ -1,4 +1,5 @@
 import type { Player, Pose } from './types';
+import { HOLD_LIFETIME, validHold } from './street';
 import { onMap, HORIZONTAL_LIMIT, MAX_TRACE, VERTICAL_LIMIT, type Peer, type PoseKey, type Trace } from './wire';
 
 const fullTurn = Math.PI * 2;
@@ -7,9 +8,11 @@ const clamp = (x: number, min: number, max: number) => Math.min(max, Math.max(mi
 const round = (x: number) => Math.round(x * 1000) / 1000;
 
 export function compactPose(pose: Pose): Pose {
+  const h = pose.hold;
   return {
     x: round(pose.x), y: round(pose.y), z: round(pose.z),
     yaw: round(wrap(pose.yaw)), pitch: round(wrap(pose.pitch)), action: pose.action,
+    ...(h ? {hold:{id:h.id,x:round(h.x),y:round(h.y),z:round(h.z),yaw:round(wrap(h.yaw))}} : {}),
   };
 }
 
@@ -17,12 +20,14 @@ export function validPose(pose: Pose | undefined): pose is Pose {
   return !!pose && onMap(pose.x,pose.z) &&
     Number.isFinite(pose.y) && Math.abs(pose.y) <= VERTICAL_LIMIT &&
     [pose.yaw, pose.pitch].every(n => Number.isFinite(n) && Math.abs(n) <= fullTurn) &&
-    Number.isInteger(pose.action) && pose.action >= 0 && pose.action < 256;
+    Number.isInteger(pose.action) && pose.action >= 0 && pose.action < 256 && validHold(pose);
 }
 
 export function moved(a: Pose, b: Pose) {
   return a.x !== b.x || a.y !== b.y || a.z !== b.z ||
-    a.yaw !== b.yaw || a.pitch !== b.pitch || a.action !== b.action;
+    a.yaw !== b.yaw || a.pitch !== b.pitch || a.action !== b.action ||
+    a.hold?.id !== b.hold?.id || a.hold?.x !== b.hold?.x || a.hold?.y !== b.hold?.y ||
+    a.hold?.z !== b.hold?.z || a.hold?.yaw !== b.hold?.yaw;
 }
 
 /** Keep enough of the path to survive one missed HTTP poll, including short gestures. */
@@ -221,6 +226,14 @@ function render(track: Track, now: number): Pose {
     track.until = now + 60;
   }
   if (now < track.until) pose = { ...pose, action: pose.action | track.pulse };
+  // The trace carries actions, not pedestrians. Use only the newest live
+  // attachment so an interpolated pre-throw frame cannot grab the NPC back.
+  const hold = now - track.arrival < HOLD_LIFETIME ? track.frames.at(-1)?.pose.hold : undefined;
+  if (pose.hold !== hold) {
+    pose = { ...pose };
+    if (hold) pose.hold = hold;
+    else delete pose.hold;
+  }
   return pose;
 }
 

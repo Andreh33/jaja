@@ -31,7 +31,11 @@ test('Each surveyed local branch has a separate, optional street comparison', ()
     assert.equal(u.searchParams.get('map_action'), 'pano');
     assert.match(u.searchParams.get('viewpoint') ?? '', /^38\.\d+,-6\.\d+$/);
   }
-  assert.equal(panorama(places[0]), undefined);
+  for (const p of places) {
+    const url = new URL(panorama(p)!);
+    assert.equal(url.searchParams.get('map_action'), 'pano');
+    assert.equal(url.searchParams.has('pano'), false);
+  }
 });
 for (const [i, h] of halls.entries()) {
   test(h.name + ' provides five safe arrival and return points on desktop and mobile', () => {

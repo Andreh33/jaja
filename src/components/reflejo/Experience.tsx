@@ -1,5 +1,8 @@
 'use client';
 import Garage from './vehicles/custom/Garage';
+import Flight from './Flight';
+import Title from './Title';
+import art from './Title.module.css';
 import {readBookmark} from './checkpoint';
 import type {CarEdit} from './controls';
 import {Wrench,Save,FolderOpen} from 'lucide-react';
@@ -63,6 +66,7 @@ export default function Experience(){
  const [destination,setDestination]=useState<Place|null>(null);
  const [view,setView]=useState<View>('cover');
  const [player,setPlayer]=useState<Avatar>(initial);
+ const [live,setLive]=useState(false);
  const [ready,setReady]=useState(false);
  const [progress,setProgress]=useState({stage:0,fraction:0});
  const [sound,setSound]=useState(true);
@@ -168,11 +172,14 @@ export default function Experience(){
         if(dead||mode.current!=='cover'||location.hash)return;
         const list=addresses(data);
         if(barbano){
+         const key=params.get('lugar');
+         const selected=key&&list.find(p=>p.id==='vega-barbano-'+key||p.id==='vega-local-bar-'+(key==='argentina'?'13786':key==='portu'?'13483':''));
+         if(selected){api.current?.move(selected);setDestination(selected);return}
          const plaza=list.find(p=>p.name==='Plaza de España (Barbaño)');
          if(plaza){const destination={...plaza,name:'Plaza de España',zone:'Barbaño',yaw:2.49};api.current?.move(destination);setDestination({...destination,name:'Barbaño'});return}
         }
         const shop=list.find(p=>p.zone===towns[town]&&p.project&&localKey(p)===params.get('local'));
-        const hall=params.get('lugar')==='mercadona'&&town===0?list.find(p=>p.id==='vega-local-mercadona'):params.get('lugar')==='ayuntamiento'?list.find(p=>p.zone===towns[town]&&p.name.startsWith('Ayuntamiento de ')):undefined;
+        const hall=params.get('lugar')==='puente'?list.find(p=>p.id==='vega-local-puente-cabrillas'):params.get('lugar')==='mercadona'&&town===0?list.find(p=>p.id==='vega-local-mercadona'):params.get('lugar')==='ayuntamiento'?list.find(p=>p.zone===towns[town]&&p.name.startsWith('Ayuntamiento de ')):undefined;
         api.current?.move(shop??hall??list[town]);
         setDestination(shop??hall??{...list[town],name:towns[town]});
        }).catch(()=>{if(!dead)notify('No se pudo cargar el pueblo. Reintenta desde el mapa.')}).finally(()=>{if(!dead)setReady(true)});
@@ -307,8 +314,8 @@ export default function Experience(){
   }catch{notify('No se pudo ampliar la vista')}
  }
  const tools=<div className={css.tools}>
- <button aria-pressed={rain} className={css.weather} title="Lluvia" onClick={()=>{api.current?.rain(!rain);setRain(!rain)}} aria-label={rain?'Parar la lluvia':'Lluvia'}><CloudRain/></button>
- <button onClick={changeLight} title={dark?'Atardecer':'Noche'} aria-label={dark?'Volver al atardecer':'Ver de noche'}>{dark?<Sun/>:<Moon/>}</button>
+ <button aria-pressed={rain} className={css.weather} title="Lluvia" onClick={()=>{if(view==='cover')setLive(true);api.current?.rain(!rain);setRain(!rain)}} aria-label={rain?'Parar la lluvia':'Lluvia'}><CloudRain/></button>
+ <button onClick={()=>{if(view==='cover')setLive(true);changeLight()}} title={dark?'Atardecer':'Noche'} aria-label={dark?'Volver al atardecer':'Ver de noche'}>{dark?<Sun/>:<Moon/>}</button>
  <button onClick={()=>listen(!sound)} title={sound?'Silenciar':'Sonido'} aria-label={sound?'Silenciar':'Activar sonido'}>{sound?<Volume2/>:<VolumeX/>}</button>
  {wide&&<button onClick={()=>void fullscreen()} aria-label={full?'Salir de pantalla completa':'Pantalla completa'} title="Pantalla completa">{full?<Minimize/>:<Maximize/>}</button>}
  </div>;
@@ -335,28 +342,29 @@ export default function Experience(){
  <canvas ref={canvas} tabIndex={-1} aria-label="Vista en tres dimensiones del Distrito Latech" className={css.scene}/>
  {error?<section className={css.failure} role="alert"><Mark/><h1>Reflejo</h1><p>{error}</p><button className={css.gold} onClick={()=>location.reload()}>Volver a intentar</button>{exit}</section>:
  <>
- {!ready&&<section className={css.loading} aria-label="Abriendo el distrito">
-  <div className={css.loaderRune}><Mark/><i/><i/></div>
-  <div className={css.loadReadout}>
-   <p role="status">{['Cartografiando el distrito','Cargando materiales','Preparando luces','Montando la escena','Listo'][progress.stage]}</p>
-   <span>{Math.floor(progress.fraction*100)}%</span>
-   <progress value={progress.fraction} max={1} aria-label="Progreso de carga"/>
-  </div>
- </section>}
- {view==='cover'&&<section className={css.cover}>
+ {!ready&&<Flight {...progress}/>}
+ {view==='cover'&&<section className={art.cover} data-live={live||!!destination} data-stage={ready?'open':'loading'}>
+  <div className={art.artwork} aria-hidden="true" />
+  <div className={art.shade} aria-hidden="true"/>
   <header>{exit}{tools}</header>
-  <div className={css.hero}>
-   <div className={css.brand}><Mark/><span>Distrito Latech<br/>Juegos de taller</span></div>
-   <h1>Reflejo</h1>
-   <p>{destination?<>{destination.name}<br/>{destination.id.startsWith('vega-local-')?destination.hint+' · '+destination.zone:destination.project?'Entra en su espacio en el distrito.':'Entra en la Plaza de España.'}</>:<>Rompe la ciudad. Vuelve a levantarla.<br/>A tu aire o con cuatro amigos.</>}</p>
-   <div className={css.menu}>
-    {invite||canResume?<button disabled={!ready} className={css.gold} onClick={()=>panel('social')}>{invite?'Ver invitación':'Recuperar sala'}<ChevronRight/></button>:null}
-    <button disabled={!ready||busy} className={invite||canResume?css.light:css.gold} onClick={solo}>{destination?'Entrar':invite||canResume?'Jugar a solas':'Jugar'}<ArrowUpRight/></button>
-    {!invite&&<button disabled={!ready||busy} className={css.warStart} aria-label="Guerra" onClick={()=>void combat(true)}><Crosshair/>{busy?'Cargando…':'Guerra'}</button>}
-    {!invite&&!canResume&&<button disabled={!ready||busy} className={css.light} onClick={()=>panel('social')}><UsersRound/>Jugar con amigos</button>}
+  <div className={art.start}>
+   <div className={art.name}><Mark/>Vegas Bajas <i/> Extremadura</div>
+   <h1 aria-label="Reflejo"><Title/></h1>
+   {destination?<div className={art.arrival}><strong>{destination.name}</strong><span>{destination.id.startsWith('vega-plaza-')?'Plaza de España':destination.id.startsWith('vega-')?destination.hint+' · '+destination.zone:'Distrito Latech'}</span></div>
+    :<p>La ciudad está en tus manos.</p>}
+   <div className={art.actions}>
+    {invite||canResume?<button disabled={!ready} className={art.primary} onClick={()=>panel('social')}>{invite?'Ver invitación':'Recuperar sala'}<ChevronRight/></button>:null}
+    <button disabled={!ready||busy} className={invite||canResume?art.aux:art.primary} onClick={solo}>{destination?'Entrar':invite||canResume?'Jugar a solas':'Jugar'}<ArrowUpRight/></button>
+    {!invite&&!canResume&&<button disabled={!ready||busy} className={art.aux} onClick={()=>panel('social')}><UsersRound/>Jugar con amigos</button>}
+    {!invite&&<button disabled={!ready||busy} className={art.aux} aria-label="Guerra" onClick={()=>void combat(true)}><Crosshair/>{busy?'Cargando…':'Guerra'}</button>}
    </div>
-   <div className={css.options}>{!invite&&!!bookmark&&<button disabled={!ready||busy} title={date} onClick={()=>void recover()}><FolderOpen/> Cargar partida</button>}<button disabled={!ready} onClick={()=>panel('fitting')}><Orbit/> Elegir avatar</button><button disabled={!ready} onClick={()=>panel('help')}><CircleHelp/> Controles</button></div>
   </div>
+  <footer className={art.bottom}>
+    {!invite&&!!bookmark&&<button disabled={!ready||busy} title={date} onClick={()=>void recover()}><FolderOpen/> Cargar partida</button>}
+    <button disabled={!ready} onClick={()=>panel('fitting')}><Orbit/> Elegir avatar</button>
+    <button disabled={!ready} onClick={()=>panel('help')}><CircleHelp/> Controles</button>
+    {!destination&&<button disabled={!ready} className={art.live} aria-pressed={live} onClick={()=>setLive(!live)}><i/>{live?'Ver portada':'Vista 3D'}</button>}
+  </footer>
  </section>}
  {view==='play'&&<>
   {!war?.dead&&<div className={css.hud}>

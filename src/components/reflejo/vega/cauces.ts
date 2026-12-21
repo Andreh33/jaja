@@ -1,0 +1,338 @@
+import * as T from 'three';
+import { cabrillas } from './cauces-cabrillas';
+export { bridgeSolids } from './cauces-cabrillas';
+
+// Obra derivada de IGR_HIDROGRAFIA v1 2023 CC-BY 4.0 scne.es.
+// Coordinates and estimated widths in decimetres. See terrain-red-vegas.md.
+export type River = [name: number, kind: number, width: number, xz: number[], holes?: number[][]];
+type Pond = [row: number, xz: number[], holes?: number[][]];
+export type Rivers = { names: string[]; rows: River[]; lakes: Pond[] };
+let data: Rivers | undefined;
+let promise: Promise<Rivers> | undefined;
+export const riversReady = () => data;
+
+export function loadRivers(): Promise<Rivers> {
+  return (promise ??= fetch('/district/reflejo/vega/terreno-v1-cauces.json?v=22c0d366cd7b3c', {
+    signal: AbortSignal.timeout?.(30000),
+  }).then(async response => {
+    if (!response.ok) throw Error('Cauces no disponibles');
+    const rivers: Rivers = await response.json();
+    if (!rivers.names?.length || !rivers.rows?.length || !rivers.lakes?.length)
+      throw Error('Hidrografía incompleta');
+    return data = rivers;
+  }).catch(error => {
+    promise = undefined;
+    throw error;
+  }));
+}
+
+const { abs, min, max, floor, ceil, hypot, sin, cos } = Math;
+const span = 192;
+const key = (i: number, j: number) => i * 1024 + j;
+type Stretch = { row: number; index: number; start: number; end: number };
+type Tile = { x: number; z: number; id: number; stretches: Stretch[]; ponds: Pond[] };
+type Height = (x: number, z: number) => number;
+let cached: Map<number, Tile> | undefined;
+
+function index(rivers: Rivers) {
+  if (cached) return cached;
+  const buckets = new Map<number, Tile>();
+  function cell(x: number, z: number) {
+    const i = floor(x/span), j = floor(z/span), id = key(i,j);
+    let tile = buckets.get(id);
+    if (!tile) {
+      tile = { x: (i+.5)*span, z: (j+.5)*span, id, stretches: [], ponds: [] };
+      buckets.set(id,tile);
+    }
+    return tile;
+  }
+  rivers.rows.forEach(([,kind,,line], row)=>{
+    if (kind >= 4) return;
+    for (let k=0;k<line.length-2;k+=2) {
+      const x = line[k]*.1, z = line[k+1]*.1;
+      const u = line[k+2]*.1-x, v = line[k+3]*.1-z;
+      const pieces = max(1,ceil(hypot(u,v)/64));
+      for(let j=0;j<pieces;j++) {
+        const mid = (j+.5)/pieces;
+        cell(x+u*mid,z+v*mid).stretches.push({row,index:k,start:j/pieces,end:(j+1)/pieces});
+      }
+    }
+  });
+  for (const pond of rivers.lakes) {
+    const path = pond[1];
+    let x = 0, z = 0;
+    for (let k = 0;k<path.length;k+=2) { x += path[k]; z += path[k+1]; }
+    cell(x*.2/path.length,z*.2/path.length).ponds.push(pond);
+  }
+  return cached = buckets;
+}
+
+// A deterministic tile of independent wave trains and fine aggregate. The
+// B channel carries irregular gravel highlights. The normal ripples use RG.
+function mineral() {
+  const size = 128, bytes = new Uint8Array(size*size*4);
+  let seed = 416873;
+  for(let j=0;j<size;j++) for(let i=0;i<size;i++) {
+    const x = i*Math.PI*2/size,z = j*Math.PI*2/size,k = 4*(j*size+i);
+    seed = (Math.imul(seed,1664525)+1013904223)>>>0;
+    const fine = (seed>>>24);
+    bytes[k] = 128 + 50*sin(x*3+z+1.4*cos(z*4)) + 31*sin(x*7-z*2+cos(x-z)) + 17*cos(x*8+z*13);
+    bytes[k+1] = 128 + 52*cos(z*5-x+1.2*sin(x*3)) + 33*cos(x*2+z*9+.8*sin(x-z)) + 19*sin(z*16-x*7);
+    bytes[k+2] = fine;
+    bytes[k+3] = 128 + 58*sin(x+z+1.7*cos(z*3)) + 34*sin(z*4-x+cos(z*2)) + 22*cos(6*x-z*5);
+  }
+  const texture = new T.DataTexture(bytes,size,size);
+  texture.wrapS = texture.wrapT = T.RepeatWrapping;
+  texture.magFilter = T.LinearFilter;
+  texture.generateMipmaps = true;
+  texture.minFilter = T.LinearMipmapLinearFilter;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+function banks(clock: T.IUniform<number>, wet: T.IUniform<number>) {
+  const noise = mineral();
+  const mat = new T.MeshStandardMaterial({ roughness: .87, polygonOffset: true, polygonOffsetFactor:-1, polygonOffsetUnits:-1 });
+  mat.customProgramCacheKey = () => 'vegas-cauces-v1';
+  mat.onBeforeCompile = shader => {
+    Object.assign(shader.uniforms, { streamNoise: {value:noise}, streamClock:clock, streamRain:wet });
+    shader.vertexShader = 'attribute vec2 channel; varying vec4 vChannel;\n' +
+      shader.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\n vChannel=vec4(position.xz,channel);');
+    shader.fragmentShader = 'varying vec4 vChannel; uniform sampler2D streamNoise; uniform float streamClock,streamRain;\n' +
+      shader.fragmentShader.replace('#include <color_fragment>', `
+      #include <color_fragment>
+      vec2 bankUV = vChannel.xy;
+      float typeOfBed = vChannel.w;
+      float pool = step(3.5,typeOfBed);
+      float seasonal = max(1.-step(.5,typeOfBed),step(4.5,typeOfBed));
+      float lined = step(1.5,typeOfBed)*(1.-pool);
+      vec4 stones = texture2D(streamNoise,bankUV*.39);
+      vec4 silt = texture2D(streamNoise,bankUV*.049);
+      float tStream = streamClock*.024;
+      vec2 swell = texture2D(streamNoise,bankUV*vec2(.117,.209)+vec2(tStream,-tStream*.46)).rg;
+      vec2 ripple = texture2D(streamNoise,bankUV.yx*vec2(.504,.257)-vec2(tStream*.37,tStream)).rg;
+      vec2 riffle = swell-.5+(ripple-.5)*.49;
+      float bars = (silt.a-.5)*.7+(stones.a-.5)*.24;
+      float shore = abs(vChannel.z + bars*(1.-lined)*.47);
+      float rainLine = mix(.76,.11+.55*streamRain,seasonal);
+      float flooded = 1.-smoothstep(rainLine-.065,rainLine+.065,shore+bars*.12);
+      flooded = mix(flooded,1.-seasonal*(1.-smoothstep(.2,.48,streamRain-bars)),pool);
+      flooded *= mix(1.,smoothstep(.08,.47,streamRain-bars*.37),seasonal*(1.-pool));
+      vec3 clay = mix(vec3(.208,.136,.078),vec3(.331,.277,.203),stones.a);
+      vec3 gravel = mix(clay,vec3(.316,.288,.221),lined*.76);
+      gravel *= (.59+.68*stones.b+.47*bars)*(1.-.44*streamRain);
+      gravel = mix(gravel,vec3(.085,.108,.042),smoothstep(.71,.99,shore+bars*.34)*(1.-lined)*.8);
+      vec3 reeds = mix(vec3(.021,.071,.061),vec3(.082,.126,.089),silt.a);
+      vec3 current = mix(reeds,vec3(.048,.107,.116),pool*.61+lined*.22);
+      current *= .8 + .3*swell.y+.17*ripple.y;
+      float foam = smoothstep(.83,.96,stones.b)*smoothstep(.47,.67,shore)*flooded;
+      diffuseColor.rgb = mix(gravel,current,flooded)+foam*vec3(.35,.38,.32);
+      `).replace('#include <roughnessmap_fragment>',`
+      #include <roughnessmap_fragment>
+      roughnessFactor = mix(.89,.18 + .16*ripple.x,flooded);
+      `).replace('#include <normal_fragment_maps>',`
+      #include <normal_fragment_maps>
+      vec3 smallWave = vec3(riffle.x,0.,riffle.y)*(.24+.08*streamRain);
+      normal = normalize(normal + mat3(viewMatrix)*smallWave*mix(.32,1.,flooded));
+      `).replace('#include <opaque_fragment>',`
+      float streamFresnel = pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.);
+      vec3 skyOnWater = vec3(.37,.56,.67)*min(1.25,.04+9.*outgoingLight.g);
+      outgoingLight = mix(outgoingLight,skyOnWater,flooded*(.095+streamFresnel*.63));
+      #include <opaque_fragment>
+      `);
+  };
+  return { mat, dispose() { noise.dispose(); mat.dispose(); } };
+}
+
+function ring(line: number[]) {
+  const points: T.Vector2[] = [];
+  for(let i=0;i<line.length;i+=2) points.push(new T.Vector2(line[i]*.1,line[i+1]*.1));
+  return points;
+}
+
+function bed(tile: Tile, rivers: Rivers, height: Height, mobile: boolean) {
+  const positions: number[] = [], channel: number[] = [], triangles: number[] = [];
+  function point(x: number, z: number, bank: number, kind: number) {
+    const y = height(x,z);
+    const crossing = abs(x-3065.75)<11.34 && abs(z-388.16)<4.1;
+    positions.push(x, (Number.isFinite(y)?y:0)+(crossing?.092:.047)+.059*abs(bank)**3, z);
+    channel.push(bank,kind);
+    return positions.length/3-1;
+  }
+  function triangle(a:number,b:number,c:number) {
+    const i=a*3, j=b*3, k=c*3;
+    const cross = (positions[j]-positions[i])*(positions[k+2]-positions[i+2]) -
+      (positions[j+2]-positions[i+2])*(positions[k]-positions[i]);
+    if (abs(cross)<1e-8) return;
+    if (cross<0) triangles.push(a,b,c);
+    else triangles.push(a,c,b);
+  }
+
+  for(const s of tile.stretches) {
+    const [,kind,width,line] = rivers.rows[s.row], k = s.index;
+    const x = line[k]*.1, z = line[k+1]*.1;
+    const dx = (line[k+2]-line[k])*.1, dz = (line[k+3]-line[k+1])*.1;
+    const length = hypot(dx,dz);
+    if (length<.01) continue;
+    // Bisect the tangent without a miter extension, so corners cannot grow
+    // into the road clearance reserved by the compiler.
+    const tangent = (i:number) => {
+      const a = i>0 ? i-2 : i, b = i<line.length-2 ? i+2 : i;
+      const u = line[b]-line[a], v = line[b+1]-line[a+1];
+      const scale = 1/(hypot(u,v)||1);
+      return [u*scale,v*scale];
+    };
+    const [ux,uz] = tangent(k), [vx,vz] = tangent(k+2);
+    const count = max(1, ceil(length*(s.end-s.start)/(mobile?5:3.75)));
+    const columns = width > 150 ? 6 : width>50 ? 4 : 2;
+    for(let i=0;i<=count;i++) {
+      const t = s.start+(s.end-s.start)*i/count;
+      const cx = x + dx*t, cz = z + dz*t;
+      const a = ux+(vx-ux)*t, b = uz+(vz-uz)*t;
+      const offset = width*.05/(hypot(a,b)||1);
+      for(let col=0;col<=columns;col++) {
+        const edge = 2*col/columns-1;
+        const id = point(cx-b*offset*edge,cz+a*offset*edge,edge,kind);
+        if (!col || !i) continue;
+        triangle(id-columns-2,id-columns-1,id);
+        triangle(id-columns-2,id,id-1);
+      }
+    }
+  }
+
+  // The mapped crossing clips the bed as a precaution. Continue the thread
+  // to the inside of the two skewed parapets, keeping the deck entirely dry.
+  if(tile.id===key(floor(3065/span),floor(388/span))) {
+    for(const sign of [-1,1]) {
+      const endX=sign>0 ? 3072.9 : 3058.2, endZ=sign>0?388.1:389.2;
+      for(let i=0;i<=3;i++) {
+        const t=i/3;
+        const x=endX*(1-t)+(3065.75+sign*4.68)*t;
+        const z=endZ*(1-t)+(388.58-sign*.41)*t;
+        for(let j=-1;j<=1;j++) {
+          const firstEdge=sign>0 ? .0223 : .49015;
+          const id=point(x+j*(t*-.57+(1-t)*firstEdge),z+j*(1.55-t*.022-(sign<0?(1-t)*.07955:0)),j,1);
+          if(!i||j===-1)continue;
+          triangle(id-4,id-3,id);
+          triangle(id-4,id,id-1);
+        }
+      }
+    }
+  }
+
+  for(const [row,outline,gaps] of tile.ponds) {
+    const kind = rivers.rows[row][1];
+    const border = ring(outline), holes = gaps?.map(ring) ?? [];
+    const faces = T.ShapeUtils.triangulateShape(border,holes);
+    const vertices = border.concat(...holes);
+    const indices = vertices.map(p => point(p.x,p.y,0,kind));
+    // Keep broad surfaces on the same displaced ground as the thin ribbons.
+    // Reuse every midpoint shared by adjacent triangles.
+    const halves = new Map<number,number>();
+    function split(a:number,b:number,c:number) {
+      const size = (u:number,v:number) => (positions[u*3]-positions[v*3])**2 +
+        (positions[u*3+2]-positions[v*3+2])**2;
+      const ab = size(a,b), bc = size(b,c), ca = size(c,a);
+      if(max(ab,bc,ca)<=(mobile?10:7)**2) { triangle(a,b,c); return; }
+      if(bc>ab && bc>=ca) [a,b,c]=[b,c,a];
+      else if(ca>ab) [a,b,c]=[c,a,b];
+      const id = min(a,b)*1000000+max(a,b);
+      let m = halves.get(id);
+      if(m===undefined) {
+        m = point((positions[3*a]+positions[3*b])*.5,(positions[3*a+2]+positions[3*b+2])*.5,0,kind);
+        halves.set(id,m);
+      }
+      split(a,m,c); split(m,b,c);
+    }
+    for (const [a,b,c] of faces) split(indices[a],indices[b],indices[c]);
+  }
+  const geo = new T.BufferGeometry();
+  geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+  geo.setAttribute('channel',new T.Float32BufferAttribute(channel,2));
+  geo.setIndex(triangles);
+  geo.computeVertexNormals();
+  geo.computeBoundingSphere();
+  // Additional clearance for parent shader's terrain displacement.
+  if (geo.boundingSphere) geo.boundingSphere.radius += 40;
+  return geo;
+}
+
+export function cauces(root: T.Object3D, height: Height, mobile: boolean, wet: T.IUniform<number> = {value:0}, canopy?: T.Texture) {
+  const group = new T.Group();
+  group.name = 'Vegas Bajas · cauces y ramblas';
+  root.add(group);
+  const clock = {value:0}, material = banks(clock,wet);
+  let bridge: ReturnType<typeof cabrillas> | undefined;
+  const active = new Map<number,T.Mesh>();
+  const radius = mobile?365:490;
+  let previousX = Infinity, previousZ = Infinity, retry = 0;
+  let loading = false, disposed = false;
+  let pending: Tile[] = [];
+  function request() {
+    if (loading || performance.now()<retry) return;
+    loading = true;
+    void loadRivers().catch(()=>{retry=performance.now()+8000;}).finally(()=>{loading=false;});
+  }
+  function drop(mesh: T.Mesh) {
+    mesh.removeFromParent();
+    mesh.geometry.dispose();
+  }
+  function update(x: number, z: number, time: number) {
+    if(disposed || !Number.isFinite(x) || !Number.isFinite(z)) return;
+    clock.value = time;
+    group.visible = x>210 || x< -460 || abs(z)>800;
+    if(!group.visible) return;
+    const crossing = hypot(x-3065.75,z-388.16);
+    if(crossing < 356 && !bridge) {
+      bridge = cabrillas(mobile,clock,canopy);
+      group.add(bridge.group);
+    }
+    if(bridge) {
+      bridge.group.visible = crossing < 394;
+      if(crossing > 820) { bridge.dispose(); bridge=undefined; }
+    }
+    const rivers = riversReady();
+    if(!rivers) {request(); return;}
+    if(hypot(previousX-x,previousZ-z)>48) {
+      previousX = x;
+      previousZ = z;
+      pending = [];
+      const buckets = index(rivers);
+      const distance = (t:Tile)=>hypot(x-t.x,z-t.z);
+      for(const [id,mesh] of active) {
+        if(distance(buckets.get(id)!) < radius+span+90) continue;
+        drop(mesh);
+        active.delete(id);
+      }
+      const search = radius+span;
+      for(let i=floor((x-search)/span);i<=floor((x+search)/span);i++)
+        for(let j=floor((z-search)/span);j<=floor((z+search)/span);j++) {
+          const bucket = buckets.get(key(i,j));
+          if(bucket && !active.has(bucket.id) && distance(bucket)<search) pending.push(bucket);
+        }
+      pending.sort((a,b)=>distance(b)-distance(a));
+    }
+    const start = performance.now();
+    for(let i=0; i<(mobile?2:4) && pending.length; i++) {
+      const tile = pending.pop()!;
+      const mesh = new T.Mesh(bed(tile,rivers,height,mobile),material.mat);
+      mesh.name = 'Red hidrográfica · '+tile.id;
+      mesh.receiveShadow = true;
+      active.set(tile.id,mesh);
+      group.add(mesh);
+      if(performance.now()-start>1.8) break;
+    }
+  }
+  function dispose() {
+    if(disposed) return;
+    disposed=true;
+    for(const mesh of active.values()) drop(mesh);
+    active.clear();
+    pending=[];
+    group.removeFromParent();
+    bridge?.dispose();
+    material.dispose();
+  }
+  return { update, dispose };
+}

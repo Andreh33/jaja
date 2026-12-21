@@ -1,17 +1,57 @@
 import * as T from 'three';
 import type { Plaza } from './data';
+import type { Place } from '../city';
+import { civic, parishFurniture } from './barbano-civic';
 import { Yard } from './puebla';
 import { crown } from '../orchard';
 
 // PNOA Máxima Actualidad, ETRS89 29N, E709372 N4305593. The light-paved
 // island runs 19.65° south of east. The IGN approach road passes on the
-// north side. The surrounding cadastral shells stay fully destructible.
+// north side. Four shells are replaced by the civic models.
 // Planting and street furniture interpreted from the Diputación de Badajoz
 // programme for Barbaño (26 Nov 2026) and Cuadernos de viaje, p. 170.
 const angle = 0.343,
   c = Math.cos(angle),
   s = Math.sin(angle);
 const at: [number, number] = [6172, 3040];
+export const barbanoPlaces: Place[] = [
+  {
+    id: 'vega-barbano-ayuntamiento',
+    name: 'Ayuntamiento de Barbaño',
+    zone: 'Barbaño',
+    x: 6178.31,
+    z: 3035.54,
+    yaw: -0.45,
+    hint: 'Plaza de España, 1 · Torre del reloj',
+  },
+  {
+    id: 'vega-barbano-iglesia',
+    name: 'Parroquia de Nuestra Señora de Barbaño',
+    zone: 'Barbaño',
+    x: 6168.63,
+    z: 3130.36,
+    yaw: 2.793,
+    hint: 'Calle Vasco Núñez · Plaza de la iglesia',
+  },
+  {
+    id: 'vega-barbano-ermita',
+    name: 'Ermita de Nuestra Señora de Barbaño',
+    zone: 'Barbaño',
+    x: 6352.35,
+    z: 2855.23,
+    yaw: -1.606,
+    hint: 'Carretera de Barbaño · Santuario',
+  },
+  {
+    id: 'vega-barbano-monumento',
+    name: 'Monolito a los primeros pobladores',
+    zone: 'Barbaño',
+    x: 6184.7,
+    z: 3036.9,
+    yaw: -0.821,
+    hint: 'Plaza de España · Barbaño',
+  },
+];
 const world = (x: number, z: number): [number, number] => [at[0] + x * c - z * s, at[1] + z * c + x * s];
 type Pair = [number, number];
 const palms: Pair[] = [
@@ -44,17 +84,19 @@ const gardens: Pair[] = [
 ];
 const solids: Plaza['solids'] = [
   [...at, 2.2, 0.56],
+  [6187.4, 3034.39, 0.87, 3.19],
   ...[...palms, ...trees, ...lights].map(([x, z]): Plaza['solids'][number] => [...world(x, z), 0.19, 3.54]),
 ];
 const walls: Plaza['walls'] = seats.map(([x, z]) => [...world(x, z), 1.85, 0.56, 0.89, -angle]);
 for (const [x, z] of gardens) walls.push([...world(x, z), 6.6, 1.8, 0.59, -angle]);
 export const plazaBarbano: Plaza = { at, arrival: [6179.52, 3033.6, 2.49], solids, walls };
+parishFurniture(plazaBarbano);
 
 const iron = 0x304042,
   wood = 0x955d3b,
   granite = 0xbeb9ad,
   limestone = 0xe6dbca,
-  ochre = 0xc19a72;
+  ochre = 0xb66851;
 type Species = 'palm' | 'orange' | 'bush';
 type Plant = [number, number, number, number, number, number, number];
 const tau = Math.PI * 2;
@@ -154,7 +196,7 @@ export function barbano(mobile: boolean, foliage: T.Texture) {
   };
   yard.prism(island(3.88), 0, 0.104, granite, 1);
   yard.ground(island(3.64), 0.106, limestone, 1);
-  yard.ground(island(3.08), 0.108, 0xa59278, 1);
+  yard.ground(island(3.08), 0.108, 0xb55e49, 1);
   yard.ground(island(2.93), 0.11, 0xe5ddd1, 1);
   surface(0, 0, 21.5, 1.21, 0.113, ochre);
   for (const side of [-1, 1]) {
@@ -273,28 +315,35 @@ export function barbano(mobile: boolean, foliage: T.Texture) {
     }
   }
   yard.place();
-  for (const [x, z] of lights) {
+  for (const [pole, z] of lights) {
+    const x = pole;
     post(x, z, 0.098, 0.18, 0.211, iron, 0.188, 0, 12);
     post(x, z, 0.71, 0.786, 0.125, 0x313331, 0.097, 0, 12);
     post(x, z, 3.37, 3.44, 0.073, iron, 0.085, 0, 12);
     post(x, z, 0.1, 0.76, 0.158, iron, 0.092);
     post(x, z, 0.76, 3.57, 0.087, iron, 0.05);
-    post(x, z, 3.57, 3.73, 0.056, iron, 0.219);
-    post(x, z, 3.73, 4.12, 0.19, 0xffe6c6, 0.231, 2, 6);
-    for (let i = 0; i < 6; i++) {
-      const a = (i * tau) / 6;
-      yard.rod(
-        [x + Math.cos(a) * 0.19, 3.73, z + Math.sin(a) * 0.19],
-        [x + Math.cos(a) * 0.232, 4.12, z + Math.sin(a) * 0.232],
-        0.013,
-        iron,
-        0,
-        0.013,
-        4,
-      );
+    post(x, z, 3.54, 3.82, 0.095, iron, 0.018);
+    for (const side of [-1, 1]) {
+      const x = pole + side * 0.54;
+      yard.rod([pole, 3.44, z], [x, 3.57, z], 0.044, iron);
+      yard.rod([pole, 3.13, z], [x, 3.57, z], 0.027, iron);
+      post(x, z, 3.57, 3.73, 0.056, iron, 0.219);
+      post(x, z, 3.73, 4.12, 0.19, 0xffe6c6, 0.231, 2, 6);
+      for (let i = 0; i < 6; i++) {
+        const a = (i * tau) / 6;
+        yard.rod(
+          [x + Math.cos(a) * 0.19, 3.73, z + Math.sin(a) * 0.19],
+          [x + Math.cos(a) * 0.232, 4.12, z + Math.sin(a) * 0.232],
+          0.013,
+          iron,
+          0,
+          0.013,
+          4,
+        );
+      }
+      post(x, z, 4.12, 4.32, 0.27, iron, 0.051);
+      post(x, z, 4.32, 4.43, 0.05, iron, 0.011);
     }
-    post(x, z, 4.12, 4.32, 0.27, iron, 0.051);
-    post(x, z, 4.32, 4.43, 0.05, iron, 0.011);
   }
   const { mat, dark } = finish();
   const stone = new T.Mesh(yard.finish(), mat);
@@ -335,9 +384,14 @@ export function barbano(mobile: boolean, foliage: T.Texture) {
     group.add(mesh);
     meshes.push(mesh);
   }
-  group.userData.tick = (_: number, dusk: number) => {
+  const civicScene = civic(group, at, mobile, foliage);
+  group.userData.tick = (time: number, dusk: number) => {
+    civicScene.tick(time, dusk);
     dark.value = dusk;
   };
-  group.userData.dispose = () => meshes.forEach((mesh) => mesh.dispose());
+  group.userData.dispose = () => {
+    civicScene.dispose();
+    meshes.forEach((mesh) => mesh.dispose());
+  };
   return group;
 }

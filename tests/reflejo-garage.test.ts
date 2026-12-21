@@ -340,7 +340,7 @@ test('malformed, oversized or incompatible bookmark contents fail closed', (t) =
     { perk: 'constructor' },
     { timer: -1 },
     { date: 0 },
-    { pose: { ...valid.pose, x: 17555 } },
+    { pose: { ...valid.pose, x: 19555 } },
     { avatar: { kind: 9, color: 2 } },
     { broken: [-1] },
     { fleet: null },

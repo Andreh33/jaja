@@ -1,3 +1,5 @@
+import { cafes } from './hosteleria'
+import { roomFor } from './access'
 import * as T from 'three'
 import {comercios} from './comercios'
 import {escaparates} from './escaparates'
@@ -8,7 +10,7 @@ import {claim,type Masking,type Slice} from './masking'
 /** One street-facing cadastral edge. The photometric front lies along +Z
  * when yaw is zero. Keep x,z relative to the district origin in metres. */
 export type Front={
- shellId?:number;edgeId?:number
+ shellId?:number;edgeId?:number;threshold?:number
  x:number;z:number;yaw:number;w:number;h:number;floors:number;town:0|1;seed:number;kind:number;place?:string;project?:string;address?:string
 }
 
@@ -1317,7 +1319,7 @@ function masonry(f:Front,mobile:boolean){
   const face=b2?0xf3efe6:posada?0xf3e7d2:cafe?0xe1dfd7:0xc3916e
   const sill=b2?0xc47856:posada?0x887667:cafe?0x785545:0x43433e
   const below=b2?0xf4f3e5:posada?0x9a6a47:cafe?0xe9ddc9:0x24352c
-  const door=b2?0:posada?1:corner?-1:cafe?1:3
+  const door=f.threshold?-1:b2?0:posada?1:corner?-1:cafe?1:3
   const joinery=posada?0x704637:0x363435
   const roof=levels-.127
   const lintel=roof-.663
@@ -1343,7 +1345,14 @@ function masonry(f:Front,mobile:boolean){
   }
   for(let i=0;i<n;i++){
    const x=(i+.5-n*.5)*gap,walk=i===door
-   const span=b2?walk?1.352:1.518:walk?1.864:gap-.638
+   // The centre bay leads into the room. Keep its awning over the
+   // entrance, and build complete display windows on the two flanks.
+   if(f.threshold&&Math.abs(x)<.01){
+    if(!b2&&!posada)joint(x,Math.max(lintel-.149,2.787),gap-.118,true)
+    continue
+   }
+   const intended=b2?walk?1.352:1.518:walk?1.864:gap-.638
+   const span=f.threshold?min(intended,2*(Math.abs(x)-f.threshold-.25)):intended
    const start=walk?.114:base
    const end=b2?lintel-.198:lintel-.185
    const y=(start+end)*.5
@@ -1371,12 +1380,15 @@ function masonry(f:Front,mobile:boolean){
    if(!b2&&!posada)put(x,shop,.134,gap-.218,.119,0,fabrics,flute)
   }
   if(b2){
-   joint(-gap*.452,lintel+.257,3.398,false)
-   label(-.211,1.84,.121,.955,.934,'B2','cafe')
+   joint(f.threshold?0:-gap*.452,lintel+.257,3.398,false)
+   const mark=f.threshold?1.765:0
+   if(f.threshold)run(mark,1.869,.356,1.317,1.46,.096,white,plaster)
+   const print=f.threshold?.365:.121
+   label(mark-.031,1.84,print,.955,.934,'B2','cafe')
    plan[plan.length-1].rz=-.092
-   label(-.312,2.315,.122,1.031,.195,'café - bar','cafe')
+   label(mark-.064,2.315,print+.001,1.031,.195,'café - bar','cafe')
    plan[plan.length-1].rz=.16
-   label(-.081,1.321,.122,.714,.166,'Montijo','cafe')
+   label(mark+.016,1.321,print+.001,.714,.166,'Montijo','cafe')
    plan[plan.length-1].rz=-.131
    for(const s of side){
     run(s*3.294,1.681,.183,.632,1.124,.126,0x6a3225,wood)
@@ -1385,7 +1397,7 @@ function masonry(f:Front,mobile:boolean){
     for(let j=0;j<7;j++)put(s*3.294,1.357+j*.082,.198,.421-rng()*.187,.016,0,0xbfb8a4)
    }
   }else if(posada){
-   const x=-gap*.5
+   const x=f.threshold?0:-gap*.5
    run(x,roof-.402,.276,4.63,.756,.172,0x583f30,wood)
    label(x,roof-.329,.281,3.731,.393,'LA POSADA','brass')
    label(x,roof-.618,.281,1.211,.159,'G A S T R O','brass')
@@ -1393,7 +1405,7 @@ function masonry(f:Front,mobile:boolean){
    run(0,roof-.324,.254,5.28,.564,.224,0x395558,metal)
    label(0,roof-.324,.266,4.437,.42,'I&J  CAFÉ BAR','brass')
   }else{
-   const x=corner?0:gap
+   const x=corner||f.threshold?0:gap
    run(x,roof-.334,.264,3.972,.578,.223,0x243329,metal)
    label(x,roof-.342,.294,2.391,.468,'19/91','neon')
    put(x,roof-.352,.279,3.818,.027,0,0xffeadf)
@@ -1441,8 +1453,11 @@ function masonry(f:Front,mobile:boolean){
     for(const d of side)put(u+d*.142,.239,z-.168,.029,.483,.033,colour,iron,.582,1,s*d*.067)
    }
   }
-  if(!posada)for(let i=0;i<n;i++)if(i!==door)optional(()=>terrace((i+.5-n*.5)*gap))
-  if(b2){
+  if(!posada)for(let i=0;i<n;i++)if(i!==door){
+   const u=(i+.5-n*.5)*gap
+   if(!f.threshold||Math.abs(u)>f.threshold+.892)optional(()=>terrace(u))
+  }
+  if(b2&&!f.threshold){
    optional(()=>terrace(.19))
    for(let j=0;j<4;j++)put(-gap*.5+(j-1.5)*.084,1.473,.177,.012,2.551,0,0x484742,iron)
   }
@@ -1460,8 +1475,8 @@ function masonry(f:Front,mobile:boolean){
  const zoc=min(levels*.217,.533+.413*rng())
  const stoneWall=kind===2||rng()>.41
  const ochreBrick=modern&&!shed&&rng()>.624
- const mainColour=ochreBrick?choose([0xbd6d4c,0xa15942,0xc59266,0xb16a47]):body
- const lining=ochreBrick?brick:shed&&rng()>.48?cladding:plaster
+ const mainColour=f.shellId===7040?0xad5534:ochreBrick?choose([0xbd6d4c,0xa15942,0xc59266,0xb16a47]):body
+ const lining=f.shellId===7040?brick:ochreBrick?brick:shed&&rng()>.48?cladding:plaster
 
  if(f.project&&f.address){
   const {project,address}=f
@@ -1471,6 +1486,30 @@ function masonry(f:Front,mobile:boolean){
   }
   const shop={f:{...f,project,address},put,run,plant,label,logo,blade}
   if(escaparates(shop)||comercios(shop))return mass
+ }
+ if(f.shellId===13786||f.shellId===13483){
+  const site=cafes.find(v=>v.id===f.shellId&&v.face===f.edgeId)
+  if(site){
+    const sw=min(w-.36,5.62),tone=site.colour
+    put(0,h*.5,.047,w-.006,h,.045,0xf5f2e9,plaster,.731,1)
+    run(0,.343,.095,w-.01,.686,.061,0x988b76,plinth)
+    run(0,h-.107,.276,w-.01,.194,.324,0xb36643,tiles)
+    run(0,2.753,.317,sw,.627,.214,tone,metal)
+    label(0,2.751,.327,sw-.13,.456,site.name,'brass')
+    for(const s of [-1,1]){
+      const x=s*min(w*.325,2.334)
+      run(x,1.487,.157,min(1.472,w*.216),1.565,.06,0x392d22,wood)
+      put(x,1.49,.18,min(1.38,w*.202),1.442,0,0x5f7473,pane)
+      run(x,1.481,.207,.04,1.468,.066,0x3e3224,wood)
+      run(x,2.135,.207,min(1.445,w*.213),.054,.066,0x3e3224,wood)
+      run(x,.692,.294,min(1.52,w*.23),.079,.232,0xa27b56,stone)
+      if(w>12){
+       run(s*4.76,2.447,.421,.731,.501,.334,0xd1c9b8,metal)
+       put(s*4.76,2.447,.426,.713,.483,0,0xd2cfc0,39,.677,.918)
+      }
+    }
+    return mass
+  }
  }
  const theatre=f.place==='Teatro Nuevo Calderón'&&h>=9&&w>=18.7
  if(theatre)stage()
@@ -1482,6 +1521,7 @@ function masonry(f:Front,mobile:boolean){
  else{
  // A thin projecting skin occludes the cadastral solid behind every reveal.
  put(0,h*.5,.047,w-.006,h,.045,mainColour,lining,.794,1)
+ if(f.shellId===7040)put(0,levels*.5,.058,w-.012,levels,.009,0xf2eee6,plaster,.78,1)
  if(w<.88||h<1.38)return mass
  put(0,zoc*.5,.076,w-.01,zoc,.034,base,stoneWall?plinth:plaster,.493,.994)
  run(0,zoc,.092,w-.01,.047,.049,base,stone)
@@ -2008,7 +2048,42 @@ function masonry(f:Front,mobile:boolean){
   }
  }
 
- if(shed){
+ // Reserve the entire street door before choosing a ground-floor rhythm.
+ // Cutting only its rectangle afterwards left a second leaf, a partial
+ // garage shutter or half a window on either side of the real entrance.
+ const jamb=f.threshold
+ if(jamb){
+  const margin=jamb+.331
+  const available=inner*.5-margin
+  const top=min(cap-.16,2.48,max(2.167,threshold))
+  const span=shed?6.818:opening?2.957:bay
+  const n=available<1.064?0:low(1,shed?2:5,round(available/span))
+  for(const s of side)for(let i=0;i<n;i++){
+   const pitch=available/n
+   const x=s*(margin+pitch*(i+.5))
+   if(shed&&pitch>3.342){
+    garage(x,min(5.773,pitch-.784),min(cap-.363,h*.791,5.193),true)
+   }else{
+    const bottom=opening?.334:shed?1.172:.842
+    const size=min(pitch-.514,opening?2.84:shed?2.16:max(1.193,windowWidth))
+    windowAt(x,bottom,size,top-bottom,false,!opening&&!shed&&(!modern||rng()>.354))
+   }
+  }
+  if(cap>2.65){
+   const width=min(inner-.093,2*jamb+.591)
+   run(0,2.431,.316,width,.105,.242,modern?trimTone:accent,modern?metal:stone)
+   put(0,2.356,.186,width-.09,.038,0,base,stone,.567,.88)
+  }
+  if(shed){
+   run(0,cap-.168,.273,w-.011,.129,.229,garnish,metal)
+   if(cap>4.56)windowAt(0,3.027,min(1.497,inner-.546),.656,false,false)
+   for(const s of side)post(s*(half-.149),h*.5,.162,.126,h-.171,.126,base,stone)
+  }else if(opening&&w>3.354&&cap>2.946){
+   const width=min(inner-.057,8.774)
+   run(0,2.71,.246,width,.284,.161,garnish,metal)
+   feature(()=>awning(0,2.55,width))
+  }
+ }else if(shed){
   const bays=low(1,4,round(inner/9.328))
   const span=inner/bays
   const tall=min(cap-.363,h*.791,5.193)
@@ -2144,11 +2219,73 @@ function masonry(f:Front,mobile:boolean){
  return result
 }
 
+function openStore(f:Front, parts:Part[]){
+ const room=roomFor(f)
+ if(!room&&!f.threshold)return parts
+ const x=room?.[0]??0, half=f.threshold??1, lo=x-half, hi=x+half, top=f.threshold?2.29:2.36
+ const out:Part[]=[]
+ const bar=(x:number,y:number,z:number,w:number,h:number,d:number,colour:number,code:number)=>
+  out.push({x,y,z,w,h,d,colour,code,bottom:.76,top:1,rz:0,rx:0,seed:.36})
+ for(const p of parts){
+  const a=p.x-p.w*.5,b=p.x+p.w*.5,y=p.y-p.h*.5,t=p.y+p.h*.5
+  if(p.label&&room&&a<hi+.065&&b>lo-.065&&y<top+.06){
+   // Preserve the complete wordmark, its original aspect and its kickplate.
+   // Some originals are printed directly on the glass leaf we just opened.
+   const logo=p.label.logo
+   if(f.shellId===15695&&logo){
+    out.push({...p,x:0,y:3.376,z:.244,w:p.w*.616,h:p.h*.616})
+   }else if(f.shellId===9088){
+    const level=logo?2.846:2.564
+    bar(x,level,.357,1.966,.29,.097,0x535e43,metal)
+    out.push({...p,x,y:level,z:.369,w:p.w*.824,h:p.h*.824})
+   }else if(f.shellId===11681){
+    bar(x,2.626,.309,1.489,.395,.103,0x183359,metal)
+    out.push({...p,x,y:2.626,z:.318})
+   }else if(logo){
+    out.push({...p,x,y:top+.185,z:max(p.z,.355)})
+   }else{
+    const s=p.x<x?-1:1
+    const u=x+s*(half+.167+p.w*.5)
+    bar(u,p.y,.419,p.w+.065,p.h+.059,.061,p.label.style==='tile'?white:slate,metal)
+    out.push({...p,x:u,z:.428})
+   }
+   continue
+  }
+  if(a>=hi||b<=lo||y>=top||p.roof){out.push(p);continue}
+  if(p.rx||p.ry||p.rz||p.label)continue
+  const glazing=p.code===pane||p.code===foyer||p.code===30||p.code===shutter||p.code===gate
+  const clear=glazing?.071:0
+  const minimum=glazing?.365:.01
+  if(a<lo-clear-minimum)out.push({...p,w:lo-clear-a,x:(lo-clear+a)*.5})
+  if(b>hi+clear+minimum)out.push({...p,w:b-hi-clear,x:(hi+clear+b)*.5})
+  if(t>top+(glazing?.185:.01))out.push({...p,w:min(hi,b)-max(lo,a),x:(min(hi,b)+max(lo,a))*.5,h:t-top,y:(t+top)*.5})
+ }
+ for(const s of [-1,1]){
+  bar(x+s*half,top*.5,.34,.104,top,.51,0x293139,metal)
+  bar(x+s*(half-.024),top*.5,.345,.015,top,.018,0xbf995f,metal)
+ }
+ bar(x,top,.34,half*2+.104,.094,.51,black,metal)
+ bar(x,top-.058,.19,half*2-.09,.019,.057,0xffecd4,lamp)
+ bar(x,.014,.28,half*2-.09,.028,.44,0x998e80,stone)
+ if(f.threshold){
+   const side=f.seed%2===0?1:-1
+   const woodTone=[0x674733,0x40554b,0x593426,0x4b5360][f.seed%4]
+   const panel=(u:number,y:number,d:number,w:number,h:number,thick:number,cl:number,material:number)=>{
+    bar(x+side*(half-.105-u),y,-d+thick*.5,w,h,thick,cl,material)
+    out[out.length-1].ry=PI*.5
+   }
+   panel(0,top*.5,.637,1.25,top-.06,.063,woodTone,wood)
+   for(const y of [.51,1.615])panel(.037,y,.637,1.014,.772,.028,woodTone,wood)
+   panel(.096,1.052,1.127,.162,.042,.081,0xd7b276,metal)
+ }
+ return out
+}
+
 export function facades(edges:Front[],mobile:boolean,weather:Weather=clearWeather,skyline?:Skyline,masks?:Masking,keep?:Keep):T.Group{
  const draw=collection(weather,mobile,skyline,masks,keep)
  for(const front of edges){
   if(!Number.isFinite(front.x+front.z+front.w+front.h+front.yaw+front.floors+front.seed)||front.w<.26||front.h<.39)continue
-  draw.insert(front,masonry(front,mobile))
+  draw.insert(front,openStore(front,masonry(front,mobile)))
  }
  const root=draw.render()
  root.userData.fronts=edges.length

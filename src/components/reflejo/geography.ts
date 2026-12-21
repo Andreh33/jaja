@@ -5,7 +5,7 @@ export const extent = {x:bounds.east-bounds.west,z:bounds.south-bounds.north};
 export const basin = {x:96,near:118} as const;
 export const canal = { x:59, near:39.7, far:54.7, center:47.2, width:4.4 } as const;
 export const quay = (x:number,z:number)=>Math.abs(x)<canal.x && z>canal.near && z<canal.far;
-export const bay = (x:number,z:number)=>Math.abs(x)<basin.x && z>basin.near;
+export const bay = (x:number,z:number)=>Math.abs(x)<basin.x && z>basin.near && z<1000;
 export const waterAt=(x:number,z:number)=>quay(x,z)||bay(x,z);
 export const glOrigin='vec2('+(-bounds.west).toFixed(1)+','+(-bounds.north).toFixed(1)+')';
 export const glSize='vec2('+extent.x.toFixed(1)+','+extent.z.toFixed(1)+')';
@@ -52,7 +52,8 @@ export const headland=carve(coastline,[basement]);
 export const festivalLevel=-5.4;
 export const tunnelLevel=-10.8;
 export const bedrock=-12.2;
-export const belowCity=(x:number,z:number)=>z<=-73&&z>=-151&&Math.abs(x)<=76;
+export const belowCity=(x:number,z:number)=>z<=-73&&z>=-151&&
+ (Math.abs(x)<=76||Math.abs(x)<=135&&(Math.abs(z+120.88)<=3.4||Math.abs(z+140.41)<=3.4));
 export function mouth(x:number,z:number){
  if(z< -91||z> -85)return false;
  const a=Math.abs(x);

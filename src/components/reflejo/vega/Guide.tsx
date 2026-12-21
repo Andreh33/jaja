@@ -410,8 +410,7 @@ export function Guide({
           <h3>Vegas Bajas</h3>
           <p>
             Un metro del plano equivale a un metro de juego. Trazado de las vías y plantas de edificios en
-            ETRS89. Anchuras, alturas, materiales, fachadas e interiores de manzana interpretados. Terreno
-            plano. Conexión con el distrito ficticia. El parque de la Plaza de la Constitución de Montijo
+            ETRS89. Relieve del IGN y alturas de 5.100 volúmenes ajustadas con datos LiDAR. El resto de alturas, los anchos, las fachadas e interiores son aproximados. Conexión con el distrito ficticia. El parque de la Plaza de la Constitución de Montijo
             representa el proyecto de 2026. La obra terminada y la actividad de cada local no se han podido
             verificar.
           </p>
@@ -428,7 +427,7 @@ export function Guide({
           <p>
             Obra derivada de IGR-RT 2026 CC-BY 4.0 scne.es y de BDLJE CC-BY 4.0 ign.es. Referencias visuales
             de las plazas y ortofotos del PNOA, Instituto Geográfico Nacional. Materiales de suelo y fachada
-            de Poly Haven (CC0).
+            de Poly Haven (CC0). Obra derivada de MDT05-cob1 y MDT25-cob1 2008-2015 CC-BY 4.0 scne.es. Obra derivada de MDSNE 2008-2015 CC-BY 4.0 scne.es. Obra derivada de IGR_HIDROGRAFIA v1 2023 CC-BY 4.0 scne.es.
           </p>
           <a
             target="_blank"

@@ -420,7 +420,7 @@ export function structures(scene:T.Scene,ground:Ground,textureLimit=8192,manager
  // The train's matrices have their own upload range. The full swept
  // volume, not the initial parking position, bounds its moving instances.
  if(subwayCar.has(items[0].part)){
-  batch.boundingSphere!.set(new T.Vector3(0,-9,-130.65),78);
+  batch.boundingSphere!.set(new T.Vector3(0,-9,-130.65),138);
   batch.instanceMatrix.setUsage(T.DynamicDrawUsage);
  }
  scene.add(batch);batches.push(batch);

@@ -14,9 +14,11 @@ export const FIRST_HOUSE = 65536;
 export const HOUSE_LIMIT = 4194304;
 export const validDamageId = (id: number) => Number.isInteger(id) &&
   ((id >= 0 && id < MAX_PARTS) || (id >= FIRST_HOUSE && id < HOUSE_LIMIT));
-export const HORIZONTAL_LIMIT = 15200;
-// The only extension lies east of the port. Keep the old guard on all other sides.
-export const onMap=(x:number,z:number)=>Number.isFinite(x)&&Number.isFinite(z)&&(Math.abs(x)<=600&&Math.abs(z)<=600 || x>=300&&x<=12200&&z>=-15100&&z<=5500);
+export const HORIZONTAL_LIMIT = 19000;
+// Keep the port and its approaches isolated from rural coordinates.
+export const onMap=(x:number,z:number)=>Number.isFinite(x)&&Number.isFinite(z)&&
+ (Math.abs(x)<=600&&Math.abs(z)<=600 || x>=-12450&&x<=18650&&z>=-15900&&z<=16100&&
+ (x>=300 || x<=-500 || Math.abs(z)>=960));
 export const VERTICAL_LIMIT = 180;
 export const MAX_PATCH = 256;
 export const MAX_IMPACTS = 16;
