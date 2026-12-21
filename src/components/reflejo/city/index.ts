@@ -1,3 +1,4 @@
+import { hothouse } from './extensions/hothouse';
 import { archive } from './extensions/archive';
 import { monument } from './extensions/theater';
 import { extendedRoads } from './extensions/roads';
@@ -39,5 +40,6 @@ export function buildCity(): City {
   extendedRoads(frame);
   monument(frame);
   archive(frame);
+  hothouse(frame);
   return city;
 }

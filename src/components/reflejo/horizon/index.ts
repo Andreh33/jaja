@@ -14,6 +14,7 @@ import { harbourTown } from './quarters';
 import { shade } from './shade';
 import { revetment, shoals } from './rocks';
 import { orchard } from './trees';
+import { swash } from './swash';
 import { wash } from './wash';
 import { whitecaps } from './surf';
 
@@ -52,6 +53,7 @@ export function horizon(scene: T.Scene, mobile: boolean, renderer?: T.WebGLRende
   const passers=promenade(root,sun,walks,mobile);
   const fleet = flotilla(root, sun, context);
   const dockShadow = renderer && shipShade(renderer,root,sun,context);
+  const beach = swash(root, sun);
   const foam = whitecaps(root, sun, context);
   lights.finish();
   scene.add(root);
@@ -74,6 +76,7 @@ export function horizon(scene: T.Scene, mobile: boolean, renderer?: T.WebGLRende
         set.setDrawRange(0,far ? set.userData.basicCount : Infinity);
       }
       edge.update(cam);
+      beach.update(cam);
       lights.update(dusk);
     },
     dispose() {
@@ -82,6 +85,7 @@ export function horizon(scene: T.Scene, mobile: boolean, renderer?: T.WebGLRende
       trees.dispose();
       lights.dispose();
       edge.dispose();
+      beach.dispose();
       foam.dispose();
       passers.dispose();
       fleet.dispose();

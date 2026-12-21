@@ -44,8 +44,8 @@ function valance(q:Frame,s:number){
   for(const a of sides)t.box(2.162*a,2.791,.919,.046,.048,1.962,iron,{rx:-.521});
 }
 
-/** The rose is set into a freestanding cast-iron clock frame. The clear
- * central pane shares a single break group with its leadwork. */
+/** The fanlight sheds four independent sectors. Each section keeps the
+ * attached leadwork, leaving the freestanding cast-iron clock intact. */
 function facade(f:Frame,north:boolean){
   const base=north?c.teal:c.leaf;
   for(const s of sides){
@@ -80,7 +80,7 @@ function facade(f:Frame,north:boolean){
     const x=i*.67;
     const h=3.494*Math.sqrt(1-(x/6.589)**2);
     const pane=f.box(x,8.631+.5*h,-.074,.678,h,.046,i%4?p.glass:p.mirror,
-      {group:'vidriera-rosa-'+(north?'n':'s')});
+      {group:'vidriera-rosa-'+(north?'n':'s')+'-'+Math.floor((i+9)/5)});
     f.trimOn(pane,'medium').box(x-.334,8.631+.5*h,-.034,.051,h,.075,iron);
   }
   const frame=f.box(0,10.447,.127,2.374,.202,2.374,c.deep,{shape:'disc',rx:Q});

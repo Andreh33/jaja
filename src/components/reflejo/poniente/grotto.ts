@@ -33,7 +33,11 @@ function gallery(f:Frame,x0:number,x1:number,width:number,spring:number,rise:num
    trim.box(ribX,4.111,sz,.817,.527,.949,p.stone);
    trim.box(ribX,4.442,sz,.742,.143,.871,teal);
    if(width<8){
-    f.box(x,(spring+3.5)*.5,-52+s*(width+.04),span,spring-3.5,.51,silt,{map:'ladrillo'});
+    f.box(x,(spring+3.5)*.5,-52+s*(width+.04),span+.02,spring-3.41,.51,silt,{map:'ladrillo',fixed:true});
+    const curb=f.box(x,4.163,-52+s*(width-.261),span,.375,.31,p.stone,{map:'corcho'});
+    const line=f.trimOn(curb,'near');
+    line.box(x,4.362,curb.z,span,.06,.36,teal);
+    line.box(x,4.43,curb.z,span,.078,.35,p.ash);
    }
    for(let j=0;j<7;j++){
     const a=PI*(j+.5)/14;
@@ -96,8 +100,8 @@ export function grotto(f:Frame){
  }
  for(const s of sides){
   for(let j=0;j<12;j++){
-   const x=-188.72+noise(j,s)*.46,z=-52+s*(j*.78+.35);
-   f.box(x,14.18+.48*noise(x,j),z,1.511,1.29,1.968,['plant','#526334'],{foliage:'jara',ry:j});
+   const x=-188.72+noise(j,s)*.79,z=-52+s*(j*.78+.35);
+   f.box(x,14.16+.63*noise(x,j),z,1.65+.71*sin(j*9),1.29+.48*s,1.968+.76*cos(j*6.9),['plant','#526334'],{foliage:'jara',ry:j});
   }
  }
  // Bedrock breaking through the vault and the two ruined abutments.

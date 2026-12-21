@@ -112,14 +112,14 @@ export function limbs(m:Hide,species:Species){
  for(const [index,leg] of [hind,fore].entries()){
   if(!leg)continue;
   const {upper:u,lower:l,girth:r}=leg;
-  const hide=goat?0x826042:bird?0xae3721:0x9e7858;
+  const hide=goat?(index?0x6d4f3d:0x895f46):bird?0xae3721:0x92755e;
   const sock=goat?0x43332a:bird?0xc44424:0xb5906b;
   for(const side of sides){
    m.bone=legs+index*6+(side===1?3:0);
    const elbow=index===0?.97:-.58;
-   m.tube([[0,u*.32,0,r*.61],[0,.03*u,0,r*1.04],[0,-u*.32,r*elbow,r*1.08,r*1.29],
+   m.tube([[-side*r*.68,u*.295,0,r*.21],[-side*r*.31,u*.177,0,r*.82],[-side*r*.12,.02*u,0,r*1.07],[0,-u*.32,r*elbow,r*1.08,r*1.29],
     [0,-u*.59,r*elbow*.81,r*.73,r*.81],[0,-u*.84,0,r*.49],[0,-u*1.08,0,r*.33]],
-    (_,n)=>n<4?hide:sock,goat?9:7);
+    (_,n)=>n<5?hide:sock,goat?9:7);
    m.bone++;
    const width=r*(bird?.59:index===1?.54:.41);
    m.tube([[0,l*.07,0,width*.83],[0,-l*.07,0,width],

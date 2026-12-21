@@ -1,3 +1,4 @@
+import {reliefHit} from './relief';
 import * as T from 'three';
 import type { Change, World } from './network/types';
 import { pieceAt, type Body, type Ground, type Piece, touching, clamp } from './ground';
@@ -8,6 +9,7 @@ import { Support } from './structure';
 import { shards } from './shards';
 
 type Toolset={
+ crowd?:Pick<ReturnType<typeof import('./paseantes').paseantes>,'impact'|'trace'>;
  scene:T.Scene; ground:Ground; blocks:ReturnType<typeof structures>; sound:ReturnType<typeof instrument>;
  sparks:ReturnType<typeof effects>; body:Body;
  commit(change:Change):void; record(at:T.Vector3,parts:number[],direct:number):void; notify(label:string):void
@@ -19,8 +21,9 @@ const center=new T.Vector3(),a=new T.Vector3(),b=new T.Vector3();
 const mat=new T.Matrix4(),q=new T.Quaternion(),scale=new T.Vector3();
 const origin=new T.Vector3(),spin=new T.Quaternion(),turn=new T.Euler();
 
-export function workshop({scene,ground,blocks,sound,sparks,body,commit,record,notify}:Toolset){
+export function workshop({scene,ground,blocks,sound,sparks,body,crowd,commit,record,notify}:Toolset){
  const support=new Support(ground);
+ const reliefHistory:{point:T.Vector3;ids:number[]}[]=[];
  const falls=new Map<number,{start:number;height:number;axis:number}>();
  const fragments=shards(scene,ground,p=>sparks.burst(p,'#85eff9','splash',.4),blocks.atlasSet,{wet:blocks.wet,sunset:blocks.sunset,beacon:blocks.beacon.uniforms});
  const rising=new Map<number,Rising>();
@@ -31,6 +34,10 @@ export function workshop({scene,ground,blocks,sound,sparks,body,commit,record,no
  outline.matrixAutoUpdate=false;
  outline.visible=false;
  scene.add(outline);
+
+ const stylus=new T.Mesh(new T.RingGeometry(.8,1,44),new T.MeshBasicMaterial({color:'#fff7a4',depthWrite:false,transparent:true,side:T.DoubleSide}));
+ stylus.visible=false;scene.add(stylus);
+ let target:T.Vector3|undefined;
  const pulse=new T.Mesh(new T.RingGeometry(.955,1,80),new T.MeshBasicMaterial({color:'#ffe7a2',side:T.DoubleSide,transparent:true,depthWrite:false}));
  pulse.visible=false;scene.add(pulse);
  let ring=0;
@@ -62,10 +69,11 @@ export function workshop({scene,ground,blocks,sound,sparks,body,commit,record,no
   if(recover)ground.recover(body);
   return done;
  }
- function fire(point:T.Vector3,r:number,power:number,hit?:Piece){
+ function fire(point:T.Vector3,r:number,power:number,hit?:Piece,direction?:T.Vector3,onTable=false,military=false){
+  const bumped=military?0:crowd?.impact(point,r+.58,power,direction)??0;
   const ids=ground.cluster(point,r,false,hit);
   const target=ground.pieces[ids[0]];
-  if(!target){sound.hit('swoop');sparks.burst(point,'#f9d182','wave',.52);return 0}
+  if(!target){if(!bumped)sound.hit('swoop');sparks.burst(point,'#f9d182','wave',.52);return 0}
   const out=apply(ids,true,point,power);
   if(out.length){
    const unseated=support.unstable(out);
@@ -74,8 +82,13 @@ export function workshop({scene,ground,blocks,sound,sparks,body,commit,record,no
     if(!block)continue;
     out.push(id);
     rising.delete(id);
-    const y=block.part.y;
-    falls.set(id,{start:clock+Math.min(.62,block.box.distanceToPoint(point)*.023),height:Math.max(.05,y),axis:Math.sin(id*135.42)});
+    const {x,y,z}=block.part;
+    const floor=ground.footHeight(x,z,block.box.min.y-.36);
+    falls.set(id,{start:clock+Math.min(.62,block.box.distanceToPoint(point)*.023),height:Math.max(.05,y-floor),axis:Math.sin(id*135.42)});
+   }
+   if(onTable){
+    if(reliefHistory.length===32)reliefHistory.shift();
+    reliefHistory.push({point:point.clone(),ids:out});
    }
    record(point,out,out.length-unseated.length);
    commit({kind:'break',ids:out.map(String)});
@@ -91,9 +104,18 @@ export function workshop({scene,ground,blocks,sound,sparks,body,commit,record,no
    flight.velocity.copy(direction).multiplyScalar(23+charge*15);flight.velocity.y+=2.9;
    sound.hit('swoop');return;
   }
-  const {item,point,terrain}=ground.ray(from,direction,68);
-  if(!item&&!terrain&&direction.y<0&&from.y>0)point.copy(from).addScaledVector(direction,Math.min(68,-from.y/direction.y));
-  fire(point,1.08+charge*4.06,.25+.75*charge,item);
+
+  const mini=reliefHit(ground,from,direction);
+  if(mini){
+   const count=fire(mini.point,1.53+charge*4.06,.25+.75*charge,mini.item,direction,true);
+   if(count){sound.hit('bell',0,.43,1.47);notify(count===1?'Se ha soltado una pieza':'Han caído '+count+' piezas')}
+   return;
+  }
+  const {item,point,terrain,length}=ground.ray(from,direction,68);
+  const reach=!item&&!terrain&&direction.y<0&&from.y>0?Math.min(length,-from.y/direction.y):length;
+  const pick=crowd?.trace(from,direction,reach)??Infinity;
+  point.copy(from).addScaledVector(direction,Math.min(pick,reach));
+  fire(point,1.08+charge*4.06,.25+.75*charge,pick<reach?undefined:item,direction);
  }
  function restore(from:T.Vector3,direction:T.Vector3){
   if(flight?.held){
@@ -102,6 +124,21 @@ export function workshop({scene,ground,blocks,sound,sparks,body,commit,record,no
    repair([o.id],o.box.getCenter(center));return;
   }
   if(!ground.broken.size){notify('Todo está en pie');return}
+
+  const mini=reliefHit(ground,from,direction,true);
+  if(mini){
+   const ids=ground.cluster(mini.point,5.63,true,mini.item);
+   for(let i=reliefHistory.length-1;i>=0;i--){
+    const action=reliefHistory[i];
+    if(mini.point.distanceToSquared(action.point)>40&&!action.ids.some(id=>ids.includes(id)))continue;
+    reliefHistory.splice(i,1);
+    for(const id of action.ids)if(ground.pieces[id].dead)ids.push(id);
+    break;
+   }
+   if(!ids.length)notify('Busca un hueco en la maqueta');
+   else repair(ids,mini.point);
+   return;
+  }
   const hit=ground.ray(from,direction,68,'repair');
   if(!hit.item){
    let best=Infinity;
@@ -206,6 +243,7 @@ export function workshop({scene,ground,blocks,sound,sparks,body,commit,record,no
  }
  return {
   destroy,restore,carry,detach,hurl,
+  detonate(point:T.Vector3,radius:number,energy:number,piece?:Piece){return fire(point,radius,energy,piece,undefined,false,true)},
   // Exercise the first real fragment buffer and draw without ever creating
   // an ID, network command or breakable object in the player's world.
   prime(){
@@ -227,8 +265,16 @@ export function workshop({scene,ground,blocks,sound,sparks,body,commit,record,no
    };
   },
   get carrying(){return !!flight?.held},
-  show(from:T.Vector3,direction:T.Vector3,visible:boolean){
-   outline.visible=false;
+  get target(){return target},
+  show(from:T.Vector3,direction:T.Vector3,visible:boolean,canPoint=true){
+   outline.visible=stylus.visible=false;
+   const mini=canPoint&&!flight?.held?reliefHit(ground,from,direction):undefined;
+   target=mini?.point;
+   if(mini){
+    stylus.position.copy(mini.surface).addScaledVector(direction,-.005);stylus.lookAt(from);
+    stylus.visible=true;stylus.scale.setScalar((visible?.019:.012)+Math.sin(clock*5)*.002);
+    stylus.material.color.set(visible?'#ff8146':'#fff7a4');return;
+   }
    if(!visible)return;
    const {item}=ground.ray(from,direction,60);
    if(item&&!item.part.fixed){
@@ -249,6 +295,7 @@ export function workshop({scene,ground,blocks,sound,sparks,body,commit,record,no
     const visible=!quiet&&here<56;
     apply(ids,dead,point,.64,visible);
     if(visible){
+     if(dead)crowd?.impact(point,2.4,.58);
      sparks.burst(point,o.part.color,dead?'break':'repair',.81);
      if(dead)sound.breakAt(o.part.surface,point,.58,ids.length);
      else sound.hit('restore',0,1/(1+here*.14));
@@ -256,7 +303,7 @@ export function workshop({scene,ground,blocks,sound,sparks,body,commit,record,no
    }
   },
   reset(){
-   ballast.length=0;release();
+   ballast.length=0;reliefHistory.length=0;release();
    for(const step of rising.values())blocks.update(step.part);
    for(const id of falls.keys())blocks.update(ground.pieces[id]);falls.clear();
    rising.clear();fragments.clear();
@@ -306,7 +353,7 @@ export function workshop({scene,ground,blocks,sound,sparks,body,commit,record,no
   },
   dispose(){
    fragments.dispose();
-   for(const o of [outline,pulse]){o.removeFromParent();o.material.dispose();o.geometry.dispose()}
+   for(const o of [outline,pulse,stylus]){o.removeFromParent();o.material.dispose();o.geometry.dispose()}
   }
  };
 }

@@ -216,8 +216,79 @@ function outbound(f:Frame) {
 }
 
 export function extendedRoads(f:Frame) {
+  f.pave(-117.67,143,5.36,4,p.salt,.07).map='plaza';
   northernBoulevard(f);
   outbound(f);
   picnic(f);
+  passage(f);
   yards(f);
+}
+
+// A 22 m radius is wide enough to link the road ends at cruise speed.
+// Small overlapping chords follow the two ninety-degree bends. The paint
+// follows the same radii, while the curb lies beyond the driveable width.
+function curve(f:Frame,sign:number,r:number,width:number){
+  const n=14,step=Q/n,crown=.087;
+  for(let i=0;i<n;i++){
+    const a=step*(i+.5),c=Math.cos(a),s=Math.sin(a);
+    const yaw=sign*a;
+    const chord=(radius:number)=>2*radius*Math.tan(.5*step);
+    const point=f.at(s*r,0,sign*c*r);
+    const w=chord(r+.5*width)+.037;
+    const pavement=point.pave(0,0,w,width,p.asphalt,height+.0009*(i%2));
+    pavement.ry=yaw;
+    pavement.map='calzada';
+    const strip=point.trimOn(pavement,'medium');
+    if(i%2===0)strip.box(0,crown+.004,0,.745*chord(r),.007,.122,white,{shape:'wornPaint',map:'losa',ry:yaw});
+    for(const dir of sides){
+      const offset=dir*width*.5;
+      const paint=offset-dir*.407;
+      strip.box(s*paint,crown+.003,sign*c*paint,chord(r+paint)-.021,.006,.079,white,{ry:yaw,map:'losa'});
+      const lip=offset+dir*.138;
+      strip.box(s*lip,.079,sign*c*lip,.271,.116,chord(r+lip),creme,{ry:yaw+Q,map:'losa',shape:'kerb'});
+      const walk=offset+dir*.786;
+      strip.pave(s*walk,sign*c*walk,chord(r+walk+.51),1.031,granite,.109+(i%2)*.001,yaw).map='plaza';
+    }
+  }
+}
+
+function passage(f:Frame) {
+  // The park to the north opens directly onto the entrance of the tropical
+  // garden. The two outward roads reunite around the shell-shaped bandstand.
+  const spur=f.at(0,0,35,1);
+  lane(spur,133.496,190.003,5.8,{walk:.856,end:false});
+  crossing(spur.at(0,0,176),5.8);
+  curve(f.at(190,0,57),-1,22,5.8);
+  const shore=f.at(212,0,0);
+  lane(shore,56.99,83.5,5.8,{walk:.97,start:false});
+  junction(shore.at(0,0,87),5.8,7);
+  lane(shore,90.5,122.001,5.8,{walk:.97,end:false});
+  curve(f.at(191,0,122),1,21,5.8);
+  const returnLane=f.at(0,0,143,1);
+  lane(returnLane,137.381,191.001,5.8,{walk:1.591,start:false,end:false});
+  crossing(returnLane.at(0,0,176),5.8,true);
+  const avenue=f.at(0,0,87,1);
+  lane(avenue,133.496,209.101,7,{walk:1.311});
+  crossing(avenue.at(0,0,189.337),7,true);
+  crossing(avenue.at(0,0,159.115),7,true);
+  const access=f.at(0,0,62,1);
+  lane(access,133.496,140.663,7,{walk:.881});
+  // A low granite cartwheel on the dead end is flush with the road.
+  const pad=access.at(0,0,147.118);
+  const base=pad.pole(0,.051,0,15.137,.076,soot,{...ground,shape:'disc',map:'calzada'});
+  const t=pad.trimOn(base,'medium');
+  for(const [w,h,colour] of [[5.125,.094,grey],[4.922,.099,p.salt],[4.721,.102,p.dust],[4.49,.106,p.paving]] as const)
+    t.pole(0,h-.021,0,w,.042,colour,{shape:'disc',map:'granito'});
+  t.box(0,.117,0,4.087,4.087,.018,['tile','#efe9da'],{shape:'rose',rx:-Q,map:'esmalte'});
+  for(const z of [55.122,72.842,96.276,113.652,127.947]){
+    const x=z>122?215.17:z<57?215.814:216.409;
+    avenueLight(f.at(x,0,z,-1),5.117);
+  }
+  for(const x of [142.883,157.844,192.211]){
+    avenueLight(f.at(x,0,39.817,2),5.184);
+    avenueLight(f.at(x,0,146.866,2),5.512);
+  }
+  for(const x of [145.876,166.141,184.854,199.63]){
+    avenueLight(f.at(x,0,91.669,2),5.683);
+  }
 }

@@ -10,7 +10,7 @@ uniform sampler2D streetProfile;
 uniform float waterTime;
 uniform float flooded;
 uniform int rings;
-uniform vec4 wavelets[10];
+uniform vec4 wavelets[WAVE_COUNT];
 
 vec2 drips(vec2 p,float seconds){
  vec2 cell=floor(p);
@@ -24,7 +24,7 @@ vec2 drips(vec2 p,float seconds){
 }
 vec2 brokenSurface(vec2 pos){
  vec2 bend=vec2(0.);
- for(int i=0;i<10;i++){
+ for(int i=0;i<WAVE_COUNT;i++){
   if(i>=rings)break;
   vec4 point=wavelets[i];
   float age=waterTime-point.z;
@@ -34,7 +34,9 @@ vec2 brokenSurface(vec2 pos){
   float radius=sqrt(d2+.00001);
   float nearEdge=radius-.803*age-.033;
   float ripple=sin(nearEdge*44.)*exp(-abs(nearEdge)*14.);
+  #ifndef MOBILE_POOLS
   ripple+=.535*sin(nearEdge*47.+1.47)*exp(-abs(nearEdge+.133)*18.);
+  #endif
   bend+=point.w*ripple*(q/radius)*(1.-smoothstep(.16,1.17,age));
  }
  return bend;
@@ -50,9 +52,14 @@ const weather=`
  float shelter=texture2D(uLumen,vDistrict).b;
  float openAir=(1.-smoothstep(.15,.83,shelter))*smoothstep(.81,.985,vBasis.y);
  float gutter=1.-smoothstep(.19,.97,edge);
+ #ifdef MOBILE_POOLS
+ float aggregate=haze*.6+.4*grain.b;
+ float rippleGain=1.-smoothstep(8.,26.,distanceToLens);
+ #else
  float aggregate=texture2D(uNoise,loc*.019+vec2(.129,.371)).b-.5;
- float rim=.645-.027*road-.083*flooded-.053*gutter;
  float rippleGain=1.-smoothstep(15.,52.,distanceToLens);
+ #endif
+ float rim=.645-.027*road-.083*flooded-.053*gutter;
  float sump=level+.047*grain.r+.023*grain.b+.048*pit+.073*aggregate;
  float darkEdge=smoothstep(rim-.218,rim+.06,sump)*openAir;
  float width=.022+.017*(1.-angular);
@@ -63,11 +70,21 @@ const weather=`
  roughnessFactor=mix(roughnessFactor,.112,basin);
  metalnessFactor=mix(metalnessFactor,.056+.058*road,remaining);
  vec2 disturbance=vec2(0.);
+ #ifdef MOBILE_POOLS
+ vec2 rippled=vec2(0.);
+ #else
  vec2 rippled=texture2D(uNoise,.00624*loc+vec2(.00023,.000145)*waterTime).rg-.5;
+ #endif
  if(basin>.001&&rippleGain>.0){
-  disturbance=brokenSurface(loc);
+  #ifdef MOBILE_POOLS
+  rippled=textureLod(uNoise,.00624*loc+vec2(.00023,.000145)*waterTime,0.).rg-.5;
+  #endif
+  if(rings>0)disturbance=brokenSurface(loc);
   if(uWet>.02&&distanceToLens<17.){
-   vec2 droplets=drips(loc*1.67,waterTime)+drips(2.34*loc+41.3,waterTime*1.26);
+   vec2 droplets=drips(loc*1.67,waterTime);
+   #ifndef MOBILE_POOLS
+   droplets+=drips(2.34*loc+41.3,waterTime*1.26);
+   #endif
    disturbance+=uWet*droplets*.77*(1.-smoothstep(8.,17.,distanceToLens));
   }
   vec2 slopeWater=.0107*rippled+.052*disturbance+.009*grain.rg;
@@ -76,7 +93,11 @@ const weather=`
  }
 `;
 const optical=`
+ #ifdef MOBILE_POOLS
+ float wash=basin*(1.-smoothstep(15.,37.,distanceToLens));
+ #else
  float wash=basin*(1.-smoothstep(27.,64.,distanceToLens));
+ #endif
  if(wash>.001){
   vec3 direction=normalize(cameraPosition-vStreet);
   vec2 deflection=(.031*rippled+.129*disturbance+.0167*grain.rg)*rippleGain;
@@ -89,6 +110,36 @@ const optical=`
   float opacity=0.;
   // Sample a static silhouette profile rather than rendering the street.
   // Distances are in metres, so the bands stay rooted at the kerb.
+  #ifdef MOBILE_POOLS
+  // Gather the first visible surface. Only shade once, after marching.
+  // Choose increasing strides since distant silhouettes are broader.
+  vec3 wallTint=vec3(0.);
+  vec2 lampCoord=vec2(0.);
+  float storey=0.;
+  for(int j=0;j<5;j++){
+   float t=float(j);
+   float path=.68+.94*t+1.195*t*t;
+   vec2 hit=vDistrict+glance.xz*path/${glSize};
+   vec4 block=textureLod(streetProfile,hit,0.);
+   float rise=block.w*42.5-vStreet.y;
+   float wall=smoothstep(-.32,.58,rise-path*max(.001,glance.y));
+   float part=wall*smoothstep(.01,.4,rise)*(1.-opacity);
+   wallTint+=block.rgb*block.rgb*part;
+   lampCoord+=hit*part;
+   storey+=path*part;
+   opacity+=part;
+   if(opacity>.98)break;
+  }
+  if(opacity>.001){
+   float inv=1./opacity;
+   float openings=.39+.41*smoothstep(.03,.46,fract((storey*inv*glance.y+.57)*.353));
+   vec3 tint=wallTint*inv;
+   vec3 stain=tint*(.27+.491*openings)+vec3(.039,.039,.037);
+   vec3 evening=tint*vec3(.046,.052,.094);
+   if(uDusk>.005)evening+=vec3(.482,.216,.047)*textureLod(uLumen,lampCoord*inv,0.).g*openings;
+   incoming=mix(incoming,mix(stain,evening,uDusk),opacity*.883);
+  }
+  #else
   for(int j=0;j<10;j++){
    float t=float(j);
    float path=.49+.598*t+.258*t*t;
@@ -107,6 +158,7 @@ const optical=`
    opacity+=wall;
    if(opacity>.98)break;
   }
+  #endif
   float grazed=pow(1.-clamp(direction.y,.0,1.),3.);
   float coverage=(.096+.751*grazed+.042*road)*(.94+.113*grain.r-.14*pit);
   coverage*=.69+smoothstep(.5,.85,sump)*.31;
@@ -121,7 +173,7 @@ const optical=`
 // heights. No cameras, frame history, view textures or mirrors are needed.
 // Each ground point uses the same fixed local profile, including when you turn.
 export function streetscape(ground:Ground,compact:boolean){
- const m=compact?2:4;
+ const m=compact?1.5:4;
  const grid=bakeTiles(ground,m);
  const {width,height}=grid;
  const pixels=new Uint8Array(width*height*4);
@@ -167,13 +219,13 @@ export function lowTide(ground:Ground,compact:boolean,wet:{value:number}){
  const {field,at}=catchment();
  const texture=new T.DataTexture(field,side,side,T.RedFormat);
  texture.generateMipmaps=true;
- texture.anisotropy=4;
+ texture.anisotropy=compact?1:4;
  texture.wrapS=texture.wrapT=T.RepeatWrapping;
  texture.magFilter=T.LinearFilter;
- texture.minFilter=T.LinearMipmapLinearFilter;
+ texture.minFilter=compact?T.LinearMipmapNearestFilter:T.LinearMipmapLinearFilter;
  texture.name='Depresiones del pavimento';texture.needsUpdate=true;
  const profile=streetscape(ground,compact);
- const entries=Array.from({length:10},()=>new T.Vector4());
+ const entries=Array.from({length:compact?4:10},()=>new T.Vector4());
  const uniforms={
   basins:{value:texture},streetProfile:{value:profile.field},waterTime:{value:0},flooded:{value:0},
   rings:{value:0},wavelets:{value:entries}
@@ -201,10 +253,12 @@ export function lowTide(ground:Ground,compact:boolean,wet:{value:number}){
  }
  function bind(material:T.MeshStandardMaterial){
   const paint=material.onBeforeCompile;
-  material.customProgramCacheKey=()=> 'wet-paving-profile-03';
+  material.customProgramCacheKey=()=>compact?'wet-paving-mobile-04':'wet-paving-profile-04';
   material.onBeforeCompile=(shader,renderer)=>{
    paint.call(material,shader,renderer);
    Object.assign(shader.uniforms,uniforms);
+   shader.defines={...shader.defines,WAVE_COUNT:entries.length};
+   if(compact)shader.defines.MOBILE_POOLS=1;
    shader.fragmentShader=shader.fragmentShader
     .replace('uniform sampler2D finishNormal;',poolSource+'\nuniform sampler2D finishNormal;')
     .replace('vec2 groundInfo=',weather+'\nvec2 groundInfo=')
@@ -212,5 +266,5 @@ export function lowTide(ground:Ground,compact:boolean,wet:{value:number}){
   };
   return material;
  }
- return {prime:profile.prime,update,bind,contact,dispose(){profile.dispose();texture.dispose()}};
+ return {field:profile.field,prime:profile.prime,update,bind,contact,dispose(){profile.dispose();texture.dispose()}};
 }

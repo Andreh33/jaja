@@ -1,3 +1,4 @@
+import {jamb} from './jamb'
 import {headliner} from './headliner'
 import {CabinMaker as C,type Point,quarter,role,mix,ink,leather,night,satin,steel,shell,carbon,aluminium} from './coach'
 import type {Interior} from './interior'
@@ -73,6 +74,7 @@ export function doors(c:C,d:Interior){
  const h=d.brow,w=d.width
  c.box([0,d.base-.124,-.211],[1.397,.039,2.284],ink,role.lining,.028)
  c.box([0,h-.265,1.016],[1.31,.274,.418],night,role.dark,.058)
+ c.force('fixed')
  for(const s of sides){
   const skin=(t:number,u:number,off=0):Point=>{
    const z=-1.42+2.35*t
@@ -92,7 +94,9 @@ export function doors(c:C,d:Interior){
    c.box([s*(w-.026+.004*j),d.base-.033+j*.011,.453],[.012,.003,.198],ink,role.dark)
   }
  }
+ c.force('cut')
  headliner(c,d,(s,t)=>[s*(w+.048*(1-Math.pow(2*t-1,2))),h-.072-.063*t,-1.42+2.35*t])
+ jamb(c,d)
 }
 
 export function mirror(c:C){

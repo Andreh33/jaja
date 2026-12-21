@@ -30,7 +30,7 @@ export type Part = {
   /** Visibility hint for purely ornamental geometry. The host still collides. */
   detail?: 'near'|'medium'|'far';
   serif?: boolean;
-  shape?: 'box' | 'cylinder' | 'disc' | 'sphere' | 'cone' | 'dome' | 'wedge' | Coachwork | Ironwork | Pattern | StreetMesh | Foundry | HarbourShape | Shell | Repair | Tilework | HarbourSteel | import('../scenery').Artifact | import('./alto-mesh').AltoShape | import('./town/cuts').PalaceCut | import('./town/copper').Metalwork | import('../poniente/types').WestShape | import('./extensions/stone').Workpiece;
+  shape?: 'box' | 'cylinder' | 'disc' | 'sphere' | 'cone' | 'dome' | 'wedge' | Coachwork | Ironwork | Pattern | StreetMesh | Foundry | HarbourShape | Shell | Repair | Tilework | HarbourSteel | import('../scenery').Artifact | import('./alto-mesh').AltoShape | import('./town/cuts').PalaceCut | import('./town/copper').Metalwork | import('../poniente/types').WestShape | import('./extensions/stone').Workpiece | import('./extensions/roots').Herbarium | import('./extensions/dock-mesh').DockProfile;
   rx?: number; ry?: number; rz?: number;
   solid?: boolean;
   /** Rise in metres. Straight flights ascend along local -Z. */

@@ -1,6 +1,7 @@
-import {headland,basin} from './geography';
+import {headland,basin,carve,coastline} from './geography';
 import * as T from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
+import {mobileSun} from './visibility';
 import {reflectionLayer} from './shopglass';
 import {skyFragment} from './horizon/sky';
 import { horizon } from './horizon';
@@ -13,6 +14,21 @@ const skyVertex=`
   gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
  }`;
 
+// Keep the planar projection used by Reflector. Cut away solid land before
+// rasterisation on tile-based GPUs instead of running waves under the city.
+function seaSurface(){
+ const positions:number[]=[],indices:number[]=[];
+ for(const [w,n,e,s] of carve([[-445,-445,445,445]],coastline)){
+  const i=positions.length/3;
+  // The local plane faces +Z. Rotation around X maps local Y to world -Z.
+  positions.push(w,-s,0,e,-s,0,e,-n,0,w,-n,0);
+  indices.push(i,i+1,i+2,i,i+2,i+3);
+ }
+ const mesh=new T.BufferGeometry();
+ mesh.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+ mesh.setIndex(indices);
+ return mesh;
+}
 const waterVertex=`
  uniform mat4 textureMatrix;
  varying vec4 vUv;
@@ -22,7 +38,7 @@ const waterVertex=`
   vUv=textureMatrix*vec4(position,1.);
   gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.);
  }`;
-const waterFragment=`
+const waterFragment=(mobile:boolean)=>`
  varying vec4 vUv;
  varying vec3 vP;
  uniform sampler2D tDiffuse;
@@ -35,7 +51,7 @@ const waterFragment=`
  uniform int wakeCount;
  void main(){
  vec2 p=vP.xz;
- if(p.y< -70.&&abs(p.x)<77.&&p.y> -152.)discard;
+ ${mobile?'':'if(p.y< -70.&&abs(p.x)<77.&&p.y> -152.)discard;'}
  vec3 eye=normalize(cameraPosition-vP);
  float t=seconds;
  vec2 waves=vec2(sin(p.x*.9+t)+.5*sin(p.x*3.7+p.y*1.35+t*1.9),cos(p.y*2.4-t*.83)+.43*sin(p.x*1.6-p.y*4.+t));
@@ -67,7 +83,7 @@ const waterFragment=`
  vec3 sky=mix(vec3(.56,.76,.82),vec3(.065,.092,.204),dusk);
  vec3 sea=mix(vec3(.029,.123,.136),vec3(.004,.028,.052),dusk);
  vec2 uv=clamp(vUv.xy/max(vUv.w,.001)+norm*vec2(.004,.015),.001,.999);
- vec3 glass=mix(sky,texture2D(tDiffuse,uv).rgb,mirrored);
+ vec3 glass=mirrored>.5?texture2D(tDiffuse,uv).rgb:sky;
  float side=max(abs(p.y-47.2)-7.5,abs(p.x)-59.);
  float rim=(1.-smoothstep(.025,.11,abs(side+.164+.093*waves.x)))*step(side,0.);
  vec3 water=mix(sea,glass,.147+.556*fresnel)+rim*vec3(.21,.32,.28);
@@ -111,17 +127,21 @@ export function coast(scene:T.Scene,renderer:T.WebGLRenderer,mobile:boolean){
  const rim=new T.DirectionalLight('#b7e5ff',.91);
  rim.position.set(-5,7,-6);
  sun.castShadow=true;
- const size=Math.min(renderer.capabilities.maxTextureSize,mobile?1536:3072);
+ // Reduce area and depth resolution together to keep the size of one
+ // shadow texel at street level. The desktop footprint stays untouched.
+ const half=mobile?27.75:37;
+ const size=Math.min(renderer.capabilities.maxTextureSize,mobile?1152:3072);
+ sun.shadow.autoUpdate=!mobile;
  sun.shadow.mapSize.set(size,size);
  sun.shadow.normalBias=.015;
  sun.shadow.bias=-.000086;
- Object.assign(sun.shadow.camera,{left:-37,right:37,top:37,bottom:-37,near:.25,far:207});
+ Object.assign(sun.shadow.camera,{left:-half,right:half,top:half,bottom:-half,near:.25,far:207});
  sun.shadow.camera.updateProjectionMatrix();
  sun.shadow.radius=1.71;
  scene.add(hemi,sun,sun.target,rim);
- const water=new Reflector(new T.PlaneGeometry(890,890),{
+ const water=new Reflector(mobile?seaSurface():new T.PlaneGeometry(890,890),{
   textureWidth:mobile?384:768,textureHeight:mobile?256:512,clipBias:.001,multisample:0,
-  shader:{name:'La dársena',uniforms:{textureMatrix:{value:null},tDiffuse:{value:null},color:{value:null},seconds,dusk,lightDir:{value:lightDir},storm:clouds,mirrored:{value:0}},vertexShader:waterVertex,fragmentShader:waterFragment}
+  shader:{name:'La dársena',uniforms:{textureMatrix:{value:null},tDiffuse:{value:null},color:{value:null},seconds,dusk,lightDir:{value:lightDir},storm:clouds,mirrored:{value:0}},vertexShader:waterVertex,fragmentShader:waterFragment(mobile)}
  });
  water.position.y=sea;
  water.rotation.x=-Math.PI*.5;
@@ -138,7 +158,8 @@ export function coast(scene:T.Scene,renderer:T.WebGLRenderer,mobile:boolean){
  }
  const reflect=water.onBeforeRender;
  const gaze=new T.Vector3();
- let mirror=true;
+ let mirror=true,mirrorTime=-Infinity;
+ const lastWaterEye=new T.Vector3(),lastWaterGaze=new T.Vector3();
  water.onBeforeRender=function(...args){
   const cam=args[2];
   cam.getWorldDirection(gaze);
@@ -152,6 +173,12 @@ export function coast(scene:T.Scene,renderer:T.WebGLRenderer,mobile:boolean){
   const active=mirror&&cam.position.y>sea&&(shore||(distance<reach&&(inside||(47.2-z)*gaze.z>-2)));
   uniforms.mirrored.value=active?1:0;
   if(active){
+    // Reflector stores world-to-texture coordinates. Reuse that projection
+    // between refreshes while the wave field still animates at frame rate.
+    const now=seconds.value;
+    if(mobile&&now>=mirrorTime&&now-mirrorTime<.081&&
+       lastWaterEye.distanceToSquared(cam.position)<.22&&lastWaterGaze.dot(gaze)>.997)return;
+    lastWaterEye.copy(cam.position);lastWaterGaze.copy(gaze);mirrorTime=now;
     water.getReflectionCamera(cam).layers.disable(2);
     reflect.apply(this,args);
   }
@@ -171,14 +198,16 @@ export function coast(scene:T.Scene,renderer:T.WebGLRenderer,mobile:boolean){
  const lightU=new T.Vector3(lightDir.z,0,-lightDir.x).normalize();
  const lightV=new T.Vector3().crossVectors(lightDir,lightU);
  const anchor=new T.Vector3();
- const unit=74/size;
+ const unit=2*half/size;
+ const footprint={anchor:sun.target.position,right:lightU,up:lightV,half,fine:true};
+ let shadowTime=-Infinity;
  const evening=new T.Color('#ffce98'),moon=new T.Color('#a7d6ff');
  const landDay=new T.Color('#f4d2aa'),landDark=new T.Color('#21304c');
  const tunnelColour=new T.Color('#15272a');
  const tintDay=new T.Color('#b6dafe'),tintNight=new T.Color('#7098da');
  return {
   splash,atlas:background.atlas,waterLens:(cam:T.Camera)=>water.getReflectionCamera(cam),
-  quality(expensive:boolean){mirror=expensive},
+  quality(expensive:boolean){mirror=footprint.fine=expensive;mirrorTime=-Infinity},
   update(dt:number,time:number,cam:T.Camera,focus:T.Vector3,night:boolean,wet:number){
    seconds.value=time;clouds.value=wet;
    if(time-disturbance>1.93)uniforms.wakeCount.value=index=0;
@@ -196,9 +225,16 @@ export function coast(scene:T.Scene,renderer:T.WebGLRenderer,mobile:boolean){
    uniforms.seconds.value=time;uniforms.dusk.value=u;
    cam.getWorldDirection(gaze);
    anchor.copy(focus).addScaledVector(gaze,5.25);
-   const u0=anchor.dot(lightU),v0=anchor.dot(lightV);
-   sun.target.position.copy(anchor).addScaledVector(lightU,Math.round(u0/unit)*unit-u0).addScaledVector(lightV,Math.round(v0/unit)*unit-v0);
-   sun.position.copy(sun.target.position).addScaledVector(lightDir,94);
+   if(mobile)mobileSun.set(cam,footprint);
+   // Keep the map and its view matrix in lockstep. Fast camera cuts and
+   // large changes of focus always get a fresh depth pass immediately.
+   if(!mobile||!sun.shadow.map||time<shadowTime||time-shadowTime>=(mirror ? .049 : .089)||
+      anchor.distanceToSquared(sun.target.position)>2.25){
+    const u0=anchor.dot(lightU),v0=anchor.dot(lightV);
+    sun.target.position.copy(anchor).addScaledVector(lightU,Math.round(u0/unit)*unit-u0).addScaledVector(lightV,Math.round(v0/unit)*unit-v0);
+    sun.position.copy(sun.target.position).addScaledVector(lightDir,94);
+    if(mobile){sun.shadow.needsUpdate=true;shadowTime=time}
+   }
   },
   dispose(){
    for(const node of [water,sky,hemi,rim,sun,sun.target,land])node.removeFromParent();

@@ -1,5 +1,5 @@
-import type {InstancedBufferAttribute, InstancedMesh, PerspectiveCamera} from 'three';
-import { Vector3 } from 'three';
+import type {Camera,InstancedBufferAttribute, InstancedMesh, PerspectiveCamera} from 'three';
+import { Frustum,Matrix4,Vector3 } from 'three';
 import {belowCity,portals} from './geography';
 import type {Part} from './city';
 
@@ -9,6 +9,8 @@ export type Slot={batch:InstancedMesh;i:number};
 type Batch={
  mesh:InstancedMesh;
  index:Slot[];
+ casters:number;
+ split:boolean;
  attributes:InstancedBufferAttribute[];
 };
 type Lot={
@@ -17,15 +19,23 @@ type Lot={
  slots:Slot[];
  bounds?:Volume;
  active:boolean;
+ shadow:boolean;
 };
 type Volume={west:number;east:number;low:number;high:number;north:number;south:number};
 type Orbit={x:number;y:number;z:number};
+// The cached shadow map can lag a moving eye by a few frames. Cull against
+// its actual snapped light basis, independently for every scene camera.
+type Footprint={anchor:Vector3;right:Vector3;up:Vector3;half:number;fine:boolean};
+export const mobileSun=new WeakMap<Camera,Footprint>();
 const tile=9.6;
 const far=252;
-function range(part:Part,physical:boolean){
+function range(part:Part,physical:boolean,compact:boolean){
  if(part.carrier!==undefined||part.motion||part.crane)return 0;
  const {w,h,d}=part,extent=Math.max(w,h,d);
  if(part.text||part.brand||part.showroom||part.screen||part.entrance)return far;
+ // Long, narrow kerb courses have a continuous stone slab underneath.
+ // Honour their authored near-detail budget before testing overall length.
+ if(compact&&!physical&&part.detail==='near'&&w+h+d-extent<.59)return extent>.59?46:32;
  if(part.detail==='far'||extent>=7)return far;
  if(part.foliage)return extent<.9?68:extent<2?126:175;
  if(part.detail==='near')return extent>.59?46:32;
@@ -39,10 +49,9 @@ function range(part:Part,physical:boolean){
  return 34;
 }
 
-function swap(zone:Batch,slot:Slot,active:boolean){
- const {mesh,index,attributes}=zone;
+function exchange(zone:Batch,slot:Slot,to:number){
+ const {index,attributes}=zone;
  const from=slot.i;
- const to=active?mesh.count++:--mesh.count;
  if(from===to)return;
  const replaced=index[to];
  index[to]=slot;index[from]=replaced;
@@ -76,7 +85,7 @@ export function throughWell(box:Volume,eye:Orbit,pad=1.38){
 
 // Use metre-scale hysteresis in both directions. An orbit past the edge of a
 // shop should not cause an entire row of bricks to blink on its boundary.
-function inView(lot:Lot,eye:Orbit,look:Orbit,cone:number,scale:number){
+function inView(lot:Lot,eye:Orbit,look:Orbit,cone:number,scale:number,clip?:Frustum,casts=false){
  const dx=lot.x-eye.x,dz=lot.z-eye.z,dy=lot.y-eye.y;
  const diameter=lot.radius+(lot.active?3:0);
  const max=lot.reach*(lot.reach>=far?1:scale)+diameter;
@@ -84,38 +93,81 @@ function inView(lot:Lot,eye:Orbit,look:Orbit,cone:number,scale:number){
  if(d2>max*max)return false;
  if(lot.bounds&&!throughWell(lot.bounds,eye,lot.active?2.12:1.482))return false;
  // Keep short throw shadows, shop window reflections and surroundings when turning.
+ if(clip){
+  if(d2<(diameter+26)**2||casts&&lot.reach===far)return true;
+  // Pad both sides of the actual phone viewport, including portrait mode.
+  // Leave room for the 5 degree look threshold before the next test.
+  const pad=diameter+1.35+.133*Math.sqrt(d2);
+  for(let i=0;i<4;i++){
+   const plane=clip.planes[i],n=plane.normal;
+   if(n.x*lot.x+n.y*lot.y+n.z*lot.z+plane.constant< -pad)return false;
+  }
+  return true;
+ }
  if(d2<(diameter+39)**2)return true;
  const projection=look.x*dx+look.y*dy+look.z*dz;
  return projection+diameter+(lot.active?7:0)>=cone*Math.sqrt(d2);
 }
 
+// Conservative cylinder in the orthographic light basis. Include high
+// rooflines on the sunny side of buildings, even outside the camera view.
+function projects(lot:Lot,light:Footprint,eye:Orbit){
+ const {anchor,right,up}=light;
+ const x=lot.x-anchor.x,y=lot.y-anchor.y,z=lot.z-anchor.z;
+ const border=light.half+lot.radius+(lot.shadow?3:1.35);
+ if(Math.abs(x*right.x+z*right.z)>border||Math.abs(x*up.x+y*up.y+z*up.z)>border)return false;
+ if(lot.reach>=95)return true;
+ const reach=(lot.reach<48?15:27)+lot.radius+(lot.shadow?3:0);
+ return (lot.x-eye.x)**2+(lot.y-eye.y)**2+(lot.z-eye.z)**2<=reach*reach;
+}
+
 export function sightLines(compact:boolean){
+ const clip=compact?new Frustum():undefined;
+ const view=new Matrix4();
  const cells=new Map<string,Lot>();
  const batches=new Map<InstancedMesh,Batch>();
  const lastEye=new Vector3(Infinity,0,0),lastLook=new Vector3(),forward=new Vector3();
  const touched=new Set<Batch>();
- const mobile=compact?.832:1;
- let previousAspect=0,previousAngle=0;
+ const lastAnchor=new Vector3(Infinity,0,0);
+ const lastUp=new Vector3(),up=new Vector3();
+ let fine=true;
+ let previousAspect=0,previousAngle=0,previousZoom=0;
  function add(slot:Slot,p:Part,physical:boolean){
   const mesh=slot.batch;
   let zone=batches.get(mesh);
   if(!zone){
-   const attrs=[mesh.instanceMatrix,mesh.instanceColor!];
+   const attrs=[mesh.instanceMatrix];
+   if(mesh.instanceColor)attrs.push(mesh.instanceColor);
    for(const field of Object.values(mesh.geometry.attributes)){
     if('isInstancedBufferAttribute' in field)attrs.push(field as InstancedBufferAttribute);
    }
-   zone={mesh,index:[],attributes:attrs};
+   const split=compact&&mesh.castShadow;
+   zone={mesh,index:[],attributes:attrs,casters:0,split};
+   if(split){
+    // Visible instances are packed as [casters, colour only, hidden].
+    // Restrict only the depth draw. The same addresses serve both passes.
+    touched.add(zone);
+    const group=zone;
+    let visible=0;
+    mesh.onBeforeShadow=()=>{visible=mesh.count;mesh.count=group.casters};
+    mesh.onAfterShadow=()=>{mesh.count=visible};
+   }
    batches.set(mesh,zone);
   }
   zone.index.push(slot);
-  const reach=range(p,physical);
-  if(!reach)return;
+  const reach=range(p,physical,compact);
+  if(!reach){
+   // A moving part may leave its original cell. Keep it permanently in
+   // the inner prefix, before filling that prefix with nearby static lots.
+   if(zone.split)exchange(zone,slot,zone.casters++);
+   return;
+  }
   const x=Math.floor(p.x/tile),z=Math.floor(p.z/tile),y=Math.floor(p.y/tile);
   const sub=p.y<-.5&&belowCity(p.x,p.z);
   const key=x+'/'+z+'/'+y+'/'+reach+(sub?'t':'');
   let lot=cells.get(key);
   if(!lot){
-   lot={x:(x+.5)*tile,y:(y+.5)*tile,z:(z+.5)*tile,reach,radius:0,active:true,slots:[]};
+   lot={x:(x+.5)*tile,y:(y+.5)*tile,z:(z+.5)*tile,reach,radius:0,active:true,shadow:!compact,slots:[]};
    cells.set(key,lot);
   }
   if(sub){
@@ -129,30 +181,64 @@ export function sightLines(compact:boolean){
     if(k===2){b.north=Math.min(b.north,middle-extent);b.south=Math.max(b.south,middle+extent)}
    }
   }
-  lot.radius=Math.max(lot.radius,Math.hypot(p.x-lot.x,p.y-lot.y,p.z-lot.z)+.51*Math.hypot(p.w,p.h,p.d));
+  const r=.51*Math.hypot(p.w,p.h,p.d);
+  const x0=p.x-lot.x,y0=p.y-lot.y,z0=p.z-lot.z;
+  const distance=Math.hypot(x0,y0,z0);
+  if(!compact)lot.radius=Math.max(lot.radius,distance+r);
+  else if(!lot.radius||r>=distance+lot.radius){
+   lot.x=p.x;lot.y=p.y;lot.z=p.z;lot.radius=r;
+  }else if(distance+r>lot.radius){
+   // Grow a sphere about the actual cluster within the tile.
+   // Isolated finials and lanterns no longer inherit a whole block radius.
+   const radius=(distance+r+lot.radius)*.5;
+   const shift=(radius-lot.radius)/distance;
+   lot.x+=x0*shift;lot.y+=y0*shift;lot.z+=z0*shift;lot.radius=radius;
+  }
   lot.slots.push(slot);
  }
  function prepare(camera:PerspectiveCamera){
-  const eye=camera.position;
+  const eye=camera.position,light=compact?mobileSun.get(camera):undefined;
+  const sunStable=!light||light.anchor.distanceToSquared(lastAnchor)<1&&fine===light.fine;
   camera.getWorldDirection(forward);
-  if(lastEye.distanceToSquared(eye)<(belowCity(eye.x,eye.z)&&eye.y<5?.0144:.68)&&forward.dot(lastLook)>.9961&&camera.aspect===previousAspect&&camera.fov===previousAngle)return;
+  if(compact)up.setFromMatrixColumn(camera.matrixWorld,1);
+  const sameLens=camera.zoom===previousZoom&&camera.aspect===previousAspect&&camera.fov===previousAngle;
+  const sameAim=forward.dot(lastLook)>.9961&&(!compact||up.dot(lastUp)>.9961);
+  const movement=belowCity(eye.x,eye.z)&&eye.y<5 ? .0144 : .68;
+  if(sunStable&&sameLens&&sameAim&&lastEye.distanceToSquared(eye)<movement)return;
+  if(compact)lastUp.copy(up);
+  if(light)lastAnchor.copy(light.anchor);
+  fine=light?.fine??true;
+  previousZoom=camera.zoom;
   lastEye.copy(eye);
   lastLook.copy(forward);
   previousAspect=camera.aspect;previousAngle=camera.fov;
   const diagonal=Math.atan(Math.tan(Math.PI*camera.fov/360)*Math.sqrt(1+camera.aspect**2)/camera.zoom);
   const cone=Math.cos(diagonal+.287);
+  clip?.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+  const scale=compact?(fine ? .667 : .552):1;
   for(const lot of cells.values()){
-   const next=inView(lot,eye,forward,cone,mobile);
-   if(lot.active===next)continue;
-   lot.active=next;
+   const casts=light?projects(lot,light,eye):true;
+   const next=inView(lot,eye,forward,cone,scale,clip,casts&&!!light);
+   const shadow=casts&&next;
+   if(lot.active===next&&lot.shadow===shadow)continue;
    for(const slot of lot.slots){
     const zone=batches.get(slot.batch)!;
-    swap(zone,slot,next);
+    const mesh=zone.mesh;
+    if(!zone.split&&lot.active===next)continue;
+    // Remove from the inner prefix first. On insertion the order reverses.
+    if(zone.split&&lot.shadow&&!shadow){
+     if(!next&&zone.casters===mesh.count)zone.casters--;
+     else exchange(zone,slot,--zone.casters);
+    }
+    if(lot.active!==next)exchange(zone,slot,next?mesh.count++:--mesh.count);
+    if(zone.split&&!lot.shadow&&shadow)exchange(zone,slot,zone.casters++);
     touched.add(zone);
    }
+   lot.active=next;lot.shadow=shadow;
   }
   for(const zone of touched){
    zone.mesh.visible=zone.mesh.count>0;
+   if(zone.split)zone.mesh.castShadow=zone.casters>0;
    for(const attribute of zone.attributes){
     attribute.clearUpdateRanges();
     if(zone.mesh.count)attribute.addUpdateRange(0,zone.mesh.count*attribute.itemSize);

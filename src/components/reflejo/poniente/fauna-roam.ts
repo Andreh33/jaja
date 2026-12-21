@@ -25,7 +25,7 @@ export class Animal{
  private seed:number;
  private homeX=0;private homeZ=0;
  private targetYaw=0;private total=0;private progress=0;
- private timer=0;private pace=0;private cycles=0;
+ private retry=0;private timer=0;private pace=0;private cycles=0;
  constructor(readonly kind:Species,index:number){
   this.seed=Math.imul(index+1,0x4593365)>>>0;
   this.phase=this.random()*2*PI;
@@ -94,7 +94,7 @@ export class Animal{
    if(d>best){best=d;this.targetYaw=yaw;}
    if(best>=target)break;
   }
-  if(best<.4){this.timer=.62;return;}
+  if(best<.4){this.retry=this.timer=.46;return;}
   this.progress=0;this.total=best;this.escape=flee;
   this.cycles=Math.ceil(best/(goat?(flee?1.18:.64):rabbit?(flee?1.12:.47):.203));
   this.pace=rabbit?best/(this.cycles*(flee?.295:.395)):goat?(flee?3.42:.73):flee?5.37:.46;
@@ -106,8 +106,8 @@ export class Animal{
   const lookout=dist<(goat?13:7);
   this.alert+=((lookout?1:0)-this.alert)*min(1,dt*(lookout?8:1.5));
   if(!this.total){
-   this.timer-=dt;
-   if(this.timer<=0||flee&&this.alert>.72&&this.timer>1){
+   this.timer-=dt;this.retry-=dt;
+   if(this.timer<=0||flee&&this.alert>.72&&this.retry<=0){
     this.plan(ground,others,body,flee);
    }
    if(!this.total)return;
@@ -124,7 +124,7 @@ export class Animal{
   if(Math.abs(arc)>turn)return;
   const stride=min(this.total-this.progress,this.pace*dt);
   const px=this.x+sin(this.yaw)*stride,pz=this.z+cos(this.yaw)*stride;
-  if(this.free(px,pz,others)){
+  if(this.free(px,pz,others)&&this.clear(px,pz,ground)){
    this.x=px;this.z=pz;this.y=westHeight(px,pz);
    this.progress+=stride;
   }else this.progress=this.total;

@@ -5,8 +5,8 @@ import type { Avatar, Player, Pose, RoomClient, World } from './network/types';
 export type View='cover'|'play'|'pause'|'map'|'help'|'fitting'|'social'|'postcard'|'print'|'boutique';
 export type Action='inspect'|'pulse'|'leap'|'repair'|'grab'|'lever'|'hello'|'focus'|'dash'|'flight';
 export type Frame={
- place:Place;pose:Pose;range:number;charge:number;
- people:Player[];bridge:number;station:string;crane?:CranePanel;inspecting?:boolean;carrying:boolean;lost:number;
+ war?:import('./war/rules').BattleFrame;place:Place;pose:Pose;range:number;charge:number;relief?:string;ticket?:import('./fare').Ticket;
+ people:Player[];signals?:import('./rendezvous').Signal[];bridge:number;station:string;crane?:CranePanel;inspecting?:boolean;carrying:boolean;lost:number;
 }
 export type Exhibit={id:string;active:boolean;detail:boolean;ready:boolean;error?:boolean};
 export type ExhibitCommand='toggle'|'detail'|'closer'|'wider'|'reset';
@@ -26,7 +26,7 @@ export type Engine={
  view(view:View):void;avatar(avatar:Avatar):void;night(value:boolean):void;rain(value:boolean):void;
  sound(value:boolean):boolean;mix(value:import('./mix').Mix):void;action(name:Action,down?:boolean):void;look(dx:number,dy:number,at?:number):void;
  steer(forward:number,strafe:number,at?:number):void;reset():void;move(place:Place):void;cancel():void;
- pose():Pose;
+ mode(active:boolean):Promise<boolean>;combat(name:import('./war/rules').WarAction,down?:boolean):void;pose():Pose;meet(id?:string):boolean;
  connect(room:RoomClient|null,seat:number,initial?:Pose):void;
  sync(world:World,quiet:boolean):void;
  picture():Promise<Blob>;print():Promise<Blob>;

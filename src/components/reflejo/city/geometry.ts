@@ -1,6 +1,8 @@
 import { altoMesh } from './alto-mesh';
 import { bronzeWork } from './town/copper';
 import { westSculpt } from '../poniente/mesh';
+import { dockSculpt } from './extensions/dock-mesh';
+import { specimen } from './extensions/roots';
 import { chiselled } from './extensions/stone';
 import { marble } from './town/cuts';
 import { artifact } from '../scenery';
@@ -33,6 +35,8 @@ export function sculpt(shape: NonNullable<Part['shape']>): BufferGeometry | unde
     bronzeWork(shape) ??
     westSculpt(shape) ??
     chiselled(shape) ??
+    specimen(shape) ??
+    dockSculpt(shape) ??
     marble(shape) ??
     artifact(shape)
   );

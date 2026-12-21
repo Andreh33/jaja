@@ -2,7 +2,7 @@ import type {Surface} from './city';
 
 export const rate=24000;
 const tau=Math.PI*2;
-export type Cue='fracture'|'timber'|'shatter'|'alloy'|'leaves'|'impact'|'burst'|'rifle'|'shotgun'|'sniper'|'clip'|'rocket'|'strike'|'train'|'horn'|'brake'|'splash'|'vault';
+export type Cue='fracture'|'timber'|'shatter'|'alloy'|'leaves'|'impact'|'burst'|'rifle'|'shotgun'|'sniper'|'clip'|'rocket'|'strike'|'train'|'horn'|'brake'|'splash'|'vault'|'door';
 export function fracture(material:Surface):Cue{
  switch(material){
   case 'tile':case 'light':case 'glass':return 'shatter';
@@ -20,7 +20,7 @@ export function tape(seed:number){
 const duration:Record<Cue,number>={
  fracture:.78,timber:.51,shatter:1.04,alloy:1.03,leaves:.42,impact:.28,
  burst:1.63,rifle:.495,shotgun:.724,sniper:.994,clip:.247,rocket:1.07,
- strike:2.16,train:3.34,horn:.46,brake:.612,splash:.55,vault:.38
+ strike:2.16,train:3.34,horn:.46,brake:.612,splash:.55,vault:.38,door:.69
 };
 
 // Shape independent acoustic events offline. A thump, the first failure,
@@ -67,6 +67,17 @@ export function foley(kind:Cue,variation=0){
   grit(.004,50,903,1.52*energy,.072);
  }
  switch(kind){
+  case 'door':
+   // Lock tongue, rollers on the top rail and a rubber end stop.
+   grit(.002,218,5138,.63,.009);ring(.003,1230,.14,.016);ring(.009,433,.21,.023);
+   for(let j=0;j<20;j++){
+    const t=.027+j*.021;
+    const power=Math.sin((j+.5)*Math.PI/20);
+    grit(t,77,980+rng()*166,.53*power,.023,.013);
+    ring(t,293+power*132+rng()*11,.046*power,.016);
+   }
+   drop(.462,209,59,.63,.036);grit(.456,63,1056,.82,.041);
+   ring(.481,653,.08,.037);break;
   case 'alloy':
    crack(.82);
    for(const f of [182,409,802,1099,1777,2834])ring(.002,f+f*rng()*.048,.34/(1+f*.0015),.173+rng()*.051);

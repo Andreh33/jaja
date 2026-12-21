@@ -1,8 +1,10 @@
 'use client';
+import {BattleHud} from './war/BattleHud';
+import {Crosshair} from 'lucide-react';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {defaultMix,keepMix,readMix,type Mix} from './mix';
 import {useLandscape} from './landscape';
-import { Magnet, Unplug, DoorOpen, Hand, RotateCw, ArrowLeft, ArrowUpRight, CircleHelp, CloudRain, Pause, Sun, Moon, Volume2, VolumeX, UsersRound, ChevronRight, Orbit, Map as Paper, Play, RotateCcw, Camera, Maximize, ChevronLeft, Minimize, ArrowUp, Check, Keyboard, X } from 'lucide-react';
+import { Ticket as TicketIcon, Magnet, Unplug, DoorOpen, Hand, RotateCw, ArrowLeft, ArrowUpRight, CircleHelp, CloudRain, Pause, Sun, Moon, Volume2, VolumeX, UsersRound, ChevronRight, Orbit, Map as Paper, Play, RotateCcw, Camera, Maximize, ChevronLeft, Minimize, ArrowUp, Check, Keyboard, X } from 'lucide-react';
 import type {Avatar,Engine,Frame,Place,Player,RoomClient,View} from './controls';
 import { keys } from './controls';
 import {glazes,figurines} from './figures/catalog';
@@ -27,6 +29,16 @@ function readAvatar():Avatar{
 
 function Mark(){
  return <svg viewBox="0 0 82 66" width="69" height="56" aria-hidden="true" fill="currentColor"><path d="M12,30a29,29,0,1,1,58,0Z"/><rect y="34" width="82" height="5"/><path d="M11 43H71L67 48H15Z M20 52H62L55 56H27Z M30 60H52L44 63H38Z"/></svg>;
+}
+function RailPass({pass}:{pass:NonNullable<Frame['ticket']>}){
+ const {stage,number}=pass;
+ return <div className={css.railPass} data-stage={stage} role="status">
+  <div className={css.ticket}>
+   <div><small>Distrito Latech · L01</small><strong>Central <ArrowUpRight/> Faro</strong><span>Ida y vuelta · {number}</span></div>
+   <div className={css.stub}><TicketIcon size={20}/><small>01</small></div>
+  </div>
+  <span>{stage==='crossing'?'En viaje':stage==='stamp'?'Billete picado':stage==='view'||stage==='return'?'Faro de Letras':'Pica el billete dentro del tren'}</span>
+ </div>;
 }
 export default function Experience(){
  const canvas=useRef<HTMLCanvasElement>(null);
@@ -214,6 +226,22 @@ export default function Experience(){
    setResume(canResumeRoom());
   }finally{if(epoch.current===id){setBusy(false);waiting.current=false}}
  }
+ function meet(id:string){
+  if(!api.current?.meet(id)){notify('Ahora no hay sitio libre junto a tu compañero');return}
+  panel('play');
+ }
+ async function combat(active:boolean){
+  if(waiting.current||inRoom||!api.current)return;
+  waiting.current=true;setBusy(true);
+  listen(sound);void landscape.request();
+  try{
+   if(await api.current.mode(active)){
+    setHint(false);entered.current=true;
+    if(mode.current==='play'&&!touch)panel('pause');
+    panel('play');
+   }
+  }finally{waiting.current=false;setBusy(false)}
+ }
  function solo(){
   listen(sound);
   void landscape.request();
@@ -241,6 +269,7 @@ export default function Experience(){
  </div>;
  const exit=<a onClick={landscape.release} className={css.exit} href={link}><ArrowLeft size={17}/> Distrito Latech</a>;
  const go=()=>panel('play');
+ const war=frame?.war;
  const readyToPlay=ready&&!error;
  const rotate=landscape.prompt&&readyToPlay;
  return <div ref={root} className={css.glass} data-rotate={landscape.forced}>
@@ -252,7 +281,7 @@ export default function Experience(){
   <span>Úsalo si tienes el giro bloqueado.</span>
   {exit}
  </section>}
- <div className={css.viewport}><div inert={rotate} className={css.game} data-view={view} data-ready={readyToPlay} data-touch={touch} data-left={southpaw}>
+ <div className={css.viewport}><div inert={rotate} className={css.game} data-view={view} data-war={!!war} data-ready={readyToPlay} data-touch={touch} data-left={southpaw}>
  <canvas ref={canvas} tabIndex={-1} aria-label="Vista en tres dimensiones del Distrito Latech" className={css.scene}/>
  {error?<section className={css.failure} role="alert"><Mark/><h1>Reflejo</h1><p>{error}</p><button className={css.gold} onClick={()=>location.reload()}>Volver a intentar</button>{exit}</section>:
  <>
@@ -273,24 +302,31 @@ export default function Experience(){
    <div className={css.menu}>
     {invite||canResume?<button disabled={!ready} className={css.gold} onClick={()=>panel('social')}>{invite?'Ver invitación':'Recuperar sala'}<ChevronRight/></button>:null}
     <button disabled={!ready} className={invite||canResume?css.light:css.gold} onClick={solo}>{destination?'Entrar':invite||canResume?'Jugar a solas':'Jugar'}<ArrowUpRight/></button>
+    {!invite&&<button disabled={!ready||busy} className={css.warStart} aria-label="Guerra" onClick={()=>void combat(true)}><Crosshair/>{busy?'Cargando…':'Guerra'}</button>}
     {!invite&&!canResume&&<button disabled={!ready} className={css.light} onClick={()=>panel('social')}><UsersRound/>Jugar con amigos</button>}
    </div>
    <div className={css.options}><button disabled={!ready} onClick={()=>panel('fitting')}><Orbit/> Elegir avatar</button><button disabled={!ready} onClick={()=>panel('help')}><CircleHelp/> Controles</button></div>
   </div>
  </section>}
  {view==='play'&&<>
-  <div className={css.hud}>
+  {!war?.dead&&<div className={css.hud}>
    <div className={css.navigator}>
    <button className={css.location} aria-label="Abrir mapa" onClick={()=>panel('map')}>
     {frame?.place.project?<Logo id={frame.place.project}/>:<Paper/>}<span><small>{frame?.place.zone??'Distrito'}</small><strong>{frame?.place.name??'Reflejo'}</strong></span>
    </button>
-   {frame?.station&&<button className={css.contextButton} title={frame.station} aria-label={frame.station} onClick={()=>api.current?.action('lever')}>{frame.station==='Entrar'?<DoorOpen/>:frame.crane?<Unplug/>:frame.station==='Operar grúa'?<Magnet/>:<Hand/>}</button>}
+   {frame?.station&&<button className={css.contextButton} title={frame.station} aria-label={frame.station} onClick={()=>api.current?.action('lever')}>{frame.station.includes('billete')||frame.station.includes('Regresar')?<TicketIcon/>:frame.station==='Entrar'?<DoorOpen/>:frame.crane?<Unplug/>:frame.station==='Operar grúa'?<Magnet/>:<Hand/>}</button>}
    </div>
    <div className={css.tools}>
-    {inRoom&&<button aria-label="Ver sala" onClick={()=>panel('social')}><UsersRound/>{members.length}</button>}
+    {inRoom&&<button aria-label="Ver sala" onClick={()=>panel('social')}><UsersRound/>{members.filter(p=>p.online).length}</button>}
     <button aria-label="Pausa" onClick={()=>panel('pause')}><Pause fill="currentColor"/></button>
    </div>
-  </div>
+  </div>}
+  {war&&<BattleHud war={war} replay={()=>void combat(true)} leave={()=>void combat(false)} touch={touch} busy={busy}/>}
+  {inRoom&&frame?.signals?.map(mark=><span key={mark.id} className={css.companion} style={{left:mark.x+'%',top:mark.y+'%'}} data-side={mark.side}>
+    <i style={{backgroundColor:glazes[mark.colour]?.color}}/>0{mark.seat+1}<small>{mark.distance} m</small>
+   </span>)}
+  {frame?.relief&&<div className={css.relief}><span>Maqueta · {frame.relief}</span>Pulso para romper · Reparar para reconstruir</div>}
+  {frame?.ticket&&<RailPass pass={frame.ticket}/>}
   {frame?.crane&&<div className={css.winch} data-grab={frame.crane.hold} data-ready-load={frame.crane.ready}>
    <div><Magnet size={15}/><strong>Grúa {frame.crane.id==='este'?'02':'01'}</strong>
     <span>{frame.crane.hold?'Con carga':frame.crane.ready?'Al alcance':'Sin carga'}</span>
@@ -300,28 +336,30 @@ export default function Experience(){
     <span>{frame.crane.height.toFixed(1).replace('.',',')} m</span>
    </div>
   </div>}
-  <div aria-hidden hidden={frame?.inspecting||!!frame?.crane} className={css.reticle} data-hold={frame?.carrying}><svg viewBox="0 0 40 40"><circle r="16" cx="20" cy="20" pathLength={100} strokeDasharray={Math.max(0,frame?.charge??0)*100+' 100'} /></svg></div>
-  {touch&&!rotate&&<Touch key={landscape.forced?'side':'native'} api={api} crane={frame?.crane} holding={frame?.carrying??false} flight={!!((frame?.pose.action??0)&128)} tip={hint&&!event}/>}
+  <div aria-hidden hidden={!!war||frame?.inspecting||!!frame?.crane} className={css.reticle} data-hold={frame?.carrying}><svg viewBox="0 0 40 40"><circle r="16" cx="20" cy="20" pathLength={100} strokeDasharray={Math.max(0,frame?.charge??0)*100+' 100'} /></svg></div>
+  {touch&&!rotate&&!war?.dead&&<Touch war={war} key={landscape.forced?'side':'native'} api={api} crane={frame?.crane} holding={frame?.carrying??false} flight={!!((frame?.pose.action??0)&128)} tip={hint&&!event}/>}
   {frame?.crane&&!touch&&!event&&<div className={css.guide}>
    <span><kbd>A D</kbd> Girar</span><span><kbd>W S</kbd> Cable</span>
    <span><kbd>F</kbd> {frame.crane.hold?'Soltar':'Imán'}</span>
    {frame.crane.hold&&<span><kbd>Clic</kbd> Lanzar</span>}
    <span><kbd>Espacio</kbd> Salir</span>
   </div>}
-  {hint&&!frame?.crane&&!touch&&<div className={css.guide}><span><kbd>WASD</kbd> Moverte</span><span><kbd>Clic</kbd> Pulso</span><span><kbd>R</kbd> Reparar</span><span><kbd>M</kbd> Mapa</span><span><kbd>G</kbd> Volar</span><span><kbd>Esc</kbd> Menú</span></div>}
+  {hint&&!war&&!frame?.crane&&!touch&&<div className={css.guide}><span><kbd>WASD</kbd> Moverte</span><span><kbd>Clic</kbd> Pulso</span><span><kbd>R</kbd> Reparar</span><span><kbd>M</kbd> Mapa</span><span><kbd>G</kbd> Volar</span><span><kbd>Esc</kbd> Menú</span></div>}
  </>}
  {view==='pause'&&<section className={css.sheet}>
   <div className={css.pane}>
    <header>{exit}{tools}</header>
    <div className={css.middle}>
-    <h2>{inRoom?'Tu sala':'Pausa'}</h2>
+    <h2>{war?'Guerra':inRoom?'Tu sala':'Pausa'}</h2>
     <p>{frame?.place.name} · {frame?.lost||0} piezas por reparar</p>
     <button className={css.gold} onClick={go}>Continuar <Play size={18}/></button>
+    {!inRoom&&<button disabled={busy} className={css.light} onClick={()=>void combat(!war)}><Crosshair/>{busy?'Preparando…':war?'Volver al modo libre':'Guerra'}</button>}
+    {war&&<p>{touch?'Dispara y arrastra para girar. Pulsa Mira para acercar la vista.':'Clic para disparar, botón derecho para apuntar, 1–4 para cambiar de arma, R para recargar, G para granada, Q para misil y T para reparar.'} Cada cinco bajas ganas un misil. Recuperas vida a cubierto.</p>}
     <div className={css.commands}>
      {landscape.forced&&<button onClick={landscape.reset}><RotateCw/>Giro automático</button>}
-     <button onClick={()=>panel('map')}><Paper/>Mapa</button><button onClick={()=>panel('social')}><UsersRound/>{inRoom?'Mi sala':'Invitar'}</button>
+     <button onClick={()=>panel('map')}><Paper/>Mapa</button>{!war&&<><button onClick={()=>panel('social')}><UsersRound/>{inRoom?'Mi sala':'Invitar'}</button>
      <button onClick={()=>panel('fitting')}><Orbit/>Avatar</button><button onClick={()=>panel('postcard')}><Camera/>Foto</button>
-     <button onClick={()=>panel('help')}><Keyboard/>Controles</button><button onClick={()=>{go();api.current?.action('focus')}}><ArrowUp/>Cámara</button>
+     <button onClick={()=>panel('help')}><Keyboard/>Controles</button><button onClick={()=>{go();api.current?.action('focus')}}><ArrowUp/>Cámara</button></>}
     </div>
     <section className={css.mix} aria-label="Mezcla de sonido">
      <div><h3>Sonido</h3><button aria-pressed={sound} onClick={()=>listen(!sound)}>{sound?<Volume2/>:<VolumeX/>}{sound?'Activado':'Silenciado'}</button></div>
@@ -331,7 +369,7 @@ export default function Experience(){
       <output>{levels[key]}</output>
      </label>)}
     </section>
-    {!inRoom&&<button className={css.reset} onClick={()=>{if(!confirm){setConfirm(true);return}api.current?.reset();go()}}><RotateCcw/>{confirm?'Confirmar y volver al inicio':'Restaurar toda la ciudad'}</button>}
+    {!war&&!inRoom&&<button className={css.reset} onClick={()=>{if(!confirm){setConfirm(true);return}api.current?.reset();go()}}><RotateCcw/>{confirm?'Confirmar y volver al inicio':'Restaurar toda la ciudad'}</button>}
    </div>
   </div>
  </section>}
@@ -357,8 +395,8 @@ export default function Experience(){
  <button className={css.gold} onClick={resume}>Entendido <Check/></button>
  </div></section>}
  {view==='boutique'&&current&&<Boutique key={current.id} current={current} api={api} back={go} map={()=>panel('map')} notify={notify}/>}
- {view==='map'&&frame&&<Atlas shop={id=>api.current?.shop(id)} places={places} frame={frame} go={p=>{api.current?.move(p);go()}} back={resume}/>}
- {view==='social'&&<Salon room={connected} players={members} invite={!!invite} recover={canResume} busy={busy} message={network} close={inRoom?go:resume} enter={enter} leave={leave} solo={solo} notify={notify}/>}
+ {view==='map'&&frame&&<Atlas shop={id=>{if(war){const place=places.find(p=>p.project===id);if(place)api.current?.move(place);go()}else api.current?.shop(id)}} places={places} frame={frame} go={p=>{api.current?.move(p);go()}} back={resume}/>}
+ {view==='social'&&<Salon meet={meet} room={connected} players={members} invite={!!invite} recover={canResume} busy={busy} message={network} close={inRoom?go:resume} enter={enter} leave={leave} solo={solo} notify={notify}/>}
  {(view==='postcard'||view==='print')&&<Postcard print={view==='print'} api={api} notify={notify} back={resume}/>}
  </>}
  {event&&<div className={css.toast} role="status">{event}</div>}

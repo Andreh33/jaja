@@ -1,3 +1,7 @@
+import {warKeys,type WarAction} from './war/rules';
+import {markers,rendezvous} from './rendezvous';
+import {booking} from './fare';
+import {paseantes} from './paseantes';
 import {cableway} from './poniente/ride';
 import {waterAt} from './geography';
 import * as T from 'three';
@@ -123,14 +127,16 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  const bridge=lock(scene,ground,blocks);
  const sparks=effects(scene);
  const sound=instrument(ground);
+ const crowd=paseantes(scene,ground,mobile,sound,blocks.irradiance);
  const body=bodyAt();
+ const fare=booking(ground,city.places,sound,p=>{cancel();move(p);if(p.y&&p.y>24)pitch=-.198;stamp=0});
  const journey=walkingClock(body,ground),stance=journey.sample;
  const movie=theatre(scene,ground,renderer,mobile);
  const printer=city.places.find(p=>p.id==='imprenta');
  const bells=ground.pieces.filter(o=>['cone','bell'].includes(o.part.shape??'')&&Math.abs(o.part.x+37.4)<4.5&&Math.abs(o.part.z-74.78)<4);
  const pressBed=ground.pieces.find(o=>Math.abs(o.part.x+46.03)<.07&&Math.abs(o.part.z-25.93)<.05&&Math.abs(o.part.y-1.34)<.05);
  const cinema=city.places.find(p=>p.id==='cine');
- const workshopView=workshop({scene,ground,blocks,sparks,sound,body,record:(point,parts,count)=>movie.take(point,parts,count,body),commit:c=>room?.change(c),notify:hooks.notify});
+ const workshopView=workshop({scene,ground,blocks,sparks,sound,body,crowd,record:(point,parts,count)=>movie.take(point,parts,count,body),commit:c=>room?.change(c),notify:hooks.notify});
  const gantry=gantries({ground,blocks,body,sound,workshop:workshopView,send:c=>room?.change(c),notify:hooks.notify});
  const here=new T.Vector3(),target=new T.Vector3(),direction=new T.Vector3();
  const framePos=new T.Vector3(),cleanDir=new T.Vector3();
@@ -145,6 +151,35 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  let flying=false,boost=0,flightAge=0,bank=0;
  scene.add(local.root);
  let room:RoomClient|null=null;
+ let war:ReturnType<typeof import('./war/battle').battle>|undefined;
+ let preparing=false;
+ async function mode(active:boolean){
+  if(room||disposed||preparing)return false;
+  preparing=true;
+  try{
+   const battleMode=active?await import('./war/battle'):undefined;
+   if(disposed||room)return false;
+   cancel();
+   const replay=!!war&&!!battleMode;
+   war?.dispose();war=undefined;
+   camera.near=active?.029:.055;
+   if(battleMode){
+    fare.reset();gantry.leave(true);carsAbove.leave(body);
+    if(replay||flying||body.swimming||Math.abs(body.y)>1.94)move(start);
+    if(workshopView.carrying)workshopView.restore(camera.position,direction);
+    third=false;inspect=0;charge=-1;flash=gesture=restore=0;
+    war=battleMode.battle({scene,camera,mobile,ground,body,sound,tools:workshopView});
+    sound.emit('clip',undefined,.54,1.12);
+   }
+   stamp=last=0;ui(performance.now());return true;
+  }catch(error){
+   console.error(error);hooks.notify('No se pudo cargar el modo. Vuelve a intentarlo.');return false;
+  }finally{preparing=false}
+ }
+ function combat(name:WarAction,down=true){
+  if(!war||view!=='play')return;
+  war.command(name,down);stamp=0;
+ }
  let people:Player[]=[];
  let view:View='cover';
  let inspect=0,boom=-1,shoulder=1,buoyancy=0;
@@ -175,7 +210,8 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   if(view==='fitting'){spin+=dx*.012;return}
   if(view==='postcard'){panorama+=dx*.009;pitch=clamp(pitch-dy*.005,-.89,.77);return}
   if(view!=='play')return;
-  steerLook(-dx*(finger?.0051:.00265),-dy*(finger?.0047:.0025),at,true);
+  const gain=war?.zoom??1;
+  steerLook(-dx*(finger?.0051:.00265)*gain,-dy*(finger?.0047:.0025)*gain,at,true);
  };
  // Keep the body in the shadow pass and reflected views while the player
  // looks through its eyes. Only writes to the main image are suppressed.
@@ -242,6 +278,9 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   return true;
  }
  function cue(){
+  if(war)return '';
+  const fareAction=fare.cue(body);
+  if(fareAction&&!flying)return fareAction;
   const transit=carsAbove.cue(body);
   if(transit&&!flying)return transit;
   if(gantry.current)return 'Soltar mando';
@@ -254,6 +293,17 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  }
  function act(name:Action,down=true){
   if(view!=='play')return;
+  if(war){
+   if(war.dead)return;
+   if(name==='pulse'){combat('trigger',down);return}
+   if(name==='grab'){combat('scope',down);return}
+   if(name!=='dash'&&name!=='leap')return;
+  }
+  if(fare.travelling)return;
+  if(name==='lever'&&down&&!flying&&fare.use(body)){
+   if(fare.travelling)cancel();
+   stamp=0;return;
+  }
   if(name==='lever'&&down&&!flying&&carsAbove.use(body)){
    jump=coyote=0;stamp=0;inspect=0;cancel();sound.hit('lift',0,.47);
    journey.snap();return;
@@ -335,6 +385,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   stamp=0;
  }
  function cancel(){
+  war?.cancel();
   aim.clear();mouse.clear();arrows.clear();gantry.releaseKeys();
   travel.reset();inspect=0;running=false;jump=0;charge=-1;
   pointer=null;
@@ -374,6 +425,9 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    if(e.code==='KeyM')hooks.panel('map');
   }
   if(view!=='play')return;
+  if(war?.dead)return;
+  if(war&&warKeys[e.code]){e.preventDefault();if(!e.repeat)combat(warKeys[e.code]);return}
+  if(war&&menus[e.code]&&!['KeyP','KeyM','KeyH'].includes(e.code))return;
   if(e.code==='Escape'){
    hooks.panel('pause');e.preventDefault();return;
   }
@@ -388,13 +442,14 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  },{signal});
  window.addEventListener('keyup',e=>{
   if(view!=='play')return;
+  if(war&&warKeys[e.code]){combat(warKeys[e.code],false);return}
   if(e.code.startsWith('Arrow')){arrows.change(e.code,false,e.timeStamp,steerLook);return}
   travel.key(e.code,false,e.timeStamp);
   if(commands[e.code]&&commands[e.code]!=='dash')act(commands[e.code],false);
  },{signal});
  function suspend(){
   cancel();
-  if(view==='play')hooks.panel('pause');
+  if(view==='play'&&!war?.dead)hooks.panel('pause');
  }
  window.addEventListener('blur',suspend,{signal});
  document.addEventListener('visibilitychange',()=>{
@@ -408,6 +463,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  },{signal});
  canvas.addEventListener('contextmenu',e=>e.preventDefault(),{signal});
  canvas.addEventListener('wheel',e=>{
+  if(view==='play'&&war){e.preventDefault();combat(e.deltaY>0?'next':'previous');return}
   if(view!=='boutique')return;
   e.preventDefault();gallery?.zoom(clamp(e.deltaY*.00071,-.19,.19));
  },{signal,passive:false});
@@ -421,6 +477,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   pointer={id:e.pointerId,...pointerSpace(canvas,e.clientX,e.clientY),button:e.button,moved:0};
   canvas.setPointerCapture(e.pointerId);
   if(view==='play'&&e.pointerType==='mouse'&&e.button===0)act('pulse');
+  if(war&&view==='play'&&e.pointerType==='mouse'&&e.button===2)act('grab');
  },{signal});
  const mouseLook=(x:number,y:number,at:number)=>turn(x,y,at,false);
  document.addEventListener('pointermove',e=>{
@@ -438,7 +495,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    }
  },{signal});
  document.addEventListener('pointerup',e=>{
-  if(e.pointerType==='mouse'&&document.pointerLockElement===canvas){if(e.button===0)act('pulse',false);return}
+  if(e.pointerType==='mouse'&&document.pointerLockElement===canvas){if(e.button===0)act('pulse',false);if(e.button===2&&war)act('grab',false);return}
   if(pointer?.id!==e.pointerId)return;
   if(view==='boutique'&&pointer.moved<=6){
    const hit=gallery?.tap(pointer.x,pointer.y);
@@ -446,13 +503,15 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    if(hit==='horn')sound.emit('horn',undefined,.353);
    if(hit==='gps')sound.hit('light',0,.41);
   }
-  if(view==='play'&&e.pointerType==='mouse'&&pointer.moved<=6){
+  if(war&&view==='play'&&e.pointerType==='mouse'){
+   if(e.button===0)act('pulse',false);if(e.button===2)act('grab',false);lookLock();
+  }else if(view==='play'&&e.pointerType==='mouse'&&pointer.moved<=6){
    if(e.button===2)act('grab');else if(e.button===0)act('pulse',false);
    lookLock();
   }
   pointer=null;
  },{signal});
- canvas.addEventListener('pointercancel',()=>{charge=-1;pointer=null},{signal});
+ canvas.addEventListener('pointercancel',()=>{war?.cancel();charge=-1;pointer=null},{signal});
 
  function walk(dt:number,lag:number){
   const correction=Math.min(dt*.43,bridgeLag);
@@ -460,7 +519,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   ground.tide(body,opening,dt+correction);
   const wasWet=body.swimming;
   const input=travel.read(last-1000*lag);
-  if(carsAbove.riding()){jump=coyote=0;return}
+  if(carsAbove.riding()||fare.travelling){jump=coyote=0;return}
   if(ground.mounting(body)){jump=coyote=0;ground.advance(body,dt);return}
   if(gantry.current){
    gantry.control(dt,input.side,input.forward);
@@ -607,7 +666,8 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    const shot=view==='postcard';
    const offset=aim.read(last);
    const phi=yaw-offset.x+(shot?panorama:0);
-   const theta=pitch-offset.y;
+   const theta=pitch-offset.y+(war?.climb??0);
+   if(war)camera.fov=70*war.zoom;
    dolly=T.MathUtils.damp(dolly,gantry.current?1:0,12.5,dt);
    cleanDir.set(-Math.sin(phi)*Math.cos(theta),Math.sin(theta),-Math.cos(phi)*Math.cos(theta));
    right.crossVectors(cleanDir,axis).normalize();
@@ -638,6 +698,20 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   camera.getWorldDirection(direction);
   camera.updateProjectionMatrix();
  }
+ function meet(id?:string){
+  if(!room)return false;
+  const guests=room.sample(performance.now());
+  const friend=id?guests.find(p=>p.online&&p.id===id):guests.find(p=>p.online);
+  if(!friend)return false;
+  const point=rendezvous(ground,friend.pose,seat,guests);
+  if(!point)return false;
+  fare.reset();
+  move({...start,...point});
+  pitch=Math.atan2(friend.pose.y+.98-body.y-1.578,dist(body,friend.pose));
+  stamp=0;
+  room.sendPose(pose());
+  return true;
+ }
  function ui(now:number){
   if(now-stamp<100&&stamp)return;
   stamp=now;
@@ -649,7 +723,18 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   const store=venue();
   if(store){nearest=store;best=dist(body,store)}
   range=best;
-  hooks.paint({pose:pose(),place:nearest,range,people,charge,bridge:opening,station:cue(),crane:gantry.panel(),inspecting:inspect>0,carrying:workshopView.carrying,lost:ground.broken.size});
+  let relief='';
+  const aim=workshopView.target;
+  if(aim){
+   let score=Infinity;
+   for(const p of city.places){
+    if((p.y??0)<0)continue;
+    const d=dist(aim,p);
+    if(d<score){score=d;relief=p.name}
+   }
+   if(score>30)relief='Distrito Latech';
+  }
+  hooks.paint({war:war?.panel(),signals:people.length?markers(people,camera):undefined,relief,pose:pose(),place:nearest,range,people,charge,bridge:opening,station:cue(),ticket:fare.ticket(body),crane:gantry.panel(),inspecting:inspect>0,carrying:workshopView.carrying,lost:ground.broken.size});
  }
  function adjust(dt:number){
   if(elapsed<1.8)return;
@@ -679,8 +764,8 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   if(last&&(view==='cover'?interval<.032:view!=='play'&&view!=='fitting'&&view!=='postcard'&&view!=='boutique'&&interval<.041))return;
   const dt=last?clamp(interval,.001,.1):1/60;
   last=now;elapsed+=dt;
-  const playing=view==='play';
-  if(playing)arrows.advance(now,steerLook);
+  const playing=view==='play'&&!war?.dead;
+  if(playing){arrows.advance(now,steerLook);fare.step(dt)}
 
   if(charge>=0)charge=Math.min(1,charge+dt/.84);
   cooldown-=dt;flash-=dt;restore-=dt;gesture-=dt;
@@ -715,13 +800,19 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   if(!local.root.visible)sail.root.visible=false;
   if(room)room.sendPose(pose(),now);
   inspect=flying||body.swimming||!body.grounded||charge>=0||gesture>0||restore>0||Math.hypot(body.vx,body.vz)>=.375?0:Math.max(0,inspect-dt);
-  hands.update(dt,elapsed,playing&&!local.root.visible,charge,flash,restore,workshopView.carrying,gesture,flying,body.swimming,Math.hypot(body.vx,body.vz),!body.grounded,inspect>0,local.gait(),ground.ascent(body),drizzle.exposure(stance.x,stance.level,stance.z),gantry.hands);
+  hands.update(dt,elapsed,playing&&!war&&!local.root.visible,charge,flash,restore,workshopView.carrying,gesture,flying,body.swimming,Math.hypot(body.vx,body.vz),!body.grounded,inspect>0,local.gait(),ground.ascent(body),drizzle.exposure(stance.x,stance.level,stance.z),gantry.hands);
   visit(dt,now);
+  if(war){
+   const alive=!war.dead;
+   war.update(playing?dt:0,yaw,view==='play');
+   if(alive&&war.dead){cancel();stamp=0;if(document.pointerLockElement===canvas)document.exitPointerLock()}
+  }
   trails.update(elapsed);
   ornaments.update(elapsed,gantry.update(dt,elapsed));
   workshopView.update(dt,elapsed,camera,camera.position,direction);
-  workshopView.show(camera.position,direction,playing&&charge>=0);
+  workshopView.show(camera.position,direction,playing&&charge>=0,playing&&!war&&!gantry.current&&!inspect);
   bridge.update(ground.opening,elapsed,camera.position,body,people);
+  crowd.update(playing||room||view==='cover'?dt:0,elapsed,camera,blocks.sunset.value,blocks.wet.value,!!war);
   sparks.update(dt,elapsed);
   const wet=drizzle.update(dt,elapsed,camera,rain,blocks.sunset.value,renderer);
   blocks.wet.value=wet;
@@ -772,26 +863,26 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   mix(value){sound.mix(value)},
   action:act,
   look:turn,steer(forward,strafe,at=performance.now()){if(view==='play')travel.thumb(forward,strafe,at)},
-  reset(){if(!room){movie.reset();trails.reset();gantry.reset();workshopView.reset();ground.opening=opening=0;move(start);hooks.notify('Distrito restaurado')}},
-  move,cancel,pose,
-  connect(value,id,spawn){
+  reset(){if(!room){movie.reset();trails.reset();gantry.reset();crowd.reset();fare.reset();workshopView.reset();ground.opening=opening=0;move(start);hooks.notify('Distrito restaurado')}},
+  move(place){fare.reset();move(place);war?.move()},mode,combat,cancel,pose,
+  meet,connect(value,id,spawn){
    if(value&&carsAbove.riding())carsAbove.leave(body);
    room=value;setCharacter(player,id);
-   if(!value){gantry.leave(true);return}
+   if(!value){people=[];gantry.leave(true);return}
    if(spawn){
     Object.assign(body,bodyAt(spawn.x,spawn.z,spawn.y));
     ground.reconcile(body);
     yaw=spawn.yaw;pitch=spawn.pitch;journey.snap();
     buoyancy=body.swimming?.646:0;Object.assign(sole,boots());
     flying=!!(spawn.action&128);
-   }else if(id){
+   }else if(id&&!meet()){
     const landing={...start,x:start.x+(id%2?1:-1)*Math.ceil(id/2)*.98};
     move(landing);
     if(start.id==='estudio')yaw=between(start.yaw+Math.atan2(body.x-start.x,16.5));
    }
   },
   sync(snapshot,quiet){
-   if(quiet||!snapshot.damageUnchanged)workshopView.sync(snapshot,quiet);
+   if(quiet||!snapshot.damageUnchanged||snapshot.broken.length!==ground.broken.size)workshopView.sync(snapshot,quiet);
    gantry.sync(snapshot,quiet);
    if(!quiet&&snapshot.bridge!==opening){
     if(controlAt(body))sound.hit('lift');
@@ -813,7 +904,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   dispose(){
    disposed=true;leaveShop();cancelAnimationFrame(frame);observer.disconnect();lifetime.abort();
    if(document.pointerLockElement===canvas)document.exitPointerLock();
-   carsAbove.dispose();sound.dispose();movie.dispose();drizzle.dispose();lamps.dispose();soot.dispose();trails.dispose();workshopView.dispose();bridge.dispose();sparks.dispose();blocks.dispose();
+   war?.dispose();carsAbove.dispose();crowd.dispose();sound.dispose();movie.dispose();drizzle.dispose();lamps.dispose();soot.dispose();trails.dispose();workshopView.dispose();bridge.dispose();sparks.dispose();blocks.dispose();
    for(const unit of remote.values()){unit.model.dispose();unit.wing.dispose()}
    sail.dispose();
    local.dispose();hands.dispose();dressing.dispose();film.dispose();coastLine.dispose();

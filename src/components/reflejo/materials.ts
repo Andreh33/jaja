@@ -341,7 +341,7 @@ export function structures(scene:T.Scene,ground:Ground,textureLimit=8192,manager
   hem:tension('hem',paint(noise,wet,light.sheet,sunset,atlasSet,spill,beacon),grove.seconds,wet)
  };
  const displays=showroom(scene,ground,compact || textureLimit<4096,sunset,manager);
- const storefront=shopGlass(ground,compact,wet,sunset,noise);
+ const storefront=shopGlass(ground,compact,wet,sunset,noise,pools.field);
  const crystal=storefront.material;
  const probe=avenue(manager);
  const fleet=cars({scene,ground,probe,lumen:light.sheet,baseShape,inlay,mat,crystal,finish,surface,reflectionLayer,lettering(o,matrix){for(const board of boards)board.update(o,blank,matrix)}});
@@ -419,7 +419,7 @@ export function structures(scene:T.Scene,ground:Ground,textureLimit=8192,manager
   pools.update(0,renderer);
   spill.prime(renderer);light.prime(renderer);pools.prime(renderer);
  },
- signals:fleet.signals,prepare(camera:T.PerspectiveCamera){selection.prepare(camera);fleet.prepare(camera)},wet,sunset,light,atlasSet,beacon,spill:pools.contact,
+ irradiance:spill.uniforms,signals:fleet.signals,prepare(camera:T.PerspectiveCamera){selection.prepare(camera);fleet.prepare(camera)},wet,sunset,light,atlasSet,beacon,spill:pools.contact,
  reflect(renderer:T.WebGLRenderer,scene:T.Scene,camera:T.PerspectiveCamera,time:number,quality:boolean){
   pools.update(time,renderer);
   storefront.update(renderer,scene,camera,time,quality);

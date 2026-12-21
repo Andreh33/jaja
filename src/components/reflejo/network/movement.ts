@@ -321,8 +321,11 @@ export class Motion {
       } else {
         if (peer.frame <= track.http) continue;
         track.player = player;
-        track.http = peer.frame;
+        // A final stationary HTTP pose can arrive just after the data channel
+        // stalls. Preserve its frame until the grace period expires. The next
+        // poll then applies it, even if the player has not moved again.
         if (now - track.direct < 400) continue;
+        track.http = peer.frame;
         if (receive(track, peer.pose, now, false, peer.trace)) motion = true;
       }
     }

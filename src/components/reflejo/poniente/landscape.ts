@@ -83,7 +83,6 @@ varying vec4 wRoad;
 `;
 const surface=`
 #include <normal_fragment_begin>
-if(wWorld.x>=-174.&&abs(wWorld.z+76.)<6.1)discard;
 vec3 N=normalize(wFace);
 vec3 axis=pow(abs(N),vec3(4.));
 axis/=max(.001,axis.x+axis.y+axis.z);
@@ -97,7 +96,11 @@ vec4 raw=texture2D(wStoneMap,mineral.zy)*axis.x+
 vec4 grains=texture2D(wStoneMap,ground*.33+raw.rg*.017);
 vec4 layer=raw*2.-1.;
 float grit=layer.b;
-float fleck=grains.g*2.-1.;
+// The metre-scale bedding resolves into sand and hornblende underfoot.
+vec2 gritUV=ground*1.76+vec2(.31,-.23)*p.y;
+float aggregate=texture2D(wStoneMap,gritUV).g*2.-1.;
+float closeUp=1.-smoothstep(3.,16.,length(vViewPosition));
+float fleck=(grains.g*2.-1.)*(1.-closeUp*.29)+closeUp*.83*aggregate;
 float grain=detailValue(3.,pickSurface(3.,ground*.46))*mapped;
 float stains=layer.a*.7+layer.b*.29+.6*wStone.y;
 float steep=smoothstep(.04,.44,tilt+.23*stains+.12*grit);
@@ -119,7 +122,8 @@ float lane=abs(wRoad.y);
 float aa=max(.007,fwidth(wRoad.y)*.65);
 // At the terminal cap use the full radial distance. Interpolating a
 // signed distance past the endpoint would paint a spur across the verge.
-float kerb=min(mix(lane,wRoad.x,smoothstep(-188.,-186.,p.x)*step(40.,p.z)*step(p.z,57.))-3.2,circle);
+float cap=smoothstep(${turnout.x}-.1,${turnout.x}+1.9,p.x)*step(circle,3.);
+float kerb=min(mix(lane,wRoad.x,cap)-3.2,circle);
 float edge=1.-smoothstep(.055-aa,.055+aa,abs(kerb+.25));
 float dash=smoothstep(.09,.18,abs(fract(wRoad.z/5.)-.5));
 float middle=(1.-smoothstep(.05-aa,.05+aa,lane))*dash*smoothstep(.1,1.,circle);
@@ -144,6 +148,7 @@ vec3 r=cross(az,normal),s=cross(normal,ax);
 float det=dot(ax,r);
 vec3 slope=sign(det)*(dFdx(relief)*r+dFdy(relief)*s);
 normal=normalize(normal-slope/max(abs(det),.0000001));
+if(p.x>=-174.&&abs(p.z+76.)<6.1)discard;
 `;
 
 function stone(blocks:Blocks,texture:T.DataTexture){

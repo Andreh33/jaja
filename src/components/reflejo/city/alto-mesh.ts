@@ -1,8 +1,9 @@
 import type { BufferGeometry } from 'three';
+import { wetTop } from './alto-strand';
 import { SurfaceMesh } from './street-mesh';
 
 export type AltoShape='outerRing'|'terraDrum'|'barrelTile'|'scallop'
- |'copperDome'|'brickInlay'|'vaultRib'|'shutterDoor'|'leadPane'|'clayCrown'|'saltSlab'|'bandShell'|'twinScroll'|'castLedge';
+ |'copperDome'|'brickInlay'|'vaultRib'|'shutterDoor'|'leadPane'|'clayCrown'|'saltSlab'|'bandShell'|'twinScroll'|'castLedge'|'sandBank'|'sunshade'|'albero'|'beachRail'|'shingle';
 
 const tau=2*Math.PI;
 type Point=[number,number,number];
@@ -238,6 +239,95 @@ function castLedge(){
   return m.finish();
 }
 
+/** An irregular layer of dry, damp and submerged sand. The visible bank
+ * shares the swim transition and perturbs only the wet margin. */
+function sand(){
+  const m=new SurfaceMesh();
+  const segments=68,rings=30;
+  for(let i=0;i<=rings;i++){
+    const t=i*Math.PI*.5/rings;
+    const rx=Math.sin(t),height=Math.cos(t);
+    for(let j=0;j<segments;j++){
+      const a=j*tau/segments;
+      const x=rx*Math.sin(a),z=rx*Math.cos(a);
+      const damp=height+.023*Math.sin(13*a)+.02*Math.sin(31*a);
+      const tone=damp<.41?0x998672:damp<.58?0xb4a68c:damp<.737?0xddccab:0xf9edd6;
+      const grit=.858+.187*m.rng()+.081*Math.cos(23*x+8*z);
+      m.vertex(x,height+.008*m.rng()*Math.sin(2*t)+wetTop(a,rx)*(Math.sin(2*t)**.63),z,grit,tone);
+      if(!i)continue;
+      const k=(i-1)*segments+j,l=(i-1)*segments+(j+1)%segments;
+      m.face(k,k+segments,l+segments,l);
+    }
+  }
+  return m.finish();
+}
+
+function parasol(striped:boolean){
+  const m=new SurfaceMesh();
+  const panels=16;
+  const n=3;
+  for(let i=0;i<panels;i++){
+    const color=i%2===0&&striped?0xffead3:undefined;
+    for(let j=0;j<=n;j++){
+      const theta=tau*(i+j/n)/panels;
+      const bell=Math.sin(j*Math.PI/n);
+      const x=Math.sin(theta),z=Math.cos(theta);
+      const field=1.-.025*bell;
+      const k=m.vertex(0,1.036,0,1.03,color);
+      m.vertex(x*.461,.785-.056*bell,z*.461,.94,color);
+      m.vertex(x*.818,.44-.061*bell,z*.818,.987,color);
+      m.vertex(x*field,.239-.027*bell,z*field,.892,color);
+      m.vertex(x*field,.139-.132*bell,z*field,.732,color);
+      m.vertex(0,1.032,0,.873,color);
+      m.vertex(x*.461,.781-.056*bell,z*.461,.691,color);
+      m.vertex(x*.818,.436-.061*bell,z*.818,.657,color);
+      m.vertex(x*field,.235-.027*bell,z*field,.571,color);
+      m.vertex(x*field,.139-.132*bell,z*field,.701,color);
+      if(j)for(let k0=0;k0<4;k0++){
+        const a=k+k0;
+        m.face(a-10,a-9,a+1,a);
+        m.face(a+5,a+6,a-4,a-5);
+      }
+    }
+  }
+  return m.finish();
+}
+
+function planks(){
+  const m=new SurfaceMesh();
+  const n=8;
+  for(let i=0;i<n;i++){
+    const w=1/n;
+    const x=i*w,x1=x+.982*w;
+    const top=.8+.24*m.rng();
+    m.flat([[x,1,0],[x,1,1],[x1,1,1],[x1,1,0]],top);
+    m.flat([[x,.06,0],[x,1,0],[x1,1,0],[x1,.06,0]],.62);
+    m.flat([[x,.06,1],[x1,.06,1],[x1,1,1],[x,1,1]],.46);
+    m.flat([[x,.06,0],[x,.06,1],[x,1,1],[x,1,0]],.371);
+    m.flat([[x1,.06,0],[x1,1,0],[x1,1,1],[x1,.06,1]],.418);
+  }
+  m.flat([[0,0,0],[1,0,0],[1,0,1],[0,0,1]],.346);
+  return m.finish();
+}
+
+function shingle(){
+  const m=new SurfaceMesh();
+  for(let i=0;i<32;i++){
+    const x=m.rng(),z=m.rng();
+    const h=.08+.51*m.rng();
+    const w=.018+.022*m.rng();
+    const col=[0xf1dfd0,0xb49675,0x765741,0x766f61,0xf7edd6][i%5];
+    const c=m.vertex(x,h,z,1.08,col);
+    for(let j=0;j<5;j++){
+      const a=j*tau/5;
+      const k=m.vertex(x+w*Math.sin(a)*.5,.04,z+w*Math.cos(a),.483+.34*m.rng(),col);
+      if(j)m.tri(c,k-1,k);
+      if(j===4)m.tri(c,k,c+1);
+    }
+  }
+  return m.finish();
+}
+
 export function altoMesh(shape:string):BufferGeometry|undefined{
   switch(shape){
     case 'outerRing':return radial([
@@ -262,6 +352,11 @@ export function altoMesh(shape:string):BufferGeometry|undefined{
     case 'bandShell':return shell();
     case 'twinScroll':return scroll();
     case 'castLedge':return castLedge();
+    case 'sandBank':return sand();
+    case 'sunshade':return parasol(false);
+    case 'albero':return parasol(true);
+    case 'beachRail':return planks();
+    case 'shingle':return shingle();
     case 'shutterDoor':return slats(true);
     case 'leadPane':return slats();
   }

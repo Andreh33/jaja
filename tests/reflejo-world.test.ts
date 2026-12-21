@@ -143,3 +143,19 @@ test('touch actions have matching keyboard commands',()=>{
  assert.equal(commands.KeyE,'lever');assert.equal(commands.KeyF,'grab');assert.equal(commands.Space,'leap');
  assert.equal(menus.KeyM,'map');assert.equal(menus.KeyI,'social');
 });
+
+test('a below-grade lintel loses its supports, a parked car is never a foundation',()=>{
+ const g=new Ground([
+  part({z:-109,y:-10.98,h:.36,w:14,d:5,fixed:true}),
+  part({z:-109,y:-10.3}),part({z:-109,y:-9.91+.81,h:1.4}),
+  part({z:-109,y:-8.26,h:.28,w:3}),
+  part({z:-109,y:-9.15,h:2.06,x:1.19,automobile:'school'}),
+  part({z:-109,y:-9.15,h:2.06,x:-1.19,carrier:4})
+ ]);
+ const support=new Support(g);
+ g.set(2,true);
+ assert.deepEqual(support.unstable([2]),[3]);
+ g.set(3,true);
+ assert.deepEqual(support.connected([3]),[3,2]);
+ assert.equal(g.pieces[4].dead,false);
+});

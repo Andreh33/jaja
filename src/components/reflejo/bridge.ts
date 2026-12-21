@@ -4,6 +4,8 @@ import { reflectionLayer } from './shopglass';
 import { drawbridge } from './drawbridge';
 import type { structures } from './materials';
 import type { Player } from './network/types';
+import {displayed,expansion,modelScale} from './relief';
+export {modelScale};
 import { bounds, canal, liftAngle, desk, dist, type Body, type Ground } from './ground';
 
 export function controlAt(body:Body){
@@ -13,11 +15,7 @@ export function controlAt(body:Body){
  return '';
 }
 
-export function modelScale(){
- const size=Math.min(1.462/(bounds.east-bounds.west),1.356/(bounds.south-bounds.north));
- const x=(bounds.east+bounds.west)*.5,z=(bounds.south+bounds.north)*.5;
- return {size,x,z};
-}
+
 
 // A live relief, built from the same world transforms as the full-size town.
 // Keep a single GPU slot per visible piece. Doors and cranes move with their
@@ -28,7 +26,7 @@ function diorama(ground:Ground){
  frame.name='Mesa del puerto';
  const {size,x,z}=modelScale();
  const model=new T.Group();
- const expansion=1.41;
+
  model.scale.set(size,size*expansion,size);
  model.position.set(-x*size,.009,-z*size);
  frame.add(model);
@@ -44,12 +42,7 @@ function diorama(ground:Ground){
  const tint=new T.Color();
  const t=new T.Object3D();
  const glaze=new T.Color('#eddac1');
- const elements=ground.pieces.filter(({part:p})=>{
-  if(p.y<.021||p.y<.97&&Math.max(p.w,p.d)<.88)return false;
-  if(Math.abs(p.x-desk.x)<1.07&&Math.abs(p.z-desk.z)<.88)return false;
-  if(p.surface==='glass'&&p.h<1.6)return false;
-  return Math.max(p.w,p.d,p.h)>=1.56||p.foliage||p.brand||p.automobile||p.motion;
- });
+ const elements=ground.pieces.filter(displayed);
  const details:{mesh:T.InstancedMesh;items:typeof elements}[]=[];
  const look=(shape:typeof elements[number]['part']['shape'])=>
   shape==='sphere'||shape==='dome'?crown:shape==='cone'?fin:shape==='disc'||shape==='cylinder'?round:box;

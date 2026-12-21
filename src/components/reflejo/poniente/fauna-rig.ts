@@ -10,6 +10,7 @@ const limit=(v:number)=>min(1,max(-1,v));
 export function skeleton(){
  const bones=Array.from({length:boneCount},()=>new T.Matrix4());
  const base=new T.Matrix4(),local=new T.Matrix4();
+ const anchor:Vec=[0,0,0];
  const angle=new T.Euler(),center=new T.Vector3(),scale=new T.Vector3();
  function pivot(id:number,parent:number,[x,y,z]:Vec,rx:number,ry:number,rz:number,wing=false){
   local.makeRotationFromEuler(angle.set(rx,ry,rz,wing?'ZXY':'YXZ'));
@@ -39,24 +40,34 @@ export function skeleton(){
   // a different tempo; a nearby visitor interrupts it to look around.
   const cycle=time*(goat?.98:rabbit?2.1:4.7)+phase;
   const forage=min(1,max(0,.66+.75*sin(cycle)+.26*sin(cycle*1.73)))*(1-alert)*(1-effort);
-  const nibble=forage*(.94+.06*sin(cycle*4.8));
+  let nibble=forage*(.94+.06*sin(cycle*4.8));
   const look=sin(time*1.53+phase)*(.18+.21*alert)*(1-forage);
-  const bend=(goat?1.99:rabbit?1.52:2.16)*nibble-.08*alert+.041*sin(cycle*2);
-  const muzzle=(goat?1.135:rabbit?.81:1.26)*nibble+(bird?.12:.066)*sin(gait)*effort-.08*alert;
+  // Probe the end of the actual muzzle, not the root's tangent plane.
+  // Stop grazing early against an uphill fold in the metre grid.
+  let bend=0;
+  for(let n=0;n<3;n++){
+   bend=(goat?1.99:rabbit?1.52:2.16)*nibble-.08*alert+.041*sin(cycle*2);
+   const muzzle=(goat?1.135:rabbit?.81:1.26)*nibble+(bird?.12:.066)*sin(gait)*effort-.08*alert;
+   pivot(neck,torso,rig.throat,bend,look*.24,0);
+   pivot(skull,neck,rig.head,muzzle-bend,look,.073*cos(cycle*1.27));
+   if(n===2||nibble<=0)break;
+   center.set(0,goat?.828:rabbit?.163:.2,goat?.721:rabbit?.235:.177).applyMatrix4(bones[skull]);
+   const clip=westHeight(center.x,center.z)+skin+.004-center.y;
+   if(clip<=0)break;
+   nibble=max(0,nibble-clip/(goat?.69:.127));
+  }
   for(let n=0;n<3;n++)pivot(nape+n,torso,rig.throat,bend*(n+1)*.25,look*(n+1)*.06,0);
-  pivot(neck,torso,rig.throat,bend,look*.24,0);
-  pivot(skull,neck,rig.head,muzzle-bend,look,.073*cos(cycle*1.27));
   pivot(tail,torso,rig.tail,.18*sin(cycle*3.1)+.26*alert,.214*sin(cycle*4),0);
   for(let n=0;n<2;n++){
    const sign=n?1:-1;
    const spread=escape&&bird?min(1,a.lift*4):0;
    const twitch=(.3+wet*.13)*max(0,sin(cycle*2.7+sign))**9;
-   const hinge=rig.flank;
+   anchor[0]=sign*rig.flank[0];anchor[1]=rig.flank[1];anchor[2]=rig.flank[2];
    if(bird){
-    pivot(n?right:left,torso,[sign*hinge[0],hinge[1],hinge[2]],-.82*spread,0,
+    pivot(n?right:left,torso,anchor,-.82*spread,0,
      sign*spread*(1.44+.91*sin(time*47+phase)),true);
    }else{
-    pivot(n?right:left,skull,[sign*hinge[0],hinge[1],hinge[2]],
+    pivot(n?right:left,skull,anchor,
      rabbit?(-.12-escapeWeight(a)*.79+.31*alert+twitch+.19*sign):.1*breath,sign*(twitch+.081*look),sign*(.09*alert-.13));
    }
   }

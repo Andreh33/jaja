@@ -212,3 +212,85 @@ test('driving matrices retain every vehicle mount, front differential steer and 
   }
  }
 })
+
+test('three camera ranges preserve livery, live instruments and real door pivots through every turn',()=>{
+ for(const model of models){
+  const scene=new Scene()
+  const registry:City={parts:[],places:[]}
+  const bay=new Frame(registry,-11,.11,53,-Q)
+  showroomCar(bay,model)
+  const ground=new Ground(registry.parts)
+  const rig=assembly(ground)
+  const mat=new MeshBasicMaterial()
+  const labels=new Map<number,Matrix4>()
+  const stage=cars({
+   scene,ground,baseShape:s=>coachwork(s)??new BoxGeometry(),mat,inlay:mat,crystal:mat,
+   finish:new Proxy({} as Parameters<typeof cars>[0]['finish'],{get:()=>[.5,.5,.5,.5]}),
+   surface:()=>[1,2,3,4],reflectionLayer:5,
+   lettering(piece,m){labels.set(piece.id,(m??piece.matrix).clone())}
+  })
+  const chassis=ground.pieces[0]
+  const close=scene.getObjectByName('Detalle · '+model)!
+  const middle=scene.getObjectByName('Tráfico · '+model)!
+  const far=scene.getObjectByName('Silueta · '+model)!
+  const lens=new PerspectiveCamera()
+  for(const [range,med,distant] of [[2,false,false],[18,true,false],[15,true,false],[12,false,false],[74,true,true]] as const){
+   lens.position.set(chassis.part.x,chassis.part.y,chassis.part.z+range)
+   stage.prepare(lens)
+   assert.equal(close.visible,!med)
+   assert.equal(middle.visible,med)
+   assert.equal(far.visible,distant)
+  }
+  const gauges=close.getObjectByName('fascia-'+model)
+  assert.ok(gauges instanceof InstancedMesh)
+  const attrs=gauges.geometry.attributes
+  assert.ok(attrs.uv&&attrs.display)
+  const slots=[...new Set(attrs.display.array)].sort()
+  const face=model==='school'?1:model==='kuga'?3:5
+  assert.deepEqual(slots,[0,face,face+1])
+  const shell=close.getObjectByName(model==='school'?'golf-skin':model==='kuga'?'kuga-skin':'q2-skin')
+  assert.ok(shell instanceof InstancedMesh)
+  const pos=shell.geometry.getAttribute('position')
+  const closed=pos.array.slice()
+  const matrices=new Map<number,Matrix4>()
+  const car={...rig.spec(chassis.id).rest,steer:.57,x:144,z:-88,yaw:1.04}
+  rig.pose(car,.04,.031,0,(piece,m)=>{matrices.set(piece.id,m.clone());stage.update(piece,m)})
+  const decal=ground.pieces.find(o=>o.part.brand&&o.part.w===.983)
+  const stamp=decal&&labels.get(decal.id)!.clone()
+  stage.signals(chassis.id,3,14.82,true,1)
+  near(attrs.signals.getX(0),1)
+  near(attrs.signals.getY(0),1)
+  near(attrs.signals.getZ(0),14.82)
+  near(attrs.signals.getW(0),1)
+  if(decal)assert.ok(labels.get(decal.id)!.elements.some((x,i)=>Math.abs(x-stamp!.elements[i])>.17))
+  let delta=0
+  for(let i=0;i<pos.count;i++)delta=Math.max(delta,pos.getX(i)-closed[3*i])
+  assert.ok(delta>.36)
+  const normal=shell.geometry.getAttribute('normal')
+  for(let i=0;i<normal.count;i++){
+   const len=Math.hypot(normal.getX(i),normal.getY(i),normal.getZ(i))
+   assert.ok(len>.99&&len<1.01)
+  }
+  stage.signals(chassis.id,0,-.55,false,0)
+  near(attrs.signals.getZ(0),-.55)
+  for(let i=0;i<closed.length;i++)near(pos.array[i],closed[i],.000001)
+  if(decal)for(let i=0;i<16;i++)near(labels.get(decal.id)!.elements[i],stamp!.elements[i])
+  let hubs=0,brakes=0
+  rig.pose(car,.04,.031,.855,(piece,m)=>{
+   const previous=matrices.get(piece.id)!
+   if(piece.part.shape==='tyre'){
+    hubs++
+    assert.ok(previous.elements.some((x,i)=>Math.abs(x-m.elements[i])>.01))
+   }
+   if(piece.part.shape?.startsWith('caliper-')){
+    brakes++
+    for(let i=0;i<16;i++)near(m.elements[i],previous.elements[i])
+   }
+  })
+  assert.equal(brakes,4)
+  assert.equal(hubs,4)
+  stage.dispose()
+  assert.equal(scene.children.length,0)
+  mat.dispose()
+ }
+})

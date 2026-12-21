@@ -1,0 +1,83 @@
+import {Euler,Quaternion,Vector3} from 'three';
+import type {Person} from './rig';
+import {bound,ease,type Pose} from './motionPose';
+
+const {cos,sin,PI}=Math;
+const target=new Vector3(),pole=new Vector3(),shoulder=new Vector3(),palm=new Quaternion(),angles=new Euler();
+const pulse=(t:number,a:number,b:number,inTime:number,outTime=inTime)=>
+ ease((t-a)/inTime)*ease((b-t)/outTime);
+
+// Both phone variants hold the screen inward (-X in the hand frame).
+// The call seats the handset against the moving head. Reading moves it
+// into the line of sight, with the elbow still close to the jacket.
+function phone(pose:Pose,call:number,read:number){
+ const amount=call+read;
+ if(amount<=.0001)return;
+ const t=read/amount;
+ const scale=pose.scale;
+ shoulder.set(.125,.017,-.101).multiplyScalar(scale).applyQuaternion(pose.rotation[2]).add(pose.point[2]);
+ target.set(.103,.133,-.334).multiplyScalar(scale).applyQuaternion(pose.rotation[1]).add(pose.point[1]);
+ shoulder.lerp(target,t);
+ target.copy(pose.point[8]).lerp(shoulder,amount);
+ pole.set(.43-.35*t,-1,-.166+.376*t).applyQuaternion(pose.rotation[1]);
+ pose.reach(6,target,pole);
+ palm.setFromEuler(angles.set(PI+.661*(1-t),1.687*t,.522*t,'YXZ')).premultiply(call>0?pose.rotation[2]:pose.rotation[1]);
+ pose.rotation[8].slerp(palm,amount);
+}
+
+export function gestures(pose:Pose,person:Person,time:number,phase:number,walk:number,run:number,look:number,talk:number){
+ const id=person.id,style=id%8;
+ const clock=time+id*1.867;
+ const beat=2*PI*phase;
+ const breath=sin(clock*(1.46+.039*style));
+ const still=1-walk;
+ const bearing=person.yaw;
+ const glance=look+.047*sin(clock*1.877)+.086*still*sin(clock*.886);
+ const emphasis=.5+.5*cos(clock*4.85+.451*cos(clock*1.9));
+ const speaking=talk*(.47+.53*emphasis);
+ const nod=(.058*sin(clock*7.61)+.033*sin(clock*3.645))*talk;
+ const device=style===3||style===7;
+ const agenda=(time+Math.floor(id/8)*3.95+(style===3?3:12.61))%23.4;
+ const free=device?(1-run)*(1-ease(talk*1.65)):0;
+ const call=free*pulse(agenda,0,8.47,.66,.72);
+ const read=free*pulse(agenda,9.45,16.98,.61,.64);
+ const tilt=-.031*walk-.243*run+.012*breath-.036*speaking;
+ const swing=cos(beat)*walk;
+ // Pelvis and shoulder line counter-rotate. The head cancels most of that
+ // turn to keep a stable gaze on the path or the other person's face.
+ const twist=-.107*swing+.184*glance+.063*sin(clock*2.39)*speaking;
+ pose.attach(1);
+ pose.absolute(1,tilt,bearing+twist,-.031*sin(beat)*walk-.009*breath+.028*speaking);
+ pose.attach(2);
+ pose.absolute(2,-.019+.013*breath+.017*cos(beat*2)*walk+nod-.366*read,
+  bearing+bound(glance,-.895,.895)*(1-read*.69)-.197*read-.031*swing,
+  .044*speaking*sin(clock*3.79)-.097*call+.021*still*cos(clock*1.721));
+ for(let arm=3;arm<=6;arm+=3){
+  const side=arm===3?-1:1;
+  const drive=-side*(.379+.276*run)*cos(beat-.172)*walk;
+  const active=.5+.5*side*sin(clock*2.22+1.41);
+  const explain=speaking*(.41+.59*active);
+  const lift=still*pulse(clock%13.83,6.12,8.761,.42,.48)*(1-talk);
+  const resting=arm===3?lift:0;
+  const extension=explain*(.54+.15*cos(clock*4.755));
+  const abduction=.089+.013*sin(clock*.826)+.215*explain+.169*resting+.036*run;
+  const pitch=drive-.111-.296*run+.018*sin(clock*1.112)+extension-.197*resting;
+  pose.local(arm,pitch,side*.074,side*abduction);
+  const elbow=.193+.127*walk+1.006*run+explain*(.88+.187*emphasis)+.911*resting;
+  pose.local(arm+1,elbow,side*(.094+.432*explain+.348*resting),-.037*side);
+  pose.local(arm+2,.029+.126*explain*cos(clock*5.572),side*(.13+.47*explain),
+   side*(.034+.21*sin(clock*4.73)*explain));
+ }
+ if(style===4){
+  const grip=(1-run)*(1-.94*talk)*pulse(clock%17.9,1.42,11.98,.823,.559);
+  if(grip>.0001){
+   target.set(-.142,.149,-.169).multiplyScalar(pose.scale).applyQuaternion(pose.rotation[1]).add(pose.point[1]);
+   shoulder.copy(pose.point[5]).lerp(target,grip);
+   pole.set(-.31,-1,-.34).applyQuaternion(pose.rotation[1]);
+   pose.reach(3,shoulder,pole);
+   palm.setFromEuler(angles.set(PI+.452,0,.487,'YXZ')).premultiply(pose.rotation[1]);
+   pose.rotation[5].slerp(palm,grip);
+  }
+ }
+ if(device)phone(pose,call,read);
+}

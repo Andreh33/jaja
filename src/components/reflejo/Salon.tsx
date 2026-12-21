@@ -5,7 +5,8 @@ import { figurines, glazes } from './figures/catalog';
 import css from './Experience.module.css';
 
 export type Choice='create'|'resume'|'join';
-export function Salon({room,players,invite,recover,busy,message,close,enter,leave,solo,notify}:{
+export function Salon({meet,room,players,invite,recover,busy,message,close,enter,leave,solo,notify}:{
+ meet(id:string):void;
  room:RoomClient|null;
  players:Player[];
  invite:boolean;
@@ -62,6 +63,7 @@ export function Salon({room,players,invite,recover,busy,message,close,enter,leav
  <span style={p?{backgroundColor:glazes[p.avatar.color].color,opacity:p.online?1:.5}:{}}>0{i+1}</span><small>{current?'Tú':!p?'Libre':p.online?figurines[p.avatar.kind].name:'Vuelve'}</small>
  </div>;
  })}</div>
+ {connected>1&&<div className={css.meet}>{players.filter(p=>p.online&&p.id!==room.playerId).map(p=><button key={p.id} onClick={()=>meet(p.id)} className={css.light}>Ir con 0{p.seat+1}<ArrowRight size={16}/></button>)}</div>}
  <canvas ref={qr} width={360} height={360} aria-label="Código QR de invitación a esta sala"/>
  <p>Enseña el QR o comparte el enlace en privado. Quien lo tenga puede entrar mientras haya plazas.</p>
  <div className={css.send}>

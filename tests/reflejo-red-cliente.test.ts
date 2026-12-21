@@ -420,3 +420,18 @@ test('Reflejo · steering does not erase pending release and pagehide cannot res
   restored.restore(edits.save(), 1);
   assert.deepEqual(restored.overlay(world).cranes?.oeste, { turn: -.2, hoist: .7 });
 });
+
+test('Reflejo · one final HTTP update during direct dropout is visible after the grace period', () => {
+  const view = new Motion();
+  view.players([peer], 'self', 0);
+  view.direct(peer.id, peer.connection, { ...peer.pose, x: 2 }, 130, 130);
+  const last = { ...peer, frame: 4, pose: { ...peer.pose, x: 8 }, trace: { at: 348, frames: [] } };
+  view.players([last], 'self', 460);
+  assert.equal(view.sample(461)[0].pose.x, 2);
+  view.players([last], 'self', 760);
+  assert.equal(view.sample(1220)[0].pose.x, 8);
+  view.players([{ ...last, frame: 5, online: false }], 'self', 1500);
+  assert.equal(view.sample(1520).length, 0);
+  view.players([{ ...last, frame: 6, pose: { ...peer.pose, x: 28 } }], 'self', 1680);
+  assert.equal(view.sample(1690)[0].pose.x, 28);
+});

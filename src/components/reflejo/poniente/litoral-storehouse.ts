@@ -23,9 +23,13 @@ function crate(f:Frame,x:number,z:number,y=0){
 }
 
 function buoy(f:Frame,x:number,y:number,z:number){
-  const buoy=f.pole(x,y,z,.811,.15,p.coral,{shape:'lifering',rx:Q});
+  const buoy=f.box(x,y,z,.811,.811,.15,p.coral,{shape:'lifering',map:'tela'});
   const t=f.trimOn(buoy,'medium').at(x,y,z);
-  t.pole(0,.451,0,.131,.341,blue,{rx:Q});
+  for(let i=0;i<4;i++){
+    const a=Q*(i+.5);
+    t.box(.272*Math.cos(a),.272*Math.sin(a),0,.149,.087,.157,p.ivory,{rz:a,shape:'cornerStone',map:'tela'});
+  }
+  t.pole(0,.374,0,.119,.342,blue,{rx:Q});
   t.pole(0,.79,0,.032,.679,p.oak,{shape:'hemp'});
 }
 
@@ -56,7 +60,7 @@ export function storehouse(f:Frame){
   amphora(f,-2.46,.607,1.091);
   amphora(f,-3.254,.483,1.212);
   amphora(f,-3.953,.617,.786);
-  buoy(f,3.651,1.875,.054);
+  buoy(f,3.651,1.875,.119);
   crate(f,2.649,.329);
   crate(f,3.677,.342);
   crate(f,4.659,.362);

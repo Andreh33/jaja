@@ -39,6 +39,8 @@ export function liveRoom(initial: RoomReply, room: SavedRoom, handlers: RoomHand
   let lastWrite = performance.now();
   let lastSaved = 0;
   let heartbeat = false;
+  let refreshWorld = false;
+  let remoteRevision = initial.revision;
   let lastRemote = -Infinity;
   let lastNotice = -Infinity;
   let reconnectAt = -Infinity;
@@ -66,6 +68,7 @@ export function liveRoom(initial: RoomReply, room: SavedRoom, handlers: RoomHand
       if (car) fleet.direct(peer, source, car, at, now);
       // A revision hint may hasten an HTTP read, never grant authority to a peer.
       const vehicle = fleet.needsCheck(peer, car);
+      if (known > revision) remoteRevision = Math.max(known, remoteRevision);
       if ((known > revision || vehicle) && now - lastNotice > (vehicle ? 430 : 160)) {
         lastNotice = now;
         if (vehicle) heartbeat = true;
@@ -98,6 +101,8 @@ export function liveRoom(initial: RoomReply, room: SavedRoom, handlers: RoomHand
     window.removeEventListener('pagehide', pause);
     window.removeEventListener('pageshow', restore);
     window.removeEventListener('online', online);
+    window.removeEventListener('focus', restore);
+    document.removeEventListener('resume', restore);
     document.removeEventListener('visibilitychange', visibility);
   }
 
@@ -134,7 +139,10 @@ export function liveRoom(initial: RoomReply, room: SavedRoom, handlers: RoomHand
   function cadence() {
     if (avatar || direct.dirty || fleet.immediate) return 20;
     if (direct.negotiating && performance.now() - lastRemote > 1400) return 275;
-    if (!peers.some(p => p.online)) return 1750;
+    if (!peers.some(p => p.online)) {
+      // Detect returning members promptly. No extra write while waiting.
+      return peers.length ? 650 : 1350;
+    }
     if (!viaHttp()) return 1350;
     const idle = performance.now() - Math.max(lastRemote, lastMotion);
     return idle < 1400 ? 190 : idle < 8000 ? 350 : idle < 45000 ? 720 : 1350;
@@ -172,14 +180,15 @@ export function liveRoom(initial: RoomReply, room: SavedRoom, handlers: RoomHand
     const start = Date.now();
     const changed = moved(pose, delivered) || fresh;
     const sendPose = heartbeat || ((changed || settle) && (viaHttp() || now - lastPose > 2400));
+    const refreshing = refreshWorld;
     const input: Sync = {
-      action: 'sync', id, connection, revision, frame: ++frame,
+      action: 'sync', id, connection, revision: refreshing ? 0x7fffffff : revision, frame: ++frame,
       pose: sendPose ? pose : undefined,
       trace: sendPose ? history.trace(now) : undefined,
       drive: fleet.request(history.time(now), now, viaHttp()),
       avatar, command: changes.command(seq), signals: direct.signals,
     };
-    const readOnly = !input.drive && !input.command && !input.signals && !input.pose && !input.avatar &&
+    const readOnly = !refreshing && !input.drive && !input.command && !input.signals && !input.pose && !input.avatar &&
       !failures && now - lastWrite < 2500 && room.until - start > 37_000;
     try {
       const reply = await exchange(readOnly ? { action: 'peek', id, connection, revision } : input, token, active.signal);
@@ -195,7 +204,7 @@ export function liveRoom(initial: RoomReply, room: SavedRoom, handlers: RoomHand
           p.id === known.id && p.connection === known.connection && p.frame >= known.frame &&
           (!known.online || p.online)))
       );
-      if (older || stale) {
+      if (older || stale || readOnly && reply.revision < remoteRevision) {
         heartbeat = true;
         schedule(0);
         return;
@@ -223,7 +232,14 @@ export function liveRoom(initial: RoomReply, room: SavedRoom, handlers: RoomHand
       reconnectAt = -Infinity;
       const latency = performance.now() - now;
       slow = latency > 1500 ? slow + 1 : Math.max(0, slow - 1);
+      if (!readOnly) remoteRevision = reply.revision;
+      if (refreshing) {
+        // A hidden canvas may have skipped the frame that applied a fracture.
+        // Rehydrate from a fresh authoritative bitmap even at equal revision.
+        baseline = undefined;
+      }
       apply(reply, latency * .5, input.drive);
+      if (refreshing) refreshWorld = false;
       announce(slow >= 3 ? 'slow' : 'live');
     } catch (error) {
       if (stopped || active.signal.aborted) return;
@@ -269,7 +285,8 @@ export function liveRoom(initial: RoomReply, room: SavedRoom, handlers: RoomHand
     if (Date.now() >= room.until) return end();
     hidden = false;
     // Make the first visible frame a write, even if a delayed pause is still in flight.
-    heartbeat = true;
+    heartbeat = refreshWorld = true;
+    lastMotion = performance.now();
     direct = links();
     online();
   }
@@ -280,6 +297,7 @@ export function liveRoom(initial: RoomReply, room: SavedRoom, handlers: RoomHand
   }
 
   function online() {
+    heartbeat = refreshWorld = true;
     reconnectAt = -Infinity;
     schedule(0);
   }
@@ -290,6 +308,8 @@ export function liveRoom(initial: RoomReply, room: SavedRoom, handlers: RoomHand
   window.addEventListener('pagehide', pause);
   window.addEventListener('pageshow', restore);
   window.addEventListener('online', online);
+  window.addEventListener('focus', restore);
+  document.addEventListener('resume', restore);
   document.addEventListener('visibilitychange', visibility);
   if (document.hidden) pause();
   else schedule(Math.min(cadence(), changes.delay(performance.now())));

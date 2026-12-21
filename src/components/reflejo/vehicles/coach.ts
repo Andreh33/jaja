@@ -23,6 +23,15 @@ export class CabinMaker{
  private readonly batch=this.kit.batch(this.paint)
  private readonly codes:number[]=[]
  private readonly labels:number[]=[]
+ private boundary=0
+ private readonly partitions:number[]=[]
+ /** Mark explicit jamb/lining ranges outside the plane-cut skin. */
+ force(part:'fixed'|'swing'|'cut'){
+  const end=this.batch.indices.length
+  const code=part==='fixed'?1:part==='swing'?2:0
+  for(let i=this.boundary;i<end;i+=3)this.partitions[i/3]=code
+  this.boundary=end
+ }
  private tag(finish:Finish,label=0){
   const n=this.batch.position.length/3,grade=trimCode(finish)
   while(this.codes.length<n){this.codes.push(grade);this.labels.push(label)}
@@ -67,6 +76,7 @@ export class CabinMaker{
   if(this.paint.userData.needsUV){
    g.setAttribute('display',new BufferAttribute(new Uint8Array(this.labels.map(v=>v?v+screenOffset:0)),1))
   }
+  if(this.partitions.length)g.userData.partition=new Uint8Array(this.partitions)
   this.room.dispose()
   return g
  }

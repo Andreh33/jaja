@@ -133,7 +133,8 @@ function assemble(f:Frame,model:Vehicle){
    wheel(f.at(s*(suv?.861:.874)*w,r,(suv?1.451:1.493)*d*end),r,(suv?.264:.248)*w,s,model)
   }
   if(learner){
-   f.at(s*.991*w,.756*h,0,s).box(0,0,0,1.34,.311,.002,pearl,
+   const pivot=s>0
+   f.at(s*.991*w,.756*h,pivot?.174:0,s).box(0,0,0,pivot?.983:1.34,pivot?.232:.311,.002,pearl,
     {text:'ÁGORA',brand:agora,ink:blue[1],decal:true,solid:false,rz:.036*s,group:skin.group})
   }
  }

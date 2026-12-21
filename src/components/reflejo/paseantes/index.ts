@@ -1,0 +1,149 @@
+import * as T from 'three';
+import type {Ground} from '../ground';
+import type {instrument} from '../sound';
+import {contact} from './contact';
+import {hits,separate} from './impact';
+import type {radiance} from '../radiance';
+import {landing} from './landing';
+import {motion} from './motion';
+import type {Detail,Person} from './rig';
+import {routes} from './routes';
+import {traffic} from './traffic';
+import {wardrobe} from './wardrobe';
+
+export function paseantes(scene:T.Scene,ground:Ground,compact:boolean,sound:ReturnType<typeof instrument>,irradiance?:ReturnType<typeof radiance>['uniforms']){
+ const root=new T.Group();
+ root.name='Paseantes';root.visible=false;
+ scene.add(root);
+ const road=traffic(ground);
+ const paths=routes(ground,road.cars),people=paths.people;
+ const figures=people.map(person=>motion(ground,person));
+ const sun=compact?scene.children.find((o):o is T.DirectionalLight=>o instanceof T.DirectionalLight&&o.castShadow):undefined;
+ const clothing=wardrobe(people,root,irradiance,!!sun),shadows=contact(ground,root,people.length,sun);
+ const spray=landing(root,ground,compact);
+ const fresh=new Uint8Array(people.length),detail=new Int8Array(people.length).fill(-1);
+ const falling:Person[]=[];
+ const frustum=new T.Frustum(),view=new T.Matrix4(),bounds=new T.Sphere();
+ const listener=new T.Vector3(),right=new T.Vector3(),source=new T.Vector3();
+ const close=compact?9:13,street=compact?24:35,far=compact?62:87;
+ let clock=0,hidden=false,disposed=false,lastSound=-1;
+ function pose(person:Person){
+  const figure=figures[person.id];
+  if(!fresh[person.id]){
+   figure.update(0,clock,2);
+   fresh[person.id]=1;
+  }
+  return figure.rig;
+ }
+ function launch(person:Person,velocity:T.Vector3,point:T.Vector3){
+  pose(person);
+  figures[person.id].launch(velocity,point);
+  if(sound.enabled&&point.distanceToSquared(listener)<24**2&&clock-lastSound>.07){
+   sound.emit('vault',point,.24+Math.min(.48,velocity.length()*.031),.8+(person.id%5)*.064);
+   lastSound=clock;
+  }
+ }
+ function carStrike(person:Person,velocity:T.Vector3,point:T.Vector3){
+  launch(person,velocity,point);
+  paths.startle(point,Math.min(11,3+velocity.length()*.54));
+ }
+ const interaction=hits(ground,people,pose,launch);
+ function walkSound(person:Person,side:number,wet:number){
+  const e=figures[person.id].rig[side===1?14:11].elements;
+  source.set(e[12],e[13]+.19,e[14]).sub(listener);
+  const distance=source.length();
+  source.normalize();
+  const wall=distance>2&&ground.ray(listener,source,distance-.26,'camera').length<distance-.26;
+  sound.step(ground.floorSound(e[12],e[14],e[13]),.32+person.speed*.12,side,
+   source.dot(right),distance,wet>.16&&e[13]<.42,wall);
+ }
+ function update(dt:number,time:number,camera:T.PerspectiveCamera,night:number,wet:number,war:boolean){
+  if(disposed)return;
+  hidden=war;
+  root.visible=!war;
+  if(war){road.sample(0);return}
+  // Keep the walk and the flight clock stopped when the workshop is paused.
+  if(dt>0)clock+=dt;
+  void time;
+  camera.updateMatrixWorld();
+  view.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+  frustum.setFromProjectionMatrix(view);
+  listener.setFromMatrixPosition(camera.matrixWorld);
+  right.setFromMatrixColumn(camera.matrixWorld,0);
+  road.sample(dt);
+  if(dt>0){
+   paths.update(dt,clock,camera);
+   fresh.fill(0);
+   road.collide(dt,clock,people,carStrike);
+  }
+  // Limit foley to two nearby walkers, even when a plaza comes into view.
+  let first=-1,second=-1,d1=144,d2=144;
+  if(dt>0&&sound.enabled)for(const person of people){
+   if(person.stunned||person.speed<.1)continue;
+   const d=listener.distanceToSquared(person.body);
+   if(d<d1){second=first;d2=d1;first=person.id;d1=d}
+   else if(d<d2){second=person.id;d2=d}
+  }
+  shadows.begin(dt,clock);falling.length=0;
+  for(const person of people){
+   const {id,body,stunned}=person;
+   bounds.center.copy(body);bounds.center.y+=.82;
+   bounds.radius=stunned?2.36:1.28;
+   const d=listener.distanceToSquared(bounds.center);
+   const visible=d<far*far&&frustum.intersectsSphere(bounds);
+   const hear=id===first||id===second;
+   if(!visible){
+    clothing.show(id,-1);
+    if(!stunned&&!hear)continue;
+   }
+   const near=close+(detail[id]===0?1.5:0),mid=street+(detail[id]===1?2.5:0);
+   const level:Detail=d<near*near?0:d<mid*mid?1:2;
+   const bodyMotion=figures[id];
+   if(dt>0||!fresh[id]||detail[id]!==level){
+    bodyMotion.update(dt,clock,level);
+    fresh[id]=1;
+    detail[id]=level;
+    if(stunned&&!person.stunned)paths.resume(person);
+    if(dt>0&&visible&&bodyMotion.thump>0&&d<21**2)spray.burst(person,bodyMotion.rig,clock,bodyMotion.thump,wet);
+    if(dt>0&&sound.enabled){
+     if(hear&&bodyMotion.step)walkSound(person,bodyMotion.step,wet);
+     if(bodyMotion.thump>0&&d<26**2&&clock-lastSound>.065){
+      sound.emit(body.swimming?'splash':'impact',body,.2+.72*bodyMotion.thump,.78+(id%7)*.04);
+      lastSound=clock;
+     }
+    }
+   }
+   if(person.stunned)falling.push(person);
+   if(!visible)continue;
+   clothing.show(id,level);
+   clothing.pose(person,bodyMotion.rig,clock);
+   shadows.draw(person,bodyMotion.rig,Math.sqrt(d));
+  }
+  if(dt>0&&falling.length>1)separate(falling,figures,dt);
+  shadows.end();spray.update(clock,night);
+  clothing.update(wet,night);
+ }
+ return {
+  update,
+  impact(point:T.Vector3,radius:number,energy:number,direction?:T.Vector3){
+   if(hidden||disposed||!(energy>0)||!(radius>0))return 0;
+   const hit=interaction.impact(point,radius,energy,direction);
+   paths.startle(point,Math.min(13,radius+2.6+energy*4.8));
+   return hit;
+  },
+  trace(origin:T.Vector3,dir:T.Vector3,limit:number){
+   return hidden||disposed?Infinity:interaction.trace(origin,dir,limit);
+  },
+  reset(){
+   if(disposed)return;
+   clock=0;lastSound=-1;road.reset();paths.reset();spray.reset();
+   for(const figure of figures)figure.reset();
+   detail.fill(-1);fresh.fill(0);root.visible=false;
+  },
+  dispose(){
+   if(disposed)return;
+   disposed=true;
+   scene.remove(root);clothing.dispose();shadows.dispose();spray.dispose();
+  }
+ };
+}

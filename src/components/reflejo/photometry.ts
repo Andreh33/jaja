@@ -1,7 +1,7 @@
 import * as T from 'three';
 
-// We keep the original multisampled image intact. Only the scalar occlusion
-// is reconstructed at a lower resolution on mobile. Nothing accumulates
+// The scene stays at native resolution. Reconstruct only scalar occlusion
+// and shafts from the lower-resolution depth guide. Nothing accumulates
 // across frames, even with a fast mouse turn, a moving bridge or a cut.
 const vertexShader=`
 varying vec2 uv0;
@@ -71,7 +71,14 @@ void main(){
  // A logarithmic guide keeps the bilateral comparison accurate even on
  // devices with 8-bit colour attachments.
  float guide=clamp(.5+.124*log2(range*.15),0.,1.);
- if(range>=74.||range<.119){
+ #ifdef HANDHELD
+  const float horizonEnd=39.;
+  const float horizonStart=16.;
+ #else
+  const float horizonEnd=74.;
+  const float horizonStart=27.;
+ #endif
+ if(range>=horizonEnd||range<.119){
    gl_FragColor=vec4(1.,guide,scattering,1.);
    return;
  }
@@ -101,7 +108,7 @@ void main(){
   dir=mat2(-.737368879,.675490294,-.675490294,-.737368879)*dir;
  }
  float occ=sum*(3.28/float(TAPS));
- occ*=1.-smoothstep(27.,74.,range);
+ occ*=1.-smoothstep(horizonStart,horizonEnd,range);
  gl_FragColor=vec4(exp(-occ),guide,scattering,1.);
 }`;
 const develop=decode+`
@@ -122,7 +129,8 @@ vec2 transmission(float guide){
    vec3 c=textureLod(contacts,(base+shift+.5)*texel,0.).rgb;
    vec2 dist=abs(shift-delta);
    float weight=(1.15-dist.x)*(1.15-dist.y);
-   weight/=1.+pow(84.*abs(c.g-guide),2.);
+   float deltaZ=84.*(c.g-guide);
+   weight/=1.+deltaZ*deltaZ;
    w+=weight;a+=weight*c.r;shaft+=weight*c.b;
  }
  return vec2(a,shaft)/w;
@@ -131,7 +139,13 @@ void main(){
  vec3 colour=texture2D(hdr,uv0).rgb;
  float z=zAt(uv0);
  float guide=clamp(.5+.124*log2(z*.15),0.,1.);
- vec2 fields=transmission(guide);
+ #ifdef HANDHELD
+  // At the horizon the contact weight is already zero. One sample
+  // preserves distant sunbeams without four depth-aware lookups per pixel.
+  vec2 fields=z>=39.?vec2(1.,textureLod(contacts,uv0,0.).b):transmission(guide);
+ #else
+  vec2 fields=transmission(guide);
+ #endif
  float ambient=z<74.?fields.r:1.;
  float luminance=dot(colour,vec3(.2126,.7152,.0722));
  float contact=clamp((1.-ambient)*strength,0.,.77);
@@ -154,6 +168,19 @@ void main(){
  gl_FragColor.rgb+=(weave(gl_FragCoord.xy)-.5)/256.;
 }`;
 export type Develop=(scene:T.Scene,camera:T.PerspectiveCamera,interior?:boolean,night?:number,exposure?:number)=>void;
+
+// The colour attachment and geometry always match the drawing buffer.
+// Avoid a second full multisample colour/depth pair on dense touch screens.
+export function lightBudget(compact:boolean,full:boolean,x:number,y:number,samples:number){
+ const area=x*y;
+ const scale=compact?(full?.465:.352):full?.822:.536;
+ const limit=compact?(full?428000:256000):1730000;
+ const ratio=Math.min(scale,Math.sqrt(limit/area));
+ return {
+  aa:area>(compact?493000:3780000)?0:samples,
+  w:Math.max(2,Math.round(x*ratio)),h:Math.max(2,Math.round(y*ratio))
+ };
+}
 
 export function photometry(renderer:T.WebGLRenderer,mobile:boolean){
  const gl=renderer.getContext() as WebGL2RenderingContext;
@@ -184,8 +211,9 @@ export function photometry(renderer:T.WebGLRenderer,mobile:boolean){
   strength:{value:1.28},gain:{value:1},night:{value:0},printLight:{value:0}
  };
  const props={uniforms,vertexShader,depthTest:false,depthWrite:false,blending:T.NoBlending};
- const evaluate=new T.ShaderMaterial({...props,defines:{TAPS:compact?10:17,STEPS:compact?11:23},fragmentShader:visibility,toneMapped:false});
- const finish=new T.ShaderMaterial({...props,fragmentShader:develop});
+ const defines:Record<string,number>=compact?{HANDHELD:1}:{};
+ const evaluate=new T.ShaderMaterial({...props,defines:{...defines,TAPS:compact?8:17,STEPS:compact?7:23},fragmentShader:visibility,toneMapped:false});
+ const finish=new T.ShaderMaterial({...props,defines,fragmentShader:develop});
  const panel=new T.Mesh(quad,evaluate);
  panel.frustumCulled=false;
  const presenter=new T.OrthographicCamera(-1,1,1,-1,0,1);
@@ -198,15 +226,8 @@ export function photometry(renderer:T.WebGLRenderer,mobile:boolean){
   renderer.getDrawingBufferSize(size);
   const x=Math.max(2,size.x),y=Math.max(2,size.y);
   if(x!==source.width||y!==source.height)verify=true;
-  // At high density several physical pixels already cover a pixel in the
-  // interface. Reserve MSAA storage for lower densities only. The colour,
-  // geometry, glass, lettering and depth passes all remain full size.
-  const budget=compact?1860000:3780000;
-  const aa=x*y>budget?0:samples;
+  const {aa,w,h}=lightBudget(compact,full,x,y,samples);
   if(source.samples!==aa){source.dispose();source.samples=aa;verify=true}
-  const scale=compact?(full?.603:.475):full?.822:.536;
-  const ao=Math.min(scale,Math.sqrt((compact?890000:1730000)/(x*y)));
-  const w=Math.max(2,Math.round(x*ao)),h=Math.max(2,Math.round(y*ao));
   source.setSize(x,y);
   occlusion.setSize(w,h);
   const mat=camera.projectionMatrix.elements;
@@ -232,7 +253,8 @@ export function photometry(renderer:T.WebGLRenderer,mobile:boolean){
     if(key&&available){
      uniforms.eyeToSun.value.multiplyMatrices(key.shadow.matrix,camera.matrixWorld);
      uniforms.sunVector.value.subVectors(key.position,key.target.position).transformDirection(camera.matrixWorldInverse);
-     uniforms.aerial.value=T.MathUtils.clamp(key.intensity*.226,0,1);
+     const strength=T.MathUtils.clamp(key.intensity*.226,0,1);
+     uniforms.aerial.value=compact?strength*T.MathUtils.smoothstep(strength,.013,.081):strength;
     }
     renderer.setRenderTarget(occlusion);
     if(verify&&!valid())usable=false;

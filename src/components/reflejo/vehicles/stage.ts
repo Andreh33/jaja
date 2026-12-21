@@ -1,3 +1,4 @@
+import {driverDoors} from './hinges'
 import {coachFinish,surfaceCodes} from './lacquer'
 import {tyreContact} from './track'
 import {radial} from './tread'
@@ -30,14 +31,16 @@ type Address={batch:T.InstancedMesh;index:number;bind:T.Matrix4}
  * and a chassis never shares a mutable GPU slot with a shop façade. */
 export function cars(host:Host){
  const {scene,ground,baseShape,inlay,mat,crystal,finish,surface,reflectionLayer}=host
+ const doors=driverDoors(host.lettering)
  const finishSet=coachFinish(crystal,host.probe,host.lumen)
  const indicators=new Map<number,{state:T.InstancedBufferAttribute;dash:boolean}[]>()
  const occupied=new Set<number>()
  const tickets=new Map<number,{piece:Piece;last?:T.Matrix4}[]>()
  const fleet=new Map<number,Piece[]>()
  const addresses=new Map<number,Address[]>()
- const groups:{chassis:Piece;near:T.Group;far:T.Group;distant:boolean}[]=[]
+ const groups:{chassis:Piece;near:T.Group;detail:T.Group;mid:T.Group;far:T.Group;distant:boolean;medium:boolean}[]=[]
  const frames=new Map<Shape,T.BufferGeometry>()
+ const mediumShapes=new Map<Shape,T.BufferGeometry>()
  const distantShapes=new Map<Shape,T.BufferGeometry>()
  const geometries=new Set<T.BufferGeometry>()
  const batches:T.InstancedMesh[]=[]
@@ -55,7 +58,7 @@ export function cars(host:Host){
   if(!fleet.has(id))fleet.set(id,[])
   fleet.get(id)!.push(piece)
  }
- function shapeBuffer(shape:Shape,part:Part,distant:boolean){
+ function shapeBuffer(shape:Shape,part:Part,distant:boolean,medium:boolean){
   let original=frames.get(shape)
   if(!original){
    original=baseShape(shape)
@@ -63,30 +66,42 @@ export function cars(host:Host){
    frames.set(shape,original)
    geometries.add(original)
   }
-  if(distant){
-   if(!distantShapes.has(shape)){
-    const simple=silhouette(part,original)??original
-    distantShapes.set(shape,simple)
+  if(distant||medium){
+   const cache=medium?mediumShapes:distantShapes
+   if(!cache.has(shape)){
+    const simple=silhouette(part,original,medium)??original
+    cache.set(shape,simple)
     geometries.add(simple)
    }
-   original=distantShapes.get(shape)!
+   original=cache.get(shape)!
   }
   // The immutable vertex and index buffers are shared across the fleet.
   // Per-instance arrays belong to the batch and are never reused for LOD.
   const geometry=new T.BufferGeometry()
   for(const [name,attr] of Object.entries(original.attributes))geometry.setAttribute(name,attr)
   if(original.index)geometry.setIndex(original.index)
+  if(original.userData.partition)geometry.userData.partition=original.userData.partition
   geometries.add(geometry)
   return geometry
  }
  const tyres=ground.pieces.filter(o=>o.part.carrier!==undefined&&o.part.shape==='tyre')
  const contact=tyreContact(scene,ground,tyres)
- function rig(root:T.Group,pieces:Piece[],distant=false){
+ function rig(root:T.Group,pieces:Piece[],distant=false,medium=false){
   const groups=new Map<string,Instance[]>()
+  const chassis=pieces.find(o=>o.part.automobile)
+  let split:ReturnType<typeof doors.define>|undefined
+  if(chassis?.part.automobile&&!distant&&!medium){
+   const {x,z,ry=0,automobile}=chassis.part
+   const logo=pieces.find(o=>o.part.brand==='autoescuela-agora'&&o.part.w===.983)
+   const tyre=pieces.find(o=>o.part.shape==='tyre')
+   const level=tyre?tyre.part.y-tyre.part.w*.5:0
+   split=doors.define(chassis.id,automobile,x,level,z,ry,logo)
+  }
   function add(owner:Piece,part:Part,bind:T.Matrix4){
    if(part.decal&&part.d<.005)return
-   if(distant&&part.shape?.startsWith('caliper-'))return
-   if(distant&&owner.part!==part&&part.shape!=='golf-wrap')return
+   if((distant||medium)&&part.shape?.startsWith('caliper-'))return
+   if((medium||distant)&&part.shape?.startsWith('rearview-'))return
+   if(distant&&owner.part!==part&&part.shape!=='golf-wrap'&&!part.shape?.startsWith('alloy-'))return
    const glass=part.surface==='glass'&&!part.opaque
    const key=(glass?'glass-':'')+(part.shape??'box')
    if(!groups.has(key))groups.set(key,[])
@@ -94,7 +109,7 @@ export function cars(host:Host){
   }
   for(const owner of pieces){
    add(owner,owner.part,new T.Matrix4())
-   if(distant&&!owner.part.automobile)continue
+   if(distant&&!owner.part.automobile&&owner.part.shape!=='alloy')continue
    for(const extra of owner.part.extra??[]){
     const bind=pieceAt(extra,-1).matrix.premultiply(owner.inverse)
     add(owner,extra,bind)
@@ -103,7 +118,8 @@ export function cars(host:Host){
   for(const [key,items] of groups){
    const shape=items[0].part.shape??'box'
    const glass=key.startsWith('glass-')
-   const g=shapeBuffer(shape,items[0].part,distant)
+   const g=shapeBuffer(shape,items[0].part,distant,medium)
+   split?.(g,items[0].part)
    const n=items.length
    const finishes=new T.InstancedBufferAttribute(new Float32Array(n*4),4)
    const info=new T.InstancedBufferAttribute(new Float32Array(n*4),4)
@@ -112,7 +128,7 @@ export function cars(host:Host){
    g.setAttribute('materialInfo',info)
    g.setAttribute('block',block)
    let coating=glass?crystal:g.hasAttribute('color')?inlay:mat
-   if(!distant&&g.hasAttribute('motor')){
+   if(g.hasAttribute('motor')){
     if(glass)coating=finishSet.glass
     else{
      const state=new T.InstancedBufferAttribute(new Float32Array(n*4),4)
@@ -138,7 +154,8 @@ export function cars(host:Host){
    const mesh=new T.InstancedMesh(g,coating,n)
    mesh.name=key
    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
-   mesh.castShadow=!glass
+   const coatingLayer=shape.startsWith('alloy-')||shape.startsWith('helm-')||shape.startsWith('caliper-')
+   mesh.castShadow=!glass&&!coatingLayer
    mesh.receiveShadow=true
    if(!glass)mesh.layers.enable(reflectionLayer)
    batches.push(mesh)
@@ -160,14 +177,19 @@ export function cars(host:Host){
  for(const [id,pieces] of fleet){
   const chassis=ground.pieces[id]
   if(!chassis?.part.automobile)continue
-  const near=new T.Group(),far=new T.Group()
+  const near=new T.Group(),detail=new T.Group(),mid=new T.Group(),far=new T.Group()
   near.name='Carrocería · '+chassis.part.automobile
   far.name='Silueta · '+chassis.part.automobile
-  rig(near,pieces)
+  detail.name='Detalle · '+chassis.part.automobile
+  mid.name='Tráfico · '+chassis.part.automobile
+  near.add(detail,mid)
+  rig(detail,pieces)
+  rig(mid,pieces,false,true)
+  mid.visible=false
   rig(far,pieces,true)
   far.visible=false
   scene.add(near,far)
-  groups.push({chassis,near,far,distant:false})
+  groups.push({chassis,near,detail,mid,far,distant:false,medium:false})
  }
  function update(owner:Piece,matrix?:T.Matrix4){
    const car=owner.part.carrier
@@ -176,7 +198,7 @@ export function cars(host:Host){
     if(sale)sale.last=matrix
     if(occupied.has(car))matrix=parked
    }
-   if(owner.part.text)host.lettering?.(owner,matrix)
+   if(owner.part.text)doors.lettering(owner,matrix)
    const pressure=owner.part.shape==='tyre'?contact?.stamp(owner,matrix??(owner.dead?undefined:owner.matrix)):undefined
    const slots=addresses.get(owner.id)
    if(!slots)return
@@ -195,7 +217,8 @@ export function cars(host:Host){
  }
  return {
   update,
-  signals(id:number,lights:number,speed:number,driven=false){
+  signals(id:number,lights:number,speed:number,driven=false,door=0){
+   doors.move(id,door)
    if(occupied.has(id)!==driven){
     if(driven)occupied.add(id)
     else occupied.delete(id)
@@ -217,7 +240,12 @@ export function cars(host:Host){
    for(const car of groups){
     origin.setFromMatrixPosition(car.chassis.matrix)
     const range=car.distant?60:70
-    car.distant=origin.distanceToSquared(camera.position)>range*range
+    const distance=origin.distanceToSquared(camera.position)
+    const close=car.medium?13:17
+    car.medium=distance>close*close
+    car.distant=distance>range*range
+    car.detail.visible=!car.medium
+    car.mid.visible=car.medium
     car.near.visible=!car.distant
     car.far.visible=car.distant
    }
@@ -227,8 +255,8 @@ export function cars(host:Host){
    for(const mesh of batches)mesh.dispose()
    for(const g of geometries)g.dispose()
    rubber?.dispose();contact?.dispose()
-   addresses.clear();indicators.clear();occupied.clear();tickets.clear();finishSet.dispose()
-   frames.clear();distantShapes.clear()
+   doors.dispose();addresses.clear();indicators.clear();occupied.clear();tickets.clear();finishSet.dispose()
+   frames.clear();mediumShapes.clear();distantShapes.clear()
    groups.length=batches.length=0
    geometries.clear()
    fleet.clear()

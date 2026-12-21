@@ -167,6 +167,33 @@ export class Ground {
   }
   return a;
  }
+ // Traverse just the cells crossed by a long line of sight. A diagonal
+ // through the city should not have to read every building inside a square.
+ private lineCells(from:Vector3,to:Vector3){
+  let x=bin(from.x),z=bin(from.z);
+  const x1=bin(to.x),z1=bin(to.z);
+  if(x===x1||z===z1||Math.abs(x1-x)+Math.abs(z1-z)<4)
+   return this.area(Math.min(from.x,to.x),Math.min(from.z,to.z),Math.max(from.x,to.x),Math.max(from.z,to.z));
+  const dx=to.x-from.x,dz=to.z-from.z;
+  const sx=dx<0?-1:1,sz=dz<0?-1:1;
+  let tx=((x+(sx>0?1:0))*cell-from.x)/dx;
+  let tz=((z+(sz>0?1:0))*cell-from.z)/dz;
+  const stepx=cell/Math.abs(dx),stepz=cell/Math.abs(dz);
+  const a=this.scratch,n=++this.seq;
+  a.length=0;
+  const visit=(i:number,j:number)=>{
+   const bucket=this.grid.get(cellIndex(i,j));
+   if(bucket)for(const o of bucket)if(o.seen!==n){o.seen=n;a.push(o)}
+  };
+  visit(x,z);
+  while(x!==x1||z!==z1){
+   if(x!==x1&&z!==z1&&Math.abs(tx-tz)<1e-10)visit(x,z+sz);
+   if(x!==x1&&(z===z1||tx<=tz)){x+=sx;tx+=stepx}
+   else{z+=sz;tz+=stepz}
+   visit(x,z);
+  }
+  return a;
+ }
  local(x:number,z:number,r:number){return this.area(x-r,z-r,x+r,z+r)}
  floor(x:number,z:number,y=0){
   if(x < -135.2)return westHeight(x,z,y);
@@ -174,7 +201,7 @@ export class Ground {
   if(!waterAt(x,z))return 0;
   return deck(x,z,this.opening)??sea-.66;
  }
- private base(body:Body){
+ private base(body:Pick<Body,'x'|'y'|'z'>){
   const y=this.floor(body.x,body.z,body.y);
   // A swimmer below a bridge leaf stays in the water. A packet with a low
   // leaf height must never promote the swimmer to a pedestrian on its deck.
@@ -281,17 +308,18 @@ export class Ground {
   if(dead)this.broken.add(id);else this.broken.delete(id);
   return item;
  }
- ray(origin:Vector3,dir:Vector3,limit:number,mode:'aim'|'camera'|'repair'|'grab'='aim'){
-  const mountain=Math.min(origin.x,origin.x+limit*dir.x)<-135.2?westRay(origin,dir,limit):Infinity;
+ ray(origin:Vector3,dir:Vector3,limit:number,mode:'aim'|'camera'|'repair'|'grab'='aim',filter?:(o:Piece)=>boolean,table=false){
+  const mountain=!table&&Math.min(origin.x,origin.x+limit*dir.x)<-135.2?westRay(origin,dir,limit):Infinity;
   limit=Math.min(limit,mountain);
   const dest=v.copy(dir).multiplyScalar(limit).add(origin);
-  const a=this.area(Math.min(origin.x,dest.x),Math.min(origin.z,dest.z),Math.max(origin.x,dest.x),Math.max(origin.z,dest.z));
+  const a=this.lineCells(origin,dest);
   const trace=new Ray(origin,dir);
   let length=limit, item:Piece|undefined;
   for(const o of a){
    if(mode==='repair'?!o.dead:o.dead)continue;
    if(mode==='camera'&&(!solid(o)||o.part.surface==='glass'))continue;
    if(mode==='grab'&&o.part.fixed)continue;
+   if(filter&&!filter(o))continue;
    if(!trace.intersectsBox(o.box))continue;
    probe.copy(trace).applyMatrix4(o.inverse);
    if(!probe.intersectBox(o.part.shape==='dome'?half:unit,p))continue;
@@ -324,7 +352,7 @@ export class Ground {
   for(const m of batch){if(ids.size>228)break;add(m)}
   return Array.from(ids);
  }
- safe(body:Body,groundOnly=false){
+ safe(body:Pick<Body,'x'|'y'|'z'>,groundOnly=false){
   if(railing(body,this.opening,radius,height))return false;
   if(groundOnly&&body.y<this.base(body)-.01)return false;
   return !this.local(body.x,body.z,radius).some(t=>solid(t)&&touching(body,t));
@@ -351,7 +379,7 @@ export class Ground {
  }
  recover(body:Body,place?:Pick<Place,'x'|'z'|'y'>){
   this.climbing.delete(body);
-  const x=place?.x??body.x,z=place?.z??body.z,y=place?.y??body.y;
+  const x=place?.x??body.x,z=place?.z??body.z,y=place?(place.y??0):body.y;
   for(let i=0;i<180;i++){
    const px=clamp(x+Math.cos(i*2.4)*Math.sqrt(i)*.56,bounds.west+radius,bounds.east-radius);
    const pz=clamp(z+Math.sin(i*2.4)*Math.sqrt(i)*.56,bounds.north+radius,bounds.south-radius);

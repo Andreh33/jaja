@@ -74,6 +74,7 @@ export function headliner(c:C,d:Interior,sill:(s:number,t:number)=>Point){
    return [p[0]+s*u*.024,p[1]+.002*u,p[2]]
   },leather,role.hide,s<0)
   c.line(Array.from({length:34},(_,i)=>inside(i/33,1,.002)),.009,ink,role.hide,33)
+  c.force('fixed')
   // Inner window ledge, contoured seal, B pillar and its belt slot.
   const ledge=(t:number,u:number):Point=>{
    const [x,y,z]=sill(s,t)
@@ -82,6 +83,7 @@ export function headliner(c:C,d:Interior,sill:(s:number,t:number)=>Point){
   }
   c.patch(28,6,ledge,carbon,role.hide,s<0)
   c.line(Array.from({length:27},(_,j)=>ledge(j/26,1)),.011,ink,role.dark,26)
+  c.force('cut')
   for(const [roleName,section] of [['a',outlineFor.a],['b',outlineFor.b],['c',outlineFor.c]] as const){
    const front=roleName==='a'
    const casing=(u:number,t:number):Point=>{
@@ -127,4 +129,5 @@ export function headliner(c:C,d:Interior,sill:(s:number,t:number)=>Point){
   c.pipe([s*.011,y-.051,z],.0025,.001,'#fc7b39',role.screen,[0,0,0],8)
  }
  c.box([0,y-.029,z-.079],[.066,.015,.006],ink,role.stitch)
+ c.force('fixed')
 }

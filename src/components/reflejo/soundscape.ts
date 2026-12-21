@@ -77,7 +77,7 @@ export function soundscape(c:AudioContext,master:AudioNode,ground:Ground){
   }
   return clip;
  }
- const waiting:Cue[]=['fracture','shatter','timber','alloy','burst','rifle','impact','clip','splash','strike','sniper','train','shotgun','rocket','horn','brake','vault','leaves'];
+ const waiting:Cue[]=['fracture','shatter','timber','alloy','burst','rifle','impact','clip','splash','strike','sniper','train','shotgun','rocket','horn','brake','vault','leaves','door'];
  function event(type:Cue,position?:Point,amount=1,pitch=1,delay=0,ambient=false){
   if(voices>=32||amount<.001)return;
   const now=c.currentTime;

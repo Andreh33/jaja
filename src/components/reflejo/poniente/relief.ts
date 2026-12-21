@@ -34,8 +34,8 @@ function quarry(x:number,z:number,y:number){
  const aisle=quarryPath.near(x,z);
  const approach=4*ease(0,12,aisle.at);
  const room=Math.max(dz-7.9,-206.5-x,x+189.5);
- const neck=Math.max(dz-3.85,-193-x,x+184.5);
- const tunnel=Math.max(dz-2.15,-186-x,x+175.5);
+ const neck=Math.max(dz-4.81,-193-x,x+184.5);
+ const tunnel=Math.max(dz-3.21,-186-x,x+175.5);
  const edge=Math.min(room,neck,tunnel);
  const wall=mix(4,y,ease(0,3.8,edge));
  const cut=mix(approach,y,ease(2.46,6.8,aisle.distance));

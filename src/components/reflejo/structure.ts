@@ -1,3 +1,4 @@
+import {belowCity} from './geography';
 import type { Ground, Piece } from './ground';
 
 function gap(a:Piece,b:Piece){
@@ -28,8 +29,14 @@ export class Support{
   this.strength=Uint8Array.from(parts,p=>Number(p.part.solid!==false&&!p.part.motion));
   const pivots=new Map(parts.filter(p=>p.part.crane&&!p.part.motion).map(p=>[p.part.crane,p.id]));
   for(const p of parts){
-   if(p.part.fixed||p.box.min.y<.153){this.roots.push(p.id)}
-   if(p.part.fixed)continue;
+   const {x,y,z,automobile,carrier,fixed}=p.part;
+   // An underground shelf needs brackets just like one at street level.
+   // Keep the car assembly out of the building graph, even while parked.
+   const vehicle=automobile!==undefined||carrier!==undefined;
+   const buried=y<-.26&&belowCity(x,z);
+   const soil=buried?ground.floor(x,z,y):x < -135.2?ground.floor(x,z,y):0;
+   if(fixed||vehicle||p.box.min.y<soil+.153||buried&&p.box.max.y>-.58)this.roots.push(p.id);
+   if(fixed||vehicle)continue;
    // Animated crane pieces only depend on the stationary turntable, never
    // on a neighbouring rooftop or a cargo container passing below them.
    if(p.part.crane&&p.part.motion){
@@ -41,8 +48,15 @@ export class Support{
    let nearest=.79,attachment=-1;
    let carrying=0;
    for(const q of ground.local(p.part.x,p.part.z,r+.8)){
-    if(q.id===p.id||q.part.fixed)continue;
+    if(q.id===p.id||q.part.carrier!==undefined||q.part.automobile)continue;
     const d=gap(p,q);
+    if(q.part.fixed){
+     if(buried&&d<contact&&q.part.solid!==false){
+      this.edges[q.id].push(p.id);carrying++;
+     }
+     continue;
+    }
+    if(buried!==(q.part.y<-.26&&belowCity(q.part.x,q.part.z)))continue;
     if(this.strength[q.id]&&d<nearest){
      nearest=d;attachment=q.id;
     }

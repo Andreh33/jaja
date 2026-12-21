@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import type { Ground } from './ground';
+import {glOrigin,glSize} from './geography';
 
 // One view of the opposite pavement, shared by every pane on the same
 // frontage. The reflected camera excludes all other mirrors and the water.
@@ -41,8 +42,10 @@ varying vec3 localFace;
 uniform float time;
 uniform float wet;
 uniform float dusk;
+#ifndef MOBILE_GLASS
 uniform mat4 opposite;
 uniform vec4 facade;
+#endif
 uniform float strength;
 uniform sampler2D street;
 uniform sampler2D noiseMap;
@@ -107,7 +110,10 @@ void main(){
  vec4 beads=vec4(0.);
  if(wet>.01&&depth<13.&&upright>.37){
   float focus=1.-smoothstep(3.,10.,depth);
-  beads=holding(p*vec2(23.,19.),time)+.7*holding(p*vec2(42.,35.)+13.,time);
+  beads=holding(p*vec2(23.,19.),time);
+  #ifndef MOBILE_GLASS
+  beads+=.7*holding(p*vec2(42.,35.)+13.,time);
+  #endif
   beads+=trickle(p*vec2(16.1,2.1),time);
   beads*=wet*focus;
  }
@@ -120,6 +126,37 @@ void main(){
  float beam=pow(max(0.,dot(r,normalize(vec3(.72,.389,.52)))),182.);
  ambient*=mix(1.,.088,dusk);
  ambient+=vec3(1.,.783,.51)*(.92*beam+.078*step(.381,cloudy.y)*seal)*(1.-dusk);
+ #ifdef MOBILE_GLASS
+ // Reflect a ray through the same skyline that the puddles use. All
+ // coordinates are fixed in the world, so nearby glass has parallax
+ // as the viewer moves. No recursive scene capture, even in the rain.
+ float weight=strength*(1.-smoothstep(6.,17.,depth))*smoothstep(.72,.96,upright);
+ if(weight>.001){
+  vec3 ray=normalize(r+vec3(n.z*wave.x,wave.y,-n.x*wave.x));
+  vec3 skyline=vec3(0.);
+  float cover=0.;
+  for(int j=0;j<4;j++){
+   float t=float(j);
+   float path=4.75+3.1*t+1.62*t*t;
+   vec2 lookup=(worldPoint.xz+ray.xz*path+${glOrigin})/${glSize};
+   vec4 block=textureLod(street,lookup,0.);
+   float y=worldPoint.y+ray.y*path;
+   float wall=smoothstep(.04,.77,y)*smoothstep(-.24,.59,42.5*block.a-y);
+   float portion=wall*(1.-cover);
+   vec3 tint=block.rgb*block.rgb;
+   float opening=smoothstep(.26,.64,fract(.315*y));
+   vec3 diffuse=tint*(.48+.38*opening)+vec3(.039,.039,.037);
+   vec3 evening=tint*vec3(.128,.107,.116)+vec3(.089,.046,.017)*opening;
+   skyline+=portion*mix(diffuse,evening,dusk);
+   cover+=portion;
+   if(cover>.98)break;
+  }
+  // A top-down profile cannot see through overhangs. Keep some of
+  // the sky in rising rays, particularly beneath the galleries.
+  float skyMix=weight*(1.-.52*smoothstep(.04,.31,ray.y));
+  ambient=ambient*(1.-cover*skyMix)+skyline*skyMix;
+ }
+ #else
  float offset=abs(dot(facade.xyz,worldPoint)+facade.w);
  float weight=(1.-smoothstep(.038,.292,offset))*smoothstep(.89,.99,abs(dot(n,facade.xyz)))*strength;
  if(weight>.0001){
@@ -131,6 +168,7 @@ void main(){
   vec3 second=textureLod(street,clamp(st+separation,.002,.998),0.).rgb;
   ambient=mix(ambient,mix(capture,second,.127),weight*mask);
  }
+ #endif
  float deposits=smoothstep(.86,1.,cloudy.x+cloudy.y*.164)*.064;
  float opacity=.234+.486*sheen+.117*seal+.441*running+deposits+.291*sidewall;
  opacity*=1.-.41*nearSurface*side;
@@ -148,12 +186,25 @@ void main(){
  #include <colorspace_fragment>
 }
 `;
-export function shopGlass(ground:Ground,compact:boolean,wet:{value:number},dusk:{value:number},grain:T.Texture){
+export function shopGlass(ground:Ground,compact:boolean,wet:{value:number},dusk:{value:number},grain:T.Texture,profile?:T.Texture){
+ const time={value:0};
+ if(compact){
+  const mat=new T.ShaderMaterial({
+   defines:{MOBILE_GLASS:1},
+   uniforms:{time,wet,dusk,street:{value:profile??null},strength:{value:profile ? .77 : 0},noiseMap:{value:grain}},
+   vertexShader:glassVertex,fragmentShader:glassFragment,transparent:true,depthWrite:false,side:T.FrontSide
+  });
+  return {
+   material:mat,
+   update(_renderer:T.WebGLRenderer,_scene:T.Scene,_camera:T.PerspectiveCamera,seconds:number){time.value=seconds;},
+   dispose(){mat.dispose();}
+  };
+ }
  const opposite={value:new T.Matrix4()};
  const facade={value:new T.Vector4()};
- const strength={value:0},time={value:0};
+ const strength={value:0};
  const mask=new T.PlaneGeometry();
- const view=new Reflector(mask,{textureWidth:compact?392:760,textureHeight:compact?249:471,clipBias:.00009,multisample:0});
+ const view=new Reflector(mask,{textureWidth:760,textureHeight:471,clipBias:.00009,multisample:0});
  const street={value:view.getRenderTarget().texture};
  const mat=new T.ShaderMaterial({
   uniforms:{time,wet,dusk,opposite,facade,street,strength,noiseMap:{value:grain}},
@@ -176,7 +227,7 @@ export function shopGlass(ground:Ground,compact:boolean,wet:{value:number},dusk:
   camera.getWorldDirection(facing);
   let best=-1;
   let next:typeof panes[number]|undefined;
-  const reach=compact?13:18;
+  const reach=18;
   for(const entry of panes){
    if(entry.o.dead)continue;
    offset.subVectors(entry.point,camera.position);
@@ -198,7 +249,7 @@ export function shopGlass(ground:Ground,compact:boolean,wet:{value:number},dusk:
   const old=facade.value;
   const planeChanged=Math.abs(old.w-height)>.163||old.x*normal.x+old.z*normal.z<.999;
   const cameraMoved=lastPoint.distanceToSquared(camera.position)>.0001||lastAim.dot(facing)<.999842;
-  const gap=cameraMoved||ground.revision!==revision?(quality?(compact?.084:.034):.138):compact?.187:.081;
+  const gap=cameraMoved||ground.revision!==revision?(quality?.034:.138):.081;
   if(planeChanged||seconds-then>gap){
    view.position.copy(point);
    view.quaternion.setFromUnitVectors(plus,normal);

@@ -5,6 +5,7 @@ import { furnaces } from './alto-kilns';
 import { courts, gardens } from './alto-gardens';
 import { cistern } from './alto-cistern';
 import { theatre } from './alto-theatre';
+import { cove } from './alto-beach';
 import type { Frame } from './kit';
 
 /** Distrito oriental, junto a la glorieta de la dársena. */
@@ -17,5 +18,6 @@ export function parcours(city: Frame): void {
   courts(city);
   gardens(city);
   theatre(city);
+  cove(city);
   city.at(188, 0, -76, 3).visit('parkour', 'Los Altos', 'Levante', 'Sube por las cubiertas y descubre los jardines altos.', undefined, 0, 0);
 }
