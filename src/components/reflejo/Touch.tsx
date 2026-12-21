@@ -2,13 +2,15 @@ import {useRef,type PointerEvent as ReactPointerEvent,type RefObject} from 'reac
 import {Wrench,CirclePause,ChevronUp,ChevronDown,Lightbulb,Volume2,Crosshair,Scan,RefreshCw,Repeat2,Bomb,Rocket,Magnet,X, ArrowUp,Hand,Radio,Send,ScanEye,Undo2,HandMetal, Watch } from 'lucide-react';
 import type {CranePanel} from './gantries';
 import type { Action,Engine } from './controls';
+import type {Posture} from './posture';
 import {readStick} from './locomotion';
 import {pointerSpace} from './landscape';
 import css from './Experience.module.css';
 
 type Finger={id:number;x:number;y:number};
 const finger=(e:ReactPointerEvent<HTMLElement>):Finger=>({id:e.pointerId,...pointerSpace(e.currentTarget,e.clientX,e.clientY)});
-export default function Touch({tennis,api,holding,tip,flight,crane,war,driving}:{tennis?:boolean;driving?:import('./vehicles/cruise').Dashboard;war?:import('./war/rules').BattleFrame;crane?:CranePanel;flight:boolean;api:RefObject<Engine|null>;holding:boolean;tip:boolean}){
+export default function Touch({tennis,api,holding,tip,flight,crane,war,driving,posture='standing'}:{tennis?:boolean;driving?:import('./vehicles/cruise').Dashboard;war?:import('./war/rules').BattleFrame;posture?:Posture;crane?:CranePanel;flight:boolean;api:RefObject<Engine|null>;holding:boolean;tip:boolean}){
+ const lift=war&&posture!=='standing'?'Subir':'Saltar';
  const move=useRef<Finger|null>(null);
  const fire=useRef<Finger|null>(null);
  const sight=useRef<(Finger&{at:number;was:boolean})|null>(null);
@@ -93,7 +95,13 @@ export default function Touch({tennis,api,holding,tip,flight,crane,war,driving}:
  {war?<><Crosshair/><span>Fuego</span></>:<><Radio/><span>{holding?'Lanzar':'Pulso'}</span></>}
  </button>
  {war?<button className={css.repair} aria-label="Recargar" onClick={combat('magazine')}><RefreshCw/><span>Recargar</span></button>:<button className={css.repair} aria-label="Reparar" onPointerDown={tap('repair')} onClick={e=>{if(!e.detail)api.current?.action('repair')}}><Undo2/><span>Reparar</span></button>}
- <button className={css.jump} aria-label="Saltar" onPointerDown={tap('leap')} onClick={e=>{if(!e.detail)api.current?.action('leap')}}><ArrowUp/><span>Saltar</span></button>
+ <button className={css.jump} aria-label={lift==='Saltar'?lift:posture==='prone'?'Incorporarse':'Ponerse de pie'} onPointerDown={tap('leap')} onClick={e=>{if(!e.detail)api.current?.action('leap')}}><ArrowUp/><span>{lift}</span></button>
+ {war&&<button className={css.lower} disabled={posture==='prone'} aria-label={posture==='standing'?'Agacharse':'Tumbarse'} onPointerDown={tap('lower')} onClick={e=>{if(!e.detail)api.current?.action('lower')}}>
+  <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" aria-hidden="true">
+   {posture==='standing'?<><circle cx="14" cy="5" r="2"/><path d="M7 20h5l4-6-9 1 4-6 3 3h6"/></>:<><circle cx="17" cy="10" r="2"/><path d="m2 16 6-2 5-2 3 4h6M2 20h20"/></>}
+  </svg>
+  <span>{posture==='standing'?'Agachar':posture==='prone'?'Tumbado':'Tumbar'}</span>
+ </button>}
  {war?<button className={css.grip} aria-label="Apuntar" aria-pressed={war.scope} onPointerDown={e=>{
     if(sight.current)return;
     const at=finger(e);sight.current={...at,was:war.scope,at:e.timeStamp};

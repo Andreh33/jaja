@@ -207,7 +207,7 @@ export function rush(scene: T.Scene, ground: Ground, data: Valley, mobile: boole
       let index = trip.id % groups.length;
       while (groups[index].parent) index = (index + 1) % groups.length;
       const group = groups[index];
-      group.position.set(spot.x, ground.surfaceHeight(spot.x, spot.z, 0) + 0.026, spot.z);
+      group.position.set(spot.x, Math.max(0.026, ground.surfaceHeight(spot.x, spot.z, 0)), spot.z);
       const u: Unit = {
         group,
         index,
@@ -290,7 +290,7 @@ export function rush(scene: T.Scene, ground: Ground, data: Valley, mobile: boole
       u.gap -= travel;
       u.s = sin(p.yaw);
       u.c = cos(p.yaw);
-      group.position.set(p.x, ground.surfaceHeight(p.x, p.z, 0) + 0.026, p.z);
+      group.position.set(p.x, Math.max(0.026, ground.surfaceHeight(p.x, p.z, 0)), p.z);
       group.rotation.y = p.yaw;
       const braking = u.pace < 0.94 || p.speed < velocity - 0.002 || p.speed < 2.1;
       if (trip.bus)

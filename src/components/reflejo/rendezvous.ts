@@ -77,6 +77,13 @@ export function markers(players: Player[], camera: import('three').PerspectiveCa
  * Resolve the lower numbered seats first, including absent players. Otherwise
  * two friends choosing the same spot simultaneously can share a camera. */
 export function mapArrival(ground: Ground, place: import('./city').Place, seat: number) {
+  // Street coordinates carry a plan position. Anchor the first participant
+  // on the same live pavement as the following four, without moving any
+  // authored upper level or underground arrival down to street height.
+  if (place.x > 350 && (place.y ?? 0) >= 0) {
+    const floor = ground.floor(place.x, place.z, place.y ?? 0);
+    if (floor > (place.y ?? 0)) place = { ...place, y: floor };
+  }
   if (seat <= 0) return place;
   const c = Math.cos(place.yaw),
     s = Math.sin(place.yaw);

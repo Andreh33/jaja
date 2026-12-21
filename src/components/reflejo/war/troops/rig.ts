@@ -1,5 +1,6 @@
 import * as T from 'three';
 import type { UnitPose } from '../troops';
+import { duckDrop } from '../rules';
 
 export const bones = {
   root: 0,
@@ -111,7 +112,11 @@ export function articulation() {
     const recoil = o.shot * o.shot;
     const breath = sin(u + time * 2.381) * (1 - collapse);
     const bob = (0.015 + 0.025 * rush) * step * abs(cos(phase)) + 0.0037 * breath;
-    const hip = 0.895 - 0.031 * step + 0.016 * weight + bob - 0.042 * hit;
+    const crouch = (o.crouch ?? 0) * (1 - collapse);
+    const throwing = o.throwing ?? 0;
+    const raise = smooth(.02,.42,throwing) * (1 - smooth(.63,.98,throwing)) * (1 - collapse);
+    const cast = smooth(.4,.68,throwing);
+    const hip = 0.895 - 0.031 * step + 0.016 * weight + bob - 0.042 * hit - duckDrop * crouch;
     const sign = o.id % 2 === 0 ? 1 : -1;
     const yaw = o.yaw + slump * (0.162 * sign + 0.119 * sin(u));
     const face = cos(o.yaw),
@@ -142,7 +147,7 @@ export function articulation() {
     joints[bones.root].copy(body);
     const lead = step * sway;
     const lean =
-      (0.067 + 0.073 * rush - 0.093 * hit - 0.032 * recoil) * (1 - slump) + 0.027 * slump * aligned;
+      (0.067 + 0.073 * rush - 0.093 * hit - 0.032 * recoil - .14*crouch + (.11-.24*cast)*raise) * (1 - slump) + 0.027 * slump * aligned;
     const chest = at(
       bones.chest,
       body,
@@ -174,7 +179,7 @@ export function articulation() {
       -0.111,
       0.497 - aimDown + 0.012 * breath + 0.017 * recoil + 0.031 * lead,
       -0.271 + 0.063 * recoil - 0.019 * step,
-      aimPitch - lean - 0.048 * step,
+      aimPitch - lean - 0.048 * step - .68*raise,
       -0.147 + 0.084 * lead + 0.029 * breath,
       -0.075 - 0.332 * slump,
     );
@@ -212,6 +217,11 @@ export function articulation() {
       shoulder.set(k * (0.197 + 0.032 * weight), 0.452, 0.008).applyMatrix4(chest);
       shoulder.y = max(shoulder.y, floor + 0.139 + 0.031 * weight);
       hand.set(k < 0 ? -0.008 : 0.004, k < 0 ? -0.074 : -0.039, k < 0 ? 0.009 : -0.268).applyMatrix4(gun);
+      if (i===0 && raise>0) {
+        // The non-throwing hand retains the weapon at low ready.
+        end.set(-.31,.84+.152*sin(Math.PI*cast)-.17*cast,.205-.689*cast).applyMatrix4(chest);
+        hand.lerp(end,raise);
+      }
       if (release > 0) {
         end
           .set(k * (0.406 + 0.064 * sin(u)), -0.286 + 0.103 * k * sign, -0.092)
@@ -226,7 +236,7 @@ export function articulation() {
         aim.subVectors(hand, shoulder);
         if (aim.lengthSq() > 0.612 * 0.612) hand.copy(shoulder).addScaledVector(aim, 0.612 / aim.length());
       }
-      pole.set(k * 0.622, -1, 0.622).transformDirection(chest);
+      pole.set(k * (0.622+raise), -1+.57*raise, 0.622).transformDirection(chest);
       solve(bones.sleeve + i, bones.elbow + i, 0.313, 0.294, floor + 0.134);
       const palm = joints[bones.palm + i];
       if (release > 0) {
@@ -240,9 +250,9 @@ export function articulation() {
       // apart even if the actor changes direction while shooting.
       const swing = cos(phase) * k;
       const lift = max(0, sin(phase) * k) * step;
-      const stride = (0.218 + 0.147 * rush) * step * swing;
-      const vx = 0.139 * k + 0.033 * k * weight + lateral * stride + slump * (0.143 * k + 0.044 * sin(u));
-      const vz = 0.091 * k * (1 - step) - along * stride + 0.084 * lift + 0.04 * slump;
+      const stride = (0.218 + 0.147 * rush) * step * swing * (1-.61*crouch);
+      const vx = 0.139 * k + 0.033 * k * weight + lateral * stride + slump * (0.143 * k + 0.044 * sin(u)) + .074*k*crouch;
+      const vz = 0.091 * k * (1 - step) - along * stride + 0.084 * lift + 0.04 * slump + crouch*(k>0?.179:-.102);
       const ankle = at(
         bones.boot + i,
         body,
@@ -265,7 +275,7 @@ export function articulation() {
       aim.subVectors(hand, shoulder);
       if (aim.lengthSq() > 0.871 * 0.871) hand.copy(shoulder).addScaledVector(aim, 0.871 / aim.length());
       ankle.setPosition(hand);
-      pole.set(0.074 * k, 0, -1).transformDirection(body);
+      pole.set((0.074+.312*crouch) * k, 0, -1).transformDirection(body);
       solve(bones.thigh + i, bones.shin + i, 0.421, 0.419, floor + 0.122);
     }
     for (let i = 0; i < boneCount; i++) {

@@ -15,6 +15,7 @@ import {cruise} from './vehicles/cruise';
 import {buttons} from './war/buttons';
 import {ally} from './war/ally';
 import {warKeys,type WarAction} from './war/rules';
+import {combatKeyboard,combatMovement,combatPosture,postureKeys,postureMask} from './posture';
 import {markers,rendezvous,mapArrival,insidePeer} from './rendezvous';
 import {booking} from './fare';
 import {paseantes} from './paseantes';
@@ -159,6 +160,8 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  const visitors=neighbours(scene,ground,mobile,sound);
  const crowd=paseantes(scene,ground,mobile,sound,blocks.irradiance);
  const body=bodyAt();
+ const posture=combatMovement(body,ground),battleKeys=postureKeys();
+ const lockMovement=combatKeyboard((navigator as Navigator&{keyboard?:Parameters<typeof combatKeyboard>[0]}).keyboard);
  const trains=metro(ground,blocks,sound,scene);
  const commutersView=commuters(scene,ground,mobile);
  const ride=roadTraffic(scene,ground,mobile,sound,blocks.probe);
@@ -266,7 +269,17 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  }
  let war:ReturnType<typeof import('./war/battle').battle>|undefined;
  let preparing=false,attemptAt=0;
+ function battleFocus(){
+  lockMovement(!!war&&!war.dead&&view==='play'&&!!document.fullscreenElement);
+ }
+ document.addEventListener('fullscreenchange',battleFocus,{signal});
  function finishBattle(){
+  if(war){
+   const low=posture.bits;
+   posture.reset();
+   if(low&&!ground.safe(body)){ground.reconcile(body);journey.snap()}
+   lockMovement(false);
+  }
   war?.dispose();war=undefined;camera.near=.055;stamp=0;
  }
  function followBattle(){
@@ -313,6 +326,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
     third=false;inspect=0;charge=-1;flash=gesture=restore=0;
     const coop=room?{room,seat,initial,peers:()=>people}:undefined;
     war=battleMode.battle({places:city.places,coop,scene,camera,mobile,ground,body,sound,tools:workshopView});
+    battleFocus();
     sound.emit('clip',undefined,.54,1.12);
    }
    stamp=last=0;ui(performance.now());return true;
@@ -480,8 +494,8 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   local=figure(player,seat,false,blocks.light.sheet);scene.add(local.root);prepareBody(local.root);kit=outfit(local);
  }
  function pose():Pose{
-  const sample:Pose={x:body.x,y:body.y,z:body.z,yaw,pitch,action};
-  const h=room&&(action&16)?heldCivilian()?.carried:undefined;
+  const sample:Pose={x:body.x,y:body.y,z:body.z,yaw,pitch,action:war?(action&~postureMask)|posture.bits:action};
+  const h=room&&!war&&(action&16)?heldCivilian()?.carried:undefined;
   if(h){sample.hold=h;if(!validHold(sample))delete sample.hold}
   return sample;
  }
@@ -496,6 +510,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  }
  function move(place:Place,atServe=false){
   if(!atServe)exitCourt();
+  posture.reset();
   duel.release();
   driver.exit(true);
   carsAbove.leave(body);
@@ -551,8 +566,13 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   if(controlAt(body))return opening?'Bajar pasarela':'Subir pasarela';
   return venue()?'Entrar':'';
  }
+ function takeCover(now:number,touch=false){
+  if(!war||war.dead||view!=='play')return;
+  if(posture.lower(now,touch)){jump=0;stamp=0}
+ }
  function act(name:Action,down=true){
   if(view!=='play')return;
+  if(name==='lower'){if(down)takeCover(performance.now(),true);return}
   if(name==='lever'&&down&&!war?.dead){
    const door=council();
    if(door){
@@ -566,6 +586,14 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   }
   if(war){
    if(war.dead)return;
+   if(name==='leap'&&down){
+    const result=posture.rise();
+    if(result!=='jump'){
+     jump=0;stamp=0;
+     if(result==='blocked')hooks.notify('Techo bajo · Muévete para incorporarte');
+     return;
+    }
+   }
    if(name==='pulse'){combat('trigger',down);return}
    if(name==='grab'){combat('scope',down);return}
    if(name!=='dash'&&name!=='leap')return;
@@ -676,6 +704,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   stamp=0;
  }
  function cancel(){
+  battleKeys.reset();posture.clearTap();
   gunButtons.reset();war?.cancel();driver.release();duel.release();heldCivilian()?.fling();
   aim.clear();mouse.clear();arrows.clear();gantry.releaseKeys();
   travel.reset();inspect=0;running=false;jump=0;charge=-1;
@@ -793,6 +822,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    if(next==='postcard')panorama=0;
    if(next==='fitting')spin=0;
    view=next;
+   battleFocus();
    sound.pause(next!=='play');
    if(next!=='play'&&document.pointerLockElement===canvas)document.exitPointerLock();
    if(next==='play'){
@@ -803,7 +833,13 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   }
  }
  window.addEventListener('keydown',e=>{
-  if(e.ctrlKey||e.altKey||e.metaKey)return;
+  const input=battleKeys.down(e,!!war&&!war.dead&&view==='play');
+  if(input==='native')return;
+  if(input!=='game'){
+   e.preventDefault();
+   if(input==='lower')takeCover(e.timeStamp);
+   return;
+  }
   if(e.code==='KeyY'&&(view==='play'||view==='boutique')&&!war){
    e.preventDefault();if(!e.repeat)void openGarage();return;
   }
@@ -832,6 +868,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   else if(commands[e.code]&&commands[e.code]!=='dash')act(commands[e.code]);
  },{signal});
  window.addEventListener('keyup',e=>{
+  battleKeys.up(e.code);
   if(view!=='play')return;
   if(war&&warKeys[e.code]){combat(warKeys[e.code],false);return}
   if(e.code.startsWith('Arrow')){arrows.change(e.code,false,e.timeStamp,steerLook);return}
@@ -929,6 +966,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   ground.tide(body,opening,dt+correction);
   const wasWet=body.swimming;
   const input=travel.read(last-1000*lag);
+  if(war)posture.step(dt);
   if(driver.driving){driver.step(dt,input.forward,input.side,input.up||view==='garage');return}
   if(carsAbove.riding()||fare.travelling){jump=coyote=0;return}
   if(ground.mounting(body)){jump=coyote=0;ground.advance(body,dt);return}
@@ -939,7 +977,8 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   if(room&&!war&&duel.step(dt)){jump=coyote=0;flying=false;boost=0;return}
   const forward=input.forward,strafe=input.side;
   const magnitude=Math.hypot(forward,strafe);
-  const max=targetSpeed(magnitude,input.analogue,running||input.sprint,flying,body.swimming)*(war||body.swimming||flying?1:momentum(perk));
+  const requested=targetSpeed(magnitude,input.analogue,running||input.sprint,flying,body.swimming);
+  const max=war?posture.speed(requested):requested*(body.swimming||flying?1:momentum(perk));
   const k=max/Math.max(.0001,magnitude);
   const response=1-Math.exp(-dt*(body.grounded?(max===0?28:16):flying?6:5));
   const heading=yaw-input.waitingYaw;
@@ -967,6 +1006,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   if(flying&&body.grounded&&flightAge>1){flying=false;boost=0;bank=0}
   if(!before&&body.grounded&&fall<-4.2&&!body.swimming)footstep(body.x,body.y,body.z,yaw,0,Math.min(2.4,-fall*.183),true);
   if(wasWet!==body.swimming){
+   if(body.swimming)posture.reset();
    coastLine.splash(body.x,body.z,1);
    sound.emit('splash',undefined,.44);
   }
@@ -999,6 +1039,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  function playerView(dt:number){
   if(driver.pilot(local,dt,elapsed))return;
   const motion=localPerformance(body,yaw,pitch,action,elapsed,bank,stance.level,ground,stance.x,stance.z);
+  if(war)motion.posture=posture.posture;
   motion.wet=drizzle.exposure(stance.x,stance.level,stance.z);
   trails.swim(sole,stance.x,stance.y,stance.z,elapsed,coastLine.splash);
   if(local.animate(dt,motion)){
@@ -1037,6 +1078,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    const remoteY=ground.peerHeight(v.x,v.z,v.y,!(v.action&1));
    model.root.position.set(v.x,remoteY,v.z);model.root.rotation.y=v.yaw;
    const motion=remotePerformance(v,last,dt,elapsed,remoteY,ground);
+   if(war){motion.posture=combatPosture(v.action);motion.action&=~postureMask}
    motion.wet=drizzle.exposure(v.x,remoteY,v.z);
    unit.wing.root.position.copy(model.root.position);
    unit.wing.root.rotation.y=v.yaw;
@@ -1066,7 +1108,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   buoyancy=T.MathUtils.damp(buoyancy,body.swimming?.646:0,body.swimming?14:11,dt);
   const stroke=local.gait().stroke;
   const surfacing=stroke===undefined?0:Math.cos((stroke-.47)*Math.PI*2)*.018;
-  const line=Math.max(body.swimming?sea+.16:-Infinity,stance.eye+1.578-buoyancy+surfacing);
+  const line=Math.max(body.swimming?sea+.16:-Infinity,stance.eye+posture.eyes-buoyancy+surfacing);
   here.set(stance.x,line,stance.z);
   const portrait=canvas.clientWidth<=700&&camera.aspect<=1;
   camera.fov=portrait?79:68;
@@ -1269,7 +1311,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   if(war){
    const alive=!war.dead;
    war.update(playing||room?dt:0,yaw,view==='play');
-   if(alive&&war.dead){cancel();stamp=0;if(document.pointerLockElement===canvas)document.exitPointerLock()}
+   if(alive&&war.dead){cancel();battleFocus();stamp=0;if(document.pointerLockElement===canvas)document.exitPointerLock()}
   }
   trails.update(elapsed);
   ornaments.update(elapsed,gantry.update(dt,elapsed));
@@ -1400,6 +1442,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    return new Promise<Blob>((resolve,reject)=>canvas.toBlob(data=>data?resolve(data):reject(new Error('No se pudo guardar la vista.')),'image/jpeg',.96));
   },
   dispose(){
+   lockMovement(false);
    disposed=true;driver.release();leaveShop();cancelAnimationFrame(frame);observer.disconnect();lifetime.abort();
    if(document.pointerLockElement===canvas)document.exitPointerLock();
    forecourt.dispose();bay?.dispose();visitors.dispose();valley.dispose();driver.dispose();ride.dispose();commutersView.dispose();trains.dispose();

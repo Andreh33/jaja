@@ -1,6 +1,7 @@
 import type { Part } from '../city';
 import { FIRST_HOUSE, HOUSE_LIMIT } from '../network/wire';
-import { addressHeight, edge, inside, segments, type Valley, type Shell } from './data';
+import { addressHeight, edge, segments, type Valley, type Shell } from './data';
+import { roofImpact } from './cubiertas';
 import type { Vector3 } from 'three';
 
 const { max, abs, ceil, round, hypot } = Math;
@@ -152,8 +153,7 @@ export function holes(
   known: Set<number>,
 ) {
   const ids: number[] = [];
-  const top = plan.row[0] * 0.01;
-  const roofHit = abs(pos.y - top) < 0.19 && inside(plan.row, pos.x, pos.z);
+  const roofHit = roofImpact(plan.row, pos.x, pos.y, pos.z);
   const reach = collision ? max(1.69, r * 1.17) : max(0.09, r * 0.81);
   if (roofHit && !known.has(plan.first) && power > 0.32) ids.push(plan.first);
   for (const c of plan.cells) {

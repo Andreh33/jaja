@@ -81,6 +81,7 @@ function district(scene: T.Scene, ground: Ground, mobile: boolean, textures: Tex
   );
   const homes = dwellings(root, ground, data, main, mobile, fixtures, houses.index, masks);
   const relief = contours(scene, mobile);
+  if (ground.extension) ground.extension.relativeRise = relief.relativeRise;
   const port = pass(main);
   root.add(port.ground);
   scene.add(root);

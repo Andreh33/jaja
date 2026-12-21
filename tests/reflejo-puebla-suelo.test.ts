@@ -12,6 +12,7 @@ import {
   plazaPaving,
   thresholdSteps,
 } from '../src/components/reflejo/vega/puebla-suelo';
+import { floorY } from '../src/components/reflejo/vega/hogar-pisos';
 import { foundations } from '../src/components/reflejo/vega/solid';
 import { addresses, type Valley } from '../src/components/reflejo/vega/data';
 import { mapArrival } from '../src/components/reflejo/rendezvous';
@@ -56,7 +57,9 @@ test('Puebla has four accessible corners and a guarded, step-free ramp', () => {
     assert.ok(Math.hypot(body.x - x - ox, body.z - z - oz) < 0.001);
   }
   assert.equal(ground.floor(ox + 9.04, oz - 0.16), plazaLevel);
-  assert.equal(ground.floor(ox, oz + 50), 0);
+  assert.equal(sueloPuebla(0, 50), 0);
+  // This control point is inside the doorway of cadastral lot 16689.
+  assert.equal(ground.floor(ox, oz + 50), floorY);
   base.dispose();
 });
 test('All five arrival slots stay on the raised plaza without overlapping', () => {

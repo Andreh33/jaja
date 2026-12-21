@@ -4,11 +4,20 @@ import { Batch } from './geometry';
 import type { Part } from '../city';
 import { furnish } from './hogar-mobiliario';
 
-import { storeys, overlap, touches, type Storeys, type Point, type Rect } from './hogar-planta';
-import { roomsAt, aboveGap, floorRubble, floorY } from './hogar-pisos';
+import {
+  storeys,
+  overlap,
+  touches,
+  local,
+  world,
+  type Storeys,
+  type Point,
+  type Rect,
+} from './hogar-planta';
+import { roomsAt, aboveGap, floorRubble, floorY, clearHeight, bathroomOpening } from './hogar-pisos';
 import { entry } from './access';
 const { abs, cos, sin, min, max, PI } = Math;
-// Width, depth, primary collision height, surface. All dimensions in metres.
+// Width, depth, minimum height for placement, surface. All dimensions in metres.
 // Smaller cabinets can fit the narrow service annexes behind the main volume.
 const sizes = {
   sofa: [2.26, 0.95, 0.88, 'cloth'],
@@ -53,7 +62,11 @@ const utility: Style[] = ['dresser', 'books', 'stool'];
 function programme(plan: Plan, data: Valley) {
   const { row, area } = plan;
   // Do not duplicate the interactive stock and entrances of the eleven shops.
-  if (row[1] >= 4 || row[8].some(([, place]) => data.places[place]?.[6])) return;
+  if (
+    row[1] >= 4 ||
+    row[8].some(([, place]) => data.places[place]?.[6] || data.places[place]?.[0].startsWith('Ermita de '))
+  )
+    return;
   if (row[1] === 1) return industrial;
   if (row[1] === 2) return office;
   if (row[1] === 3) return retail;
@@ -63,6 +76,28 @@ function programme(plan: Plan, data: Valley) {
 
 function backedBy(f: Rect, bay: Bay) {
   return overlap(f, { x: bay.x, z: bay.z, w: bay.w, d: bay.d, c: cos(bay.ry), s: sin(bay.ry) }, 0.24);
+}
+
+// Reject overhangs at staircase cutouts and the edges of non-rectangular lots.
+function supportedBathroom(slot: Rect, rooms: Storeys) {
+  // Probe both sides of each 9 cm partition across the stepped edge
+  // of the slab. The compact open washstand only has a rear panel.
+  const dw = slot.w * 0.5 - 0.018,
+    dd = slot.d * 0.5 - 0.018;
+  const us =
+    slot.d > 1 ? [-dw, -dw + 0.052, -slot.w * 0.45, 0, slot.w * 0.45, dw - 0.052, dw] : [-dw, 0, dw];
+  for (const u of us)
+    for (const v of [-dd, 0.045 - slot.d * 0.5, 0, 0.045, slot.d * 0.5 - 0.045, dd]) {
+      const p = world(slot, u, v);
+      if (
+        !rooms.panels.some((tile) => {
+          const q = local(tile, p.x, p.z);
+          return abs(q.x) <= tile.w * 0.5 + 0.001 && abs(q.z) <= tile.d * 0.5 + 0.001;
+        })
+      )
+        return false;
+    }
+  return true;
 }
 
 function arrange(plan: Plan, data: Valley, rooms: Storeys, level: number) {
@@ -144,8 +179,11 @@ function arrange(plan: Plan, data: Valley, rooms: Storeys, level: number) {
             ];
       if (items.at(-1)?.style === choices[0]) [choices[0], choices[1]] = [choices[1], choices[0]];
       for (const style of choices) {
-        const [w, d, h] = sizes[style];
-        if (h + 0.21 > rooms.rise || f.w < w + 0.54 || (step >= 2 && f.w < 6 && !missing.length)) continue;
+        const [w, d, minimum] = sizes[style];
+        const sanitary = style === 'bath' || style === 'wash';
+        const h = sanitary ? clearHeight(rooms, level) : minimum;
+        if (minimum + 0.21 > rooms.rise || f.w < w + 0.54 || (step >= 2 && f.w < 6 && !missing.length))
+          continue;
         const u = Math.sign(shift) * min(abs(shift * f.w), (f.w - w) * 0.5 - 0.29);
         const v = d * 0.5 + 0.32;
         const x = f.x + c * u + s * v,
@@ -174,6 +212,21 @@ function arrange(plan: Plan, data: Valley, rooms: Storeys, level: number) {
           items.some((r) => overlap(r, front, 0.12))
         )
           continue;
+        if (sanitary) {
+          // Keep the walk-in opening clear of a neighbouring stair, including
+          // its rail. A small plan may fit only the open vanity.
+          if (style === 'bath') {
+            const aisle = { ...slot, ...world(slot, -0.27, d * 0.5 + 0.44), w: 0.76, d: 1.17 };
+            if (
+              (rooms.stair && overlap(aisle, rooms.stair, 0.09)) ||
+              items.some((item) => overlap(item, aisle, 0.04)) ||
+              rooms.dividers.some((r) => overlap(r, aisle, 0.03)) ||
+              outline.some(({ a, b }) => touches(aisle, a, b, 0.12))
+            )
+              continue;
+          }
+          if (rooms.levels > 1 && !supportedBathroom(slot, rooms)) continue;
+        }
         const anchors: number[] = [];
         let support = 0,
           dist = Infinity;
@@ -198,7 +251,13 @@ function arrange(plan: Plan, data: Valley, rooms: Storeys, level: number) {
         if (!support) continue;
         items.push({ ...slot, ry, style, h, support, anchors, seed });
         if (style === 'bath' || style === 'wash')
-          lanes.push({ ...front, w: 1.04, x: front.x - 0.24 * c, z: front.z + 0.24 * s });
+          lanes.push({
+            ...front,
+            w: 1.04,
+            d: 1.26,
+            x: front.x - 0.27 * c + 0.12 * s,
+            z: front.z + 0.27 * s + 0.12 * c,
+          });
         break;
       }
     }
@@ -220,7 +279,14 @@ function gone(plan: Plan, rooms: Storeys, f: Fixture, state: Failure, level: num
   return f.anchors.some((k) => state.gone.has(k)) || aboveGap(plan, rooms, state, level, f);
 }
 function parts(f: Fixture, base: number): Part[] {
-  const block = (w: number, h: number, d: number, y: number, v: number, surface: Part['surface']): Part => ({
+  const block = (
+    w: number,
+    h: number,
+    d: number,
+    y: number,
+    v: number,
+    surface: Part['surface'],
+  ): Part => ({
     x: f.x + f.s * v,
     z: f.z + f.c * v,
     ry: f.ry,
@@ -244,6 +310,10 @@ function parts(f: Fixture, base: number): Part[] {
     if (f.style === 'bath') {
       for (const sign of [-1, 1]) parts.push(wall(sign * (f.w * 0.5 - 0.045), 0, 0.09, f.d));
       parts.push(wall(0.57, f.d * 0.5 - 0.045, 0.54, 0.09));
+      const height = bathroomOpening(f.h);
+      const beam = wall(-0.27, f.d * 0.5 - 0.045, 1.14, 0.09, f.h - height);
+      beam.y += height;
+      parts.push(beam);
     }
     return parts;
   }
@@ -347,7 +417,9 @@ export function hogar(
         let fit = inside(plan.row, rug.x, rug.z) && !rooms.reserve.some((r) => overlap(r, rug, 0.02));
         for (const bay of plan.base) {
           if (!fit) break;
-          if (overlap(rug, { x: bay.x, z: bay.z, c: cos(bay.ry), s: sin(bay.ry), w: bay.w, d: bay.d }, 0.18))
+          if (
+            overlap(rug, { x: bay.x, z: bay.z, c: cos(bay.ry), s: sin(bay.ry), w: bay.w, d: bay.d }, 0.18)
+          )
             fit = false;
         }
         if (fit) {

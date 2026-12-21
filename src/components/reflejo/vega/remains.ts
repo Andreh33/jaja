@@ -4,6 +4,8 @@ import { returns } from './ironwork';
 import { exposed, walls } from './access';
 import { hogar, caidas } from './hogar';
 import { reveal, soffit } from './reveal';
+import { deckFace } from './forjados';
+import { floorY } from './hogar-pisos';
 import * as T from 'three';
 import { Batch, building, wallPaint, frontage, type Textures } from './geometry';
 import { facades } from './facades';
@@ -205,23 +207,14 @@ function chip(wet: T.IUniform<number>, mobile: boolean) {
   return { raw: geometry(), panel: geometry(true), crushed: material };
 }
 export function flooring(batch: Batch, row: Plan['row'], collapsed: boolean) {
-  const floor = batch.pts.length / 3;
-  for (let j = 0; j < row[6].length; j += 2) {
-    const x = row[6][j] * 0.01,
-      z = row[6][j + 1] * 0.01;
-    batch.point(
-      x,
-      0.085,
-      z,
-      [0xb59171, 0xababa1, 0xbeb9ac, 0x998e84][row[1]],
-      x / 1.76,
-      z / 1.76,
-      [4, 6, 9, 14][row[1]],
-      collapsed ? 0.78 : 0.51,
-    );
-  }
-  for (let i = 0; i < row[7].length; i += 3)
-    batch.ids.push(floor + row[7][i], floor + row[7][i + 2], floor + row[7][i + 1]);
+  deckFace(
+    batch,
+    row,
+    floorY,
+    [0xb59171, 0xababa1, 0xbeb9ac, 0x998e84][row[1]],
+    [4, 6, 9, 14][row[1]],
+    collapsed ? 0.78 : 0.51,
+  );
 }
 function remaining(plan: Plan, state: Failure, batch: Batch) {
   const { row, cells } = plan;

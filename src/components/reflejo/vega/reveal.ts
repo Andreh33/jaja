@@ -1,4 +1,6 @@
 import type { Batch } from './geometry';
+import { deckFace } from './forjados';
+import { soffitDepth } from './hogar-pisos';
 import type { Bay, Plan, Failure } from './fracture';
 
 const { cos, sin, min, max, ceil } = Math;
@@ -95,16 +97,9 @@ export function reveal(b: Batch, c: Bay, plan: Plan, state: Failure, col: number
 }
 export function soffit(b: Batch, plan: Plan) {
   const { row } = plan;
-  const y = row[0] * 0.01 - 0.137,
-    begin = b.pts.length / 3;
+  const y = row[0] * 0.01 - soffitDepth;
   const industrial = row[1] === 1;
-  for (let j = 0; j < row[6].length; j += 2) {
-    const x = row[6][j] * 0.01,
-      z = row[6][j + 1] * 0.01;
-    b.point(x, y, z, industrial ? 0x767778 : 0xafa191, x / 1.82, z / 1.82, industrial ? 11 : 0, 0.51);
-  }
-  for (let i = 0; i < row[7].length; i += 3)
-    b.ids.push(begin + row[7][i], begin + row[7][i + 1], begin + row[7][i + 2]);
+  deckFace(b, row, y, industrial ? 0x767778 : 0xafa191, industrial ? 11 : 0, 0.51, true);
   const a = row[6];
   for (const c of plan.base) {
     const x = c.x,
@@ -124,7 +119,15 @@ export function soffit(b: Batch, plan: Plan) {
       endX = (v * a[6] + u * a[4]) * 0.01,
       endZ = (v * a[7] + u * a[5]) * 0.01;
     const col = industrial ? 0x474846 : 0x604733;
-    b.strip(x, z, endX, endZ, y - 0.13, 0.104, col, industrial ? 5 : 4);
-    b.wall(x, z, endX, endZ, y - 0.129, y, col, industrial ? 5 : 4, 0.62, 0.34);
+    const length = Math.hypot(endX - x, endZ - z);
+    const runs = min(48, ceil(length / (industrial ? 4.5 : 3.2)));
+    let ax = x, az = z;
+    for (let j = 1; j <= runs; j++) {
+      const bx = x + ((endX - x) * j) / runs, bz = z + ((endZ - z) * j) / runs;
+      b.strip(ax, az, bx, bz, y - 0.13, 0.104, col, industrial ? 5 : 4);
+      b.wall(ax, az, bx, bz, y - 0.129, y, col, industrial ? 5 : 4, 0.62, 0.34, (length * (j - 1)) / runs);
+      ax = bx;
+      az = bz;
+    }
   }
 }

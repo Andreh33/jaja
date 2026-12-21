@@ -21,8 +21,9 @@ export function pass(material: T.Material) {
     }
   }
   const plain = new Batch();
-  // Reuse a single camera-relative patch. The origin only moves in 25 m
-  // increments so every retained vertex stays registered to the same sample.
+  // All rings stay on the 10 m terrain lattice as the camera moves. Keep
+  // the full street draw range (360 m plus the sector margin) inside the
+  // middle ring so the coarse outer triangles never cut through the road.
   const vertices = new Map<number, number>();
   const vertex = (x:number,z:number) => {
     const key=x*4096+z, old=vertices.get(key);
@@ -32,29 +33,36 @@ export function pass(material: T.Material) {
     plain.point(x,-.036,z,0xffffff,0,0,18);
     return id;
   };
-  const close=275;
-  function grid(radius:number,step:number) {
+  const streets=460, horizon=560, coarse=40;
+  function grid(radius:number,step:number,inner=0) {
     for(let x=-radius;x<radius;x+=step)for(let z=-radius;z<radius;z+=step) {
-      if(step===25 && x>=-close&&x<close&&z>=-close&&z<close) continue;
+      if(x>=-inner&&x<inner&&z>=-inner&&z<inner) continue;
       const u=x+step,v=z+step;
       const a=vertex(x,z),b=vertex(x,v),c=vertex(u,v),d=vertex(u,z);
-      if(step===25 && ((x===close||u===-close)&&z>=-close&&z<close ||
-          (z===close||v===-close)&&x>=-close&&x<close)) {
-        // Stitch each 25 m edge to all five fine edges. No T-junctions.
-        const anchor=vertex(x+12.5,z+12.5);
-        const edge=(x0:number,z0:number,x1:number,z1:number,n:number)=>{
-          let from=vertex(x0,z0);
-          for(let i=1;i<=n;i++) {
-            const to=vertex(x0+(x1-x0)*i/n,z0+(z1-z0)*i/n);
-            plain.ids.push(anchor,from,to);
-            from=to;
-          }
-        };
-        edge(x,z,x,v,x===close?5:1);
-        edge(x,v,u,v,v===-close?5:1);
-        edge(u,v,u,z,u===-close?5:1);
-        edge(u,z,x,z,z===close?5:1);
-      } else plain.ids.push(a,b,c,a,c,d);
+      if(!inner) {
+        // The middle of a bilinear cell can be several centimetres above
+        // or below a corner diagonal. Sample the saddle at its true height
+        // and avoid a moving near/far seam under the visible street tiles.
+        const m=vertex(x+step/2,z+step/2);
+        plain.ids.push(a,b,m,b,c,m,c,d,m,d,a,m);
+        continue;
+      }
+      // Split only the triangle bordering the finer ring. Adjacent LODs
+      // are 2:1 and reuse the exact midpoint, including at the four corners.
+      if(x===inner&&z>=-inner&&z<inner) {
+        const m=vertex(x,z+step/2);
+        plain.ids.push(a,m,c,m,b,c);
+      } else if(v===-inner&&x>=-inner&&x<inner) {
+        const m=vertex(x+step/2,v);
+        plain.ids.push(a,b,m,a,m,c);
+      } else plain.ids.push(a,b,c);
+      if(u===-inner&&z>=-inner&&z<inner) {
+        const m=vertex(u,z+step/2);
+        plain.ids.push(a,c,m,a,m,d);
+      } else if(z===inner&&x>=-inner&&x<inner) {
+        const m=vertex(x+step/2,z);
+        plain.ids.push(a,c,m,m,c,d);
+      } else plain.ids.push(a,c,d);
     }
   }
   // Background terrain does not cast shadows, preventing a full-map shadow
@@ -62,8 +70,9 @@ export function pass(material: T.Material) {
   const bridge = b.build(material);
   const ground = new T.Group();
   ground.add(bridge);
-  grid(close,5);
-  grid(1000,25);
+  grid(streets,10);
+  grid(horizon,20,streets);
+  grid(1000,coarse,horizon);
   const land = plain.build(material);
   land.castShadow = false;
   land.name='Terreno · Vegas Bajas';
@@ -107,7 +116,7 @@ export function pass(material: T.Material) {
   return {
     ground,
     update(x:number,z:number){
-      land.position.set(Math.round(x/25)*25,0,Math.round(z/25)*25);
+      land.position.set(Math.round(x/coarse)*coarse,0,Math.round(z/coarse)*coarse);
     },
     dispose() {
       ground.removeFromParent();

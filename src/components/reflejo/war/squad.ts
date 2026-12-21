@@ -4,6 +4,8 @@ import type {Player} from '../network/types';
 import type {Enemy,director} from './director';
 import type {SquadState,SquadUnit,SquadLink,SquadEvent} from './protocol';
 import type {Score} from './rules';
+import {packLob,unpackLob} from './grenade';
+import {onMap} from '../network/wire';
 type Officer=ReturnType<typeof director>;
 type SyncEffects={
  hit(unit:Enemy,damage:number,head:boolean,explosion?:Vector3):void;
@@ -19,13 +21,15 @@ const angle=(n:number)=>atan2(sin(n),cos(n));
 const to=new Vector3();
 
 export function packUnit(o:Enemy):SquadUnit{
- return [o.id,hundred(o.x),hundred(o.y),hundred(o.z),hundred(angle(o.yaw)),hundred(o.pitch),
+ const unit:SquadUnit=[o.id,hundred(o.x),hundred(o.y),hundred(o.z),hundred(angle(o.yaw)),hundred(o.pitch),
   hundred(clamp(o.speed,0,20)),max(0,round(o.life)),o.kind,hundred(o.shot),o.fall?max(1,hundred(o.fall)):0,hundred(o.hurt)];
+ if(o.crouch)unit[12]=hundred(clamp(o.crouch,0,1));
+ return unit;
 }
 export function unpackUnit(u:SquadUnit):Enemy{
  const [id,x,y,z,yaw,pitch,speed,life,kind,shot,fall,hurt]=u;
  return {...bodyAt(x*.01,z*.01,y*.01),id,yaw:yaw*.01,pitch:pitch*.01,speed:speed*.01,
-  life,kind:kind as Enemy['kind'],shot:shot*.01,fall:fall*.01,hurt:hurt*.01,
+  life,kind:kind as Enemy['kind'],shot:shot*.01,fall:fall*.01,hurt:hurt*.01,crouch:(u[12]??0)*.01,
   timer:.4+(id%7)*.14,stray:id%2?1:-1,lost:0,age:1,seen:false,dn:0,dx:0,dz:0,check:0,step:0};
 }
 
@@ -66,6 +70,7 @@ export function squad({room,seat,initial,peers}:CoOp,score:Score,officer:Officer
   }
   for(let i=enemies.length-1;i>=0;i--)if(!tracks.has(enemies[i].id))enemies.splice(i,1);
   officer.receive(state.pending,state.wait*.001,max(highest,state.kills));
+  officer.adopt(state.lob?unpackLob(state.lob):undefined);
   for(let i=0;i<5;i++)ack[i]=max(ack[i],state.ack[i]);
   seq=max(seq,ack[seat]);
   return next;
@@ -80,15 +85,19 @@ export function squad({room,seat,initial,peers}:CoOp,score:Score,officer:Officer
    const amount=dx*dx+dz*dz>18?1:weight;
    o.x+=dx*amount;o.y+=(u[2]*.01-o.y)*amount;o.z+=dz*amount;
    o.yaw+=angle(u[4]*.01-o.yaw)*weight;o.pitch+=(u[5]*.01-o.pitch)*weight;
+   o.crouch=(o.crouch??0)+((u[12]??0)*.01-(o.crouch??0))*weight;
    if(o.fall)o.fall=min(1,o.fall+dt/1.4);
    o.shot=max(0,o.shot-dt*5);o.hurt=max(0,o.hurt-dt*2.88);
   }
   officer.countdown(dt);
  }
+ let previousLob=0;
  function push(){
   const state:SquadState={match,tick:++last,round:score.round,pending:officer.pending,
    wait:round(officer.wait*1000),kills:score.kills,health:Math.ceil(score.health),
    units:enemies.map(packUnit),ack:[...ack]};
+  if(officer.lob)state.lob=packLob(officer.lob);
+  previousLob=officer.lob?Math.sign(officer.lob.left):0;
   room.lead(state);
   writeAt=.142;
  }
@@ -121,7 +130,9 @@ export function squad({room,seat,initial,peers}:CoOp,score:Score,officer:Officer
   return advanced;
  }
  function send(gun:number,pos:XYZ,hits:SquadEvent['hits']){
-  const event:SquadEvent={match,seq:++seq,gun,x:hundred(clamp(pos.x,-599,599)),y:hundred(clamp(pos.y,-179,179)),z:hundred(clamp(pos.z,-599,599)),hits};
+  // Rural impacts used to be clamped back into the original district.
+  const field=onMap(hundred(pos.x)*.01,hundred(pos.z)*.01);
+  const event:SquadEvent={match,seq:++seq,gun,x:hundred(field?pos.x:clamp(pos.x,-599,599)),y:hundred(clamp(pos.y,-179,179)),z:hundred(field?pos.z:clamp(pos.z,-599,599)),hits};
   if(host){ack[seat]=event.seq;if(hits.length)writeAt=0}
   room.assist(event);
  }
@@ -133,7 +144,7 @@ export function squad({room,seat,initial,peers}:CoOp,score:Score,officer:Officer
   flush(dt:number){
    if(!host||sentDead)return;
    writeAt-=dt;
-   if(writeAt<=0||score.dead){push();sentDead=score.dead}
+   if(writeAt<=0||score.dead||previousLob!==(officer.lob?Math.sign(officer.lob.left):0)){push();sentDead=score.dead}
   }
  };
 }

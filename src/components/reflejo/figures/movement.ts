@@ -2,7 +2,7 @@ import type {Gait} from './performance'
 import {strides} from './stride'
 import {swimmer} from './swim'
 import {WALK_SPEED,RUN_SPEED} from '../ground'
-import {MathUtils,Vector3,type Object3D} from 'three'
+import {Euler,MathUtils,Quaternion,Vector3,type Object3D} from 'three'
 import {mannerisms} from './mannerisms'
 import {drivingPose} from './pilot'
 import type {Interior} from '../vehicles/interior'
@@ -29,20 +29,64 @@ function stance(leg:Chassis['legs'][number],x:number,y:number,z:number,toe:numbe
  const knee=-Math.acos(clamp((reach*reach-upper*upper-lower*lower)/(2*upper*lower),-1,1))
  const angle=tilt+Math.atan2(-lower*sin(knee),upper+lower*cos(knee))
  leg.thigh.rotation.set(angle,0,yaw,'ZXY')
- leg.calf.rotation.x=knee
+ leg.calf.rotation.set(knee,0,0)
  // Unwind the knee and the lateral hip roll before setting the sole plane.
  leg.shoe.rotation.set(-angle-knee,heading,-yaw,'XZY')
  if(toe)leg.shoe.rotateX(toe)
  if(roll)leg.shoe.rotateZ(roll)
 }
 
+const xAxis=new Vector3(1,0,0)
+// The boots travel behind the player as the pelvis tips forward. Solve each
+// knee from the ankle target on every frame: interpolating joint angles
+// directly would bury both feet halfway through a change in posture.
+function crawling(){
+ const down=new Vector3(0,-1,0),aim=new Vector3(),knee=new Vector3(),bend=new Vector3()
+ const thigh=new Quaternion(),shin=new Quaternion(),foot=new Quaternion()
+ const angle=new Euler()
+ return (leg:Chassis['legs'][number],x:number,y:number,z:number,hipY:number,prone:number,drive:number,effort:number,pitch:number,heading:number,roll:number)=>{
+  const side=leg.s
+  const spread=side*(.205+.067*effort+.097*drive)
+  const reach=.806-.096*Math.max(0,drive)
+  const toe=1.022*prone
+  const sole=Math.max(ankle*cos(toe)+.194*sin(toe),.073*cos(toe)+.214*sin(toe))
+  aim.set(lerp(x,spread,prone),y*(1-prone)+sole-hipY,lerp(z,Math.sqrt(reach*reach-spread*spread),prone))
+  const length=clamp(aim.length(),.074,upper+lower-.00001)
+  aim.normalize()
+  const along=(length*length+upper*upper-lower*lower)/(2*length)
+  const width=Math.sqrt(Math.max(0,upper*upper-along*along))
+  bend.set(side*(.141+.95*prone),-.51*prone,-1+prone)
+  bend.addScaledVector(aim,-bend.dot(aim)).normalize()
+  const floor=clamp((.108-hipY-along*aim.y)/width,-1,1)
+  if(bend.y<floor){
+   // Find the outward point on the intersection circle at knee height.
+   const horizontal=Math.hypot(aim.x,aim.z)
+   if(horizontal>.0001){
+    const y=Math.min(floor,horizontal),fwd=-aim.y*y/horizontal
+    const cross=side*Math.sqrt(Math.max(0,1-y*y-fwd*fwd))
+    bend.set((aim.x*fwd+aim.z*cross)/horizontal,y,(aim.z*fwd-aim.x*cross)/horizontal)
+   }
+  }
+  knee.copy(aim).multiplyScalar(along).addScaledVector(bend,width)
+  thigh.setFromUnitVectors(down,knee.normalize())
+  shin.setFromUnitVectors(down,aim.multiplyScalar(length).addScaledVector(knee,-upper).normalize())
+  // The target vectors are in the untipped pelvis frame.
+  leg.thigh.quaternion.setFromAxisAngle(xAxis,1.36*prone).multiply(thigh)
+  leg.calf.quaternion.copy(thigh).invert().multiply(shin)
+  foot.setFromEuler(angle.set(pitch*(1-prone)-toe,lerp(heading,side*.11,prone),roll*(1-prone),'YXZ'))
+  leg.shoe.quaternion.copy(shin).invert().multiply(foot)
+ }
+}
+
 export function movement(c:Chassis,mechanism:ReturnType<typeof skull>,cast:Cast,seat:number){
  let phase=seat*Math.PI, pace=0, lean=0, side=0, facing=0, air=0, swim=0, lift=0, crouch=0
  let charge=0,pulse=0,restore=0,hello=0,grip=0,aim=0
  let landing=0,sprint=0,windUp=0,flight=0,spin=0,bank=0
+ let low=0,prone=0,crawl=0
  const {hips,chest,head,arms,legs}=c
  const {update,kind}=mechanism
  const paddle=swimmer(c,seat)
+ const crawlLeg=crawling()
  const act=mannerisms(kind,c,seat)
  const countIn=[-.78,.89,-.58,.22,-.95][kind] // Weight on the left or right leg in the resting pose.
  const baseWidth=[.066,.055,.083,.045,.086][kind]
@@ -58,6 +102,7 @@ export function movement(c:Chassis,mechanism:ReturnType<typeof skull>,cast:Cast,
  function pilot(dt:number,steer:number,time:number,model?:Interior['model']){
   if(!seated){
    seated=true
+   low=prone=0
    path.reset()
    pace=lean=side=facing=air=swim=lift=crouch=charge=pulse=restore=hello=grip=aim=0
    landing=sprint=windUp=flight=bank=0
@@ -85,6 +130,13 @@ export function movement(c:Chassis,mechanism:ReturnType<typeof skull>,cast:Cast,
   const forward=(m.forward??m.speed)/Math.max(1,m.speed)
   const lateral=(m.strafe??0)/Math.max(1,m.speed)
   const onLand=m.grounded&&!m.swimming
+  const lowered=m.posture==='crouching'||m.posture==='prone'
+  low=lowered||low>.0001?ease(low,lowered?1:0,18):0
+  prone=m.posture==='prone'||prone>.0001?ease(prone,m.posture==='prone'?1:0,15):0
+  const squat=Math.max(0,low-prone)
+  stride.crouching=squat
+  stride.prone=prone
+  if(prone)crawl=(crawl+dt*Math.min(m.speed,1.1)*7.3)%TAU
   const moving=lock(m.speed/(m.placement?WALK_SPEED:4.85))
   pace=contact?.pace??ease(pace,moving,15)
   sprint=contact?.run??ease(sprint,m.placement?lock((m.speed-WALK_SPEED)/(RUN_SPEED-WALK_SPEED)):lock((m.speed-4.85)/3.5))
@@ -123,13 +175,25 @@ export function movement(c:Chassis,mechanism:ReturnType<typeof skull>,cast:Cast,
   const target=restHeight-step*compression+(contact?.level??0)*.69
   const height=contact?path.solveHeight(hipX,target):
    lerp(restHeight-.061*step*cos(phase)**2-.037*sprint+swim*(sin(t*5)*.045-.051),.938+breath*.6,flight)
-  const frame=contact?.frame??0
-  hips.position.set(hipX*cos(frame),height+(contact?0:flight*.011*bank*bank),contact?-hipX*sin(frame):.094*flight)
-  hips.rotation.set(0,frame,contact?0:flight*(-bank*.275+.017*sin(m.time*2.7)))
+  const frame=(contact?.frame??0)*(1-prone)
+  // Keep the head above the authoritative player position. Fold the
+  // knees first, then extend the legs behind the body while going prone.
+  const crawlEffort=prone*lock(m.speed/.8)
+  const hipY=lerp(lerp(height,.449+breath-.027*step+(contact?.level??0)*.62,low),
+    .157+breath+.012*crawlEffort*sin(crawl*2),prone)
+  const setback=.11*squat+.589*prone
+  hips.position.set(hipX*cos(frame)+.019*crawlEffort*sin(crawl),hipY+(contact?0:flight*.011*bank*bank),setback+(contact?-hipX*sin(frame):.094*flight))
+  hips.rotation.set(-1.36*prone,frame,contact?0:flight*(-bank*.275+.017*sin(m.time*2.7)))
   for(const leg of legs){
+    if(prone){
+     const drive=leg.s*Math.sin(crawl)*crawlEffort
+     const f=contact?.feet[leg.s===1?1:0]
+     crawlLeg(leg,(f?.x??leg.s*.151)-hipX-leg.s*hipWidth,f?.y??0,(f?.z??0)-setback,hipY,prone,drive,crawlEffort,f?.pitch??0,f?.yaw??0,f?.roll??0)
+     continue
+    }
     if(contact){
      const f=contact.feet[leg.s===1?1:0]
-     stance(leg,f.x-hipX-leg.s*hipWidth,height-ankle-f.y,f.z,f.pitch,f.yaw,f.roll)
+     stance(leg,f.x-hipX-leg.s*hipWidth,hipY-ankle-f.y,f.z-setback,f.pitch,f.yaw,f.roll)
      continue
     }
     const s=leg.s, foot=s*cos(phase), recovery=Math.max(0,-s*weight)
@@ -138,15 +202,16 @@ export function movement(c:Chassis,mechanism:ReturnType<typeof skull>,cast:Cast,
     const kick=swim*sin(phase)*s*.097
     const x=lerp(side*stride*.19+s*(air*.071+swim*.078+abs(side)*step*.085+baseWidth*resting)-hips.position.x,s*.062,flight)
     const z=lerp(-s*shift*.081-facing*stride*(.309+.089*sprint)+air*(s===1?-.239:.17)+swim*.319+kick,.554+s*.032*sin(t*3.1),flight)
-    const y=lerp(height-ankle-recovery*(.206+sprint*.096)-skip-swim*.089,.506+s*.029*cos(t*3.1),flight)
+    const y=lerp(hipY-ankle-recovery*(.206+sprint*.096)-skip-swim*.089,.506+s*.029*cos(t*3.1),flight)
     const toe=lerp(-recovery*(.28+sprint*.24)*facing-air*(s===1?.17:.54)-swim*.75,-1.03,flight)
-    stance(leg,x,y,z,toe,-s*.136*resting)
+    stance(leg,x,y,z-setback,toe,-s*.136*resting)
   }
 
   const bow=lerp((lean+.37*abs(side)*pace)*(.137+sprint*.221)+swim*.36,.411,flight)
   chest.rotation.set(-bow+(aim*.19+pulse*.11+.018*sin(t*2.35)-.032*resting)*(1-flight),-.123*step*cos(phase)+.161*side*(1-flight)-.105*pulse+turn*resting,lateralRoll*(1-flight)+hello*.051+shift*.064)
   chest.rotation.y-=frame*.655
-  chest.position.z=-bow*.114-.043*flight
+  chest.position.z=(-bow*.114-.043*flight)*(1-low)
+  chest.rotation.x+=-.394*squat+.26*prone
   head.rotation.set(aim*.34+bow*.81-.071*resting+.021*sin(3.13*t)+.031*weight,-chest.rotation.y-frame-.142*side+.113*sin(1.38*t)*(1-pace),-lateralRoll*.7-.11*hello-shift*.105)
 
   const front=facing*cos(frame)-side*sin(frame)
@@ -179,7 +244,8 @@ export function movement(c:Chassis,mechanism:ReturnType<typeof skull>,cast:Cast,
     rotor.scale.setScalar(Math.max(.001,flare))
     rotor.rotation.set(.53*sin(t*4.5),s*spin,.36*cos(t*4.5))
   }
-  const flourish=act(dt,onLand&&m.speed<.09&&flags===0,!!(flags&8),1-power)
+  if(low)head.rotation.x+=.39*squat+1.078*prone
+  const flourish=act(dt,onLand&&m.speed<.09&&flags===0&&!m.posture,!!(flags&8),1-power)
   update(t,dt,pace,air,power,lateralRoll,flourish)
   const water=paddle(dt,m,contact?0:swim,power,grip)
   stride.stroke=m.swimming?water.phase:undefined
@@ -191,7 +257,9 @@ export function movement(c:Chassis,mechanism:ReturnType<typeof skull>,cast:Cast,
   stride.weight=weight
   stride.rise=height-hipHeight
   stride.contact=contact?.contact??(onLand?(weight>0?1:-1):0)
+  if(prone>.5)stride.contact=0
   stride.plantX=stride.plantY=stride.plantZ=stride.plantYaw=stride.plantSide=undefined
+  if(prone>.5)return false
   if(contact){
    if(contact.hit&&m.placement){
     const {x,y,z,yaw}=m.placement

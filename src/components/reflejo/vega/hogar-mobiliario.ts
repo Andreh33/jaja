@@ -1,3 +1,4 @@
+import { bathroomOpening } from './hogar-pisos';
 import type { Batch } from './geometry';
 import type { Fixture } from './hogar';
 
@@ -32,7 +33,16 @@ export function furnish(
   const wood = walnut[(seed >>> 5) % walnut.length],
     fabric = linen[seed % linen.length],
     paint = enamel[(seed >>> 11) % enamel.length];
-  const p = (x: number, y: number, z: number, col: number, u: number, v: number, map: number, ao: number) => {
+  const p = (
+    x: number,
+    y: number,
+    z: number,
+    col: number,
+    u: number,
+    v: number,
+    map: number,
+    ao: number,
+  ) => {
     b.point(f.x + c * x + s * z, floor + y, f.z - s * x + c * z, col, u, v, map, ao);
   };
   // Chamfered profile. Indexed side strips and small inset lids keep the
@@ -122,7 +132,17 @@ export function furnish(
     col: number,
     map = iron,
   ) {
-    b.column(f.x + c * x + s * z, f.z - s * x + c * z, y + floor, h, lower, upper, col, map, mobile ? 6 : 10);
+    b.column(
+      f.x + c * x + s * z,
+      f.z - s * x + c * z,
+      y + floor,
+      h,
+      lower,
+      upper,
+      col,
+      map,
+      mobile ? 6 : 10,
+    );
   }
   function legs(width: number, depth: number, height: number, colour = dark, thick = 0.052) {
     for (const i of signs)
@@ -178,7 +198,20 @@ export function furnish(
       const width = min(d * 0.21, length * 0.39);
       const x = (rand() - 0.5) * (w - length * 1.25),
         z = (rand() - 0.5) * (d - length * 1.25);
-      const col = i % 3 === 0 ? (soft ? fabric : paint) : metal ? steel : i % 2 ? wood : dark;
+      const sanitary = style === 'bath' || style === 'wash';
+      const col = sanitary
+        ? i % 2
+          ? 0xf2eee3
+          : 0xacc1bd
+        : i % 3 === 0
+          ? soft
+            ? fabric
+            : paint
+          : metal
+            ? steel
+            : i % 2
+              ? wood
+              : dark;
       body(
         x,
         0,
@@ -187,7 +220,7 @@ export function furnish(
         0.033 + rand() * (soft ? 0.12 : 0.071),
         width,
         col,
-        metal ? iron : soft ? textile : oak,
+        sanitary ? (i % 2 ? 21 : 19) : metal ? iron : soft ? textile : oak,
         0,
         angle,
       );
@@ -237,34 +270,179 @@ export function furnish(
   switch (style) {
     case 'bath':
     case 'wash': {
-      const rear = -front + 0.09;
-      const glaze = seed % 2 ? 0xb9c9bc : 0xb0c3c6;
-      body(0, 0, rear - 0.045, w, f.h, 0.09, glaze, tile);
-      if (style === 'bath') {
-        for (const sign of signs) body(sign * (w * 0.5 - 0.045), 0, 0.045, 0.09, f.h, d - 0.09, glaze, tile);
-        body(0.57, 0, front - 0.045, 0.54, f.h, 0.09, glaze, tile);
-        body(0, 0.001, 0, w - 0.18, 0.012, d - 0.18, 0xc0ad96, stone);
-        body(0.285, 0, front - 0.045, 0.034, f.h, 0.113, wood);
+      const wallTile = 19,
+        floorTile = 20,
+        china = 21,
+        mirror = 22,
+        chrome = 23,
+        light = 24;
+      const rear = -front + 0.09,
+        left = -w * 0.5 + 0.09,
+        right = -left;
+      const lip = front - 0.09,
+        top = f.h,
+        header = bathroomOpening(top);
+      const glaze = [0x86afa9, 0xc0caca, 0xc7cebd, 0xacc1ca][seed % 4];
+      const chalk = 0xe7dfd1,
+        white = 0xf6f5f0,
+        trim = 0x785333;
+      // Use a single world-scale course around the corners, independently
+      // of the height of this storey. Only the wet side is tiled.
+      const face = (
+        x: number,
+        z: number,
+        X: number,
+        Z: number,
+        a: number,
+        h: number,
+        col: number,
+        map: number,
+        start = 0,
+      ) => {
+        const k = b.pts.length / 3,
+          end = start + Math.hypot(X - x, Z - z);
+        p(x, a, z, col, start, a, map, 0.74);
+        p(X, a, Z, col, end, a, map, 0.74);
+        p(X, h, Z, col, end, h, map, 0.995);
+        p(x, h, z, col, start, h, map, 0.995);
+        b.ids.push(k, k + 1, k + 2, k, k + 2, k + 3);
+      };
+      const wet = (x: number, z: number, X: number, Z: number, u = 0, a = 0) => {
+        const dado = Math.min(top, 2.1);
+        if (dado > a) face(x, z, X, Z, a, dado, glaze, wallTile, u);
+        if (top > dado) face(x, z, X, Z, Math.max(a, dado), top, chalk, 0, u);
+      };
+      const inner = style === 'bath';
+      const a = inner ? left : -w / 2,
+        e = inner ? right : w / 2;
+      wet(a, rear, e, rear);
+      face(w / 2, -front, -w / 2, -front, 0, top, chalk, 0);
+      if (inner) {
+        wet(left, lip, left, rear, rear - lip);
+        wet(right, rear, right, lip, right - left);
+        wet(right, lip, 0.3, lip, right - left + lip - rear);
+        wet(0.3, lip, left, lip, right - left + lip - rear + right - 0.3, header);
+        face(-w / 2, -front, -w / 2, front, 0, top, chalk, 0);
+        face(w / 2, front, w / 2, -front, 0, top, chalk, 0);
+        face(-w / 2, front, left, front, 0, top, chalk, 0);
+        face(0.3, front, w / 2, front, 0, top, chalk, 0);
+        face(left, front, 0.3, front, header, top, chalk, 0);
+        face(left, front, left, lip, 0, header, trim, oak);
+        face(0.3, lip, 0.3, front, 0, header, trim, oak);
+        // Mitred upright trim stops at the lintel instead of stretching
+        // to the upper floor. The opening remains unobstructed.
+        for (const x of [left, 0.3]) body(x, 0, front - 0.045, 0.056, header, 0.134, trim, oak, 0.004);
+        body(-0.27, header - 0.018, front - 0.045, 1.207, 0.065, 0.137, trim, oak, 0.005);
+        const k = b.pts.length / 3;
+        for (const [x, z] of [
+          [left, rear],
+          [left, lip],
+          [right, lip],
+          [right, rear],
+        ]) {
+          p(x, 0.013, z, 0xbfb8ab, x - left, z - rear, floorTile, 0.82);
+        }
+        b.ids.push(k, k + 1, k + 2, k, k + 2, k + 3);
+        body(-0.27, 0.001, front - 0.045, 1.08, 0.012, 0.09, 0xbab5a8, 16);
+      } else {
+        face(-w / 2, -front, -w / 2, rear, 0, top, chalk, 0);
+        face(w / 2, rear, w / 2, -front, 0, top, chalk, 0);
       }
-      // Recessed mirror, basin and warm oak vanity.
-      body(-0.39, 0.012, rear + 0.258, 0.73, 0.75, 0.516, wood, oak, 0.016);
-      body(-0.39, 0.762, rear + 0.269, 0.764, 0.06, 0.538, porcelain, stone, 0.022);
-      body(-0.39, 0.822, rear + 0.291, 0.508, 0.081, 0.346, 0xeceae1, stone, 0.064);
-      body(-0.39, 0.902, rear + 0.291, 0.431, 0.003, 0.271, 0x939d98, stone, 0.061);
-      round(-0.39, 0.822, rear + 0.079, 0.221, 0.018, 0.018, steel);
-      body(-0.39, 1.017, rear + 0.15, 0.032, 0.029, 0.15, steel, iron, 0.009);
-      body(-0.39, 1.133, rear + 0.022, 0.66, 0.784, 0.044, wood, oak, 0.013);
-      stripe(-0.39, 1.165, rear + 0.045, 0.606, 0.72, 0x99aeb4, iron);
-      stripe(-0.39, 0.43, rear + 0.517, 0.694, 0.018, dark);
-      // The concealed cistern and bowl leave a clear route to the doorway.
-      body(0.388, 0.012, rear + 0.106, 0.435, 0.8, 0.212, porcelain, stone, 0.04);
-      round(0.388, 0.012, rear + 0.422, 0.355, 0.133, 0.227, porcelain, stone);
-      body(0.388, 0.366, rear + 0.41, 0.414, 0.075, 0.49, 0xeee7db, stone, 0.11);
+      // A section built from concentric rings, with a curved enamel
+      // lip, recessed bowl and drain rather than a solid countertop.
+      function vessel(x: number, z: number, rings: number[][], seat = false) {
+        const count = mobile ? 12 : 22;
+        let prior = -1;
+        for (const [y, rx, rz, ao] of rings) {
+          const k = b.pts.length / 3;
+          for (let i = 0; i < count; i++) {
+            const angle = (i * 2 * Math.PI) / count;
+            const tx = cos(angle),
+              tz = sin(angle);
+            const sx = seat ? tx : Math.sign(tx) * Math.sqrt(Math.abs(tx));
+            const sz = seat ? tz : Math.sign(tz) * Math.sqrt(Math.abs(tz));
+            p(x + rx * sx, y, z + rz * sz, white, sx, sz, china, ao);
+            if (prior >= 0) {
+              const j = (i + 1) % count;
+              b.ids.push(prior + i, k + i, k + j, prior + i, k + j, prior + j);
+            }
+          }
+          prior = k;
+        }
+      }
+      // Oak drawers, quartz counter, basin and mixer.
+      body(-0.39, 0.157, rear + 0.254, 0.71, 0.593, 0.508, wood, oak, 0.01);
+      for (const y of [0.176, 0.462]) {
+        body(-0.39, y, rear + 0.517, 0.696, 0.273, 0.023, wood, oak, 0.005);
+        body(-0.39, y + 0.221, rear + 0.546, 0.296, 0.014, 0.028, 0x594637, chrome, 0.005);
+      }
+      body(-0.39, 0.75, rear + 0.269, 0.764, 0.043, 0.538, white, china, 0.012);
+      const basin = rear + 0.309;
+      vessel(-0.39, basin, [
+        [0.793, 0.193, 0.126, 0.61],
+        [0.819, 0.236, 0.153, 0.87],
+        [0.914, 0.261, 0.176, 1],
+        [0.922, 0.252, 0.169, 1],
+        [0.915, 0.24, 0.155, 0.98],
+        [0.848, 0.19, 0.114, 0.82],
+        [0.811, 0.023, 0.023, 0.69],
+      ]);
+      round(-0.39, 0.799, basin, 0.014, 0.025, 0.025, steel, chrome);
+      round(-0.39, 0.793, rear + 0.077, 0.24, 0.021, 0.018, steel, chrome);
+      body(-0.39, 1.004, rear + 0.151, 0.037, 0.03, 0.165, steel, chrome, 0.009);
+      round(-0.39, 0.982, rear + 0.226, 0.029, 0.012, 0.014, steel, chrome);
+      body(-0.39, 1.047, rear + 0.111, 0.024, 0.016, 0.105, steel, chrome, 0.006);
+      // The glass sits in front of the frame, including its bevel.
+      body(-0.39, 1.135, rear + 0.023, 0.665, 0.786, 0.046, trim, oak, 0.011);
+      stripe(-0.39, 1.161, rear + 0.055, 0.611, 0.733, 0xbad2da, mirror);
+      body(-0.39, 1.94, rear + 0.059, 0.533, 0.033, 0.078, steel, chrome, 0.007);
+      stripe(-0.39, 1.943, rear + 0.101, 0.524, 0.021, 0xffedcd, light);
+      // Compact cistern with a curved pedestal, an inset seat and water.
+      body(0.388, 0.024, rear + 0.109, 0.397, 0.78, 0.207, white, china, 0.038);
+      body(0.388, 0.804, rear + 0.108, 0.406, 0.024, 0.214, white, china, 0.022);
+      body(0.388, 0.828, rear + 0.112, 0.09, 0.009, 0.041, steel, chrome, 0.009);
+      const wc = rear + 0.443;
+      vessel(
+        0.388,
+        wc,
+        [
+          [0.013, 0.126, 0.155, 0.57],
+          [0.052, 0.123, 0.149, 0.71],
+          [0.177, 0.113, 0.155, 0.84],
+          [0.285, 0.185, 0.217, 0.89],
+          [0.356, 0.2, 0.238, 0.97],
+          [0.382, 0.201, 0.235, 0.89],
+          [0.383, 0.164, 0.196, 0.86],
+          [0.301, 0.116, 0.147, 0.74],
+          [0.248, 0.064, 0.071, 0.55],
+        ],
+        true,
+      );
+      vessel(
+        0.388,
+        wc,
+        [
+          [0.386, 0.201, 0.237, 0.66],
+          [0.409, 0.206, 0.24, 0.95],
+          [0.42, 0.198, 0.232, 1],
+          [0.42, 0.151, 0.184, 1],
+          [0.411, 0.145, 0.176, 0.92],
+          [0.386, 0.145, 0.176, 0.67],
+        ],
+        true,
+      );
+      round(0.388, 0.238, wc, 0.012, 0.066, 0.074, 0x73989b, 21);
       if (!mobile) {
-        body(0.388, 0.812, rear + 0.097, 0.095, 0.011, 0.046, steel, iron, 0.011);
-        body(-0.668, 0.822, rear + 0.2, 0.087, 0.134, 0.09, paint, stone, 0.023);
-        body(-0.668, 0.956, rear + 0.2, 0.038, 0.045, 0.038, steel, iron);
-        stripe(-0.39, 1.889, rear + 0.046, 0.58, 0.018, 0xf3e7d6, brass);
+        round(-0.691, 0.793, rear + 0.2, 0.121, 0.038, 0.036, paint, china);
+        round(-0.691, 0.914, rear + 0.2, 0.038, 0.011, 0.01, steel, chrome);
+        body(-0.705, 0.949, rear + 0.2, 0.051, 0.011, 0.014, steel, chrome);
+        if (inner) {
+          body(right - 0.044, 1.265, 0.17, 0.028, 0.028, 0.522, steel, chrome, 0.004);
+          for (const j of [-1, 1])
+            body(right - 0.027, 1.256, 0.17 + 0.239 * j, 0.059, 0.034, 0.033, steel, chrome, 0.006);
+          body(right - 0.056, 0.733, 0.169, 0.049, 0.551, 0.371, 0xe2d6be, textile, 0.017);
+          body(right - 0.082, 0.777, 0.169, 0.004, 0.014, 0.368, glaze, textile);
+        }
       }
       break;
     }

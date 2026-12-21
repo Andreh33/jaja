@@ -6,6 +6,9 @@ import type {Motion} from './catalog'
 export type GroundProbe={footHeight(x:number,z:number,bodyY:number):number}
 export type Placement={x:number;y:number;z:number;yaw:number;bodyY:number;surface:GroundProbe}
 export type Gait={
+ /** Blend weights used by the teammate weapon's shoulder and wrist solver. */
+ readonly crouching?:number
+ readonly prone?:number
  /** Radians. A right heel strike occurs at 0, left at π. */
  phase:number
  /** Ranges from zero at rest to one when both feet are in motion. */

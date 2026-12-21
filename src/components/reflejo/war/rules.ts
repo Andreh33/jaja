@@ -13,6 +13,7 @@ export const warKeys:Record<string,WarAction>={
 export type Radar={x:number;z:number;heavy:boolean;flash:boolean};
 export type BattleFrame={
  owned?:number;pickup?:string;
+ danger?:{angle:number;distance:number;seconds:number};
  host:boolean;shared:boolean;waiting:boolean;gun:Gun;round:number;incoming:number;left:number;kills:number;personalBest:number;health:number;
  bullets:number;time:number;load:number;aim:number;stock:number;chain:number;missiles:number;
  mark:number;feed:string;bonus:string;alert:number;hurt:number;from:number;dead:boolean;radar:Radar[];
@@ -38,13 +39,15 @@ export const gunIndex=(current:Gun,action:WarAction):Gun=>{
 // A short sequence of sample spheres follows the stance, including a distinct
 // helmet hit volume. Test the closest surface, not the centre of the model.
 type XYZ={x:number;y:number;z:number};
-export function contact(origin:XYZ,ray:XYZ,feet:XYZ,kind:number,max:number,assist=0){
+export const duckDrop=.54;
+export function contact(origin:XYZ,ray:XYZ,feet:XYZ&{crouch?:number},kind:number,max:number,assist=0){
  const x=feet.x-origin.x,z=feet.z-origin.z;
  const line=x*ray.x+z*ray.z;
  const spread=(kind===2?.35:.282)+assist;
  let head=false,nearest=max;
  for(let part=0;part<5;part++){
-  const y=feet.y-origin.y+(part===4?1.622:.274+.329*part);
+  const y=feet.y-origin.y+(part===4?1.622:.274+.329*part)-
+    (feet.crouch??0)*duckDrop*Math.min(1,part*.34);
   const reach=part===4?.19+assist*.65:part<2?spread*.83:spread;
   const dot=line+y*ray.y;
   if(dot<=0||dot-reach>nearest)continue;
@@ -71,8 +74,8 @@ export class Score {
   if(reward==='barrage')this.overdrive=10;
   return reward;
  }
- hurt(amount:number){
-  if(this.dead||this.protection>0||amount<=0)return false;
+ hurt(amount:number,blast=false){
+  if(this.dead||(!blast&&this.protection>0)||amount<=0)return false;
   this.health=Math.max(0,this.health-amount);
   this.idle=0;this.protection=.26;
   return true;

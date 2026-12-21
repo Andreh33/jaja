@@ -65,7 +65,7 @@ export function navigation(ground: Ground){
     return blind(1.54)&&blind(1.693)&&blind(.81);
   }
 
-  function spawns(count:number,eye:Position,gaze:Flat,seed:number,preferred=0):Position[]{
+  function spawns(count:number,eye:Position,gaze:Flat,seed:number,preferred=0,extended=false):Position[]{
     const field=active;
     if(!field||ended||!Number.isFinite(count)||count<=0)return [];
     const amount=Math.max(1,Math.min(14,Math.floor(count)));
@@ -79,17 +79,18 @@ export function navigation(ground: Ground){
     // On aqueducts and high terraces nearly every route lies along a narrow
     // landing. The first rings of the search cover that landing completely.
     const elevated=goal.y>5.5;
-    const inspect=Math.min(field.size,elevated?2400:field.size>1200?532:800);
-    const offset=elevated?0:random()*field.size;
+    const narrow=elevated&&!extended;
+    const inspect=Math.min(field.size,narrow?2400:field.size>1200?532:800);
+    const offset=narrow?0:random()*field.size;
     for(let i=0;i<inspect;i++){
-      const index=field.queue[elevated?i:Math.floor((offset+i*field.size/inspect)%field.size)];
+      const index=field.queue[narrow?i:Math.floor((offset+i*field.size/inspect)%field.size)];
       const {levels,cover}=field;
       const x=field.x(index),z=field.z(index),y=levels[index];
       const u=x-eye.x,v=z-eye.z;
       const d=Math.hypot(u,v);
-      if(d<Math.max(preferred,elevated?9.5:10.5)||d>48||Math.abs(y-goal.y)>8.1)continue;
-      if(elevated&&(field.length[index]>32||field.ascent[index]>Math.abs(y-goal.y)+2.5))continue;
-      if(field.length[index]>Math.min(43,d*1.56+6)||field.ascent[index]>Math.max(8,Math.abs(y-goal.y)+4.2))continue;
+      if(d<Math.max(preferred,elevated?9.5:10.5)||d>(extended?57:48)||Math.abs(y-goal.y)>8.1)continue;
+      if(narrow&&(field.length[index]>32||field.ascent[index]>Math.abs(y-goal.y)+2.5))continue;
+      if(field.length[index]>Math.min(extended?68:43,d*1.56+6)||field.ascent[index]>Math.max(8,Math.abs(y-goal.y)+4.2))continue;
       const dot=(u*dx+v*dz)/d;
       const protectedSide=cover[index]>0||cover[field.previous[index]]>0;
       const at={x,y,z};

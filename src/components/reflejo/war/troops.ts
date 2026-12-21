@@ -12,6 +12,8 @@ export type UnitPose = {
   pitch: number;
   speed: number;
   shot: number;
+  crouch?: number;
+  throwing?: number;
   hurt: number;
   fall: number;
   kind: 0 | 1 | 2;

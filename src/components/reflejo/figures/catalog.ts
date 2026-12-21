@@ -19,6 +19,7 @@ export const glazes = [
 ] as const
 
 export type Motion={
+  posture?:import('../posture').Posture
   speed:number
   forward?: number
   strafe?: number

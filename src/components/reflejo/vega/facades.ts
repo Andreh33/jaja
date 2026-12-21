@@ -1,6 +1,6 @@
 import type { Rect } from './revestimiento'
 import { cafes } from './hosteleria'
-import { roomFor } from './access'
+import { roomFor, thresholdOffset } from './access'
 import * as T from 'three'
 import {comercios} from './comercios'
 import {escaparates} from './escaparates'
@@ -2085,25 +2085,28 @@ function masonry(f:Front,mobile:boolean){
  const jamb=f.threshold
  if(jamb){
   const margin=jamb+.331
-  const available=inner*.5-margin
+  const centre=thresholdOffset(f.shellId)
   const top=min(cap-.16,2.48,max(2.167,threshold))
   const span=shed?6.818:opening?2.957:bay
-  const n=available<1.064?0:low(1,shed?2:5,round(available/span))
-  for(const s of side)for(let i=0;i<n;i++){
-   const pitch=available/n
-   const x=s*(margin+pitch*(i+.5))
-   if(shed&&pitch>3.342){
-    garage(x,min(5.773,pitch-.784),min(cap-.363,h*.791,5.193),true)
-   }else{
-    const bottom=opening?.334:shed?1.172:.842
-    const size=min(pitch-.514,opening?2.84:shed?2.16:max(1.193,windowWidth))
-    windowAt(x,bottom,size,top-bottom,false,!opening&&!shed&&(!modern||rng()>.354))
+  for(const s of side){
+   const available=inner*.5-margin-s*centre
+   const n=available<1.064?0:low(1,shed?2:5,round(available/span))
+   for(let i=0;i<n;i++){
+    const pitch=available/n
+    const x=centre+s*(margin+pitch*(i+.5))
+    if(shed&&pitch>3.342){
+     garage(x,min(5.773,pitch-.784),min(cap-.363,h*.791,5.193),true)
+    }else{
+     const bottom=opening?.334:shed?1.172:.842
+     const size=min(pitch-.514,opening?2.84:shed?2.16:max(1.193,windowWidth))
+     windowAt(x,bottom,size,top-bottom,false,!opening&&!shed&&(!modern||rng()>.354))
+    }
    }
   }
   if(cap>2.65){
    const width=min(inner-.093,2*jamb+.591)
-   run(0,2.431,.316,width,.105,.242,modern?trimTone:accent,modern?metal:stone)
-   put(0,2.356,.186,width-.09,.038,0,base,stone,.567,.88)
+   run(centre,2.431,.316,width,.105,.242,modern?trimTone:accent,modern?metal:stone)
+   put(centre,2.356,.186,width-.09,.038,0,base,stone,.567,.88)
   }
   if(shed){
    run(0,cap-.168,.273,w-.011,.129,.229,garnish,metal)
@@ -2253,7 +2256,7 @@ function masonry(f:Front,mobile:boolean){
 function openStore(f:Front, parts:Part[]){
  const room=roomFor(f)
  if(!room&&!f.threshold)return parts
- const x=room?.[0]??0, half=f.threshold??1, lo=x-half, hi=x+half, top=f.threshold?2.29:2.36
+ const x=room?.[0]??thresholdOffset(f.shellId), half=f.threshold??1, lo=x-half, hi=x+half, top=f.threshold?2.29:2.36
  const out:Part[]=[]
  const bar=(x:number,y:number,z:number,w:number,h:number,d:number,colour:number,code:number)=>
   out.push({x,y,z,w,h,d,colour,code,bottom:.76,top:1,rz:0,rx:0,seed:.36})

@@ -108,15 +108,19 @@ export function ally(player:Model){
   cast.pulse.value=3.47*blast
   const aim=T.MathUtils.clamp(pitch,-1.03,1.08)
   idle=now*.0024
-  const bob=player.gait().weight
+  const gait=player.gait()
+  const prone=gait.prone??0,low=gait.crouching??0
+  const bob=gait.weight*(1-prone)
   // Lead with the left shoulder, regardless of sidestep or backward travel.
-  chest.rotation.set(.201*aim-.067+.029*bob,-hips.rotation.y-.257,.026*bob,'YXZ')
-  head.rotation.set(.629*aim+.074,.221,-.038-.028*bob,'YXZ')
+  const lean=-.373*low+.397*prone
+  chest.rotation.set((.201-.115*prone)*aim-.067+.029*bob+lean,-hips.rotation.y-.257+.161*prone,.026*bob,'YXZ')
+  head.rotation.set((.629-.252*prone)*aim+.074-lean+1.36*prone,.221-.13*prone,-.038-.028*bob,'YXZ')
   turn.setFromEuler(angles.set(aim+.086*kick+.006*Math.sin(idle),-.047,-.053+.029*bob))
   local.copy(hips.quaternion).multiply(chest.quaternion)
   offset.copy(chest.position).applyQuaternion(hips.quaternion).add(hips.position)
   const anchor=id===3?.189:.119
-  weapon.position.set(anchor,.253+.003*Math.cos(idle),-.107)
+  // The barrel stays on the sight line while the shoulders pivot forward.
+  weapon.position.set(anchor+.026*prone,.253+.003*Math.cos(idle)-.02*low-.137*prone,-.107-.084*low-.256*prone)
   weapon.position.add(direction.set(-.024,.012,-.149+.036*kick).applyQuaternion(turn)).add(offset)
   weapon.quaternion.copy(turn)
   for(const {s,arm,elbow,hand,rotor,wrist,plane} of arms){
@@ -128,7 +132,7 @@ export function ally(player:Model){
    direction.normalize()
    const along=(length*length+a*a-b*b)/(2*length)
    const width=Math.sqrt(Math.max(0,a*a-along*along))
-   pole.set(s*(fwd?.58:1.04),-1,.37)
+   pole.set(s*((fwd?.58:1.04)+.5*prone),-1+.35*prone,.37-.91*prone)
    plane.copy(pole).addScaledVector(direction,-direction.dot(pole)).normalize()
    joint.copy(direction).multiplyScalar(along).addScaledVector(plane,width)
    arm.quaternion.setFromUnitVectors(down,joint.normalize())

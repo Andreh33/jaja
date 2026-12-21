@@ -1,6 +1,7 @@
 import type { Part } from '../city';
 import type { Plan, Failure } from './fracture';
 import type { Batch } from './geometry';
+import { deckPanel } from './forjados';
 import { world, overlap, type Rect, type Storeys, type Divider, type Stair } from './hogar-planta';
 
 const { cos, sin, min, max, atan2, PI } = Math;
@@ -9,6 +10,12 @@ const walnut = 0x875b3f,
   oak = 0xab8155;
 export const floorY = 0.085;
 const slabH = 0.173;
+// The last floor ends at the soffit, all others at the next slab underside.
+export const soffitDepth = 0.137;
+export function clearHeight(rooms: Storeys, level: number) {
+  return rooms.rise - (level + 1 < rooms.levels ? slabH : soffitDepth);
+}
+export const bathroomOpening = (h: number) => min(2.12, h - 0.055);
 export function anchor(plan: Plan, rooms: Storeys, level: number, column: number) {
   const band = min(plan.levels - 1, max(0, Math.floor((level * rooms.rise - 0.04) / plan.base[0].h)));
   return plan.base[column].key + plan.n * band;
@@ -110,8 +117,8 @@ function steps(r: Stair, base: number, rise: number, part: (p: Part) => void, b?
   const step = r.run / r.count,
     height = rise / (r.straight ? r.count : 2 * r.count);
   const start = -r.d * 0.5;
-  // The physics floor is at zero, even when the paving and the visible
-  // floor are raised. Keep the first riser below Ground's 34.5 cm step.
+  // A step approached directly from the street can begin below the
+  // threshold. Keep even that approach below Ground's 34.5 cm step.
   const relief = base < 0.1 ? max(0, base + height - 0.331) : 0;
   if (!r.straight) {
     const landing = box(
@@ -223,7 +230,7 @@ export function roomsAt(
       if (!survives(panel.column)) continue;
       const slab = box(panel, 0, 0, panel.w, panel.d, y - slabH, slabH, 'stone');
       receive?.(slab, anchor(plan, rooms, level, panel.column));
-      if (b) draw(b, slab, level % 2 ? 0xb59171 : 0xbba47b, 4, 0xdacdb9);
+      if (b) deckPanel(b, panel, y, slabH, level % 2 ? 0xb59171 : 0xbba47b);
     }
   const active = (f: Divider | Stair, status: Failure) =>
     !falling(plan, rooms, status, level, f.column) && !aboveGap(plan, rooms, status, level, f);
@@ -232,7 +239,7 @@ export function roomsAt(
     door(
       d,
       y,
-      rise - (level + 1 < levels ? slabH : 0.045),
+      clearHeight(rooms, level),
       emit(d.column),
       b,
       detail,

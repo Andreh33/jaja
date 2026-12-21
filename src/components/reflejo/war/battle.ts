@@ -1,3 +1,4 @@
+import {aimedContact,shotEnd,sightline} from './grade';
 import {lockers,findWeapon} from './lockers';
 import {throwScale} from '../force';
 import {squad,type CoOp} from './squad';
@@ -6,7 +7,10 @@ import * as T from 'three';
 import {clamp,type Ground,type Body} from '../ground';
 import type {instrument} from '../sound';
 import type {workshop} from '../workshop';
-import {Score,contact,kit,type WarAction,type Gun,type BattleFrame} from './rules';
+import {Score,duckDrop,kit,type WarAction,type Gun,type BattleFrame} from './rules';
+import {grenadeView} from './grenade-view';
+import {warning} from './grenade';
+import {combatEye} from '../posture';
 import {director,type Enemy} from './director';
 import {ordnance} from './ordnance';
 import {salvo} from './salvo';
@@ -25,12 +29,13 @@ export function battle({places=[],coop,scene,camera,mobile,ground,body,sound,too
  const hands=arsenal(camera,mobile);
  const models=troops(scene,mobile);
  const fx=salvo(scene,mobile);
+ const danger=grenadeView(scene,sound,fx);
  const score=new Score();
  let heading=0,from=0,hurt=0;
  const round=director(ground,mobile,sound,fx,score,source=>{
   const delta=atan2(body.x-source.x,body.z-source.z);
   from=delta;hurt=1;sound.emit('impact',undefined,.21,.76);
- });
+ },at=>tools.detonate(at,2.1,.42));
  const units=round.enemies;
  const rounds=kit.map(o=>Number(o.mag));
  let gun:Gun=0,clock=0,load=0,aim=0,due=0,fire=0,recoil=0,swap=0,trigger=false,tap=false,scope=false;
@@ -48,8 +53,9 @@ export function battle({places=[],coop,scene,camera,mobile,ground,body,sound,too
    feed='Baja de equipo';countdown=1;
   },
   hostile(o){
-   point.set(o.x,o.y+1.32,o.z);
-   target.set(o.x-Math.sin(o.yaw)*12,o.y+1.32+Math.sin(o.pitch)*12,o.z-Math.cos(o.yaw)*12);
+   const y=o.y+1.32-(o.crouch??0)*duckDrop;
+   point.set(o.x,y,o.z);
+   target.set(o.x-Math.sin(o.yaw)*12,y+Math.sin(o.pitch)*12,o.z-Math.cos(o.yaw)*12);
    fx.trace(point,target,'enemy');sound.emit('rifle',point,.17,.95);
   },
   reply(event,n,pos){
@@ -60,7 +66,7 @@ export function battle({places=[],coop,scene,camera,mobile,ground,body,sound,too
    }
    if(!friend||event.gun>3)return;
    const o=arms[n];o.gun=event.gun as Gun;o.until=clock+.095;
-   barrel.set(friend.x-Math.sin(friend.yaw)*.57,friend.y+1.36,friend.z-Math.cos(friend.yaw)*.57);
+   barrel.set(friend.x-Math.sin(friend.yaw)*.57,friend.y+combatEye(friend.action)-.18,friend.z-Math.cos(friend.yaw)*.57);
    fx.trace(barrel,pos,event.gun===3?'rocket':'bullet');
    if(event.gun<3)fx.impact(pos,false);
    sound.emit(kit[o.gun].report,barrel,.37);
@@ -137,7 +143,7 @@ export function battle({places=[],coop,scene,camera,mobile,ground,body,sound,too
   }
   if(name==='missile'){
    if(!score.missiles){notice('Consigue cinco bajas para el misil');return}
-   const impact=ground.ray(camera.position,direction,112);
+   const impact=sightline(ground,camera.position,direction,112);
    point.copy(impact.point);
    if(!impact.item&&!impact.terrain){
     point.copy(camera.position).addScaledVector(direction,clamp(-camera.position.y/min(-.005,direction.y),12,48));
@@ -145,7 +151,7 @@ export function battle({places=[],coop,scene,camera,mobile,ground,body,sound,too
    }
    for(const enemy of units){
     if(enemy.fall)continue;
-    if(contact(camera.position,direction,enemy,enemy.kind,impact.length,.14)){point.set(enemy.x,enemy.y+.6,enemy.z);break}
+    if(aimedContact(ground,camera.position,direction,enemy,impact.length,.14)){point.set(enemy.x,enemy.y+.6,enemy.z);break}
    }
    projectiles.strike(point,score.overdrive>0);
    score.missiles--;sound.emit('rocket',undefined,.54,.73);notice('Objetivo fijado · Misiles en vuelo',1.8);
@@ -179,14 +185,14 @@ export function battle({places=[],coop,scene,camera,mobile,ground,body,sound,too
    const angle=random()*6.283;
    const f=i===0&&spec.projectiles>1?0:Math.sqrt(random())*spread;
    ray.set(cos(angle)*f,sin(angle)*f,-1).normalize().applyQuaternion(camera.quaternion);
-   const env=ground.ray(eye,ray,spec.reach);
+   const env=sightline(ground,eye,ray,spec.reach);
    let distance=env.length,unit:Enemy|undefined,head=false;
    for(const o of units){
     if(o.fall>0)continue;
-    const contactPoint=contact(eye,ray,o,o.kind,distance,mobile?.062:.016);
+    const contactPoint=aimedContact(ground,eye,ray,o,distance,mobile?.062:.016);
     if(contactPoint){distance=contactPoint.distance;head=contactPoint.head;unit=o}
    }
-   target.copy(eye).addScaledVector(ray,distance);
+   if(unit)shotEnd(ground,target,eye,ray,distance);else target.copy(env.point);
    if(unit){
     impact(unit,Math.round(spec.damage*(head?2.45:1)*lead),head,hits);
     fx.impact(target,unit.kind===2);
@@ -246,6 +252,7 @@ export function battle({places=[],coop,scene,camera,mobile,ground,body,sound,too
     projectiles.update(dt);
    }
    net?.flush(dt);
+   danger.update(score.dead&&round.lob&&round.lob.left>0?undefined:round.lob,camera.position,yaw,dt);
    fx.update(dt,clock,camera);
   }
   models.update(dt,clock,units);
@@ -265,7 +272,7 @@ export function battle({places=[],coop,scene,camera,mobile,ground,body,sound,too
    personalBest:score.personalBest,health:Math.ceil(score.health),bullets:rounds[gun],
    time:round.wait,load,aim,stock:score.stock,chain:score.chain,missiles:score.missiles,mark,
    feed:countdown>0?feed:'',bonus:alert>0?bonus:'',alert,hurt,from:heading-from,dead:score.dead,
-   side:score.overdrive,last:clock,scope,grenadeTime:stockTime,radar};
+   side:score.overdrive,last:clock,scope,grenadeTime:stockTime,radar,danger:warning(round.lob,camera.position,heading)};
  }
  return {
   update,panel,command,match:net?.match,
@@ -275,6 +282,6 @@ export function battle({places=[],coop,scene,camera,mobile,ground,body,sound,too
   get climb(){return recoil*(gun===0?.008:gun===1?.044:.025)},
   cancel(){trigger=tap=scope=false},
   move(){if(!net)round.relocate();projectiles.clear()},
-  dispose(){stash.dispose();round.dispose();models.dispose();hands.dispose();fx.dispose();projectiles.dispose()}
+  dispose(){stash.dispose();round.dispose();models.dispose();hands.dispose();danger.dispose();fx.dispose();projectiles.dispose()}
  };
 }

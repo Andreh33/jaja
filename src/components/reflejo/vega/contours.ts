@@ -32,14 +32,18 @@ function plazaGrade(x: number, z: number, base: number) {
 // world-space offset is applied to regular, instanced and skinned geometry
 // in both colour and shadow passes. Camera children are never modified.
 const terrainShader = `
-uniform highp sampler2D vegasHeight;
+uniform highp usampler2D vegasHeight;
 uniform vec4 vegasOrigin;
 float vegasOffset(vec2 xz){
   if(vegasOrigin.w<=0.) return 0.;
-  vec2 texel = (xz-vegasOrigin.xy)/${step*width}. + vec2(.5);
-  vec2 packedLevel = textureLod(vegasHeight,texel,0.).rg;
   float edge = max(max(xz.x-350., -500.-xz.x), abs(xz.y)-1000.);
-  return (dot(packedLevel,vec2(65280.,255.))*.01 - vegasOrigin.z)*vegasOrigin.w*smoothstep(0.,120.,edge);
+  if(edge<=0.) return 0.;
+  vec2 cell = clamp((xz-vegasOrigin.xy)/${step}. + vec2(${radius}.),0.,${width-1}.);
+  ivec2 ij = min(ivec2(cell),ivec2(${width-2}));
+  vec2 sub = cell-vec2(ij);
+  vec4 cm = vec4(texelFetch(vegasHeight,ij,0));
+  float height = mix(mix(cm.r,cm.g,sub.x),mix(cm.b,cm.a,sub.x),sub.y)*.01;
+  return (height-vegasOrigin.z)*vegasOrigin.w*smoothstep(0.,120.,edge);
 }
 `;
 const project = `
@@ -67,13 +71,17 @@ const world = `
 // inherited from height quantisation and keeps long kerbs on the carriageway.
 export function heightWindow() {
   const values = new Uint16Array(width*width);
-  const bytes = new Uint8Array(width*width*2);
+  // Store four corners of each 10 m cell in one WebGL2 integer texel.
+  // Linear filtering on packed RG8 rounds the two bytes independently,
+  // moving coincident edges by up to a centimetre across a byte carry.
+  const cells = width - 1;
+  const corners = new Uint16Array(cells*cells*4);
   const halo = 3, length = width+halo*2;
   const raw = new Float32Array(length*length);
   const scratch = new Float32Array(width*length);
   const origin = new T.Vector4(0,0,offset,0);
-  const texture = new T.DataTexture(bytes,width,width,T.RGFormat);
-  texture.minFilter = texture.magFilter = T.LinearFilter;
+  const texture = new T.DataTexture(corners,cells,cells,T.RGBAIntegerFormat,T.UnsignedShortType);
+  texture.minFilter = texture.magFilter = T.NearestFilter;
   texture.generateMipmaps = false;
   texture.needsUpdate = true;
   let loaded = false;
@@ -109,8 +117,13 @@ export function heightWindow() {
       const u=cx+(k%width-radius)*step, v=cz+(floor(k/width)-radius)*step;
       const cm=round(100*plazaGrade(u,v,average(scratch,k+halo*width,width)));
       values[k]=cm;
-      bytes[k*2]=cm>>>8;
-      bytes[k*2+1]=cm&255;
+    }
+    for(let j=0;j<cells;j++)for(let i=0;i<cells;i++){
+      const k=j*width+i, at=(j*cells+i)*4;
+      corners[at]=values[k];
+      corners[at+1]=values[k+1];
+      corners[at+2]=values[k+width];
+      corners[at+3]=values[k+width+1];
     }
     origin.x=cx; origin.y=cz;
     texture.needsUpdate=true;
@@ -129,7 +142,25 @@ export function heightWindow() {
   return { texture,origin,fill,sample };
 }
 
-const follows = /^(Vegas Bajas|Vecinos de las Vegas Bajas|Transporte urbano|Tráfico comarcal|Carrocería · |Silueta · |Planeador · |Guerra · efectos)| 0[1-5]$/;
+const follows = /^(Vegas Bajas|Vecinos de las Vegas Bajas|Transporte urbano|Tráfico comarcal|Carrocería · |Silueta · |Planeador · |Guerra · (?:efectos|patrulla)|Huellas$|Contacto · Neumáticos$)| 0[1-5]$/;
+const stamp = 'gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);';
+const instanceStamp = 'gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);';
+
+// These effects expand their billboards in view space. Lift each world
+// anchor before clipping or expansion, never the projected quad corners.
+function reliefVertex(vertex: string) {
+  if(vertex.includes('#include <project_vertex>'))
+    return vertex.replace('#include <project_vertex>',project).replace('#include <worldpos_vertex>',world);
+  if(vertex.includes(instanceStamp)||vertex.includes(stamp))
+    return vertex.replace(vertex.includes(instanceStamp)?instanceStamp:stamp,'vec3 transformed=position;\n'+project);
+  if(vertex.includes('vec4(tail.xyz,1.)') && vertex.includes('vec4(nose.xyz,1.)'))
+    return vertex.replace(/vec4\((tail|nose)\.xyz,1\.\)/g,
+        'vec4($1.xyz+vec3(0.,vegasOffset($1.xz),0.),1.)');
+  // Lamp halos, explosion plumes, embers and the fountain's moving spray.
+  const projected=vertex.replace(/vec4 (eye|mv|a|b)=modelViewMatrix\*vec4\((bulb\.xyz|lobe\.xyz|instanceMatrix\[[01]\]\.xyz|p),1\.\);/g,
+    '$&$1.xyz+=viewMatrix[1].xyz*vegasOffset((modelMatrix*vec4($2,1.)).xz);');
+  if(projected!==vertex)return projected;
+}
 export function contours(scene:T.Scene, mobile:boolean) {
   const grid=heightWindow();
   const origin=grid.origin;
@@ -141,21 +172,12 @@ export function contours(scene:T.Scene, mobile:boolean) {
   function bind(mat:T.Material) {
     if(bound.has(mat))return;
     bound.add(mat);
-    const old=mat.onBeforeCompile, key=mat.customProgramCacheKey()+'-altitude-v1';
+    const old=mat.onBeforeCompile, key=mat.customProgramCacheKey()+'-altitude-v2';
     mat.customProgramCacheKey=()=>key;
     mat.onBeforeCompile=(shader, renderer)=>{
       old.call(mat,shader,renderer);
-      let vertex=shader.vertexShader;
-      if(vertex.includes('#include <project_vertex>')) {
-        vertex=vertex.replace('#include <project_vertex>',project)
-          .replace('#include <worldpos_vertex>',world);
-      } else if(vertex.includes('vec4 eye=modelViewMatrix*vec4(bulb.xyz,1.);')) {
-        vertex=vertex.replace('vec4 eye=modelViewMatrix*vec4(bulb.xyz,1.);',
-            'vec4 eye=modelViewMatrix*vec4(bulb.xyz,1.);eye.xyz+=viewMatrix[1].xyz*vegasOffset(bulb.xz);');
-      } else if(vertex.includes('gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);')) {
-        vertex=vertex.replace('gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);',
-          'vec3 transformed=position;\n'+project);
-      } else return;
+      const vertex=reliefVertex(shader.vertexShader);
+      if(!vertex)return;
       Object.assign(shader.uniforms,uniforms);
       shader.vertexShader=terrainShader+vertex;
     };
@@ -163,7 +185,7 @@ export function contours(scene:T.Scene, mobile:boolean) {
   }
   function visit(o:T.Object3D) {
     if(o instanceof T.Camera || !o.visible || o.name==='Puesto de conducción' || o.name==='Cuadro digital')return;
-    if(o instanceof T.Mesh) {
+    if(o instanceof T.Mesh || o instanceof T.Points) {
       if(Array.isArray(o.material))o.material.forEach(bind);
       else bind(o.material);
       if(o.castShadow) {
@@ -181,11 +203,21 @@ export function contours(scene:T.Scene, mobile:boolean) {
     lastBound=frame;
     for(const root of scene.children) {
       if(!root.visible || root instanceof T.Camera)continue;
-      if(follows.test(root.name) || (!root.name && root instanceof T.Group && root.position.x>350 &&
+      const contact=!root.name && root instanceof T.Mesh && root.material instanceof T.ShaderMaterial &&
+          root.material.vertexShader.includes('v=uv*2.-1.;'+stamp);
+      if(contact || follows.test(root.name) || (!root.name && root instanceof T.Group && root.position.x>350 &&
           root.children.some(child=>child.name==='Jefe de taller'))) visit(root);
     }
   };
   scene.onBeforeRender=before;
+  // Return the rendered displacement, not an absolute elevation. Simulation
+  // coordinates already include the pavement and the hand-laid plaza steps.
+  function relativeRise(x:number,z:number) {
+    if(!origin.w || !Number.isFinite(x+z))return 0;
+    const edge=max(x-350,-500-x,abs(z)-1000);
+    if(edge<=0)return 0;
+    return (grid.sample(x,z)-origin.z)*origin.w*smooth(edge/120);
+  }
   function update(x:number,z:number,elapsed:number,y=0) {
     if(!alive || !Number.isFinite(x+z+elapsed+y))return;
     frame++;
@@ -205,7 +237,7 @@ export function contours(scene:T.Scene, mobile:boolean) {
     origin.w=min(1,origin.w+dt*(mobile?1.12:1.55));
   }
   return {
-    update,
+    update, relativeRise,
     dispose(){
       alive=active=false;
       origin.w=0;

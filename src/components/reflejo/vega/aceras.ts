@@ -73,6 +73,51 @@ function near(a: Street, b: Street, pad: number) {
 function local(s: Street, t: number, q: number): Point {
   return [s.x + t * s.dx - q * s.dz, s.z + t * s.dz + q * s.dx]
 }
+// A kerb often spans an entire cadastral segment. Follow every knot of
+// the 10 m relief texture, sharing the same sections across the whole
+// profile so the bevel never peels away from the riser on a slope.
+function kerbProfile(b: Batch, s: Street, start: number, end: number, q: number, side: number, low: boolean) {
+  const [x,z] = local(s,0,q)
+  const joins = [start,end]
+  function cross(origin: number, along: number) {
+    const a=origin+start*along, c=origin+end*along
+    for(let i=Math.floor(Math.min(a,c)/10)+1; i*10<Math.max(a,c); i++) {
+      const t=(i*10-origin)/along
+      if (t>start+.001 && t<end-.001) joins.push(t)
+    }
+  }
+  cross(x,s.dx)
+  cross(z,s.dz)
+  joins.sort((a,b)=>a-b)
+  const stations=[start]
+  for(let i=1;i<joins.length;i++) {
+    const a=stations[stations.length-1], length=joins[i]-a
+    if(length<.0005)continue
+    const n=Math.ceil(length/5)
+    for(let j=1;j<=n;j++)stations.push(a+j*length/n)
+  }
+  function ribbon(d0:number,y0:number,d1:number,y1:number,color:number,shade=1) {
+    const left=q+d0*side, right=q+d1*side
+    for(let i=0;i<stations.length;i++) {
+      const t=stations[i], k=b.pts.length/3, u=s.x+t*s.dx, v=s.z+t*s.dz
+      b.point(u-left*s.dz,y0,v+left*s.dx,color,t/1.75,d0,6,shade)
+      b.point(u-right*s.dz,y1,v+right*s.dx,color,t/1.75,d1,6)
+      if(i) {
+        if(side>0)b.ids.push(k-2,k-1,k+1,k-2,k+1,k)
+        else b.ids.push(k-2,k+1,k-1,k-2,k,k+1)
+      }
+    }
+  }
+  ribbon(-.069,.028,-.003,.028,0x44403c)
+  ribbon(0,.012,0,low ? .031 : .074,0x998e7f,.5)
+  if(low) {
+    ribbon(0,.031,.21,.076,kerb)
+  } else {
+    ribbon(0,.074,.023,.082,kerb)
+    ribbon(.023,.082,.201,.082,kerb)
+    ribbon(.201,.079,.223,.079,0x766f64)
+  }
+}
 // Subtract a carriageway from an adjacent polygon, retaining only the
 // outside pieces. Convex pieces can be triangulated directly in Batch.
 function cut(p: Point[], s: Street, out: Point[][]) {
@@ -119,6 +164,43 @@ function cut(p: Point[], s: Street, out: Point[][]) {
     p = remain
   }
 }
+// Clip convex pieces on a shared world grid instead of independently
+// halving long, thin triangles after triangulation. Edges shared by two
+// patches then have coincident knots at every change of terrain grade.
+function pavingGrid(pieces: Point[][]) {
+  for(const axis of [0,1] as const) {
+    const cells: Point[][]=[]
+    for(let polygon of pieces) {
+      let low=Infinity, high=-Infinity
+      for(const point of polygon) {
+        low=Math.min(low,point[axis])
+        high=Math.max(high,point[axis])
+      }
+      for(let edge=5*(Math.floor((low+.0001)/5)+1);edge<high-.0001;edge+=5) {
+        const left: Point[]=[], right: Point[]=[]
+        let a=polygon[polygon.length-1]
+        for(const b of polygon) {
+          const d=a[axis]-edge,e=b[axis]-edge
+          if(d*e<0) {
+            const t=d/(d-e)
+            const p: Point=[a[0]+t*(b[0]-a[0]),a[1]+t*(b[1]-a[1])]
+            p[axis]=edge
+            left.push(p)
+            right.push(p)
+          }
+          if(e<=0)left.push(b)
+          if(e>=0)right.push(b)
+          a=b
+        }
+        if(left.length>=3)cells.push(left)
+        polygon=right
+      }
+      if(polygon.length>=3)cells.push(polygon)
+    }
+    pieces=cells
+  }
+  return pieces
+}
 function patch(
   b: Batch,
   s: Street,
@@ -143,7 +225,7 @@ function patch(
     for (const polygon of pieces) cut(polygon, o, next)
     pieces = next
   }
-  for (const p of pieces) {
+  for (const p of pavingGrid(pieces)) {
     const start = b.pts.length / 3,
       scale = map === 3 ? 2.45 : 1.75
     for (const [x, z] of p) {
@@ -185,20 +267,33 @@ const squares = [
   [3308, -771],
   [2976, 689],
 ]
-function protectedAt(x: number, z: number) {
+// The parish square and shrine portico use dedicated meshes, as does the
+// main plaza. Keep the zero-height arrival points and the aisles clear.
+function civicPaving(x:number,z:number) {
+  if(x<6140||x>6385||z<2830||z>3170)return false
+  for(const [cx,cz,yaw,half,back,front] of civicSites) {
+    const dx=x-cx, dz=z-cz, c=Math.cos(yaw), s=Math.sin(yaw)
+    if(Math.abs(dx*c-dz*s)>half)continue
+    const q=dx*s+dz*c
+    if(q>=back&&q<=front)return true
+  }
+  return false
+}
+const civicSites = [
+  [6165.3,3139.53,2.793,15.56,-17,11.59],
+  [6360.53,2855.52,-1.606,7.49,-16,8.92],
+]
+function protectedAt(x: number, z: number, data = valleyReady()) {
   return (
     (x - 6172) ** 2 + (z - 3040) ** 2 < 30 ** 2 ||
     onMarket(x, z) ||
     enGlorieta(x, z) ||
     squares.some(([u, v]) => (x - u) ** 2 + (z - v) ** 2 < 18 ** 2) ||
-    valleyReady()?.plazas.some(({ at: [u, v] }) => (x - u) ** 2 + (z - v) ** 2 < 31 ** 2)
+    data?.plazas.some(({ at: [u, v] }) => (x - u) ** 2 + (z - v) ** 2 < 31 ** 2)
   )
 }
-function detail(b: Batch, s: Street, other: Street[], avenue: boolean) {
-  const { x, z, dx, dz, r, length, w } = s
-  const line = (a: number, c: number, q: number, width: number, y: number, color: number, map = 16) => {
-    if (c - a > 0.01) b.strip(x + a * dx, z + a * dz, x + c * dx, z + c * dz, y, width, color, map, 0, 0, q)
-  }
+function crossingSpace(s: Street, other: Street[]) {
+  const { dx, dz, r, length, w } = s
   const crossing = other.filter((o) => Math.abs(o.dx * dx + o.dz * dz) < 0.865)
   const roadSpace = free(s, crossing, 0, Math.min(r, 2.4))
   // Mark one approach, never the centre of a junction. End each zebra
@@ -214,11 +309,36 @@ function detail(b: Batch, s: Street, other: Street[], avenue: boolean) {
       first[0] + 4 < length * 0.64
     ) {
       zebra = first[0] + 0.48
-      const count = Math.floor((w - 0.3) / 0.93)
-      for (let j = 0; j < count; j++)
-        line(zebra, zebra + 2.42, (j - (count - 1) * 0.5) * 0.93, 0.484, 0.033, paint)
-      line(zebra + 3.03, zebra + 3.23, -r * 0.49, r * 0.87, 0.033, paint)
     }
+  }
+  return {zebra,roadSpace}
+}
+function notch(s:Street,zebra:number,side:number) {
+  const [x,z]=local(s,zebra,side*(s.r+.1))
+  return {...s,x,z,r:.11,ext:0,length:2.42}
+}
+// A lane can border several streamed sectors. Resolve its ramp once even
+// if the crossing lane is mounted first or has since been unloaded.
+const crossings = new WeakMap<Lane,number>()
+function adjacentZebra(s:Street, data:Valley) {
+  const cached=crossings.get(s.row)
+  if(cached!==undefined)return cached
+  const p=profile(s,data)
+  const at=!p||p.quiet ? -1 : crossingSpace(s,surroundings(s,data,p.width,false).network).zebra
+  crossings.set(s.row,at)
+  return at
+}
+function detail(b: Batch, s: Street, other: Street[], avenue: boolean) {
+  const { x, z, dx, dz, r, w } = s
+  const line = (a: number, c: number, q: number, width: number, y: number, color: number, map = 16) => {
+    if (c - a > 0.01) b.strip(x + a * dx, z + a * dz, x + c * dx, z + c * dz, y, width, color, map, 0, 0, q)
+  }
+  const {zebra,roadSpace} = crossingSpace(s,other)
+  if(zebra>=0) {
+    const count = Math.floor((w - 0.3) / 0.93)
+    for (let j = 0; j < count; j++)
+      line(zebra, zebra + 2.42, (j - (count - 1) * 0.5) * 0.93, 0.484, 0.033, paint)
+    line(zebra + 3.03, zebra + 3.23, -r * 0.49, r * 0.87, 0.033, paint)
   }
   if ((s.k === 1 && w > 5.75) || (avenue && w > 5.5)) {
     for (const [a, c] of roadSpace) {
@@ -241,46 +361,17 @@ function detail(b: Batch, s: Street, other: Street[], avenue: boolean) {
     )
     for (const [a, c] of free(s, neighbors, q, 0.12)) {
       if (c - a < 0.16) continue
-      line(a, c, q - side * 0.036, 0.066, 0.028, 0x44403c, 6)
       function edge(start: number, end: number, low: boolean) {
         if (end - start < 0.02) return
-        const l = local(s, start, q),
-          m = local(s, end, q)
-        const h = low ? 0.031 : 0.082
-        b.wall(...l, ...m, 0.012, h - 0.008, 0x998e7f, 6, 0.45, 0.87)
-        const k = b.pts.length / 3
-        for (const [a, d, y] of [
-          [start, 0, h - 0.008],
-          [start, 0.023, h],
-          [end, 0.023, h],
-          [end, 0, h - 0.008],
-        ]) {
-          const [px, pz] = local(s, a, q + d * side)
-          b.point(px, y, pz, kerb, px, pz, 6)
-        }
-        b.ids.push(k, k + 1, k + 2, k, k + 2, k + 3)
+        kerbProfile(b,s,start,end,q,side,low)
         if (low) {
-          // Shallow slope linking the asphalt to the raised paving.
-          const i = b.pts.length / 3
-          for (const [a, d, y] of [
-            [start, 0, h],
-            [start, 0.21, 0.076],
-            [end, 0.21, 0.076],
-            [end, 0, h],
-          ]) {
-            const [px, pz] = local(s, a, q + d * side)
-            b.point(px, y, pz, kerb, px, pz, 6)
-          }
-          b.ids.push(i, i + 1, i + 2, i, i + 2, i + 3)
           line(start, end, q + 0.47 * side, 0.5, 0.078, 0xbc8455, 6)
           for (let u = start + 0.07; u < end - 0.04; u += 0.13)
             line(u, u + 0.034, q + 0.47 * side, 0.46, 0.081, 0xd2a77a, 6)
         } else {
-          line(start, end, q + 0.112 * side, 0.18, h, kerb, 6)
-          line(start, end, q + 0.212 * side, 0.022, 0.079, 0x766f64, 6)
           if (avenue)
             for (let u = start + 1.12; u < end - 0.04; u += 1.17)
-              line(u, u + 0.011, q + 0.105 * side, 0.188, h + 0.002, 0x776b5a)
+              line(u, u + 0.011, q + 0.105 * side, 0.188, 0.084, 0x776b5a)
         }
       }
       if (zebra < 0 || zebra >= c || zebra + 2.42 <= a) edge(a, c, false)
@@ -293,21 +384,26 @@ function detail(b: Batch, s: Street, other: Street[], avenue: boolean) {
   }
   return zebra
 }
-export function sidewalk(b: Batch, row: Lane, trees: number[][], places: Valley['places']) {
-  const s = road(row),
-    { k, w, r, x, z, dx, dz, length, ext, mx, mz } = s
+function profile(s: Street, data?: Valley) {
+  const { k, x, z, dx, dz, length, mx, mz } = s
   if (length < 0.01) return
-  const data = valleyReady(),
-    highway = k === 1,
+  const highway = k === 1,
     foot = k === 2,
     dirt = k === 3
   const name = data?.names[s.i] ?? ''
   if (name === 'Plaza de España (Barbaño)' && (mx-6172)**2+(mz-3040)**2 < 30**2) return
   const avenue = /Avenida|Ronda|Paseo|Bulevar/.test(name)
   const width = s.town === 2 ? 1.85 : avenue ? 15.72 : highway ? 3.77 : foot ? 3.2 : s.i < 0 ? 4.3 : 7.6
+  const quiet = !!s.quiet || protectedAt(mx, mz, data) || protectedAt(x, z, data) ||
+      protectedAt(x + dx * length, z + dz * length, data)
+  const height=dirt ? 0.012 : highway ? 0.024 : foot ? 0.029 : 0.02
+  return {s,avenue,width,quiet,height,highway,foot,dirt}
+}
+function surroundings(s:Street, data: Valley|undefined, width:number, avenue:boolean) {
+  const {mx,mz,row}=s
   const nearRoads: Street[] = [],
     around: Street[] = []
-  if (data && !dirt) {
+  if (data && s.k!==3) {
     const i = field(mx),
       j = field(mz)
     for (let u = i - 1; u <= i + 1; u++)
@@ -323,27 +419,39 @@ export function sidewalk(b: Batch, row: Lane, trees: number[][], places: Valley[
       }
   }
   const network = nearRoads.filter((o) => near(s, o, 0.4))
+  return {network, nearRoads, around}
+}
+export function sidewalk(b: Batch, row: Lane, trees: number[][], places: Valley['places']) {
+  const s = road(row), data = valleyReady(), spec = profile(s,data)
+  if(!spec)return
+  const { w, r, length, ext } = s
+  const {avenue,width,quiet,height,highway,foot,dirt}=spec
+  const {network, nearRoads, around}=surroundings(s,data,width,avenue)
   const apron = ext + 0.33
-  const quiet =
-    !!s.quiet || protectedAt(mx, mz) || protectedAt(x, z) || protectedAt(x + dx * length, z + dz * length)
   const zebra = quiet || foot || dirt || length < 1.6 ? -1 : detail(b, s, network, avenue)
   if (!dirt) {
-    // Continuous foundation fills the acute corners where two planes meet.
-    b.strip(x, z, x + dx * length, z + dz * length, 0.01, w + 2 * width, slabs, 1, apron + 1.6)
-    if (!quiet)
+    // Keep the fill below both the visible and shadow surfaces. A single
+    // long slab can otherwise overtake the asphalt on a change of grade.
+    patch(b, s, [], -r-width, r+width, apron+1.6, -.015, slabs, 1)
+    if (!quiet) {
+      // An intersecting street's wide pavement can otherwise fill the
+      // dropped kerb from behind. Trim the same notch out of both streets.
+      const masks=nearRoads.slice()
+      if(data)for(const other of network) {
+        if(other.k===2||other.k===3||other.length<=12||other.w<=3.64)continue
+        const at=adjacentZebra(other,data)
+        if(at>=0)masks.push(notch(other,at,-1),notch(other,at,1))
+      }
       for (const side of [-1, 1]) {
         const a = side * r,
           d = side * (r + width)
-        const masks = nearRoads
         if (zebra >= 0) {
           // The crossing has a 21 cm tapered edge. Cut it out of the
           // pavement mesh too, otherwise a straight lip hides the ramp.
-          const q = side * (r + 0.1)
-          const [sx, sz] = local(s, zebra, q)
-          const notch = { ...s, x: sx, z: sz, r: 0.11, ext: 0, length: 2.42 }
-          patch(b, s, [...masks, notch], Math.min(a, d), Math.max(a, d), apron, 0.075, slabs, 1)
+          patch(b, s, [...masks, notch(s,zebra,side)], Math.min(a, d), Math.max(a, d), apron, 0.075, slabs, 1)
         } else patch(b, s, masks, Math.min(a, d), Math.max(a, d), apron, 0.075, slabs, 1)
       }
+    }
   }
   patch(
     b,
@@ -352,7 +460,7 @@ export function sidewalk(b: Batch, row: Lane, trees: number[][], places: Valley[
     -r,
     r,
     ext,
-    dirt ? 0.012 : highway ? 0.024 : foot ? 0.029 : 0.02,
+    height,
     dirt ? 0xb8a17b : foot ? 0xbeb2a2 : 0x555559,
     dirt ? 14 : foot ? 8 : 3,
   )
@@ -360,4 +468,66 @@ export function sidewalk(b: Batch, row: Lane, trees: number[][], places: Valley[
   if (avenue && data && zebra >= 0) pedestrian(b, s, nearRoads, zebra, data)
   if (data && length > 12 && w >= 4.4 && (avenue || highway) && s.town !== 2)
     plantBoulevard(b, s, nearRoads, around, trees, places, data, avenue, zebra)
+}
+
+// Local support above the asphalt datum only. Call after resolving houses,
+// interiors, plazas and shop entrances. No terrain samples or player state
+// enter the index, so it is safe to query before a visual tile is mounted.
+export function streetPaving(data: Valley) {
+  type Surface = NonNullable<ReturnType<typeof profile>>
+  const surfaces = new WeakMap<Lane,Surface|null>()
+  const cells = new Map<number,Surface[]>()
+  function collect(i:number,j:number) {
+    const x=i*8+4,z=j*8+4, cx=field(x),cz=field(z)
+    const list:Surface[]=[]
+    for(let u=cx-1;u<=cx+1;u++)for(let v=cz-1;v<=cz+1;v++) {
+      const lanes=data.tiles[sector(u,v)]?.[1]
+      if(!lanes)continue
+      for(const row of lanes) {
+        let p=surfaces.get(row)
+        if(p===undefined) {
+          p=profile(road(row),data)??null
+          surfaces.set(row,p)
+        }
+        if(!p)continue
+        const {s}=p, a=x-s.x, b=z-s.z, t=a*s.dx+b*s.dz
+        // Include the longest projection of a half-cell along any heading.
+        if(t < -s.ext-6 || t > s.length+s.ext+6)continue
+        if(Math.abs(b*s.dx-a*s.dz) <= s.r+(p.dirt||p.quiet?0:p.width)+5.66)list.push(p)
+      }
+    }
+    return list
+  }
+  return function level(x:number,z:number) {
+    if(x<=350||!Number.isFinite(x+z))return 0
+    const i=Math.floor(x/8), j=Math.floor(z/8), key=i*8192+j
+    let list=cells.get(key)
+    if(!list) {
+      list=collect(i,j)
+      if(cells.size>=2048)cells.delete(cells.keys().next().value!)
+      cells.set(key,list)
+    }
+    let lane:Surface|undefined, walk=0, ramp=0
+    for(const p of list) {
+      const {s}=p, a=x-s.x, b=z-s.z, t=a*s.dx+b*s.dz
+      if(t < -s.ext-.33 || t > s.length+s.ext+.33)continue
+      const d=Math.abs(b*s.dx-a*s.dz)-s.r
+      if(d<=0 && t>=-s.ext && t<=s.length+s.ext) {
+        if(!lane||higher(s,lane.s))lane=p
+        continue
+      }
+      if(lane||p.dirt||p.quiet||d<0||d>p.width)continue
+      let rise=.075
+      if(d<.223 && t>=0 && t<=s.length && !p.foot && s.length>=1.6) {
+        const zebra=adjacentZebra(s,data)
+        if(zebra>=0 && t>=zebra && t<=zebra+2.42) {
+          if(d<=.21)ramp=.031+.045*d/.21
+        } else rise=d<.023 ? .074+.008*d/.023 : d<.201 ? .082 : .079
+      }
+      walk=Math.max(walk,rise)
+    }
+    if(!lane&&!walk)return 0
+    if(protectedAt(x,z,data)||civicPaving(x,z))return 0
+    return lane?.height??(ramp||walk)
+  }
 }

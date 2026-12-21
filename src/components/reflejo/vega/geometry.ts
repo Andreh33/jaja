@@ -7,6 +7,7 @@ import { ironwork, returns } from './ironwork';
 import { claim, type Masking, type Slice } from './masking';
 import { pigment } from '../pigment';
 import { edge, segments, type Shell, type Block, type Valley } from './data';
+import { roofIndices, roofPoints } from './cubiertas';
 import type { Front } from './facades';
 import type { structures } from '../materials';
 export type Textures = Pick<ReturnType<typeof structures>, 'atlasSet' | 'wet' | 'sunset' | 'canopy'> & {
@@ -16,7 +17,7 @@ export type Textures = Pick<ReturnType<typeof structures>, 'atlasSet' | 'wet' | 
 export type RainInputs = ReturnType<typeof structures>['rainSurface'];
 export function finish({ atlasSet, wet, sunset, paving: p }: Textures) {
   const paint = new T.MeshStandardMaterial({ roughness: 0.89, vertexColors: true, side: T.DoubleSide });
-  paint.customProgramCacheKey = () => 'vega-piedra-2';
+  paint.customProgramCacheKey = () => 'vega-piedra-aseos-3';
   paint.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, {
       vegaNormal: atlasSet.normalSheet,
@@ -53,6 +54,9 @@ export function finish({ atlasSet, wet, sunset, paving: p }: Textures) {
           `
    #include <color_fragment>
    float pattern=floor(vRegion.z+.5);
+   // Bathroom finishes use the existing material and draw call. UVs are
+   // metres in the face plane. Do not project the outside pavement indoors.
+   vec2 bathAA=max(fwidth(vRegion.xy),vec2(.0001));
    vec3 tint=pickSurface(clamp(pattern,0.,15.),vRegion.xy);
    float lift=detailValue(clamp(pattern,0.,15.),tint);
    float road=1.-step(.4,abs(pattern-3.));
@@ -75,11 +79,39 @@ export function finish({ atlasSet, wet, sunset, paving: p }: Textures) {
     diffuseColor.rgb*=mix(1.,.79+.41*tint.r,nearDetail);
    }`,
         )
+        .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n if(pattern==23.)metalnessFactor=.72;')
         .replace(
-          '#include <roughnessmap_fragment>',
+          '#include <clearcoat_normal_fragment_begin>',
           `
-    #include <roughnessmap_fragment>
+    #include <clearcoat_normal_fragment_begin>
     roughnessFactor-=storm*(.54*road+.31*stone);
+    if(pattern==19.||pattern==20.){
+      bool glazed=pattern==19.;
+      vec2 unitSize=glazed?vec2(.30,.15):vec2(.40);
+      vec2 uv=vRegion.xy/unitSize;
+      vec2 joint=(.5-abs(fract(uv)-.5))*unitSize;
+      vec2 edge=smoothstep(vec2(.001)-bathAA*.5,vec2(.0018)+bathAA*.5,joint);
+      float body=edge.x*edge.y;
+      float shade=fract(52.982*fract(dot(floor(uv),vec2(.06711,.005837))));
+      float satin=.99+.06*(shade-.5)+.043*lift;
+      float lip=1.-smoothstep(.0012,.0055,min(joint.x,joint.y));
+      diffuseColor.rgb=mix(glazed?vec3(.41,.397,.355):vec3(.135,.119,.1),
+        diffuseColor.rgb*satin*(1.-.13*lip),body);
+      roughnessFactor=mix(.75,glazed?.235+.08*shade:.54,body);
+    }
+    if(pattern==21.)roughnessFactor=.195;
+    if(pattern==22.){
+      // A silvered glass approximation with a view-dependent window highlight.
+      vec3 r=reflect(-normalize(vViewPosition),normal);
+      float lintel=smoothstep(-.24,.75,r.y);
+      float sky=1.-smoothstep(.14,.155,abs(r.x+.28));
+      float mullion=smoothstep(.008,.015,abs(r.x+.28));
+      diffuseColor.rgb*=.42+.45*lintel;
+      totalEmissiveRadiance+=(vec3(.14,.194,.23)*(.34+lintel)+vec3(.26,.26,.23)*sky*mullion*smoothstep(-.35,.0,r.y))*(1.-.75*dusk);
+      roughnessFactor=.105;
+    }
+    if(pattern==23.)roughnessFactor=.18;
+    if(pattern==24.){totalEmissiveRadiance+=vec3(.95,.77,.53)*(.65+.37*dusk);roughnessFactor=.28;}
    `,
         );
   };
@@ -292,23 +324,12 @@ export function building(b: Batch, row: Shell, roofOnly = false) {
   }
   for (let i = 0; i < tri.length; i += 3)
     b.ids.push(start + tri[i], start + tri[i + 2], start + tri[i + 1]);
-  // Raised ridge along each long, convex roof. Concave outlines and patios
-  // retain the exact earcut surface so neighbouring dwellings never overlap.
-  if (row[5].length === 1 && xy.length === 8 && id % 5 !== 0) {
-    const x = (j: number) => xy[j * 2] * 0.01,
-      z = (j: number) => xy[j * 2 + 1] * 0.01;
-    const k = edge(row, 0, 1).w < edge(row, 1, 2).w ? 0 : 1;
-    const a = edge(row, k, k + 1),
-      c = edge(row, k + 2, (k + 3) % 4);
-    const rise = Math.min(industrial ? 2 : 1.35, Math.min(a.w, c.w) * 0.17);
+  const points = roofPoints(row);
+  if (points) {
     const at = b.pts.length / 3;
-    for (let j = 0; j < 4; j++) {
-      const n = (j + k) % 4;
-      b.point(x(n), h + 0.013, z(n), roof, x(n) / 1.82, z(n) / 1.82, industrial ? 11 : 7);
-    }
-    for (const p of [a, c])
-      b.point(p.x, h + rise + 0.02, p.z, roof, p.x / 1.82, p.z / 1.82, industrial ? 11 : 7);
-    for (const t of [0, 4, 1, 1, 4, 5, 1, 5, 2, 2, 5, 3, 3, 5, 4, 3, 4, 0]) b.ids.push(at + t);
+    for (const {x,y,z} of points)
+      b.point(x, y, z, roof, x / 1.82, z / 1.82, industrial ? 11 : 7);
+    for (const t of roofIndices) b.ids.push(at + t);
   }
 }
 export function frontage(rows: Shell[], data: Valley) {

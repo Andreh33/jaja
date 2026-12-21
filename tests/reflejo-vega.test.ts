@@ -20,6 +20,7 @@ import {
   type Valley,
 } from '../src/components/reflejo/vega/data';
 import { foundations } from '../src/components/reflejo/vega/solid';
+import { roofHeight } from '../src/components/reflejo/vega/cubiertas';
 import { frontage } from '../src/components/reflejo/vega/geometry';
 import { mapArrival } from '../src/components/reflejo/rendezvous';
 import { Surface } from '../src/components/reflejo/navigation/surface';
@@ -204,7 +205,7 @@ test('streamed walls and roofs follow their tile without duplicating fixtures or
       streets.focus(x, z);
       assert.ok(!ground.safe(inside));
       assert.ok(!ground.safe(bodyAt(a.x, a.z)));
-      assert.equal(ground.floor(inside.x, inside.z, a.h + 3), a.h);
+      assert.equal(ground.floor(inside.x, inside.z, a.h + 3), roofHeight(row, inside.x, inside.z));
       if (!k) loaded = nearby();
       assert.ok(loaded > base);
       streets.focus(x + 0.002, z + 0.002);

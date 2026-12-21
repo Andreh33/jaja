@@ -79,7 +79,8 @@ export type Piece={
  handDamage?:number;
  id:number;part:Part;box:Box3;hull:Hull;matrix:Matrix4;inverse:Matrix4;dead:boolean;seen:number;
 };
-export type Body = {x:number;y:number;z:number;vx:number;vy:number;vz:number;grounded:boolean;swimming:boolean};
+export type Body = {x:number;y:number;z:number;vx:number;vy:number;vz:number;grounded:boolean;swimming:boolean;tall?:number};
+type BodyPosition = Pick<Body,'x'|'y'|'z'|'tall'>;
 export const bodyAt=(x=0,z=9,y=0):Body=>({x,y,z,vx:0,vy:0,vz:0,grounded:true,swimming:y<sea+.02&&waterAt(x,z)});
 export function pieceAt(part:Part,id:number):Piece{
  const {x,y,z,w,h,d,rx=0,ry=0,rz=0}=part;
@@ -123,18 +124,18 @@ const solid=(o:Piece)=>!o.dead&&o.part.solid!==false;
 function contain(body:Pick<Body,'x'|'y'|'z'>,box:Box3,r=radius){
  return box.max.x>body.x-r && box.min.x<body.x+r && box.max.z>body.z-r && box.min.z<body.z+r;
 }
-export function intersects(body:Pick<Body,'x'|'y'|'z'>,box:Box3){
- return contain(body,box)&&body.y+height>box.min.y+.005 && body.y<box.max.y-.005;
+export function intersects(body:BodyPosition,box:Box3){
+ return contain(body,box)&&body.y+(body.tall??height)>box.min.y+.005 && body.y<box.max.y-.005;
 }
-export function touching(body:Pick<Body,'x'|'y'|'z'>,piece:Piece){
- return body.y+height>underside(piece,body,radius)+.005&&body.y<supportTop(piece,body.x,body.z)-.005&&planarContact(body,piece,radius);
+export function touching(body:BodyPosition,piece:Piece){
+ return body.y+(body.tall??height)>underside(piece,body,radius)+.005&&body.y<supportTop(piece,body.x,body.z)-.005&&planarContact(body,piece,radius);
 }
 export class Ground {
  readonly pieces:Piece[]=[];
  readonly broken=new Set<number>();
  readonly groups=new Map<string,Piece[]>();
  // Streamed colliders use separate damage IDs and stay out of the district light atlas.
- extension?:{paving?(x:number,z:number):number;roof(x:number,z:number,y:number):number;blocked(x:number,z:number,y:number):boolean;roofRay?(from:Vector3,dir:Vector3,limit:number):number};
+ extension?:{relativeRise?(x:number,z:number):number;paving?(x:number,z:number):number;ceiling?(x:number,z:number,y:number):number;roof(x:number,z:number,y:number):number;blocked(x:number,z:number,y:number):boolean;roofRay?(from:Vector3,dir:Vector3,limit:number):number};
  limits(x:number,z:number){
   if(!this.extension)return bounds;
   if(rural(x,z)){
@@ -280,11 +281,11 @@ export class Ground {
   if(!waterAt(x,z))return 0;
   return deck(x,z,this.opening)??sea-.66;
  }
- private base(body:Pick<Body,'x'|'y'|'z'>){
+ private base(body:BodyPosition){
   const y=this.floor(body.x,body.z,body.y);
   // A swimmer below a bridge leaf stays in the water. A packet with a low
   // leaf height must never promote the swimmer to a pedestrian on its deck.
-  if(yard(body.x,body.z)&&(body.y<sea+.02||y>body.y+height+.18))return sea-.66;
+  if(yard(body.x,body.z)&&(body.y<sea+.02||y>body.y+(body.tall??height)+.18))return sea-.66;
   return y;
  }
  private paving(x:number,z:number,y:number){
@@ -406,7 +407,7 @@ export class Ground {
    const d=p.applyMatrix4(o.matrix).distanceTo(origin);
    if(d<length){length=d; item=o}
   }
-  if(mode!=='repair'&&mode!=='grab'&&!table&&origin.x>350&&Math.abs(dir.y)>.0001&&this.extension?.roofRay){
+  if(mode!=='repair'&&mode!=='grab'&&!table&&origin.x>350&&this.extension?.roofRay){
    const roof=this.extension.roofRay(origin,dir,length);
    if(roof<length){length=roof;item=undefined}
   }
@@ -435,9 +436,17 @@ export class Ground {
   for(const m of batch){if(ids.size>228)break;add(m)}
   return Array.from(ids);
  }
- safe(body:Pick<Body,'x'|'y'|'z'>,groundOnly=false){
+ // Streamed houses may have a ceiling that isn't backed by a solid
+ // Part. Check the proposed head height before allowing a step or jump.
+ private ceiling(body:BodyPosition,head:number){
+  return body.x>350&&body.y>=0&&(head>=2||body.tall!==undefined)
+   ? this.extension?.ceiling?.(body.x,body.z,body.y)??Infinity : Infinity;
+ }
+ safe(body:BodyPosition,groundOnly=false){
   if(body.x>350&&this.extension?.blocked(body.x,body.z,body.y))return false;
-  if(railing(body,this.opening,radius,height))return false;
+  const tall=body.tall??height;
+  if(railing(body,this.opening,radius,tall))return false;
+  if(body.y+tall>this.ceiling(body,body.y+tall)+.005)return false;
   if(groundOnly&&body.y<this.base(body)-.01)return false;
   return !this.local(body.x,body.z,radius).some(t=>solid(t)&&touching(body,t));
  }
@@ -450,7 +459,7 @@ export class Ground {
    let adjusted=false;
    for(const o of this.local(body.x,body.z,radius)){
     if(!solid(o)||!touching(body,o)||!planarContact(body,o,radius,hit))continue;
-    if((o.part.shape==='spandrel'||o.part.roof)&&!archContact(o,body,radius,body.y+height-.005,hit))continue;
+    if((o.part.shape==='spandrel'||o.part.roof)&&!archContact(o,body,radius,body.y+(body.tall??height)-.005,hit))continue;
     if(hit.depth>.003)break;
     body.x+=hit.x*(hit.depth+.00078);
     body.z+=hit.z*(hit.depth+.00078);
@@ -485,7 +494,7 @@ export class Ground {
   Object.assign(body,bodyAt());
  }
  private step(body:Body,dt:number){
-  const px=body.x,pz=body.z,level=body.y;
+  const px=body.x,pz=body.z,level=body.y,tall=body.tall??height;
   if(!body.vx&&!body.vz)return;
   body.x=px+body.vx*dt;body.z=pz+body.vz*dt;
   const maxRise=body.grounded?.345:.001;
@@ -502,7 +511,7 @@ export class Ground {
    // already beneath it can still follow the outflow away from the beam.
    if(body.swimming&&yard(x,z)&&Math.abs(px)>=railX+railHalf+radius&&Math.abs(body.x)<railX+railHalf+radius){
     const roof=deck(Math.sign(px)*railX,z,this.opening);
-    if(roof!==null&&roof<body.y+height+.29){
+    if(roof!==null&&roof<body.y+tall+.29){
      body.x=Math.sign(px)*(railX+railHalf+radius);
      body.vx=0;
      continue;
@@ -533,18 +542,22 @@ export class Ground {
      continue;
     }
    }
+   // Entering a higher gable from the side can put the feet below the
+   // rendered pitch while the torso crosses the slab. Reject that substep
+   // before gravity can take the walker into the neighbouring house.
+   if(x>350&&level>1.55&&level+tall>this.ceiling(body,level+tall)+.005)break;
    const floor=this.base(body);
    if(this.opening>.44&&floor>level+.001&&yard(x,z)&&!body.swimming)break;
    let rise=floor,obstacle:Piece|undefined,deepest=0;
    let nx=0,nz=0;
-   if(railing(body,this.opening,radius,height,hit)){
+   if(railing(body,this.opening,radius,tall,hit)){
     nx=hit.x;nz=hit.z;deepest=hit.depth;
    }
    const nearby=this.local(x,z,radius);
    for(const t of nearby){
-    if(!solid(t)||t.box.min.y>=level+height-.005||t.box.max.y<=level+.005)continue;
+    if(!solid(t)||t.box.min.y>=level+tall-.005||t.box.max.y<=level+.005)continue;
     if(!planarContact(body,t,radius,hit))continue;
-    if((t.part.shape==='spandrel'||t.part.roof)&&!archContact(t,body,radius,level+height-.005,hit))continue;
+    if((t.part.shape==='spandrel'||t.part.roof)&&!archContact(t,body,radius,level+tall-.005,hit))continue;
     const top=supportTop(t,x,z);
     if(top<=level+.005)continue;
     if(top<=level+maxRise||(body.swimming&&top<=.15)){
@@ -558,7 +571,7 @@ export class Ground {
     if(rise<=level+.001)return;
     if(rise>level+maxRise&&!(body.swimming&&rise<=.15))break;
     body.y=rise;
-    if(!nearby.some(t=>solid(t)&&touching(body,t))){
+    if(rise+tall<=this.ceiling(body,rise+tall)+.005&&!nearby.some(t=>solid(t)&&touching(body,t))){
      return;
     }
     // A low ceiling above a step must stop the ascent at the riser.
@@ -605,11 +618,15 @@ export class Ground {
   }
   const base=this.base(body);
   body.vy=Math.max(-29,body.vy-(flying?0:21)*dt);
-  const overhead=deck(body.x,body.z,this.opening);
-  if(overhead!==null&&body.y+height<=overhead+.016&&body.vy>0){
-   body.vy=Math.min(body.vy,Math.max(0,(overhead-.23-height-body.y)/dt));
+  const tall=body.tall??height,overhead=deck(body.x,body.z,this.opening);
+  if(overhead!==null&&body.y+tall<=overhead+.016&&body.vy>0){
+   body.vy=Math.min(body.vy,Math.max(0,(overhead-.23-tall-body.y)/dt));
   }
   let y=body.y+body.vy*dt;
+  if(body.vy>0){
+   const cap=this.ceiling(body,y+tall);
+   if(cap>=body.y+tall-.005&&y+tall>cap){body.vy=0;y=cap-tall}
+  }
   let floor=base;
   // A leap over the handrail may land on it. Do not let a dropping
   // character pass down through it and appear on the other side.
@@ -626,7 +643,7 @@ export class Ground {
    if(top<=body.y+.005)floor=Math.max(floor,top);
    if(body.vy>0){
     const ceiling=underside(t,body,radius);
-    if(ceiling>=body.y+height-.005&&y+height>ceiling){body.vy=0;y=ceiling-height}
+    if(ceiling>=body.y+tall-.005&&y+tall>ceiling){body.vy=0;y=ceiling-tall}
    }
   }
   // Descending a kerb is still a grounded stride, not a short jump.

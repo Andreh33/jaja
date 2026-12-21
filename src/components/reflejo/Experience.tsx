@@ -8,6 +8,7 @@ import type {CarEdit} from './controls';
 import {Wrench,Save,FolderOpen} from 'lucide-react';
 import MiniMap from './MiniMap';
 import {BattleHud} from './war/BattleHud';
+import {combatPosture} from './posture';
 import {powers} from './powers/catalog';
 import {CarFront,Crosshair,Zap} from 'lucide-react';
 import {useCallback,useEffect,useRef,useState} from 'react';
@@ -331,6 +332,7 @@ export default function Experience(){
  const exit=<a onClick={landscape.release} className={css.exit} href={link}><ArrowLeft size={17}/> Distrito Latech</a>;
  const go=()=>panel('play');
  const war=frame?.war;
+ const posture=war?combatPosture(frame!.pose.action):'standing';
  const perk=frame?.perk;
  const ability=perk?.id?powers[perk.id]:undefined;
  const host=!inRoom||members.some(p=>p.id===connected.playerId&&p.seat===connected.squad().host);
@@ -390,7 +392,7 @@ export default function Experience(){
    </div>
   </div>}
   {frame&&!(frame.pose.x>350&&frame.pose.y< -2.5)&&<MiniMap frame={frame} places={places} open={()=>panel('map')}/>}
-  {war&&<BattleHud war={war} lobby={()=>panel('social')} replay={startWar} leave={stopWar} touch={touch} busy={busy}/>}
+  {war&&<BattleHud war={war} posture={posture} lobby={()=>panel('social')} replay={startWar} leave={stopWar} touch={touch} busy={busy}/>}
   {inRoom&&!frame?.court&&!war?.dead&&frame?.signals?.filter(mark=>!war?.bonus||mark.y>39||Math.abs(mark.x-50)>20).map(mark=><span key={mark.id} className={css.companion} style={{left:mark.x+'%',top:mark.y+'%'}} data-side={mark.side}>
     <i style={{backgroundColor:glazes[mark.colour]?.color}}/>0{mark.seat+1}<small>{mark.distance} m</small>
    </span>)}
@@ -428,7 +430,7 @@ export default function Experience(){
     {!touch&&<span>W S · Gas y reversa　A D · Giro　Espacio · Freno　V · Cámara　F · Luces　Q · Claxon　E · Salir</span>}
   </div>}
   <div aria-hidden hidden={!!frame?.driving||!!war||frame?.inspecting||!!frame?.crane} className={css.reticle} data-hold={frame?.carrying}><svg viewBox="0 0 40 40"><circle r="16" cx="20" cy="20" pathLength={100} strokeDasharray={Math.max(0,frame?.charge??0)*100+' 100'} /></svg></div>
-  {touch&&!rotate&&!war?.dead&&<Touch tennis={!!frame?.court} driving={frame?.driving} war={war} key={landscape.forced?'side':'native'} api={api} crane={frame?.crane} holding={frame?.carrying??false} flight={!!((frame?.pose.action??0)&128)} tip={hint&&!event}/>}
+  {touch&&!rotate&&!war?.dead&&<Touch tennis={!!frame?.court} driving={frame?.driving} war={war} posture={posture} key={landscape.forced?'side':'native'} api={api} crane={frame?.crane} holding={frame?.carrying??false} flight={!!((frame?.pose.action??0)&128)} tip={hint&&!event}/>}
   {frame?.crane&&!touch&&!event&&<div className={css.guide}>
    <span><kbd>A D</kbd> Girar</span><span><kbd>W S</kbd> Cable</span>
    <span><kbd>F</kbd> {frame.crane.hold?'Soltar':'Imán'}</span>

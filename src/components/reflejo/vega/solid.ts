@@ -1,8 +1,11 @@
 import { murosMontijo } from './montijo-suelo';
 import { plazaLift, murosPuebla } from './puebla-suelo';
+import { streetPaving } from './aceras';
 import { bridgeSolids } from './cauces';
 import { landmarks, entry as doorway, walls, portals, containsShop, shopFixtures, exposed } from './access';
 import { muebles } from './hogar';
+import { floorY, soffitDepth } from './hogar-pisos';
+import { roofHeight, roofDistance } from './cubiertas';
 import { plazaBarbano } from './barbano';
 import { civicFixtures, civicFront, civicInterior } from './barbano-civic';
 import { breakable, type Plan, type Failure } from './fracture';
@@ -27,7 +30,8 @@ export function foundations(data: Valley, ground: Ground) {
   const masonry: Part[] = [wall(286, 80.8, 129, 0.22, 1.14, 0), wall(286, 93.2, 129, 0.22, 1.14, 0)];
   const [mx, mz] = data.plazas[0].at,
     [px, pz] = data.plazas[1].at;
-  const paving = plazaPaving(data);
+  const square = plazaPaving(data);
+  const street = streetPaving(data);
   masonry.push(...murosMontijo(mx, mz), ...murosPuebla(px, pz));
   for (const plaza of [...data.plazas, marketPlot, plazaBarbano]) {
     const lift = plaza === data.plazas[1] ? plazaLift : 0;
@@ -44,7 +48,7 @@ export function foundations(data: Valley, ground: Ground) {
   const shops = portals(data);
   const clear = ground.fixtures(masonry);
   const loaded = new Map<number, () => void>();
-  type Box = { minX: number; maxX: number; minZ: number; maxZ: number; row: Shell };
+  type Box = { furnished: boolean; minX: number; maxX: number; minZ: number; maxZ: number; row: Shell };
   const buckets = new Map<number, Box[]>();
   type Wound = { plan: Plan; state: Failure };
   const ruined = new Map<number, Wound>();
@@ -68,6 +72,27 @@ export function foundations(data: Valley, ground: Ground) {
       }
     return rows;
   }
+  // Use the same footprint and holes as the floor mesh. Do not lift an
+  // adjacent pavement, a shop with its own floor, or a cleared site.
+  function homeAt(x: number, z: number) {
+    const found = buckets.get(sector(field(x), field(z)));
+    if (!found) return;
+    for (const e of found) {
+      if (!e.furnished || x < e.minX || x > e.maxX || z < e.minZ || z > e.maxZ) continue;
+      if (inside(e.row, x, z)) return e.row;
+    }
+  }
+  function paving(x: number, z: number) {
+    const plaza = square(x, z);
+    if (plaza > floorY) return plaza;
+    const row = homeAt(x, z);
+    if (row) {
+      const wound = ruined.get(row[4]);
+      if (!wound || wound.state.gone.size < wound.plan.cells.length) return floorY;
+    }
+    if (row || plaza || shops.some((p) => containsShop(p, x, z))) return plaza;
+    return street(x, z);
+  }
   function covering(x: number, z: number, solid = false) {
     if (solid && shops.some((p) => containsShop(p, x, z))) return 0;
     const found = buckets.get(sector(field(x), field(z)));
@@ -78,7 +103,8 @@ export function foundations(data: Valley, ground: Ground) {
       const wound = ruined.get(entry.row[4]);
       if (wound && (solid || wound.state.roof)) continue;
       if (solid && (doorway(entry.row) || civicInterior(entry.row[4], x, z))) continue;
-      if (inside(entry.row, x, z)) h = Math.max(h, entry.row[0] * 0.01);
+      if (inside(entry.row, x, z))
+        h = Math.max(h, solid ? entry.row[0] * 0.01 : roofHeight(entry.row, x, z));
     }
     return h;
   }
@@ -172,7 +198,7 @@ export function foundations(data: Valley, ground: Ground) {
         rebuild.delete(row[4]);
         removeParts?.();
       });
-      const box = { minX, maxX, minZ, maxZ, row };
+      const box = { minX, maxX, minZ, maxZ, row, furnished: editable && !!doorway(row) };
       for (let i = field(minX); i <= field(maxX); i++)
         for (let j = field(minZ); j <= field(maxZ); j++) {
           const key = sector(i, j),
@@ -219,31 +245,44 @@ export function foundations(data: Valley, ground: Ground) {
       if (insideHall(x, z, y)) return false;
       return covering(x, z, true) > y + 0.006;
     },
+    ceiling(x, z, y) {
+      const row = homeAt(x, z);
+      if (!row || ruined.get(row[4])?.state.roof) return Infinity;
+      const h = row[0] * 0.01;
+      if (y >= h - 0.18 && y >= roofHeight(row, x, z) - 0.18) return Infinity;
+      return h - soffitDepth;
+    },
     roofRay(from, dir, limit) {
-      if (from.y < -0.5 || (dir.y < 0 && from.y < 1.6)) return limit;
-      const max = Math.min(limit, Math.abs((dir.y > 0 ? 75 - from.y : from.y) / dir.y));
+      if (from.y < -0.5 || (dir.y <= 0 && from.y < 1.6)) return limit;
+      const max =
+        Math.abs(dir.y) < 0.0001
+          ? limit
+          : Math.min(limit, Math.abs((dir.y > 0 ? 75 - from.y : from.y) / dir.y));
       const x = from.x + dir.x * max,
         z = from.z + dir.z * max;
+      const x0 = Math.min(from.x, x),
+        x1 = Math.max(from.x, x);
+      const z0 = Math.min(from.z, z),
+        z1 = Math.max(from.z, z);
       let nearest = limit;
-      for (let i = field(Math.min(x, from.x)); i <= field(Math.max(x, from.x)); i++)
-        for (let j = field(Math.min(z, from.z)); j <= field(Math.max(z, from.z)); j++) {
+      for (let i = field(x0); i <= field(x1); i++)
+        for (let j = field(z0); j <= field(z1); j++) {
           const entries = buckets.get(sector(i, j));
           if (!entries) continue;
           for (const e of entries) {
-            const t = (e.row[0] * 0.01 - from.y) / dir.y;
-            if (t < 0.001 || t >= nearest) continue;
-            const px = from.x + t * dir.x,
-              pz = from.z + t * dir.z;
             if (
-              px < e.minX ||
-              px > e.maxX ||
-              pz < e.minZ ||
-              pz > e.maxZ ||
+              e.maxX < x0 ||
+              e.minX > x1 ||
+              e.maxZ < z0 ||
+              e.minZ > z1 ||
               !breakable(e.row) ||
               ruined.get(e.row[4])?.state.roof
             )
               continue;
-            if (inside(e.row, px, pz)) nearest = t;
+            const h = e.row[0] * 0.01;
+            const end = from.y + nearest * dir.y;
+            if (Math.max(from.y, end) < h - soffitDepth || Math.min(from.y, end) > h + 2.03) continue;
+            nearest = roofDistance(e.row, from, dir, nearest);
           }
         }
       return nearest;

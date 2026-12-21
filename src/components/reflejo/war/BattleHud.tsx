@@ -1,8 +1,9 @@
-import {Bomb,ChevronRight,Crosshair,HeartPulse,Rocket,RotateCcw} from 'lucide-react';
+import {ArrowUp,Bomb,ChevronRight,Crosshair,HeartPulse,Rocket,RotateCcw} from 'lucide-react';
 import {kit,type BattleFrame} from './rules';
+import type {Posture} from '../posture';
 import css from '../Experience.module.css';
 const pad=(n:number)=>String(n).padStart(2,'0');
-export function BattleHud({war:w,replay,leave,lobby,touch,busy}:{lobby:()=>void;war:BattleFrame;replay:()=>void;leave:()=>void;touch:boolean;busy:boolean}){
+export function BattleHud({war:w,replay,leave,lobby,touch,busy,posture='standing'}:{lobby:()=>void;war:BattleFrame;replay:()=>void;leave:()=>void;touch:boolean;busy:boolean;posture?:Posture}){
  const item=kit[w.gun];
  if(w.dead)return <section className={css.after} aria-label="Fin de la partida">
   <small>Distrito Latech · Guerra</small>
@@ -30,12 +31,20 @@ export function BattleHud({war:w,replay,leave,lobby,touch,busy}:{lobby:()=>void;
  {w.waiting&&<div className={css.countdown}>Sincronizando con la sala…</div>}
  {w.pickup&&w.time<=0&&!w.waiting&&!w.bonus&&w.aim<.45&&<div className={css.loot}>{w.pickup}</div>}
  {w.bonus&&<div className={css.earned}>{w.bonus}</div>}
- {w.feed&&<span className={css.scoreline}><Crosshair size={13}/> {w.feed} · ×{w.chain}</span>}
+ {w.danger?<div className={css.fuse} data-close={w.danger.seconds<=1}>
+  <ArrowUp strokeWidth={3} style={{transform:'rotate('+w.danger.angle+'rad)'}}/>
+  <Bomb aria-label="Granada"/><strong>{(Math.ceil(Math.max(0,w.danger.seconds)*10)/10).toFixed(1).replace('.',',')} s</strong>
+  <small>{Math.round(w.danger.distance)} m</small>
+ </div>:w.feed&&<span className={css.scoreline}><Crosshair size={13}/> {w.feed} · ×{w.chain}</span>}
  <div className={css.gauge}>
   <section><HeartPulse/>{w.shared&&<small>Equipo</small>}<strong>{w.health}</strong><i><em style={{width:w.health+'%'}}/></i></section>
   <section><small>{item.name} · {item.optic}</small><strong>{w.side>0?'∞':pad(w.bullets)}</strong><small> / {pad(item.mag)}</small></section>
   {!touch&&<section><Bomb/><b>{w.stock}</b><kbd>G</kbd><Rocket/><b>{w.missiles}</b><kbd>Q</kbd></section>}
+  {!touch&&posture!=='standing'&&<section className={css.low}><small>{posture==='prone'?'Tumbado':'Agachado'}</small><kbd>Espacio ↑</kbd></section>}
  </div>
- {!touch&&w.last<14&&<div className={css.combatHelp}>Clic para disparar · Derecho para apuntar · M tiendas · 1–4 armas · R recarga · G granada · Q misil · T repara</div>}
+ {!touch&&w.last<14&&<div className={css.combatHelp}>
+  <span>Clic para disparar · Derecho para apuntar · M tiendas · 1–4 armas · R recarga · G granada · Q misil · T repara</span>
+  <span>Ctrl izquierdo para agacharte · Doble toque para tumbarte · Espacio para incorporarte o saltar</span>
+ </div>}
  </div>;
 }

@@ -39,6 +39,12 @@ const sites = new WeakMap<Valley, Shop[]>();
 const cuts = new WeakMap<Shell, Map<number, Cut>>();
 type Entry = { face: number; x: number; z: number; yaw: number; half: number };
 const entries = new WeakMap<Shell, Entry | null>();
+// The neighbouring cadastral wall blocks the central threshold in these
+// three lots. Only shift the cut and street trim, leaving the seeded room
+// layout, stair position and persistent structural addresses unchanged.
+export function thresholdOffset(id?: number) {
+  return id === 17237 || id === 7033 ? -1 : id === 11426 ? 0.61 : 0;
+}
 export function entry(row: Shell): Entry | undefined {
   if (entries.has(row)) return entries.get(row) ?? undefined;
   let door: Entry | undefined,
@@ -135,7 +141,8 @@ export function portals(data: Valley) {
     if (!door) continue;
     let set = cuts.get(row);
     if (!set) cuts.set(row, (set = new Map()));
-    set.set(door.face, [-door.half, door.half, 2.29]);
+    const shift = thresholdOffset(row[4]);
+    set.set(door.face, [shift - door.half, shift + door.half, 2.29]);
   }
   sites.set(data, shops);
   return shops;
