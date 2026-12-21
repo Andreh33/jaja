@@ -20,7 +20,7 @@ export function tape(seed:number){
 const duration:Record<Cue,number>={
  collapse:3.58,fracture:.78,timber:.51,shatter:1.04,alloy:1.03,leaves:.42,impact:.28,
  burst:1.63,rifle:.495,shotgun:.724,sniper:.994,clip:.247,rocket:1.07,
- strike:2.16,train:3.34,horn:.46,brake:.612,splash:.55,vault:.38,door:.69,passCar:2.06,passBus:2.54
+ strike:2.16,train:3.34,horn:.46,brake:2.27,splash:.55,vault:.38,door:.69,passCar:2.06,passBus:2.54
 };
 
 // The front and rear tyres pass the listener at different times. Model
@@ -215,8 +215,15 @@ export function foley(kind:Cue,variation=0){
     }
    }break;
   case 'brake':
-   grit(0,680,8924,.8,.25,.029);
-   for(const f of [1472,1910,2590])drop(.021,f,f*.617,.089,.211);
+   // Reservoir valve and the smaller, delayed discharge from the rear axle.
+   for(const [t,g] of [[0,1],[1.218,.55]]){
+    grit(t,210,2140,.7*g,.036,.004);
+    ring(t+.002,263,.137*g,.054);ring(t+.008,670,.068*g,.043);
+    grit(t+.01,1730,10600,1.3*g,.219,.039);
+    grit(t+.024,403,4920,.93*g,.306,.054);
+    grit(t+.088,166,2081,.44*g,.31,.095);
+    drop(t+.015,2460,1650,.018*g,.143);
+   }
    break;
   case 'train':
    grit(0,29,181,4.4,.86,1.27);grit(.051,199,2301,.49,.61,1.46);

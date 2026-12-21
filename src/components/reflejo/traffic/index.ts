@@ -1,6 +1,7 @@
 import * as T from 'three';
 import type { Ground, Body, Piece } from '../ground';
 import type { VehiclePose, Player } from '../network/types';
+import type {TrafficSound} from '../road-audio';
 import type { instrument } from '../sound';
 import { trafficSize } from '../vehicles/traffic-physics';
 import { fleet } from '../transit';
@@ -19,7 +20,7 @@ export function roadTraffic(
   scene: T.Scene,
   ground: Ground,
   mobile: boolean,
-  sound: Pick<ReturnType<typeof instrument>, 'emit'>,
+  sound: Pick<ReturnType<typeof instrument>, 'emit'> & TrafficSound,
   probe?: T.CubeTexture,
 ) {
   const busView = fleet(mobile);
@@ -179,15 +180,16 @@ export function roadTraffic(
       sync(u, 0, 0);
       const dx = body.x - x,
         dz = body.z - z;
+      if(playing&&dx*dx+dz*dz<44**2)sound.road?.(piece.id,p,p.speed,bus);
       const near = dx * dx + dz * dz < 19 ** 2 && abs(body.y - p.y) < 6;
       const passing =
         near && p.speed > 3 && dx * sin(yaw) + dz * cos(yaw) < 8 && dx * sin(yaw) + dz * cos(yaw) > -8;
       if (near && playing && !jump) {
         if (bus && u.open !== state.door > 0) {
-          if (state.door > 0) sound.emit('brake', p, 0.17, 0.72);
+          if (!sound.road && state.door > 0) sound.emit('brake',p,.51,.98);
           sound.emit('door', p, 0.26, state.door > 0 ? 0.76 : 0.95);
         }
-        if (!u.heard && passing) sound.emit(bus ? 'passBus' : 'passCar', p, 0.22, bus ? 0.96 : 1.04);
+        if (!u.heard && passing) sound.emit(bus ? 'passBus' : 'passCar', p, bus ? .084 : .15, bus ? 0.96 : 1.04);
       }
       if (!near) u.heard = false;
       else if (passing) u.heard = true;

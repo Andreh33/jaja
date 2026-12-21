@@ -1,6 +1,7 @@
 import { railCountdown, railPlatform, regional, nextService } from './rail-service';
 import type { instrument } from '../sound';
-type ValleyAudio = Pick<ReturnType<typeof instrument>, 'emit'>;
+import type {TrafficSound} from '../road-audio';
+type ValleyAudio = TrafficSound & Pick<ReturnType<typeof instrument>, 'emit'>;
 import { contours } from './contours';
 import { dwellings } from './dwellings';
 import { avenidas } from './avenidas';
@@ -70,7 +71,7 @@ function district(
   sound?: ValleyAudio,
 ) {
   const fixtures = foundations(data, ground);
-  const cars = rush(scene, ground, data, mobile);
+  const cars = rush(scene, ground, data, mobile, sound);
   const props = furniture(scene, ground, data, mobile);
   const pavingMaps = paving();
   const clock = { value: 0 };

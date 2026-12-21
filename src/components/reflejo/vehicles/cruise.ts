@@ -267,7 +267,7 @@ export function cruise({ground,blocks,body,sound,notify,room,active,changed,scen
   mine.timer=max(0,mine.timer-dt);
   room()?.drive(p);
   apply(mine,physics.pitch,physics.roll,true,door(mine));
-  if(playing&&p.damage!==1&&repair===0)sound.motor({rpm:motorSpeed(p.speed,gas).rpm,speed:p.speed,gas,slip,car:kind==='kuga'?1:kind==='occasion'?2:0});
+  if(playing&&p.damage!==1&&repair===0)sound.motor({bus:mine.bus,exterior,rpm:motorSpeed(p.speed,gas).rpm,speed:p.speed,gas,slip,car:kind==='kuga'?1:kind==='occasion'?2:0});
   else sound.motor();
   if(settle>0)settle-=dt;
   else if(abs(p.speed)>1){

@@ -1,3 +1,4 @@
+import type {TrafficSound} from '../road-audio';
 import * as T from 'three';
 import { commutersCars } from '../traffic/cars';
 import { fleet } from '../transit';
@@ -117,7 +118,7 @@ function ahead(u: Unit, ground: Ground, seconds: number) {
 
 // Visual commuters are independent of the finite set of persistent,
 // network-owned vehicles. Only nearby timetables are evaluated per frame.
-export function rush(scene: T.Scene, ground: Ground, data: Valley, mobile: boolean) {
+export function rush(scene: T.Scene, ground: Ground, data: Valley, mobile: boolean, sound?:TrafficSound) {
   let cars: ReturnType<typeof commutersCars> | undefined;
   let coaches: ReturnType<typeof fleet> | undefined;
   const root = new T.Group();
@@ -292,6 +293,7 @@ export function rush(scene: T.Scene, ground: Ground, data: Valley, mobile: boole
       u.c = cos(p.yaw);
       group.position.set(p.x, Math.max(0.026, ground.surfaceHeight(p.x, p.z, 0)), p.z);
       group.rotation.y = p.yaw;
+      if((p.x-x)**2+(p.z-z)**2<44**2)sound?.road?.(commuterBase+trip.id,group.position,p.speed*u.pace,trip.bus);
       const braking = u.pace < 0.94 || p.speed < velocity - 0.002 || p.speed < 2.1;
       if (trip.bus)
         coaches!.motion(index, u.spin / 0.46, 0, -p.steer * 0.7, braking, dusk, p.speed * u.pace, damage);

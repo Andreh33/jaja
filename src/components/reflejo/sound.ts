@@ -118,6 +118,9 @@ export function instrument(ground:Ground){
   update(at:Point,dir:Point,time:number,wet:number,dusk:number,ride:boolean,flight:number){
    if(active&&!muted)orchestra?.update(at,dir,time,wet,dusk,ride,flight);
   },
+  road(id:number,p:Point,speed:number,bus:boolean){
+   if(active&&!muted&&!paused)orchestra?.road(id,p,speed,bus);
+  },
   motor(note?:MotorNote){
    if(!orchestra||!context||!active||muted)return;
    if(!note&&!driving)return;
