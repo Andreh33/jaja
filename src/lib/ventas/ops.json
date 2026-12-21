@@ -1,0 +1,150 @@
+{
+  "id": "ops",
+  "title": "Gestión a medida",
+  "client": "Taller de fabricación",
+  "place": "Vegas Bajas",
+  "lead": "¿Qué hoja llega al taller?",
+  "summary": "Sigue el cambio desde la oficina hasta el puesto de trabajo.",
+  "context": "Oficina revisa las medidas. El taller tiene otra copia en papel. El encargado tiene que autorizar el cambio.",
+  "next": "Revisar con oficina y taller dos versiones de la orden T-17 y el caso de una pieza ya empezada.",
+  "project": "panelex",
+  "proof": "Distinguir especificaciones técnicas",
+  "role": "customer-m",
+  "turns": [
+    {
+      "line": "Me dicen que hacéis programas a medida. Aquí tenemos uno desde hace ocho años y no pienso cambiarlo.",
+      "objective": "Encuentra qué conviene conservar y qué se sigue haciendo a mano.",
+      "options": [
+        {
+          "label": "¿Qué volvéis a escribir en el taller?",
+          "said": "Cuéntame la parte que aún resolvéis a mano. Cuando aceptan un pedido, ¿qué tiene que volver a escribir el taller?",
+          "answer": "Las medidas. Ayer cambiaron una en la oficina y abajo cortaron con la hoja antigua.",
+          "why": "Un encargo reciente da una prueba concreta. Antes de plantear un cambio de programa, localiza dónde se pierde la revisión.",
+          "score": 2
+        },
+        {
+          "label": "¿Cuántas personas usan el programa actual?",
+          "said": "¿Cuántas personas usan el programa y cuánto tiempo lleváis pensando en modernizarlo?",
+          "answer": "Cinco. Pero de verdad, estamos contentos con el programa.",
+          "why": "Saber quién lo usa ayuda. Empieza por lo que funciona y pide que te cuenten el último cambio de medida.",
+          "score": 1
+        },
+        {
+          "label": "Migraremos todos los datos en una semana.",
+          "said": "Para poder trabajar juntos tendréis que pasar todo al nuestro. En una semana te migro los ocho años.",
+          "answer": "Tenemos miles de pedidos y dos programas que dependen de él.",
+          "why": "No conoces formatos ni conexiones. No comprometas migración ni plazo y comprueba si basta intervenir en un solo paso.",
+          "score": 0
+        }
+      ]
+    },
+    {
+      "line": "En la pantalla de la oficina estaba todo bien. La que fallaba era la hoja que se llevó mi compañero.",
+      "objective": "Identifica los puntos de decisión y el recorrido del papel.",
+      "options": [
+        {
+          "label": "¿Quién autoriza y quién retira la hoja?",
+          "said": "Desde que cambia una medida, ¿quién tiene que aprobarla y cómo sabe tu compañero que la hoja que lleva ya no vale?",
+          "answer": "La aprueba el encargado. Si no le localizamos por teléfono, sigue con la que tiene.",
+          "why": "Aparecen dos tareas distintas. Autorizar el cambio y conseguir que la persona que trabaja use la versión correcta.",
+          "score": 2
+        },
+        {
+          "label": "¿Instalamos una pantalla en cada puesto?",
+          "said": "¿Os vendría bien una tableta junto al puesto con los pedidos del día ordenados por fecha?",
+          "answer": "Puede, pero a veces dejan el papel junto a la pieza y se van a otro puesto.",
+          "why": "La pantalla puede ser útil si hay un mecanismo para retirar la copia anterior. Falta conocer quién confirma el cambio.",
+          "score": 1
+        },
+        {
+          "label": "Un correo a la oficina evitará el problema.",
+          "said": "Con un aviso por correo a la oficina podremos garantizar que nadie use una medida antigua.",
+          "answer": "La oficina es precisamente quien puso la medida buena.",
+          "why": "El aviso no ha llegado a quien ejecuta la orden ni se ha confirmado su lectura. Cambia el destino de la prueba.",
+          "score": 0
+        }
+      ]
+    },
+    {
+      "line": "¿Y cómo me enseñarías eso sin conectarte al programa?",
+      "objective": "Define la demostración mínima y una excepción.",
+      "options": [
+        {
+          "label": "Usemos dos piezas ficticias.",
+          "said": "Inventamos una orden con dos piezas iguales. Tú cambias solo la segunda y yo llevo la hoja vieja. ¿Qué debería impedir que empiece con ella?",
+          "answer": "Que se marque pendiente hasta que el encargado acepte el cambio y yo confirme la nueva hoja.",
+          "why": "La prueba muestra el alcance. Una pieza cambia, la otra conserva su medida, y la revisión requiere dos acciones visibles.",
+          "score": 2
+        },
+        {
+          "label": "Miremos un catálogo técnico de referencia.",
+          "said": "Te enseño un catálogo técnico de un cliente y cómo solicita el presupuesto desde una ficha.",
+          "answer": "La ficha me sirve para enseñar el producto, pero mi problema viene después.",
+          "why": "Una ficha pública ilustra información técnica. El control de versiones del taller necesita su propia prueba.",
+          "score": 1
+        },
+        {
+          "label": "Probemos con el pedido más urgente de hoy.",
+          "said": "Probemos directamente con el pedido que más prisa os corre. Lo edito y vemos qué imprime.",
+          "answer": "Ese tiene que salir hoy. Si se altera, no tenemos margen.",
+          "why": "Haz una prueba aislada con referencias ficticias y conserva el sistema real intacto.",
+          "score": 0
+        }
+      ]
+    },
+    {
+      "line": "¿Y si ya han empezado con la segunda pieza cuando llega el cambio?",
+      "objective": "Conserva el historial y trata la excepción.",
+      "options": [
+        {
+          "label": "Abrir incidencia con ambas versiones.",
+          "said": "Entonces guardamos ambas versiones y abrimos una incidencia para el encargado. ¿Quién decide qué hacer con el trabajo que ya empezó?",
+          "answer": "El encargado y la oficina lo revisan juntos antes de autorizar un cambio.",
+          "why": "Un cambio en curso exige otra decisión. No se puede presentar el nuevo dato como si hubiera estado ahí desde el principio.",
+          "score": 2
+        },
+        {
+          "label": "Marcar en rojo la medida nueva y la hora.",
+          "said": "Pondría la última medida en rojo y la hora del cambio junto al nombre de la pieza.",
+          "answer": "¿Dónde vería el encargado lo que llevaba hecho?",
+          "why": "Señalar el cambio ayuda, pero faltan el estado anterior, una decisión y un responsable.",
+          "score": 1
+        },
+        {
+          "label": "Sustituir la medida en todas las hojas.",
+          "said": "Sustituiría la medida en todos los documentos. Así nadie se confunde con dos versiones del pedido.",
+          "answer": "¿Cómo compruebo después qué autorización tenía mi compañero?",
+          "why": "Ocultar la versión anterior impide explicar lo ocurrido. Conserva la trazabilidad y escala la incidencia.",
+          "score": 0
+        }
+      ]
+    },
+    {
+      "line": "Si funciona, ¿podré conservar mi programa y dar permisos distintos a cada uno?",
+      "objective": "Concreta la validación técnica sin pedir credenciales.",
+      "options": [
+        {
+          "label": "¿Probamos dos versiones con el equipo?",
+          "said": "Es la primera opción que revisaremos. ¿El jueves a las cuatro y media, veinte minutos con oficina y taller? Llevo las dos versiones. ¿Tenéis el nombre del programa y el contacto técnico?",
+          "answer": "Perfecto. Lo aviso ahora y busco la versión que tenemos instalada.",
+          "why": "La cita sirve para validar permisos, intercambio de datos y casos sin conexión. El programa actual se conserva como preferencia, sujeto a revisión.",
+          "score": 2
+        },
+        {
+          "label": "Hablo con el proveedor y luego vemos fecha.",
+          "said": "Me quedo los datos del proveedor y cuando me conteste vemos un día para revisar el sistema.",
+          "answer": "De acuerdo. ¿Qué le tengo que preguntar yo?",
+          "why": "Evita dejarle la investigación al cliente. Acordad responsables y una revisión con quienes usan las hojas.",
+          "score": 1
+        },
+        {
+          "label": "Necesitaré la base entera y vuestras claves.",
+          "said": "Sí, damos permisos desde el primer día. Pásame una copia de vuestra base completa y las contraseñas de todos.",
+          "answer": "Ahí están las ventas y los datos de nuestros clientes.",
+          "why": "Los permisos dependen del sistema y del alcance. Para esta reunión bastan datos inventados, la versión y documentación técnica.",
+          "score": 0
+        }
+      ]
+    }
+  ]
+}

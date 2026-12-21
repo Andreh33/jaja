@@ -342,6 +342,23 @@
 .caption a:hover {
   color: white;
 }
+.caption .openDemo {
+  margin-top: 12px;
+  border: 1px solid #80ebfc75;
+  background: #102c3b;
+  border-radius: 999px;
+  padding: 8px 19px;
+  font-size: 15px;
+  gap: 9px;
+  transition: background 0.25s, border-color 0.25s;
+}
+.caption .openDemo:hover {
+  border-color: var(--signal);
+  background: #174259;
+}
+.caption .openError {
+  color: var(--error);
+}
 @media (min-width: 1050px) {
   .broadcast[data-depth='true'] .caption p {
     font-size: 18px;

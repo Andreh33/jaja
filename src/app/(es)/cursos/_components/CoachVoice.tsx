@@ -2,6 +2,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { CirclePause, MessageCircle, Play, RotateCcw, Volume2, Timer, CircleCheck } from 'lucide-react';
 import type { WORKSHOPS } from '@/lib/curso-workshop';
+import { CALL_CONTEXT } from '@/lib/curso-guidance';
 import css from '../classroom.module.css';
 import styles from '../lesson.module.css';
 import voice from './voice.module.css';
@@ -32,6 +33,7 @@ export function useVoice(prefix: string) {
       player.pause();
     }
     setActive(null);
+    setFailed(false);
   }
   function speak(index: number, done?: () => void) {
     stop();
@@ -43,7 +45,6 @@ export function useVoice(prefix: string) {
     )) {
       if (element !== player && !element.paused) element.pause();
     }
-    setFailed(false);
     setActive(index);
     player.src = '/api/cursos/material/' + prefix + index + '.mp3';
     player.onended = () => {
@@ -51,9 +52,9 @@ export function useVoice(prefix: string) {
       setActive(null);
       done?.();
     };
-    void player.play().catch(() => {
+    void player.play().catch((error: unknown) => {
       if (sequence.current !== id) return;
-      setFailed(true);
+      if (!(error instanceof DOMException && error.name === 'AbortError')) setFailed(true);
       setActive(null);
     });
   }
@@ -66,6 +67,10 @@ export function useVoice(prefix: string) {
       <audio
         ref={ref}
         preload="none"
+        onError={() => {
+          stop();
+          setFailed(true);
+        }}
         onPause={(event) => {
           if (event.currentTarget.paused && !event.currentTarget.ended) setActive(null);
         }}
@@ -80,7 +85,8 @@ export function useVoice(prefix: string) {
   return { active, failed, speak, stop, toggle, audio };
 }
 
-function Rehearse({ cue }: { cue: string }) {
+function Rehearse({ workshop }: { workshop: (typeof WORKSHOPS)[number] }) {
+  const { prompt, summary, criteria } = workshop;
   const [end, setEnd] = useState<number | null>(null);
   const [remaining, setRemaining] = useState(30);
   const [check, setCheck] = useState<number[]>([]);
@@ -96,10 +102,15 @@ function Rehearse({ cue }: { cue: string }) {
   }, [end]);
   const active = end !== null && remaining > 0;
   const finish = end !== null && !remaining;
+  function compare() {
+    setEnd(0);
+    setRemaining(0);
+  }
   return (
     <div className={voice.timer}>
       <h3>Tu turno en 30 segundos</h3>
-      <p>Resume lo acordado en voz alta. El cronómetro es opcional. Esta página no utiliza el micrófono.</p>
+      <p>{prompt}</p>
+      <p>Practica en voz alta a tu ritmo o con el cronómetro. El ejercicio no usa el micrófono.</p>
       <div className={voice.clock}>
         <span>{'0:' + String(remaining).padStart(2, '0')}</span>
         <progress value={30 - remaining} max={30} aria-label="Tiempo de ensayo" />
@@ -107,11 +118,7 @@ function Rehearse({ cue }: { cue: string }) {
           type="button"
           className={css.textLink}
           onClick={() => {
-            if (active) {
-              setEnd(0);
-              setRemaining(0);
-              return;
-            }
+            if (active) return compare();
             setRemaining(30);
             setEnd(Date.now() + 30000);
             setCheck([]);
@@ -120,15 +127,16 @@ function Rehearse({ cue }: { cue: string }) {
           {active ? 'Terminar' : finish ? 'Repetir' : 'Empezar'} <Timer size={15} />
         </button>
       </div>
+      {!active && !finish && (
+        <button type="button" className={css.textLink} onClick={compare}>
+          Comparar sin cronómetro
+        </button>
+      )}
       {finish && (
         <div className={voice.test}>
           <strong role="status">Compara tu respuesta</strong>
-          <p>«{cue}»</p>
-          {[
-            'He dicho qué necesita el cliente.',
-            'He explicado qué queda por comprobar.',
-            'He propuesto cómo continuar.',
-          ].map((line, i) => (
+          <p>«{summary}»</p>
+          {criteria.map((line, i) => (
             <button
               type="button"
               key={line}
@@ -138,8 +146,10 @@ function Rehearse({ cue }: { cue: string }) {
               <CircleCheck size={16} /> {line}
             </button>
           ))}
-          <small>
-            {check.length === 3 ? 'Has cubierto los tres puntos.' : check.length + ' de 3 puntos cubiertos.'}
+          <small role="status">
+            {check.length === criteria.length
+              ? 'Has cubierto los tres puntos. Prueba a decirlo otra vez sin mirar.'
+              : check.length + ' de ' + criteria.length + ' puntos cubiertos.'}
           </small>
         </div>
       )}
@@ -151,12 +161,10 @@ export default function CoachVoice({
   workshop,
   order,
   available,
-  cue,
 }: {
   workshop: (typeof WORKSHOPS)[number];
   order: number;
   available: boolean;
-  cue: string;
 }) {
   const [line, setLine] = useState(0);
   const sound = useVoice('modulo-' + order + '-turno-');
@@ -181,6 +189,7 @@ export default function CoachVoice({
       <div>
         <p className={css.indexLine}>Conversación simulada</p>
         <h2>{workshop.heading}</h2>
+        {order === 1 && <p>{CALL_CONTEXT}</p>}
         <p>
           Avanza turno a turno. Cuando responda el cliente, piensa qué dirías antes de descubrir la siguiente
           intervención.
@@ -245,7 +254,7 @@ export default function CoachVoice({
             </>
           )}
         </button>
-        {line === all.length - 1 && <Rehearse cue={cue} />}
+        {line === all.length - 1 && <Rehearse workshop={workshop} />}
       </div>
     </section>
   );

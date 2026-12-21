@@ -6,9 +6,12 @@ export type Scene = {
   task: string;
   options: { text: string; oi: number }[];
 };
-type Option = { text: string; points: number; explanation: string; critical?: boolean };
+type Mark = { text: string; points: number; explanation: string; critical?: boolean };
+type Option = Mark & { previous?: Partial<Mark> };
 type Decision = Omit<Scene, 'options'> & { options: Option[] };
 export const MIN_PRACTICAL = 8;
+export const PRACTICAL_RUBRIC = 2;
+export type PracticalTicket = { caseId: string; rubric?: number };
 
 /** Scores and coaching stay on the server. Persist the review as a snapshot. */
 export const DECISIONS: Decision[] = [
@@ -54,10 +57,15 @@ export const DECISIONS: Decision[] = [
           'La referencia es útil. Falta practicar la selección de dos pisos y comprobar qué recibe el agente.',
       },
       {
-        text: 'Uso el comparador de coches como si fuera el producto inmobiliario terminado y dejo la ficha del agente para después.',
+        text: 'Recorro el comparador de coches completo y dejo para otra reunión la adaptación a los pisos y la ficha del agente.',
+        previous: {
+          text: 'Uso el comparador de coches como si fuera el producto inmobiliario terminado y dejo la ficha del agente para después.',
+          explanation:
+            'La comparación sirve como referencia. Es importante diferenciar el trabajo publicado y la adaptación que se propone.',
+        },
         points: 0,
         explanation:
-          'La comparación sirve como referencia. Es importante diferenciar el trabajo publicado y la adaptación que se propone.',
+          'El ejemplo de coches puede abrir la reunión. Marta necesita probar la comparación de dos pisos y comprobar qué recibe el agente.',
       },
       {
         text: 'Comparo dos pisos ficticios por superficie y exterior. Simulo las dos referencias en la ficha del agente.',
@@ -75,7 +83,8 @@ export const DECISIONS: Decision[] = [
     task: 'Marca el alcance que entregarías al equipo técnico.',
     options: [
       {
-        text: 'Revisar muestra ficticia con estados, acceso al CRM, reparto por zona, excepciones y frecuencia de actualización.',
+        text: 'Revisar fichas ficticias, permisos del CRM, estados, reparto por zona, excepciones y frecuencia de actualización.',
+        previous: { text: 'Revisar muestra ficticia con estados, acceso al CRM, reparto por zona, excepciones y frecuencia de actualización.' },
         points: 2,
         explanation:
           'El equipo puede comprobar acceso, consistencia de las referencias y qué ocurre si la oficina o el estado no está disponible.',
@@ -131,10 +140,15 @@ export const DECISIONS: Decision[] = [
     task: 'Te releva tu compañera Ana. Elige la nota que le permitirá continuar.',
     options: [
       {
-        text: 'Marta valora comparar 600 viviendas y repartir las consultas entre dos oficinas. Pendiente del CRM. Llamar el jueves a las diez para concretar demostración.',
+        text: 'Marta quiere comparar dos pisos de un catálogo de 600 y repartir consultas entre dos oficinas. Llamarla el jueves a las diez para concretar la demostración.',
+        previous: {
+          text: 'Marta valora comparar 600 viviendas y repartir las consultas entre dos oficinas. Pendiente del CRM. Llamar el jueves a las diez para concretar demostración.',
+          explanation:
+            'Recoges objetivo y cita. Añade volumen, socio que decide, responsable, entrega del martes y alcance pendiente de revisión.',
+        },
         points: 1,
         explanation:
-          'Recoges objetivo y cita. Añade volumen, socio que decide, responsable, entrega del martes y alcance pendiente de revisión.',
+          'Constan la comparación, el volumen y la cita. Faltan la persona responsable, la muestra del martes, quién aprueba y qué queda por validar.',
       },
       {
         text: 'Aprobado comparador de 600 viviendas y sincronización. Pasar a desarrollo. Publicación prevista para el viernes tras la reunión.',
@@ -144,7 +158,8 @@ export const DECISIONS: Decision[] = [
           'No hay aceptación ni calendario validado. Esta nota convertiría una negociación en una orden de ejecución falsa.',
       },
       {
-        text: 'Marta valora comparar pisos. Ana revisa la muestra del martes. Jueves a las 10, definir demo para el socio. Reparto por validar.',
+        text: 'Comparar dos pisos de 600. Ana revisa muestra y proveedor el martes. Jueves 10 h, llamar a Marta para definir demo. Decide el socio. CRM y reparto por validar.',
+        previous: { text: 'Marta valora comparar pisos. Ana revisa la muestra del martes. Jueves a las 10, definir demo para el socio. Reparto por validar.' },
         points: 2,
         explanation:
           'La nota recoge el objetivo, los límites del acuerdo, el responsable, la dependencia y la próxima llamada confirmada.',
@@ -189,10 +204,15 @@ const ATELIER: Decision[] = [
     task: '¿Qué recorrido enseñarías a Irene?',
     options: [
       {
-        text: 'Elijo dos prendas, talla y turno. Simulo lo que vería la tienda antes de confirmar la prueba.',
+        text: 'Simulo dos prendas con su talla y turno. Muestro qué recibe la tienda antes de confirmar.',
+        previous: {
+          text: 'Elijo dos prendas, talla y turno. Simulo lo que vería la tienda antes de confirmar la prueba.',
+          explanation:
+            'La demo enseña al comprador y al equipo de tienda el mismo recorrido. Sigue pendiente confirmar las prendas y la cita.',
+        },
         points: 2,
         explanation:
-          'La demo enseña al comprador y al equipo de tienda el mismo recorrido. Sigue pendiente confirmar las prendas y la cita.',
+          'El comparador de moda muestra una talla fija por prenda. Para enseñar un cambio de talla usa el ejemplo de tienda online. La boutique confirmaría la disponibilidad y la cita.',
       },
       {
         text: 'Comparo imágenes y filtros de JDC Gallery y enseño cómo encontrar una prenda de una talla concreta.',
@@ -216,7 +236,8 @@ const ATELIER: Decision[] = [
     task: '¿Qué llevarías a la revisión técnica?',
     options: [
       {
-        text: 'Pediría el nombre del programa y una exportación de las 90 referencias con fotos, tallas y existencias.',
+        text: 'Pediría el nombre del programa y una muestra ficticia con las columnas de fotos, tallas y existencias.',
+        previous: { text: 'Pediría el nombre del programa y una exportación de las 90 referencias con fotos, tallas y existencias.' },
         points: 1,
         explanation:
           'La muestra sirve para estudiar variantes. Aún hay que comprobar acceso, actualizaciones y qué ocurre entre la petición y la reserva real.',
@@ -228,7 +249,8 @@ const ATELIER: Decision[] = [
         explanation: 'La disponibilidad de un dato en caja no asegura un acceso automático desde la web.',
       },
       {
-        text: 'Pido códigos por talla, acceso y frecuencia de cambios. Acordaría qué hacer al agotarse una talla.',
+        text: 'Reviso códigos por talla, permisos, frecuencia de cambios y qué pasa al vender la última unidad.',
+        previous: { text: 'Pido códigos por talla, acceso y frecuencia de cambios. Acordaría qué hacer al agotarse una talla.' },
         points: 2,
         explanation:
           'La propuesta cubre la identificación exacta, el ritmo de actualización y una alternativa si se vende la última unidad.',
@@ -341,7 +363,8 @@ const MOTOR: Decision[] = [
           'La presentación mantiene el mismo problema. El vendedor sigue necesitando averiguar cuáles eran los dos coches.',
       },
       {
-        text: 'Simulo dos referencias y preferencia en la ficha del vendedor. Falta adaptar día y campa.',
+        text: 'Simulo dos referencias, día solicitado y campa en la ficha. Falta validar la asignación.',
+        previous: { text: 'Simulo dos referencias y preferencia en la ficha del vendedor. Falta adaptar día y campa.' },
         points: 2,
         explanation:
           'Has demostrado la trazabilidad del contacto y reconocido qué detalles necesitan una adaptación para las dos campas.',
@@ -362,7 +385,8 @@ const MOTOR: Decision[] = [
           'La regla de asignación necesita contemplar cambios y selecciones que afectan a ambas campas.',
       },
       {
-        text: 'Pedir un listado de matrículas, modelos y ubicaciones para preparar las dos secciones del catálogo.',
+        text: 'Pedir una muestra con referencias, modelos y ubicaciones ficticias para preparar las dos secciones del catálogo.',
+        previous: { text: 'Pedir un listado de matrículas, modelos y ubicaciones para preparar las dos secciones del catálogo.' },
         points: 1,
         explanation:
           'Una muestra ficticia ayuda a diseñar. Sigue sin definir cada cuánto cambia la ubicación ni cómo se resuelven dos campas distintas.',
@@ -497,7 +521,8 @@ const GARDEN: Decision[] = [
     task: '¿Qué preparas antes de estimar el trabajo con el archivo del proveedor?',
     options: [
       {
-        text: 'Una muestra con duplicados y años, reglas de compatibilidad y responsable de revisar excepciones.',
+        text: 'Muestra ficticia con duplicados y años, reglas de compatibilidad y responsable de excepciones.',
+        previous: { text: 'Una muestra con duplicados y años, reglas de compatibilidad y responsable de revisar excepciones.' },
         points: 2,
         explanation:
           'El equipo puede identificar qué distingue a dos códigos iguales y qué casos requieren la verificación del taller.',
@@ -539,6 +564,8 @@ const GARDEN: Decision[] = [
       {
         text: 'Las dos cuotas frente a frente. Para que las cifras encajen, incluyo las sucesivas revisiones del proveedor.',
         points: 0,
+        critical: true,
+        previous: { critical: false },
         explanation:
           'Esa carga futura tiene un coste por estimar y continuarían faltando las condiciones relativas a la creación inicial.',
       },
@@ -566,6 +593,8 @@ const GARDEN: Decision[] = [
       {
         text: 'Proyecto aceptado. Alba revisa el catálogo el martes, prepara la apertura del jueves y el viernes confirma la primera cuota.',
         points: 0,
+        critical: true,
+        previous: { critical: false },
         explanation:
           'Se ha acordado un ensayo. La decisión económica sigue abierta y tampoco se ha fijado una publicación.',
       },
@@ -595,6 +624,8 @@ const SCHOOL: Decision[] = [
       {
         text: '¿Podéis entregarme las dos carpetas para montar una galería y un tablón de admisión con el mismo acceso?',
         points: 0,
+        critical: true,
+        previous: { critical: false },
         explanation:
           'Dar por válido el mismo acceso para ambos cometidos puede exponer material de familias. Trabaja con una muestra ficticia y revisa destinatarios.',
       },
@@ -616,6 +647,8 @@ const SCHOOL: Decision[] = [
       {
         text: 'Recorro un álbum accesible por enlace y propongo ocultarlo del menú para que cada grupo use su propia dirección.',
         points: 0,
+        critical: true,
+        previous: { critical: false },
         explanation:
           'Ocultar una opción del menú no impide que otra persona abra la misma dirección. La demostración necesita probar los permisos.',
       },
@@ -671,6 +704,8 @@ const SCHOOL: Decision[] = [
       {
         text: 'Preparo la galería para el lunes y mantengo la información de admisión en la segunda entrega.',
         points: 0,
+        critical: true,
+        previous: { critical: false },
         explanation:
           'La prioridad inmediata es el calendario de admisión. La galería depende de una decisión posterior del consejo.',
       },
@@ -692,6 +727,8 @@ const SCHOOL: Decision[] = [
       {
         text: 'Hugo revisa requisitos el martes y prepara admisión y galería para publicar antes de las puertas abiertas del lunes.',
         points: 0,
+        critical: true,
+        previous: { critical: false },
         explanation:
           'Se ha acordado una prueba de admisión. El consejo aún tiene pendiente la propuesta de galería y falta validar el calendario de publicación.',
       },
@@ -746,7 +783,8 @@ const INSTALLS: Decision[] = [
     task: '¿Qué prueba preparas en el móvil para las personas que aún no tienen medidas?',
     options: [
       {
-        text: 'Elijo terraza, indico la localidad y marco «necesito ayuda para medir». Compruebo la solicitud que llega al instalador.',
+        text: 'Simulo terraza, localidad y «necesito ayuda para medir». Reviso la ficha de prueba del instalador.',
+        previous: { text: 'Elijo terraza, indico la localidad y marco «necesito ayuda para medir». Compruebo la solicitud que llega al instalador.' },
         points: 2,
         explanation:
           'Distingues los datos necesarios para repartir la consulta de los que se pueden averiguar después. El equipo conserva el contexto.',
@@ -801,10 +839,17 @@ const INSTALLS: Decision[] = [
     task: '¿Cómo explicas las cifras y los costes a gerencia?',
     options: [
       {
-        text: 'Veinte de cincuenta permiten prever el 40 % de ahorro. Sobre esa cifra presentaré una cuota única del servicio.',
+        text: 'Con veinte casos de cincuenta os garantizo un ahorro del 40 % en llamadas. Os preparo una cuota única por ese resultado.',
         points: 0,
+        critical: true,
+        previous: {
+          text: 'Veinte de cincuenta permiten prever el 40 % de ahorro. Sobre esa cifra presentaré una cuota única del servicio.',
+          explanation:
+            'Estás confundiendo la parte de las consultas sin localidad con el tiempo total de llamadas. Tampoco has validado el coste de reparto.',
+          critical: false,
+        },
         explanation:
-          'Estás confundiendo la parte de las consultas sin localidad con el tiempo total de llamadas. Tampoco has validado el coste de reparto.',
+          'El 40 % mide consultas sin localidad. Para saber si bajan las segundas llamadas hay que contarlas antes y después del piloto. El coste del reparto sigue abierto.',
       },
       {
         text: 'El 40 % carecía de localidad. Propongo medir rellamadas y separar arranque, cuotas e IVA del reparto por estimar.',
@@ -836,6 +881,8 @@ const INSTALLS: Decision[] = [
       {
         text: 'Despliegue en tres equipos. Sonia revisa las zonas el miércoles y el viernes gerencia confirma el ahorro del 40 % de llamadas.',
         points: 0,
+        critical: true,
+        previous: { critical: false },
         explanation:
           'El piloto afecta a dos localidades. Gerencia va a revisar la propuesta y el ahorro es una hipótesis pendiente de medir.',
       },
@@ -869,12 +916,25 @@ export const CASEBOOK = [
   { id: 'installs', name: 'Raúl', business: 'Sombra Sur', project: 'toldos-noa', decisions: INSTALLS },
 ];
 
-export function practicalCase(id: string | undefined) {
-  return CASEBOOK.find((c) => c.id === (id ?? 'homes'));
+// Issued before rubric 2, the signed ticket has no rubric field. A resumed
+// paper must display and grade the same options it originally issued.
+const originalCases = CASEBOOK.map((record) => ({
+  ...record,
+  decisions: record.decisions.map((decision) => ({
+    ...decision,
+    options: decision.options.map(({ previous, ...option }) => ({ ...option, ...previous })),
+  })),
+}));
+
+export function practicalCase(source: PracticalTicket | string = 'homes') {
+  const { caseId, rubric } =
+    typeof source === 'string' ? { caseId: source, rubric: PRACTICAL_RUBRIC } : source;
+  if (rubric !== undefined && rubric !== PRACTICAL_RUBRIC) return undefined;
+  return (rubric === undefined ? originalCases : CASEBOOK).find((c) => c.id === caseId);
 }
 
-export function gradePractical(answers: Selection, caseId = 'homes') {
-  const record = practicalCase(caseId);
+export function gradePractical(answers: Selection, source: PracticalTicket | string = 'homes') {
+  const record = practicalCase(source);
   if (!record || Object.keys(answers).length !== record.decisions.length) return null;
   const review: DecisionReview[] = [];
   for (const d of record.decisions) {
@@ -882,7 +942,7 @@ export function gradePractical(answers: Selection, caseId = 'homes') {
     const option = d.options[i];
     if (!Number.isInteger(i) || !option) return null;
     review.push({
-      caseId,
+      caseId: record.id,
       title: d.title,
       client: d.client,
       choice: option.text,

@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { ArrowRight, CheckCircle, RotateCcw } from 'lucide-react';
 import { FIRST_BRIEF, FOLLOW_UP } from '@/lib/curso-assignments';
+import { PRACTICE_AFTER_VIDEO } from '@/lib/curso-guidance';
 import css from '../classroom.module.css';
 import styles from './assignment.module.css';
 
@@ -22,7 +23,7 @@ export default function Assignment({ order }: { order: 0 | 1 }) {
     <section id="pizarra" className={styles.board}>
       <div>
         <p className={css.indexLine}>Pizarra del vídeo</p>
-        <h2>{order === 0 ? 'Completa el encargo' : 'Cierra el seguimiento'}</h2>
+        <h2>{PRACTICE_AFTER_VIDEO['modulo-' + order]}</h2>
         <p>
           {order === 0
             ? 'Elige una de las situaciones del vídeo. Completa los tres huecos pensando en la persona que visita la web.'

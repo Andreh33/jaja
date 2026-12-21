@@ -2,7 +2,7 @@
 import Projection from './_components/Projection';
 import { changedSession } from './_components/SessionSync';
 import type { Chapter } from '@/lib/curso-series';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ArrowRight, Play, Eye, EyeOff } from 'lucide-react';
 import { DEMO_PHONE, DEMO_NAME, SAMPLE_NAME } from '@/lib/curso-fixture';
@@ -29,6 +29,7 @@ export default function CursoLogin({
   selected: number | null;
 }) {
   const router = useRouter();
+  const personalAccess = useRef<HTMLDetailsElement>(null);
   const [entry, setEntry] = useState(selected);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
@@ -38,6 +39,16 @@ export default function CursoLogin({
   const [see, setSee] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [fromPreview, setFromPreview] = useState(false);
+  const chooseClass = (order: number) => {
+    setEntry(order + 1);
+    const form = personalAccess.current;
+    if (!form) return;
+    form.open = true;
+    const input = form.querySelector<HTMLInputElement>('input:invalid') ?? form.querySelector('input');
+    input?.focus({ preventScroll: true });
+    form.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  };
   const change = (next: Mode) => {
     setMode(next);
     setPassword('');
@@ -45,7 +56,9 @@ export default function CursoLogin({
     setSee(false);
     setError('');
   };
-  const submit = async (person: string, number: string, fixture = false) => {
+  const submit = async (person: string, number: string, fixture = false, preview?: number) => {
+    if (loading) return;
+    setFromPreview(preview !== undefined);
     setLoading(true);
     setError('');
     try {
@@ -72,7 +85,10 @@ export default function CursoLogin({
       setPassword('');
       setCode('');
       changedSession();
-      if (entry && local && number === DEMO_PHONE) router.push('/cursos/modulo-' + (entry - 1));
+      const target = preview ?? entry;
+      if (target && fixture && local && number === DEMO_PHONE) router.push('/cursos/modulo-' + (target - 1));
+      // The course landing page checks the signed-in student's actual unlocks.
+      else if (target && !fixture) router.replace('/cursos?clase=' + target);
       else if (selected) router.replace('/cursos');
       router.refresh();
     } catch {
@@ -142,7 +158,7 @@ export default function CursoLogin({
             </small>
           </div>
         )}
-        <details className={css.login} open={!local || legacy}>
+        <details ref={personalAccess} className={css.login} open={!local || legacy}>
           <summary>{legacy ? 'Continúa con tu perfil anterior' : 'Acceso personal'}</summary>
           <div className={css.tabs} role="group" aria-label="Tipo de acceso">
             {(['login', 'register', ...(legacy ? ['upgrade'] : [])] as Mode[]).map((key) => (
@@ -163,6 +179,17 @@ export default function CursoLogin({
               void submit(name, phone);
             }}
           >
+            {entry && (
+              <div className={css.submit}>
+                <small>
+                  Abriremos la clase {chapters[entry - 1].number}, «{chapters[entry - 1].title}», si ya la
+                  tienes desbloqueada.
+                </small>
+                <button type="button" className={css.textLink} disabled={loading} onClick={() => setEntry(null)}>
+                  Quitar selección
+                </button>
+              </div>
+            )}
             {mode === 'upgrade' && (
               <small>
                 Este navegador conserva una sesión anterior. Confirma el mismo teléfono y elige una contraseña
@@ -268,7 +295,7 @@ export default function CursoLogin({
             </small>
           </form>
         </details>
-        {error && (
+        {error && !fromPreview && (
           <p role="alert" className={css.warning}>
             {error}
           </p>
@@ -277,8 +304,10 @@ export default function CursoLogin({
       <Projection
         frames={chapters}
         start={selected ? selected - 1 : 3}
-        onPick={local ? (order) => setEntry(entry === order + 1 ? null : order + 1) : undefined}
-        selected={entry ? entry - 1 : undefined}
+        onChooseClass={chooseClass}
+        onOpenDemo={local ? (order) => submit(DEMO_NAME, DEMO_PHONE, true, order + 1) : undefined}
+        loading={loading}
+        error={fromPreview ? error : ''}
       />
     </section>
   );

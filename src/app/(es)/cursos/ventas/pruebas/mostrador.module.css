@@ -1,0 +1,244 @@
+.show {
+  position: relative;
+  display: grid;
+  width: 100%;
+  max-width: 440px;
+  grid-template-columns: 45% 55%;
+  align-items: center;
+  padding: 8px;
+}
+.photo {
+  padding: 8px;
+  background: #fffaf0;
+  box-shadow:
+    0 12px 24px #08161e69,
+    0 1px 3px #07111690;
+  position: relative;
+  transform: rotate(-6deg);
+}
+.photo:before {
+  content: '';
+  display: block;
+  background: repeating-linear-gradient(45deg, #d9ba8029 0 1px, #ebd1a228 1px 3px), #f5d3998a;
+  width: 43%;
+  height: 18px;
+  position: absolute;
+  top: -5px;
+  left: 29%;
+  transform: rotate(5deg);
+}
+.photo img {
+  width: 100%;
+  height: auto;
+  object-fit: cover;
+  aspect-ratio: 3/4;
+}
+.photo > div {
+  padding: 10px 28px 3px 4px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 3px;
+  font-size: 12px;
+}
+.photo b {
+  font:
+    italic 600 21px/1 Georgia,
+    serif;
+}
+.paper {
+  position: relative;
+  margin-left: -3%;
+  transform: rotate(3deg);
+  animation: print 0.46s var(--time) both;
+}
+.terminal,
+.operation,
+.counter {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 13px;
+}
+.terminal {
+  font-size: 20px;
+}
+.terminal b {
+  font-size: 14px;
+}
+.operation {
+  font-size: 12px;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+.counter {
+  border-block: 1px dashed #7e887d;
+  padding: 8px 0;
+  font-size: 12px;
+  align-items: center;
+}
+.counter b {
+  font-size: 28px;
+  line-height: 1;
+  font-weight: 600;
+  animation: mark 0.4s var(--time) both;
+}
+.barcode {
+  margin-bottom: 15px;
+  height: 30px;
+  background: repeating-linear-gradient(
+    90deg,
+    #1b2826 0 2px,
+    transparent 2px 3px,
+    #1b2826 3px 4px,
+    transparent 4px 6px,
+    #1b2826 6px 8px,
+    transparent 8px 11px,
+    #1b2826 11px 15px,
+    transparent 15px 16px,
+    #1b2826 16px 17px,
+    transparent 17px 19px
+  );
+}
+.both {
+  grid-column: 1/-1;
+  margin-top: 35px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: #0d212b;
+  border: 1px solid #496571;
+  color: var(--text);
+  border-radius: 9px;
+  text-align: center;
+  padding: 11px 0;
+}
+.both > div + div {
+  border-left: 1px solid #496571;
+}
+.both dt {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: #acc4d0;
+  font-size: 13px;
+}
+.both dd {
+  color: #e2fff7;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+.status {
+  grid-column: 1/-1;
+  margin-top: 8px;
+  color: #c0d5df;
+  text-align: center;
+  font-size: 13px;
+}
+@keyframes print {
+  from {
+    transform: translateY(-13px) rotate(7deg);
+    opacity: 0;
+  }
+}
+@keyframes mark {
+  from {
+    transform: scale(1.35);
+    opacity: 0;
+  }
+}
+@media (max-width: 850px) {
+  .show {
+    max-width: 322px;
+    padding: 3px;
+  }
+  .photo img {
+    aspect-ratio: 4/5;
+  }
+  .photo > div {
+    padding: 6px 19px 0 1px;
+    font-size: 11px;
+  }
+  .photo b {
+    font-size: 16px;
+  }
+  .photo span {
+    font-size: 10px;
+  }
+  :global(dialog[open]) .show {
+    max-width: 305px;
+  }
+  :global(dialog[open]) .photo img {
+    aspect-ratio: 1;
+  }
+  :global(dialog[open]) .barcode {
+    height: 8px;
+  }
+  :global(dialog[open]) .status {
+    margin-top: 5px;
+  }
+  :global(dialog[open]) .both {
+    margin-top: 18px;
+  }
+  .both {
+    margin-top: 22px;
+    padding: 7px 0;
+  }
+  .both dt {
+    font-size: 12px;
+  }
+  .both dd {
+    font-size: 15px;
+  }
+  .status {
+    font-size: 12px;
+    margin-top: 5px;
+  }
+  .terminal,
+  .operation,
+  .counter,
+  .barcode {
+    margin-bottom: 7px;
+  }
+  .counter {
+    padding: 5px 0;
+  }
+  .barcode {
+    height: 18px;
+  }
+  .counter,
+  .operation {
+    font-size: 11px;
+  }
+  .counter b {
+    font-size: 23px;
+  }
+}
+@media (max-width: 380px) {
+  .show {
+    grid-template-columns: 41% 59%;
+  }
+  .operation,
+  .counter {
+    font-size: 10px;
+  }
+  .terminal {
+    font-size: 16px;
+  }
+  .terminal b {
+    font-size: 12px;
+  }
+  .photo > div {
+    font-size: 10px;
+    display: grid;
+  }
+  .photo img {
+    aspect-ratio: 2/3;
+  }
+  .status {
+    font-size: 11px;
+  }
+}

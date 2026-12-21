@@ -1,3 +1,4 @@
+import { SalesInvite } from '../ventas/SalesInvite';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { DEMO_PROFILE, isLocalCourse } from '@/lib/curso-local';
@@ -75,6 +76,7 @@ export default async function ModulePage({
           initialWatched={current.watchedSeconds}
         />
       )}
+      <SalesInvite lesson={order} />
       <LessonActivity
         key={'guia-' + moduleId}
         order={order}

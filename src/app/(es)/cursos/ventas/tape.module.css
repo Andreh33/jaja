@@ -1,0 +1,18 @@
+.tape {
+  display: block;
+  width: 100%;
+  height: auto;
+  transform-origin: center;
+}
+.rotor {
+  transform-origin: 0 0;
+  animation: rotate 3s linear infinite paused;
+}
+:global([data-tape]):has(:global([data-sound='playing'])) .rotor {
+  animation-play-state: running;
+}
+@keyframes rotate {
+  to {
+    transform: rotate(-360deg);
+  }
+}

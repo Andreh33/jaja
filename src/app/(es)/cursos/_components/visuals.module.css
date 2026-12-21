@@ -11,6 +11,7 @@
 .photo {
   position: relative;
   display: flex;
+  width: 100%;
   flex-direction: column;
   justify-content: flex-end;
   background-position: center;

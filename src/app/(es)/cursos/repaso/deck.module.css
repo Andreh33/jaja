@@ -183,8 +183,17 @@
   gap: 15px;
   padding-right: 16px;
 }
-.prompts > div:first-child {
+.prompts > div[aria-live] {
   animation: appear 0.32s ease both;
+}
+.prompts .context {
+  font-size: 14px;
+  line-height: 1.5;
+  color: #ceebff;
+}
+.prompts .context strong {
+  display: block;
+  color: #ace4f8;
 }
 .prompts h2 {
   font:

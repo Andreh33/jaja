@@ -1,0 +1,193 @@
+.shell {
+  --paper: #f6f2e7;
+  --honey: #ffb561;
+  --surface: #101e29;
+  --display: var(--font-syne), Arial, sans-serif;
+  --type: var(--font-geist-mono, ui-monospace), monospace;
+  max-width: 100%;
+  padding-bottom: 65px;
+}
+.nav > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+  color: var(--muted);
+  gap: 10px;
+  padding: 22px 0;
+}
+.nav > div a,
+.credits a {
+  color: var(--bright);
+}
+.nav > div a {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 38px;
+}
+.nav > div a:hover {
+  color: white;
+}
+.nav nav {
+  display: flex;
+  justify-content: space-between;
+  align-items: stretch;
+  gap: 8px;
+  border-block: 1px solid var(--border);
+}
+.nav nav a {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 54px;
+  color: #b1c6d1;
+  font-size: clamp(14px, 1.35vw, 16px);
+  font-weight: 550;
+  letter-spacing: -0.03em;
+}
+.nav nav a:after {
+  content: '';
+  position: absolute;
+  bottom: -1px;
+  height: 2px;
+  inset-inline: 0;
+  background: var(--bright);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.32s ease;
+}
+.nav nav a:hover:after,
+.nav nav a[aria-current]:after {
+  transform: scaleX(1);
+}
+.nav nav a:hover,
+.nav nav a[aria-current] {
+  color: var(--bright);
+}
+.picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 25px 0 0;
+}
+.picker a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid #354c5c;
+  border-radius: 8px;
+  padding: 11px 17px;
+  font-size: 14px;
+  min-height: 44px;
+  background: #0a141c;
+  transition:
+    background 0.28s,
+    color 0.28s,
+    transform 0.28s;
+}
+.picker b {
+  font: 500 11px var(--type);
+  opacity: 0.78;
+}
+.picker a[aria-current] {
+  color: #10202a;
+  background: var(--paper);
+  border-color: var(--paper);
+  font-weight: 650;
+}
+.picker a:hover {
+  transform: translateY(-2px);
+  border-color: var(--paper);
+}
+.content {
+  min-width: 0;
+  margin: clamp(24px, 3vw, 40px) 0;
+}
+.credits {
+  border-top: 1px solid var(--border);
+  padding-block: 26px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 15px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.credits summary {
+  color: #d8e5eb;
+}
+.credits p {
+  font-size: 13px;
+  margin-top: 12px;
+}
+.credits a {
+  text-decoration: underline;
+}
+.shell :target {
+  scroll-margin-top: 24px;
+}
+@media (max-width: 740px) {
+  .nav > div {
+    font-size: 12px;
+    padding: 10px 0;
+  }
+  .nav nav {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 0 6px;
+    padding: 3px 0;
+  }
+  .nav nav a {
+    grid-column: span 2;
+    justify-content: center;
+    min-height: 40px;
+    font-size: clamp(12px, 3.55vw, 15px);
+    letter-spacing: -0.04em;
+  }
+  .nav nav a:nth-child(n + 4) {
+    grid-column: span 3;
+  }
+  .nav nav a:after {
+    bottom: 1px;
+  }
+  .picker {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    padding-top: 16px;
+  }
+  .picker a {
+    padding: 9px 5px;
+    gap: 5px;
+    font-size: clamp(12px, 3.55vw, 14px);
+    justify-content: center;
+    letter-spacing: -0.035em;
+  }
+  .picker b {
+    font-size: 10px;
+  }
+  .content {
+    margin: 21px 0 32px;
+  }
+}
+@media print {
+  :global(main):has(.shell) > header,
+  .nav,
+  .picker,
+  .credits {
+    display: none !important;
+  }
+  :global(main):has(.shell),
+  :global(main):has(.shell) > div,
+  .shell,
+  .content {
+    background: white !important;
+    color: #172734 !important;
+    width: 100% !important;
+    max-width: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    min-height: auto !important;
+  }
+}

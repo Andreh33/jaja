@@ -15,9 +15,20 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import type { RehearsalCard } from '@/lib/curso-recall';
+import { CALL_CONTEXT, FASHION_CONTEXT } from '@/lib/curso-guidance';
 import { timecode } from '@/lib/curso-timing';
 import s from './deck.module.css';
 import css from '../classroom.module.css';
+
+// Keep the recorded prompts intact. These notes apply on both sides of each card.
+const rehearsalContext: Record<string, string> = {
+  '1-1': CALL_CONTEXT,
+  '1-4': 'El cliente ha elegido el correo del negocio para recibir los ejemplos.',
+  '2-4': 'Para este cálculo usamos una oferta nueva. Revisa las condiciones firmadas en los contratos anteriores.',
+  '3-3': FASHION_CONTEXT,
+  '5-1': 'El cliente pidió la llamada. Solo queda por confirmar la visita.',
+  '5-2': 'En este ejemplo Marta trabaja en el equipo comercial y el estudio es su cliente.',
+};
 
 type Props = {
   cards: RehearsalCard[];
@@ -275,8 +286,9 @@ function Prompt({
       if (!showReply && seconds) think(seconds);
       else setState('done');
     };
-    void source.play().catch(() => {
+    void source.play().catch((error: unknown) => {
       if (run.current !== id) return;
+      if (error instanceof DOMException && error.name === 'AbortError') return;
       stop();
       setFailure(true);
     });
@@ -298,6 +310,7 @@ function Prompt({
     }
     play(reply, state === 'paused');
   }
+  const context = rehearsalContext[card.id];
   return (
     <div className={s.frame}>
       <div className={s.box}>
@@ -307,11 +320,14 @@ function Prompt({
             Clase {String(card.order + 1).padStart(2, '0')} · {card.title}
           </span>
           <p>
-            <small>Imagen de referencia</small>
+            <small>Proyecto de referencia</small>
             {card.reference}
           </p>
         </div>
         <div className={s.prompts}>
+          <div className={s.context}>
+            <strong>Caso ficticio</strong> {context}
+          </div>
           <div aria-live="polite">
             {!reply ? (
               <>
@@ -354,7 +370,14 @@ function Prompt({
         </div>
         {card.audio && (
           <div className={s.audio}>
-            <audio ref={audio} preload="none" />
+            <audio
+              ref={audio}
+              preload="none"
+              onError={() => {
+                stop();
+                setFailure(true);
+              }}
+            />
             <button type="button" aria-label={action} onClick={listen}>
               <span>
                 {thinking ? (

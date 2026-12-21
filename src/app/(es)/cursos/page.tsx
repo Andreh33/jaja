@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { SalesInvite } from './ventas/SalesInvite';
 import { redirect } from 'next/navigation';
 import { cookies } from 'next/headers';
 import { SAMPLE_COOKIE, DEMO_ATTEMPT, isSampleNumber } from '@/lib/curso-fixture';
@@ -137,6 +138,7 @@ export default async function CursosPage({ searchParams }: { searchParams: Promi
                       : 'Empezar'}{' '}
               <ArrowRight size={17} />
             </Link>
+            <Link href="/cursos/ventas" prefetch={false} className={css.textLink}><AudioLines size={17}/> Practicar ventas</Link>
             {examUnlocked && step !== '/cursos/examen' && (
               <Link className={css.textLink} prefetch={false} href="/cursos/examen">
                 {cta}
@@ -174,6 +176,7 @@ export default async function CursosPage({ searchParams }: { searchParams: Promi
         </div>
         <Projection frames={chapters} start={spot.order} />
       </section>
+      <SalesInvite />
       <section className={css.oral}>
         <div>
           <h2>
@@ -268,7 +271,7 @@ export default async function CursosPage({ searchParams }: { searchParams: Promi
           <h2>Examen final</h2>
           <p>
             24 preguntas de un banco de 120 y una de seis simulaciones con cinco decisiones. Necesitas 17
-            aciertos y 8 de 10 en la práctica, sin prometer entregas sin validar.
+            aciertos y 8 de 10 en la práctica, sin errores críticos de privacidad, compromisos o resultados.
           </p>
           {draft && (
             <p role="status">

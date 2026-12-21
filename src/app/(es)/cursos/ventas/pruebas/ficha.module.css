@@ -1,0 +1,116 @@
+.ficha {
+  display: none;
+}
+@media print {
+  .ficha {
+    display: block;
+    color: #11252e;
+    width: 100%;
+    max-width: 182mm;
+    margin-inline: auto;
+    padding: 0;
+    font:
+      400 10pt/1.35 Arial,
+      sans-serif;
+  }
+  .ficha header {
+    display: flex;
+    align-items: baseline;
+    gap: 5mm;
+    padding-bottom: 3mm;
+    margin-bottom: 5mm;
+    border-bottom: 0.4mm solid #11252e;
+    font-size: 9pt;
+  }
+  .ficha strong {
+    font: 800 13pt/1.1 var(--display);
+    letter-spacing: -0.05em;
+  }
+  .ficha header b {
+    margin-left: auto;
+    font-weight: 400;
+  }
+  .ficha h2 {
+    color: #11252e;
+    font: 640 18pt/1.13 var(--display);
+    letter-spacing: -0.04em;
+    margin-bottom: 2mm;
+  }
+  .ficha p {
+    font-size: 10pt;
+    line-height: 1.32;
+    max-width: none;
+    color: #273d45;
+  }
+  .ficha table {
+    width: 100%;
+    margin-block: 5mm;
+    border-collapse: collapse;
+    font-size: 9pt;
+  }
+  .ficha caption {
+    text-align: left;
+    font-weight: bold;
+    margin-bottom: 2mm;
+  }
+  .ficha td,
+  .ficha th {
+    border: 0.25mm solid #708285;
+    padding: 2.5mm;
+    text-align: left;
+    vertical-align: middle;
+  }
+  .ficha td:nth-child(n + 3),
+  .ficha th:nth-child(n + 3) {
+    text-align: center;
+    white-space: nowrap;
+  }
+  .ficha th:first-child {
+    width: 28%;
+  }
+  .ficha i {
+    display: block;
+    box-sizing: border-box;
+    width: 4mm;
+    height: 4mm;
+    margin: auto;
+    border: 0.3mm solid #182a36;
+  }
+  .ficha h3 {
+    font:
+      bold 10.5pt/1.2 Arial,
+      sans-serif;
+    margin: 0 0 1.2mm;
+  }
+  .pareja {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4mm 9mm;
+    margin-block: 4mm;
+  }
+  .pareja > div {
+    display: flex;
+    flex-direction: column;
+  }
+  .pareja p {
+    margin-bottom: auto;
+  }
+  .lineas {
+    display: grid;
+    height: 15mm;
+    border-bottom: 0.25mm solid #8a969d;
+    grid-template-rows: 1fr 1fr;
+  }
+  .lineas::before {
+    content: '';
+    border-bottom: 0.25mm solid #8a969d;
+  }
+  .ficha footer {
+    padding-top: 2mm;
+    margin-top: 5mm;
+    border-top: 0.4mm solid #11252e;
+    font-size: 8.5pt;
+    line-height: 1.35;
+    color: #304650;
+  }
+}

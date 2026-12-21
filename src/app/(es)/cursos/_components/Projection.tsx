@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import { ArrowDownRight, ArrowUpRight, ChevronLeft, ChevronRight, Lock } from 'lucide-react';
+import { ArrowUpRight, ChevronLeft, ChevronRight, Lock, Play } from 'lucide-react';
 import Link from 'next/link';
 import type { Chapter, ClassBrief } from '@/lib/curso-series';
 import styles from './projection.module.css';
@@ -8,11 +8,13 @@ import styles from './projection.module.css';
 type Props = {
   frames: (Chapter | ClassBrief)[];
   start: number;
-  onPick?: (order: number) => void;
-  selected?: number;
+  onOpenDemo?: (order: number) => void;
+  onChooseClass?: (order: number) => void;
+  loading?: boolean;
+  error?: string;
 };
 
-export default function Projection({ frames, start, onPick, selected }: Props) {
+export default function Projection({ frames, start, onOpenDemo, onChooseClass, loading, error }: Props) {
   const [index, setIndex] = useState(start);
   const channel = frames[index];
   if (!channel) return null;
@@ -103,17 +105,32 @@ export default function Projection({ frames, start, onPick, selected }: Props) {
             </small>
           )
         ) : (
-          onPick && (
-            <button
-              type="button"
-              aria-pressed={selected === channel.order}
-              onClick={() => onPick(channel.order)}
-            >
-              {selected === channel.order ? 'Clase inicial elegida' : 'Elegir como primera clase'}{' '}
-              <ArrowDownRight size={15} />
-            </button>
-          )
+          <>
+            {onOpenDemo && (
+              <button
+                type="button"
+                className={styles.openDemo}
+                disabled={loading}
+                onClick={() => onOpenDemo(channel.order)}
+              >
+                <Play size={14} fill="currentColor" />
+                {loading ? 'Abriendo…' : 'Abrir clase ' + channel.number + ' de prueba'}
+              </button>
+            )}
+            {onChooseClass && (
+              <button
+                type="button"
+                className={onOpenDemo ? undefined : styles.openDemo}
+                disabled={loading}
+                onClick={() => onChooseClass(channel.order)}
+              >
+                {onOpenDemo ? 'Acceder con mi perfil' : 'Entrar a la clase ' + channel.number}
+                <ArrowUpRight size={15} />
+              </button>
+            )}
+          </>
         )}
+        {error && <small className={styles.openError} role="alert">{error}</small>}
       </div>
     </section>
   );

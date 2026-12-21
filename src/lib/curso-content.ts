@@ -1,4 +1,5 @@
 import { QUOTE_CATALOG, QUOTE_TAX_LABEL, formatEUR } from '@/lib/quotes/catalog';
+import { CALL_CONTEXT, FASHION_CONTEXT } from './curso-guidance';
 
 export const COURSE_VERSION = '2026-12-r4';
 export type Practice = { prompt: string; options: string[]; correctIndex: number; explanation: string };
@@ -152,17 +153,17 @@ export const LESSONS: Lesson[] = [
     objective: '¿Qué falta para poder responder a la primera?',
     cues: ['Recupera el motivo', 'Sigue una solicitud', 'Averigua el impacto', 'Confirma el canal'],
     points: [
-      '«Soy del equipo de Latech. Nos escribiste por las solicitudes de presupuesto. ¿Te viene bien un minuto?» Si está atendiendo a alguien, ofrece retomar la conversación cuando prefiera.',
+      CALL_CONTEXT + ' Pregunta «¿Te viene bien un minuto para ver lo de los presupuestos?» y espera su respuesta.',
       'Pide que te cuenten la última consulta de principio a fin. En un negocio de toldos, la zona puede decidir si se desplazan. Pregunta qué datos faltaron y cuáles puede aportar la persona sin ayuda.',
       'Cuenta cuántas solicitudes necesitan una segunda llamada y averigua quién las gestiona. Pregunta qué harían con el tiempo recuperado. Antes de plantear un cambio, identifica qué funciona bien hoy.',
-      'Confirma qué vas a enviar, a quién y cuándo. Si la persona prefiere escribirte ella, déjale ese paso. Si pide que termine el contacto comercial, regístralo y cancela el seguimiento.',
+      'Acuerda qué enviar, a quién, cuándo y por qué canal. Si prefiere volver por su cuenta, espera. Ante un «no me llaméis más», termina la llamada, registra la oposición y cancela el seguimiento. Evita insistir por otro canal.',
     ],
     takeaway:
-      'Enviaré hoy un ejemplo con servicio y localidad al correo del taller. Marcos lo revisará esta noche y nos escribirá si le encaja.',
+      'Marcos, hoy te enviaré al correo del taller el ejemplo que me has pedido, con el modelo del coche y la avería. Lo revisas esta noche y, si te encaja, nos escribes tú.',
     practice: [
       q(
         0,
-        'Un instalador pidió ejemplos por WhatsApp. Al devolverle la llamada oyes «estoy en una obra». ¿Cómo sigues?',
+        'Un instalador pidió una llamada y ejemplos por WhatsApp. Tras la presentación te dice «estoy en una obra». ¿Cómo sigues?',
         1,
         [
           'Soy de Latech, por tu consulta. ¿Prefieres que deje los ejemplos en el chat?',
@@ -269,9 +270,9 @@ export const LESSONS: Lesson[] = [
     points: [
       'Con un catálogo se puede consultar disponibilidad de una referencia. Para comprar hacen falta productos, variantes, pago y gestión del pedido. Pregunta quién mantendrá ese inventario, cómo se actualiza y qué ocurre si se agota.',
       'Una impresión es una aparición en búsquedas. El clic lleva a una página. La consulta requiere que alguien dé el siguiente paso. Para orientar el SEO, revisa qué busca esa persona y qué encuentra al llegar.',
-      `La creación de la web cuesta ${price('creation')} una vez. Hosting y mantenimiento suman ${price('maintenance')} al mes. Con tienda se añaden ${price('shop')} al mes. ${QUOTE_TAX_LABEL}. Confirma las partidas de cada oferta y revisa aparte cualquier contrato anterior.`,
-      `La gestión de redes añade ${price('social')} al mes. Un agente web cuesta ${price('aiWeb')} al mes y uno telefónico, ${price('aiPhone')} al mes. En la calculadora se elige un canal de atención. Confirma la configuración con el equipo.`,
-      'Antes de dar precio a un desarrollo a medida, identifica el origen de datos, permisos, volumen, frecuencia, excepciones y persona que verificará el resultado. Con un asistente, ensaya una pregunta que deba derivarse al equipo.',
+      `En una oferta nueva, la creación de la web cuesta ${price('creation')} una sola vez. Alojamiento y mantenimiento suman ${price('maintenance')} al mes. La tienda añade ${price('shop')} al mes, en total ${formatEUR(monthlyShop)} mensuales. ${QUOTE_TAX_LABEL}. Si ya existe un contrato, revisa sus condiciones.`,
+      `En este simulador, la gestión de redes añade ${price('social')} al mes. Puedes elegir un agente web por ${price('aiWeb')} al mes o uno telefónico por ${price('aiPhone')} al mes. ${QUOTE_TAX_LABEL}. Valida con el equipo qué hará el agente y cuándo derivará la consulta a una persona.`,
+      'Un TPV, una herramienta de gestión o una conexión a medida requieren valoración propia. Antes de dar precio, revisa de dónde salen los datos, qué permisos hacen falta, volumen, frecuencia y excepciones. Acordad quién comprobará el resultado.',
     ],
     takeaway:
       'El catálogo responderá dudas sobre cada referencia. Si queréis cobrar en la web, revisaremos primero inventario, pasarela y envíos. La oferta actual cubre las consultas.',
@@ -301,7 +302,7 @@ export const LESSONS: Lesson[] = [
       ),
       q(
         2,
-        'Una oferta nueva incluye web y tienda. Piden un desglose con la modalidad mensual de la calculadora. ¿Cuál envías?',
+        'Una oferta nueva incluye web y tienda. Piden el desglose con la modalidad mensual del simulador. ¿Cuál envías?',
         1,
         [
           `${price('creation')} de creación y ${formatEUR(monthlyShop)} al mes por mantenimiento y tienda. ${QUOTE_TAX_LABEL}.`,
@@ -378,7 +379,7 @@ export const LESSONS: Lesson[] = [
     cues: ['Define una decisión', 'Haz dos elecciones', 'Cambia de punto de vista', 'Comprueba el encaje'],
     points: [
       'Antes de compartir pantalla, pregunta qué deben decidir tras la demo. Prepara dos referencias ficticias, un criterio que las distinga y el tiempo disponible. Ensaya desde el móvil.',
-      'En el comparador de motor elige dos coches y distingue uso o cambio. En vivienda, conserva la comparación y cambia los atributos por superficie, dormitorios y exterior. En moda, elige tipo y talla para preparar una prueba.',
+      'Compara dos coches por uso o cambio. Para dos viviendas, fíjate en superficie, dormitorios y exterior. ' + FASHION_CONTEXT,
       'En la tele de Latech, gira la pantalla y enseña qué recibe el agente. Comprueba las dos referencias y la franja. Explica qué parte es una simulación y qué habría que adaptar al sistema del cliente.',
       'Entrega el control y observa cómo completa la tarea. Pregunta qué falta para atender esa consulta, quién lo puede confirmar y qué llevarías al siguiente encuentro. Usa imágenes y textos propios o autorizados.',
     ],
@@ -436,8 +437,8 @@ export const LESSONS: Lesson[] = [
         'Una boutique te da tres minutos para enseñar la reserva de dos prendas en tienda. ¿Cómo usas el tiempo?',
         0,
         [
-          'Elijo talla y prendas, preparo la prueba y enseño las referencias que recibe la boutique.',
-          'Cada paso responde a la decisión de reservar una prueba. La persona responsable puede comprobar si recibe suficiente información.',
+          'Elijo dos prendas, compruebo sus tallas y enseño qué referencias recibiría la boutique.',
+          'En esta demo, la talla viene fijada en cada prenda. Aún hay que comprobar las existencias y confirmar la cita antes de reservar el probador.',
         ],
         [
           [
@@ -488,7 +489,7 @@ export const LESSONS: Lesson[] = [
     points: [
       'Cuando escuches «es caro», averigua qué se está comparando. Revisa las dos ofertas con la misma unidad de trabajo. En una tienda, pregunta por variantes, carga inicial, pagos, mantenimiento y quién actualiza las fichas.',
       'Aclara qué necesita ver el viernes. Una reunión con una vista previa, la publicación de una página y la activación del área privada exigen trabajo distinto. Pregunta por materiales y consulta capacidad antes de confirmar una fecha.',
-      'Indica qué incluye la versión aprobada, qué se aplaza y qué exige una nueva valoración. Separa pagos únicos, cuotas e impuestos. Si hay un cambio, vuelve a comprobar precio, plazos y aceptación de la versión revisada.',
+      'Anota la versión aprobada. Si el cliente pide algo nuevo, revisa alcance, precio, plazos y aceptación. La oferta web se presenta sin permanencia. Revisa las condiciones firmadas y explica por escrito la baja, la titularidad y renovación del dominio y qué pasará con el correo y los archivos.',
       'Distingue interés, aceptación, pago y puesta en marcha. Entrega al equipo objetivo, versión, responsables, dependencias y fecha de revisión. Para activar un servicio hay que completar y validar su configuración.',
     ],
     takeaway:
@@ -596,12 +597,12 @@ export const LESSONS: Lesson[] = [
     cues: ['Busca la ficha', 'Separa hechos y dudas', 'Asigna el siguiente paso', 'Comprueba el traspaso'],
     points: [
       'Para abrir el CRM interno, entra en Área cliente y elige Trabajadores. La academia tiene su propio acceso. Antes de crear una oportunidad, comprueba el negocio, la sede y el contacto para evitar duplicados.',
-      'Registra la necesidad con palabras del cliente, quién decide y qué parte está aceptada. Separa las peticiones de las hipótesis del equipo. Usa solo la información necesaria y reserva los accesos técnicos para el canal indicado.',
-      'Anota una persona, una tarea, un día y un canal. Si cambia una reunión, actualiza el recordatorio, conserva el motivo del cambio y comprueba que nadie más tiene pendiente la llamada anterior.',
+      'Registra lo que pide el cliente, quién decide y qué se ha aceptado. Distingue los hechos de tus hipótesis. Guarda lo imprescindible. Para las pruebas usa datos ficticios y mantén claves, documentos personales y credenciales fuera de las notas.',
+      'Anota quién hará qué, cuándo, por qué canal y qué autorizó el contacto. Si cambia la cita, mueve el recordatorio y conserva el motivo. Si pide que cesen los contactos, registra la oposición y cancela las tareas de seguimiento del equipo.',
       'Antes de entregar, revisa qué acordó el cliente, qué fuente de datos hay que validar y cómo comprobaréis la recepción. Pide a un compañero que te diga qué haría mañana usando solo la ficha.',
     ],
     takeaway:
-      'Marta pide comparar dos viviendas. El martes enviará una muestra ficticia. El jueves revisaremos con gerencia las referencias de prueba y quién recibe cada consulta. Sigue pendiente validar la conexión.',
+      'Marta enviará el martes por correo dos fichas ficticias y el nombre del CRM. Hemos quedado en llamarla el jueves a las diez con gerencia para revisar la comparación y el reparto por oficina. La conexión sigue por validar.',
     practice: [
       q(
         0,

@@ -1,0 +1,124 @@
+.figure {
+  border: 1px solid #33505f;
+  background: #0d1e2b;
+  border-radius: 12px;
+  padding: 20px;
+  margin-bottom: 27px;
+}
+.figure > div:first-child,
+.notes {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 550;
+  letter-spacing: -0.02em;
+  color: var(--bright);
+}
+.figure > div > span {
+  font: 500 12px var(--type);
+}
+.canvas {
+  margin-block: 14px;
+  animation: switch 0.3s ease both;
+}
+.drawing {
+  display: block;
+  width: 100%;
+  height: auto;
+  background-image:
+    linear-gradient(90deg, #96aab009 1px, transparent 1px),
+    linear-gradient(0deg, #96aab009 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+.drawing text {
+  font: 500 13px var(--type);
+  fill: #ecf5f7;
+}
+.drawing rect,
+.drawing g {
+  transition:
+    width 0.34s cubic-bezier(0.15, 0.83, 0.33, 1),
+    fill 0.3s,
+    opacity 0.38s;
+}
+.stroke {
+  stroke-dasharray: 210;
+  animation: draw 0.62s cubic-bezier(0.15, 0.83, 0.33, 1) both;
+}
+@keyframes draw {
+  from {
+    stroke-dashoffset: 210;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes switch {
+  from {
+    opacity: 0.15;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.notes {
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  letter-spacing: -0.02em;
+}
+.notes > div:not(.arrow) {
+  max-width: 45%;
+  overflow-wrap: break-word;
+}
+.notes > div:last-child {
+  color: var(--honey);
+  text-align: right;
+}
+.notes > div[data-active='false'] {
+  color: #a1bccd;
+}
+.arrow {
+  position: relative;
+  flex: 1;
+  min-width: 14px;
+  height: 1px;
+  background: #568595;
+}
+.arrow i {
+  position: absolute;
+  right: 0;
+  width: 6px;
+  height: 6px;
+  border-right: 1px solid #568595;
+  border-top: 1px solid #568595;
+  transform: translateY(-2px) rotate(45deg);
+}
+.figure p {
+  font-size: 14px;
+  color: #d2e1e9;
+  border-top: 1px solid var(--border);
+  padding-top: 14px;
+  margin-top: 15px;
+}
+@media (max-width: 760px) {
+  .figure {
+    margin: 0 0 15px;
+    padding: 14px;
+  }
+  .canvas {
+    max-width: 260px;
+    margin: 6px auto;
+  }
+  .figure p {
+    margin-top: 9px;
+    padding-top: 10px;
+  }
+  .notes {
+    font-size: 12px;
+  }
+}

@@ -1,5 +1,5 @@
 'use client';
-import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
+import { useState, useRef, useEffect, useEffectEvent, useMemo, useCallback } from 'react';
 import {
   ArrowDown,
   Maximize,
@@ -22,6 +22,7 @@ import {
   X,
 } from 'lucide-react';
 import type { Shot } from '@/lib/curso-films';
+import { CALL_CONTEXT, PRACTICE_AFTER_VIDEO } from '@/lib/curso-guidance';
 import type { ChapterData } from '@/lib/curso-media';
 import { timecode as time, speechRows } from '@/lib/curso-timing';
 import styles from './player.module.css';
@@ -54,34 +55,43 @@ export default function ModulePlayer({
 }: Props) {
   const ref = useRef<HTMLVideoElement>(null);
   const position = useRef<HTMLDivElement>(null);
+  const railTitle = useRef<HTMLHeadingElement>(null);
+  // load() emits a pause and a timeupdate at zero. Keep the point from
+  // before the failure until the replacement stream has metadata.
+  const resume = useRef<{ second: number; play: boolean; speed: number } | null>(null);
   const previous = useRef(initialWatched);
   const markRequest = useRef(0);
   const markQueue = useRef(Promise.resolve());
   const positioned = useRef(false);
   const [bookmarks, setBookmarks] = useState(initialBookmarks);
   const [onlySaved, setOnlySaved] = useState(false);
-  const [markStatus, setMarkStatus] = useState<'ready' | 'pending' | 'saved' | 'error' | 'max'>('ready');
-  const [chapter, setChapter] = useState(0);
-  const [sentence, setSentence] = useState(0);
-  const [seconds, setSeconds] = useState(0);
+  const [markStatus, setMarkStatus] = useState<'ready' | 'pending' | 'saved' | 'error'>('ready');
+  const [markLimit, setMarkLimit] = useState(false);
   const [speed, setSpeed] = useState(1);
   const [muted, setMuted] = useState(false);
   const [native, setNative] = useState(true);
   const [volume, setVolume] = useState(1);
-  const [failed, setFailed] = useState(false);
+  const [recovery, setRecovery] = useState<'ready' | 'failed' | 'retrying'>('ready');
+  const failed = recovery !== 'ready';
   const [brokenCaptions, setBrokenCaptions] = useState(false);
-  const [savingError, setSavingError] = useState(false);
+  const [unsavedSecond, setUnsavedSecond] = useState<number | null>(null);
   const [playing, setPlaying] = useState(false);
+  const [buffering, setBuffering] = useState(false);
   const [ended, setEnded] = useState(false);
   const [captions, setCaptions] = useState(true);
   const [list, setList] = useState(requested !== null);
   const [query, setQuery] = useState('');
   const [cue, setCue] = useState('');
-  const [continueHere, setContinueHere] = useState(
-    requested === null && initialWatched > 3 && initialWatched < media.duration - 3,
-  );
   const path = '/api/cursos/material/' + moduleId;
   const rows = useMemo(() => speechRows(film, media), [film, media]);
+  const canContinue = requested === null && initialWatched > 3 && initialWatched < media.duration - 3;
+  const [continueHere, setContinueHere] = useState(canContinue);
+  const startingSecond = requested !== null && rows[requested]
+    ? rows[requested].second + 0.01
+    : canContinue ? initialWatched : 0;
+  const [seconds, setSeconds] = useState(startingSecond);
+  const chapter = media.offsets.reduce((n, offset, k) => (seconds >= offset ? k : n), 0);
+  const sentence = media.lines[chapter].reduce((n, offset, k) => (seconds >= offset ? k : n), 0);
   const filter = fold(query.trim());
   const matches = rows.filter(
     (row) =>
@@ -93,19 +103,32 @@ export default function ModulePlayer({
 
   const restore = useCallback(
     (video: HTMLVideoElement) => {
-      if (positioned.current || video.readyState < 1) return;
+      if (positioned.current || video.readyState < 1 || video.error || recovery === 'failed') return;
       positioned.current = true;
-      if (requested !== null && rows[requested]) video.currentTime = rows[requested].second + 0.01;
-      else if (continueHere) video.currentTime = initialWatched;
+      const pending = resume.current;
+      const target = pending?.second ?? startingSecond;
+      if (target) video.currentTime = Math.min(target, video.duration);
+      if (pending) {
+        video.playbackRate = pending.speed;
+        resume.current = null;
+        setRecovery('ready');
+      }
     },
-    [rows, requested, continueHere, initialWatched],
+    [startingSecond, recovery],
   );
   useEffect(() => {
-    if (ref.current) restore(ref.current);
-  }, [restore]);
+    const video = ref.current;
+    if (!video || resume.current) return;
+    // The metadata or a failed response may arrive before hydration.
+    if (video.error) {
+      resume.current = { second: startingSecond, play: false, speed: video.playbackRate };
+      setRecovery('failed');
+    } else restore(video);
+  }, [restore, startingSecond]);
 
   function saveMarks(next: number[]) {
     const id = ++markRequest.current;
+    setMarkLimit(false);
     setBookmarks(next);
     setMarkStatus('pending');
     markQueue.current = markQueue.current.then(async () => {
@@ -126,7 +149,7 @@ export default function ModulePlayer({
   function toggleMark(index: number) {
     if (bookmarks.includes(index)) {
       saveMarks(bookmarks.filter((value) => value !== index));
-    } else if (bookmarks.length === 6) setMarkStatus('max');
+    } else if (bookmarks.length === 6) setMarkLimit(true);
     else saveMarks([...bookmarks, index]);
   }
 
@@ -142,10 +165,11 @@ export default function ModulePlayer({
     }
   }, [list, chapter, sentence, filter, onlySaved]);
 
-  async function remember(value: number) {
+  async function remember(value: number, retrySave = false) {
     const watchedSeconds = Math.floor(value);
-    if (watchedSeconds <= previous.current) return;
+    if (watchedSeconds < previous.current || (watchedSeconds === previous.current && !retrySave)) return;
     previous.current = watchedSeconds;
+    setUnsavedSecond(null);
     try {
       const response = await fetch('/api/cursos/progress', {
         method: 'POST',
@@ -154,24 +178,68 @@ export default function ModulePlayer({
         keepalive: true,
       });
       if (!response.ok) throw Error();
-      setSavingError(false);
     } catch {
-      if (previous.current === watchedSeconds) previous.current = Math.max(0, watchedSeconds - 8);
-      setSavingError(true);
+      // Keep the 8s interval even when offline. An older response must not
+      // replace a more recent save or ask us to retry an earlier point.
+      if (previous.current === watchedSeconds) setUnsavedSecond(watchedSeconds);
     }
   }
   function update(player: HTMLVideoElement) {
+    if (resume.current || player.error) return;
     const t = player.currentTime;
-    const next = media.offsets.reduce((n, offset, k) => (t >= offset ? k : n), 0);
-    setChapter(next);
     setSeconds(t);
-    setSentence(media.lines[next].reduce((n, offset, k) => (t >= offset ? k : n), 0));
     if (!player.paused && t - previous.current >= 8) void remember(t);
+  }
+  function unavailable(video: HTMLVideoElement) {
+    if (!resume.current) {
+      const second = positioned.current ? video.currentTime || seconds : startingSecond;
+      resume.current = { second, play: playing || !video.paused, speed: video.playbackRate };
+      setSeconds(second);
+    }
+    setPlaying(false);
+    setBuffering(false);
+    setEnded(false);
+    setRecovery('failed');
+    video.pause();
+    if (document.fullscreenElement === video) void document.exitFullscreen().catch(() => {});
+  }
+  // Some connections remain open without delivering bytes or a media error.
+  // Never interrupt an idle preview or a student who paused the lesson.
+  const onTimeout = useEffectEvent(() => {
+    const video = ref.current;
+    if (video && (resume.current || (!video.paused && video.readyState < 3))) unavailable(video);
+  });
+  useEffect(() => {
+    if (recovery !== 'retrying' && !(playing && buffering)) return;
+    const timer = window.setTimeout(() => onTimeout(), 20000);
+    return () => window.clearTimeout(timer);
+  }, [recovery, playing, buffering]);
+  function retry() {
+    const video = ref.current;
+    const pending = resume.current;
+    if (!video || recovery !== 'failed' || !pending) return;
+    positioned.current = false;
+    setRecovery('retrying');
+    setCue('');
+    video.defaultPlaybackRate = pending.speed;
+    video.load();
+    if (pending.play) void video.play().catch(() => setPlaying(false));
+  }
+  function openTranscript() {
+    setList(true);
+    requestAnimationFrame(() => {
+      railTitle.current?.focus({ preventScroll: true });
+      railTitle.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    });
   }
   function seek(t: number, play = false) {
     const video = ref.current;
     if (!video || failed) return;
     setContinueHere(false);
+    setEnded(false);
+    // A click can precede loadedmetadata. Let the browser use this explicit
+    // seek, instead of restoring the saved point over the user's choice.
+    positioned.current = true;
     video.currentTime = Math.max(0, Math.min(media.duration, t));
     update(video);
     if (play) void video.play().catch(() => {});
@@ -183,7 +251,8 @@ export default function ModulePlayer({
     const video = ref.current;
     if (!video) return;
     if (video.paused) {
-      if (continueHere) seek(initialWatched);
+      if (ended) seek(0);
+      else if (continueHere) seek(initialWatched);
       void video.play().catch(() => {});
     } else video.pause();
   }
@@ -203,14 +272,20 @@ export default function ModulePlayer({
   }
   const current = film[chapter];
   const destination = moduleId === 'modulo-0' || moduleId === 'modulo-1' ? '#pizarra' : '#ensayo';
+  const nextStep = destination === '#pizarra' ? 'Abrir la pizarra' : 'Ir al ensayo';
   return (
     <section id="clase" className={styles.player} aria-label="Clase en vídeo">
+      {moduleId === 'modulo-1' && (
+        <p className={styles.context}>
+          <strong>Antes de escuchar la llamada</strong> {CALL_CONTEXT}
+        </p>
+      )}
       <div className={styles.viewer}>
         <div className={styles.stage}>
           <div className={styles.screen}>
             <video
               ref={ref}
-              controls={native}
+              controls={native && !failed && !ended}
               playsInline
               preload="metadata"
               aria-label="Vídeo de la clase"
@@ -231,28 +306,43 @@ export default function ModulePlayer({
                 setContinueHere(false);
                 setEnded(false);
               }}
+              onWaiting={() => setBuffering(true)}
+              onPlaying={() => setBuffering(false)}
               onPause={(event) => {
+                if (event.currentTarget.error || resume.current) return;
                 setPlaying(false);
+                setBuffering(false);
                 void remember(event.currentTarget.currentTime);
               }}
-              onEnded={() => {
+              onEnded={(event) => {
                 setPlaying(false);
+                setBuffering(false);
                 setEnded(true);
+                if (document.fullscreenElement === event.currentTarget)
+                  void document.exitFullscreen().catch(() => {});
                 void remember(media.duration);
               }}
               onTimeUpdate={(event) => update(event.currentTarget)}
-              onRateChange={(event) => setSpeed(event.currentTarget.playbackRate)}
-              onError={() => setFailed(true)}
+              onRateChange={(event) => {
+                if (!resume.current) setSpeed(event.currentTarget.playbackRate);
+              }}
+              onError={(event) => {
+                if (event.target === event.currentTarget) unavailable(event.currentTarget);
+              }}
             >
               <track
                 kind="captions"
                 src={path + '.vtt'}
                 srcLang="es"
                 label="Español"
+                onLoad={() => setBrokenCaptions(false)}
                 onError={() => setBrokenCaptions(true)}
               />
             </video>
-            {!failed && !native && (
+            {playing && buffering && !failed && (
+              <span role="status" className={styles.buffering}>Cargando vídeo…</span>
+            )}
+            {!failed && !ended && !native && (
               <button
                 type="button"
                 className={styles.onScreen}
@@ -266,10 +356,41 @@ export default function ModulePlayer({
                 )}
               </button>
             )}
-            {failed && (
-              <p role="status">
-                No se pudo cargar el vídeo. Puedes seguir la transcripción y completar todos los ejercicios.
-              </p>
+            {(failed || ended) && (
+              <div
+                className={styles.overlay}
+                style={{ backgroundImage: 'url(/district/backdrops/' + current.project + '.webp)' }}
+              >
+                <div role="status">
+                  <small>
+                    {failed ? 'Vídeo en pausa' : 'Fin del vídeo'} · {time(ended ? media.duration : seconds)}
+                  </small>
+                  <strong>
+                    {failed
+                      ? recovery === 'retrying' ? 'Recuperando el vídeo…' : 'No se pudo cargar el vídeo'
+                      : PRACTICE_AFTER_VIDEO[moduleId] ?? 'Ahora te toca a ti'}
+                  </strong>
+                </div>
+                <div className={styles.overlayActions}>
+                  {failed ? (
+                    <>
+                      <button type="button" disabled={recovery === 'retrying'} onClick={retry}>
+                        <RotateCw size={16} /> Reintentar
+                      </button>
+                      <button type="button" onClick={openTranscript}>
+                        Ver transcripción
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <a href={destination}>{nextStep} <ArrowDown size={16} /></a>
+                      <button type="button" onClick={() => seek(0, true)}>
+                        <RotateCcw size={16} /> Repetir
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
             )}
           </div>
           {!failed && (
@@ -313,7 +434,7 @@ export default function ModulePlayer({
               onChange={(event) => seek(Number(event.currentTarget.value))}
             />
           )}
-          {!failed && captions && (
+          {!failed && !ended && captions && (
             <div className={styles.subtitles} data-empty={!cue && !brokenCaptions}>
               {brokenCaptions ? current.lines[sentence] : cue || (!playing ? current.caption : '')}
             </div>
@@ -368,6 +489,7 @@ export default function ModulePlayer({
                   min={0}
                   max={1}
                   step={0.05}
+                  disabled={failed}
                   value={muted ? 0 : volume}
                   aria-label="Volumen"
                   onChange={(event) => {
@@ -381,6 +503,7 @@ export default function ModulePlayer({
               <label>
                 <select
                   aria-label="Velocidad de reproducción"
+                  disabled={failed}
                   value={speed}
                   onChange={(event) => {
                     if (ref.current) ref.current.playbackRate = Number(event.currentTarget.value);
@@ -433,7 +556,8 @@ export default function ModulePlayer({
             >
               {marked ? (
                 <>
-                  <BookmarkCheck size={16} /> Frase guardada
+                  <BookmarkCheck size={16} />{' '}
+                  {markStatus === 'error' || markStatus === 'pending' ? 'Frase marcada' : 'Frase guardada'}
                 </>
               ) : (
                 <>
@@ -455,38 +579,37 @@ export default function ModulePlayer({
                 Mis frases · {bookmarks.length}
               </button>
             )}
-            <a href={destination} className={css.textLink} onClick={() => ref.current?.pause()}>
-              {destination === '#pizarra'
-                ? 'Abrir la pizarra'
-                : ended
-                  ? 'Practicar el ejemplo'
-                  : 'Ir al ensayo'}{' '}
-              <ArrowDown size={16} />
-            </a>
+            {!ended && (
+              <a href={destination} className={css.textLink} onClick={() => ref.current?.pause()}>
+                {nextStep} <ArrowDown size={16} />
+              </a>
+            )}
           </div>
           <div role="status" className={styles.notice}>
-            {markStatus === 'max' ? (
-              'Puedes guardar seis frases por clase. Quita una para añadir otra.'
-            ) : markStatus === 'pending' ? (
-              'Guardando…'
+            {markLimit && <div>Puedes guardar seis frases por clase. Quita una para añadir otra.</div>}
+            {markStatus === 'pending' ? (
+              'Guardando frases…'
             ) : markStatus === 'error' ? (
               <>
-                No se guardaron los cambios.{' '}
+                No se actualizaron tus frases.{' '}
                 <button type="button" onClick={() => saveMarks(bookmarks)}>
-                  Reintentar
+                  Reintentar guardar frases
                 </button>
               </>
             ) : null}
+            {unsavedSecond !== null && (
+              <div>
+                No se guardó la posición {time(unsavedSecond)}.{' '}
+                <button type="button" onClick={() => void remember(unsavedSecond, true)}>
+                  Reintentar guardar posición
+                </button>
+              </div>
+            )}
           </div>
-          {savingError && (
-            <p className={css.warning} role="status">
-              No pudimos guardar el minuto de reproducción. Puedes seguir viendo el vídeo.
-            </p>
-          )}
         </div>
         <aside className={styles.rail}>
           <div className={styles.titles}>
-            <h2>{list ? (onlySaved ? 'Mis frases' : 'Transcripción') : 'Capítulos'}</h2>
+            <h2 ref={railTitle} tabIndex={-1}>{list ? (onlySaved ? 'Mis frases' : 'Transcripción') : 'Capítulos'}</h2>
             <button
               type="button"
               aria-label={list ? 'Volver a los capítulos' : 'Leer la transcripción'}

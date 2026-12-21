@@ -123,6 +123,7 @@ export default function LessonActivity({
         <div>
           <p className={css.indexLine}>Guía de trabajo · {chapter.skill}</p>
           <h2>{lesson.objective}</h2>
+          <p>El proyecto es una referencia del estudio. Los personajes y las conversaciones son ficticios.</p>
           <Link
             href={'/proyectos/' + chapter.project}
             className={styles.referencePhoto}
@@ -151,7 +152,7 @@ export default function LessonActivity({
       </section>
       {(order === 0 || order === 1) && <Assignment order={order} />}
       <CaseBoard sheet={board} />
-      <CoachVoice workshop={workshop} order={order} available={audio} cue={lesson.takeaway} />
+      <CoachVoice workshop={workshop} order={order} available={audio} />
       <LessonLab order={order} audio={audio} />
       <section className={styles.chapter}>
         <div>
@@ -189,6 +190,16 @@ export default function LessonActivity({
         </div>
         <div>
           <p>{workshop.connection}</p>
+          {order === 3 && (
+            <p>
+              <Link href="/demo/moda-0-1-compare-0" className={css.textLink} target="_blank" rel="noreferrer">
+                Elegir prendas en la demo <ArrowUpRight size={16} />
+              </Link>{' '}
+              <Link href="/tienda/online" className={css.textLink} target="_blank" rel="noreferrer">
+                Probar otra talla en la tienda <ArrowUpRight size={16} />
+              </Link>
+            </p>
+          )}
           <div className={styles.references}>
             {references.map((p) => (
               <Link key={p.id} href={'/proyectos/' + p.id} target="_blank" rel="noreferrer">

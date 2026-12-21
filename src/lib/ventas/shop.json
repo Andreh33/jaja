@@ -1,0 +1,150 @@
+{
+  "id": "shop",
+  "title": "Tienda online",
+  "client": "Obrador de miel",
+  "place": "Montijo",
+  "lead": "¿Cuántas cestas se pueden vender?",
+  "summary": "Elige la cantidad que se puede cobrar hoy.",
+  "context": "El obrador usa los mismos tarros para las cestas y para el mostrador. Una cesta lleva uno de encina y dos de flores.",
+  "next": "Llevar un pedido ficticio con recogida y otro con envío. Simular una venta suelta con Toni.",
+  "project": "gonzalez-del-viejo",
+  "proof": "Distinguir recogida y envío",
+  "role": "customer-f",
+  "turns": [
+    {
+      "line": "Me están pidiendo cestas de miel desde Madrid. ¿Me montas una tienda para que me paguen al pedirlas?",
+      "objective": "Reconstruye un pedido antes de elegir una plataforma.",
+      "options": [
+        {
+          "label": "¿Qué miras antes de aceptar dos cestas?",
+          "said": "Sí, podemos hacerla. Si hoy te pido una cesta para recoger y otra para enviar, ¿qué tienes que comprobar antes de darme el sí?",
+          "answer": "Que tengo los tarros. Tengo veinte cajas de regalo, pero de una de las mieles solo quedan tres tarros.",
+          "why": "La disponibilidad depende de los productos que lleva cada caja. Pregunta por la composición y las ventas del mostrador.",
+          "score": 2
+        },
+        {
+          "label": "¿Tienes fotos y transporte para las cestas?",
+          "said": "¿Cuántas fotos tienes y qué empresa de transporte te recoge los pedidos?",
+          "answer": "Tengo fotos de todo. Mi duda es cuántas cestas puedo poner a la venta.",
+          "why": "Son dos tareas que vendrán después. Antes hay que saber qué unidades se pueden cobrar.",
+          "score": 1
+        },
+        {
+          "label": "Pondría hoy las veinte cajas a la venta.",
+          "said": "Claro. Ponemos las veinte cajas y dejamos el pago abierto hoy. Ya ajustaremos las existencias según entren pedidos.",
+          "answer": "Como me pidan cuatro de golpe, a ver cómo las preparo.",
+          "why": "No publiques cantidades sin comprobar los componentes, el canal físico y la preparación del pedido.",
+          "score": 0
+        }
+      ]
+    },
+    {
+      "line": "Cada cesta lleva un tarro de encina y dos de flores. Tengo tres de encina y diez de flores. También vendo los tarros sueltos.",
+      "objective": "Calcula la disponibilidad tras una venta en el mostrador.",
+      "options": [
+        {
+          "label": "Tras vender una de encina, quedan dos cestas.",
+          "said": "Ahora salen tres cestas. Si aquí te compro un tarro de encina, quedan dos. ¿Dónde apuntas esa venta para que la web lo sepa?",
+          "answer": "En la caja de Toni, que no sé si se puede conectar.",
+          "why": "Has identificado el componente que limita el lote y la conexión que se debe comprobar. Prueba también qué pasa si se agotan las flores.",
+          "score": 2
+        },
+        {
+          "label": "Salen tres. Revisamos existencias al abrir.",
+          "said": "Alcanza para tres. Podríamos revisar el número de cestas al abrir la tienda cada mañana.",
+          "answer": "¿Y si por la tarde vendo sueltos los tres de encina?",
+          "why": "El cálculo de partida es correcto. Falta acompañar el movimiento de los tarros durante el día.",
+          "score": 1
+        },
+        {
+          "label": "Me salen cuatro, ya que hay trece tarros.",
+          "said": "Hay trece tarros y cada cesta lleva tres. Pondría cuatro a la venta para aprovechar bien el stock.",
+          "answer": "Pero una de ellas llegaría sin encina.",
+          "why": "No se pueden intercambiar variedades sin autorización. Calcula cuántas cestas completas admite cada ingrediente y toma el menor número.",
+          "score": 0
+        }
+      ]
+    },
+    {
+      "line": "Quiero que la gente de aquí recoja sin pagar portes y que los de Madrid sepan el total antes de pagar.",
+      "objective": "Muestra una decisión de compra y explica qué estás demostrando.",
+      "options": [
+        {
+          "label": "Cambiemos de entrega antes de pagar.",
+          "said": "En la ficha de González del Viejo podemos ver cómo se distingue envío de recogida. Vamos a probar tus dos opciones y revisar el total antes del pago.",
+          "answer": "También tendría que aparecer qué día pueden venir a recoger.",
+          "why": "La referencia enseña la elección de entrega. Quedan por concretar zonas, importes, plazos y cómo confirmar la recogida.",
+          "score": 2
+        },
+        {
+          "label": "¿Cómo presentarías visualmente la cesta?",
+          "said": "Te enseño una tienda nuestra en el móvil y miramos qué tipo de fotografía da más ganas de abrir una cesta.",
+          "answer": "Me gusta, pero sigo sin saber si se suman los portes.",
+          "why": "El diseño importa. Haz que el cliente cambie de recogida a envío y compruebe el importe en la misma ficha.",
+          "score": 1
+        },
+        {
+          "label": "La recogida de otra tienda valida tu caja.",
+          "said": "Como otra web tiene recogida, ya está comprobado que podemos sincronizar tu caja con esa misma solución.",
+          "answer": "¿Aunque no sepamos qué sistema tiene Toni?",
+          "why": "La opción de entrega no prueba una conexión con el inventario. Identifica el proveedor y prepara una comprobación separada.",
+          "score": 0
+        }
+      ]
+    },
+    {
+      "line": "Una persona encarga la última cesta y el banco rechaza el pago. ¿Qué ocurre con los tarros?",
+      "objective": "Describe qué comprobarías en una compra de prueba.",
+      "options": [
+        {
+          "label": "Confirmar el rechazo y liberar una vez.",
+          "said": "Si el rechazo está confirmado, liberamos esa reserva una sola vez. Si el resultado sigue pendiente, lo comprobamos antes de ofrecer la cesta de nuevo.",
+          "answer": "Quiero verlo. A veces el cliente refresca la página varias veces.",
+          "why": "Prueba también una notificación repetida. La disponibilidad debe volver a su valor anterior sin sumar tarros dos veces.",
+          "score": 2
+        },
+        {
+          "label": "Conservar el carrito y ofrecer otro pago.",
+          "said": "La cesta se queda en el carrito y ofrecemos otra forma de pago si la primera no funciona.",
+          "answer": "Eso le sirve a esa persona. ¿Y a la que ha entrado después?",
+          "why": "Distingue carrito de reserva. Define qué sucede con las unidades si se rechaza o se abandona el pago.",
+          "score": 1
+        },
+        {
+          "label": "Reponer los tarros al cerrar la pestaña.",
+          "said": "Basta con que se cierre la ventana para poner los tarros otra vez a la venta.",
+          "answer": "¿Y si pagó y cerró antes de volver a la tienda?",
+          "why": "Cerrar el navegador no es una confirmación bancaria. Dos personas podrían comprar los mismos tarros.",
+          "score": 0
+        }
+      ]
+    },
+    {
+      "line": "¿Cuánto me costaría arrancar? El jueves Toni está aquí y puede enseñarte la caja.",
+      "objective": "Explica una estimación con límites y agenda la prueba.",
+      "options": [
+        {
+          "label": "Separemos costes y ensayemos con Toni.",
+          "said": "Te enseño la creación y la cuota por separado. La conexión con caja queda por estudiar. ¿El jueves a las cuatro probamos aquí una cesta con Toni y un inventario ficticio?",
+          "answer": "De acuerdo. Traigo la cesta y el nombre del programa. Me interesa saber también lo que me cobra el banco.",
+          "why": "Antes de confirmar precio, añade catálogo, transporte, pasarela, mantenimiento y terceros según corresponda. Se ha aceptado una prueba.",
+          "score": 2
+        },
+        {
+          "label": "¿Te paso la calculadora y lo vemos otro día?",
+          "said": "Te paso el enlace de la calculadora y si os interesa, nos sentamos otro día a verlo con Toni.",
+          "answer": "¿La cuota que sale incluye todos los pedidos y lo del banco?",
+          "why": "La calculadora sirve de referencia. Interpreta cada partida con la dueña y reserva una fecha si está de acuerdo.",
+          "score": 1
+        },
+        {
+          "label": "Todo queda cubierto por la cuota mensual.",
+          "said": "Con la cuota que ves en la calculadora va todo incluido, también las comisiones del banco y la conexión al almacén.",
+          "answer": "Entonces puedo hacer la cuenta sin preguntarle a Toni ni al banco.",
+          "why": "No cubras compromisos de terceros sin comprobarlos. La caja y el coste por pago pueden cambiar el alcance.",
+          "score": 0
+        }
+      ]
+    }
+  ]
+}

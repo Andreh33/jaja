@@ -75,7 +75,7 @@ function Diagnosis({ restart }: Props) {
           <p>
             {facts.length === 3
               ? 'Propón revisar el recorrido de admisión con secretaría antes de presentar a dirección.'
-              : 'Los colores y las referencias ayudan en la fase de diseño. Vuelve a llamar y prioriza el problema, la tarea y la decisión.'}
+              : 'Los colores y las referencias ayudan en la fase de diseño. Repite el ensayo y prioriza el problema, la tarea y la decisión.'}
           </p>
         </div>
       )}
@@ -439,8 +439,9 @@ function Handoff({ restart }: Props) {
         </div>
       </div>
       <p className={styles.quote}>
-        «El martes pido una muestra al proveedor. Gerencia y yo decidiremos el jueves qué enseñar. Nos
-        interesa que cada oficina reciba las referencias que le tocan».
+        «El martes os mando por correo dos fichas inventadas y el nombre del CRM. Llamadme el jueves
+        a las diez. Estaré con gerencia y queremos ver cómo recibiría cada oficina las referencias
+        que le corresponden».
       </p>
       <div className={styles.fields}>
         {CRM_FIELDS.map((row, i) => (

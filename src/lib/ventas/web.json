@@ -1,0 +1,150 @@
+{
+  "id": "web",
+  "title": "Web corporativa",
+  "client": "Instaladora de riego",
+  "place": "Puebla de la Calzada",
+  "lead": "¿A qué fincas merece la pena salir?",
+  "summary": "La llamada empieza antes de pedir el teléfono.",
+  "context": "Rosa recibe avisos de avería e instalación. Antes de programar la visita necesita saber el trabajo, la zona y si lo instalaron ellos.",
+  "next": "Ensayar con Rosa dos solicitudes de móvil, una de obra nueva y otra de reparación.",
+  "project": "toldos-noa",
+  "proof": "Separar por motivo de consulta",
+  "role": "customer-f",
+  "turns": [
+    {
+      "line": "Quiero que ponga «Averías de riego en Badajoz», bien grande. A ver si por fin salgo la primera en Google.",
+      "objective": "Tienes medio minuto para presentar Latech y saber qué llamadas busca.",
+      "options": [
+        {
+          "label": "¿Qué avisos aceptaríais hoy?",
+          "said": "Soy Miguel, de Latech. Estamos en Puebla de la Calzada. Si ahora te llaman tres fincas para una reparación, ¿a cuáles te interesa salir?",
+          "answer": "Antes de ir tengo que saber quién instaló el riego. Solo reparamos lo nuestro.",
+          "why": "Te presentas con una tarea concreta. Acabas de descubrir una condición que cambia la portada.",
+          "score": 2
+        },
+        {
+          "label": "¿Con qué búsquedas quieres aparecer?",
+          "said": "¿Qué palabras escriben tus clientes? Puedo enseñarte dónde colocaríamos el nombre de la zona.",
+          "answer": "Eso ya me lo preguntaron la última vez. Me sigue llamando gente a la que no puedo atender.",
+          "why": "La búsqueda es útil más tarde. Averigua qué avisos puede aceptar y cuáles recibe por error.",
+          "score": 1
+        },
+        {
+          "label": "Te garantizo salir arriba en cada pueblo.",
+          "said": "En Latech somos punteros en SEO. Si hacemos una página por pueblo, te dejo primera en cada búsqueda de reparación.",
+          "answer": "¿Me lo puedes garantizar en el presupuesto? La otra empresa también me lo dijo.",
+          "why": "Has comprometido una posición que depende también del buscador y de la competencia. Rectifica y propón medir solicitudes atendibles.",
+          "score": 0
+        }
+      ]
+    },
+    {
+      "line": "Ayer mandé a un compañero a una finca para nada. Vio la avería y se tuvo que volver.",
+      "objective": "Encuentra el momento en que se pierde la información.",
+      "options": [
+        {
+          "label": "¿Qué sabía Rosa antes de salir?",
+          "said": "Antes de que saliera la furgoneta, ¿qué sabía la persona que recibió el aviso?",
+          "answer": "Rosa apuntó el pueblo y «no sale agua». No supo que el equipo era de otra empresa hasta que llegaron.",
+          "why": "Reconstruir el último aviso localiza la pregunta que faltó y la persona que usará la web.",
+          "score": 2
+        },
+        {
+          "label": "¿Cuánto os cuesta una hora de furgoneta?",
+          "said": "¿Cuántas salidas hacéis al mes y qué os cuesta una hora de furgoneta?",
+          "answer": "No lo tengo delante. Además, unas salidas sí las cobramos y otras no.",
+          "why": "Medir ayuda después de identificar el error. Primero pregunta qué datos recibió Rosa.",
+          "score": 1
+        },
+        {
+          "label": "Esto evita todos esos desplazamientos.",
+          "said": "Entonces está claro. Podemos decir en la propuesta que la web evitará todas esas salidas.",
+          "answer": "¿Y si el dueño de la finca no sabe quién lo instaló?",
+          "why": "Falta una salida para quien no lo sabe. Ensaya una revisión previa sin dar por seguro el ahorro.",
+          "score": 0
+        }
+      ]
+    },
+    {
+      "line": "Para instalación nueva sí trabajamos con cualquiera, si está por la zona. La avería es otra historia.",
+      "objective": "Elige una prueba que pueda hacer la clienta con su teléfono.",
+      "options": [
+        {
+          "label": "Probemos un encargo y una avería.",
+          "said": "Te enseño cómo Toldos Noa separa los encargos. Después probamos lo tuyo con dos botones, «Instalar» y «Reparar». ¿Qué debería preguntar cada uno?",
+          "answer": "Obra nueva, el pueblo y el tipo de riego. En reparación, primero si lo instalamos nosotros.",
+          "why": "Una decisión del proyecto sirve de referencia. El recorrido de riego se presenta como propuesta.",
+          "score": 2
+        },
+        {
+          "label": "¿Qué galería te gusta más en el móvil?",
+          "said": "Mira el diseño de esta web. Podemos reutilizar la idea de una galería grande y dejar vuestro teléfono al final.",
+          "answer": "¿Cómo averigua Rosa si el encargo nos corresponde?",
+          "why": "La galería enseña calidad, pero no resuelve la duda de Rosa. Pide a la dueña que intente solicitar una reparación.",
+          "score": 1
+        },
+        {
+          "label": "Mando un aviso ficticio desde una web real.",
+          "said": "Vamos a entrar en una web que ya hicimos y mandar una avería ficticia para que veas cómo la atienden.",
+          "answer": "Preferiría que no avisáramos a otra empresa.",
+          "why": "Una prueba nunca debe generar un aviso real en un negocio ajeno. Utiliza el ejemplo aislado del curso.",
+          "score": 0
+        }
+      ]
+    },
+    {
+      "line": "Ya tengo visitas. ¿Cómo sé si la nueva web sirve para algo?",
+      "objective": "Propón una medida que la instaladora pueda comprobar.",
+      "options": [
+        {
+          "label": "¿Cuántas consultas podéis atender tal cual?",
+          "said": "Durante dos semanas, ¿puede Rosa contar cuántos avisos traen los datos para decidir? Comparemos luego otro periodo parecido.",
+          "answer": "Y también puedo apuntar cuántos aceptamos sin devolver la llamada.",
+          "why": "Define la situación inicial, quién mide y qué cambio importa. Compara periodos equivalentes y anota si cambia la temporada.",
+          "score": 2
+        },
+        {
+          "label": "Veamos qué localidades traen más tráfico.",
+          "said": "Te voy a enseñar por qué búsquedas entran y qué pueblos aparecen más veces en las estadísticas.",
+          "answer": "Eso me interesa, pero sigo sin saber si a Rosa le ayuda.",
+          "why": "El tráfico sirve para investigar. Añade consultas válidas y el total recibido por la misma vía.",
+          "score": 1
+        },
+        {
+          "label": "Cada clic de chat es un aviso ganado.",
+          "said": "Cada vez que alguien pulse WhatsApp lo contaremos como un aviso ganado por la web.",
+          "answer": "A veces abro el chat y luego no escribo. ¿También contarías eso?",
+          "why": "Un clic abre una oportunidad de escribir. Distingue apertura, mensaje recibido, aviso válido y trabajo contratado.",
+          "score": 0
+        }
+      ]
+    },
+    {
+      "line": "Rosa se va al mediodía. Yo puedo el martes por la mañana. ¿Qué necesitas?",
+      "objective": "Deja un siguiente paso que ambas partes puedan cumplir.",
+      "options": [
+        {
+          "label": "¿Probamos las dos rutas con Rosa el martes?",
+          "said": "¿El martes a las nueve en el estudio de Puebla, quince minutos con Rosa? Llevo las dos pruebas y vosotras traéis la lista de pueblos.",
+          "answer": "Sí, a las nueve. Voy con Rosa y la lista.",
+          "why": "Ahora hay una cita confirmada, un responsable por tarea y dos recorridos concretos. Anota reunión, no encargo firmado.",
+          "score": 2
+        },
+        {
+          "label": "Pásame las zonas cuando tengas un momento.",
+          "said": "Pásame cuando puedas la lista de pueblos y te preparo un diseño para que Rosa lo vea.",
+          "answer": "De acuerdo, cuando la tenga te digo.",
+          "why": "Todavía no hay acuerdo de fecha. Ofrécele dos horarios y aclara si Rosa participará.",
+          "score": 1
+        },
+        {
+          "label": "El martes ponemos en marcha el encargo.",
+          "said": "Perfecto. Reservo al diseñador para empezar el martes y le paso a administración que la web está aprobada.",
+          "answer": "Espera, he dicho que puedo quedar. Tengo que consultar el presupuesto.",
+          "why": "Una reunión no autoriza el inicio. Retira el compromiso y confirma quién puede aceptar la propuesta.",
+          "score": 0
+        }
+      ]
+    }
+  ]
+}

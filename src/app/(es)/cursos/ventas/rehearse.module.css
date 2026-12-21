@@ -1,0 +1,54 @@
+.line {
+  display: flex;
+  align-items: center;
+  gap: 6px 13px;
+  flex-wrap: wrap;
+}
+.line button {
+  position: relative;
+  color: var(--bright);
+  border: 1px solid #335764;
+  min-height: 44px;
+  padding: 8px 13px;
+  border-radius: 7px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 550;
+  letter-spacing: -0.02em;
+  overflow: hidden;
+}
+.line button:hover {
+  border-color: var(--bright);
+}
+.line small {
+  font-size: 13px;
+}
+.line button span {
+  font: 500 12px var(--type);
+}
+.line button i {
+  height: 3px;
+  position: absolute;
+  bottom: 0;
+  inset-inline: 0;
+  transform-origin: left center;
+  background: var(--bright);
+  animation: count linear forwards;
+}
+.line[data-compact='true'] button {
+  font-size: 13px;
+  padding: 8px 10px;
+}
+.line[data-compact='true'] small {
+  font-size: 12px;
+}
+@keyframes count {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}

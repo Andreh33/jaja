@@ -1,4 +1,5 @@
 import { QUOTE_CATALOG } from '@/lib/quotes/catalog';
+import { PRACTICE_AFTER_VIDEO } from './curso-guidance';
 
 export const LABS = [
   {
@@ -8,27 +9,27 @@ export const LABS = [
   },
   {
     title: 'La llamada dura un minuto',
-    task: 'Marcos acaba de pedir información sobre una web para su taller. Tiene poco tiempo. Lee sus respuestas y elige una salida que respete lo que te ha pedido.',
+    task: 'Marcos pidió que le llamáramos por la web del taller. Tras el protocolo de inicio de la llamada le interrumpe un cliente. Cuando vuelva al teléfono, recuérdale el motivo y comprueba si puede hablar.',
     label: 'Primer contacto',
   },
   {
-    title: 'Arma una propuesta',
+    title: PRACTICE_AFTER_VIDEO['modulo-2'],
     task: 'Prueba los cuatro encargos de una tienda. Separa la creación de la web de las cuotas y activa solo lo que el negocio ha pedido.',
     label: 'Presupuesto de práctica',
   },
   {
-    title: 'Dos pisos para una visita',
+    title: PRACTICE_AFTER_VIDEO['modulo-3'],
     task: 'Una familia quiere comparar dos viviendas con tres dormitorios y hacer la visita por la tarde. Elige la pareja y prepara la demostración para el agente.',
     label: 'Comparador de vivienda',
   },
   {
-    title: 'Revisa el acuerdo',
+    title: PRACTICE_AFTER_VIDEO['modulo-4'],
     task: 'Una autoescuela ha aceptado la versión 2 del presupuesto. Al pedir una entrega para el viernes aparecen cambios. Clasifica cada detalle antes de avisar al equipo.',
     label: 'Mesa de negociación',
   },
   {
-    title: 'Entrega tu primera ficha',
-    task: 'Marta gestiona 600 viviendas desde dos oficinas. Preparad una prueba del comparador para decidir el jueves si merece la pena seguir. Completa la oportunidad ya abierta.',
+    title: PRACTICE_AFTER_VIDEO['modulo-5'],
+    task: 'Marta gestiona 600 viviendas desde dos oficinas. Solo pide una prueba para comparar dos pisos y enviar sus referencias al agente. Completa la oportunidad ya abierta.',
     label: 'CRM de entrenamiento',
   },
 ];
@@ -83,7 +84,7 @@ export const CONTACT: Moment[] = [
         text: 'Te apunto para una demo del asistente mañana por la mañana.',
         answer: 'No quiero una cita. Por favor, no me llaméis más.',
         advice:
-          'Registra que ha pedido detener las llamadas. Una petición de información no implica aceptar una reunión.',
+          'Despídete y termina la llamada. Registra la oposición de Marcos, cancela los avisos del equipo y evita insistir por otro canal.',
       },
     ],
   },
@@ -94,7 +95,7 @@ export const CONTACT: Moment[] = [
         text: '¿Te puedo enviar por correo un ejemplo de solicitud con esos dos datos y dejarte decidir si seguimos?',
         answer: 'Sí, al correo del taller. Si me encaja, os escribo yo.',
         advice:
-          'Anota el permiso para este envío y la siguiente acción. El taller decide si vuelve a contactar.',
+          'Anota cuándo lo pidió y el canal. Envía al correo del taller un único ejemplo ficticio con modelo y avería. Cierra la tarea y deja que Marcos vuelva a escribir.',
       },
       {
         text: 'Mañana te llamo para poner precio a la web nueva.',
@@ -233,7 +234,7 @@ export const CRM_FIELDS = [
     choices: [
       'Pedir una exportación completa de las fichas del mes',
       'Dar de alta las dos oficinas para recibir solicitudes',
-      'Marta solicita datos ficticios y contacto del proveedor',
+      'Marta envía por correo dos fichas ficticias y el nombre del CRM',
     ],
     correct: 2,
     help: 'Antes de integrar, hacen falta datos de ensayo y conocer qué admite el sistema actual.',
@@ -242,11 +243,11 @@ export const CRM_FIELDS = [
     name: 'Próximo contacto',
     choices: [
       'Llamar otra vez hoy sin confirmar',
-      'Revisar el jueves con Marta y gerencia',
+      'Llamar a Marta con gerencia el jueves a las diez',
       'Enviar confirmación de publicación el viernes',
     ],
     correct: 1,
-    help: 'El jueves se decide qué parte enseñar. El viernes no se ha confirmado como entrega.',
+    help: 'La llamada se ha acordado para el jueves a las diez. Se revisa el reparto por oficina y sigue pendiente la fecha de entrega.',
   },
   {
     name: 'Pendiente técnico',

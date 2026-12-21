@@ -1,0 +1,162 @@
+[
+  {
+    "tag": "precio",
+    "client": "Me lo hacen por la mitad. ¿Por qué voy a pagaros más?",
+    "ask": "¿Lo que más te preocupa es la entrada, lo que pagarás al mes o que luego aparezcan extras?",
+    "sample": "Pongamos las ofertas una al lado de la otra. Probamos una ficha desde el móvil, vemos qué recibe tu equipo y apuntamos quién la mantiene después. Si las dos propuestas hacen lo mismo, tendrás una comparación justa.",
+    "evidence": "Dos columnas con creación, mensualidad, catálogo, contenidos, cambios, terceros, impuestos y salida. Se puede reducir el alcance con una segunda fase.",
+    "stop": "Si el otro presupuesto cubre mejor sus prioridades, reconócelo y no inventes un descuento.",
+    "href": "/propuesta",
+    "terms": "presupuesto caro barato cuota descuento competencia impuestos extras base"
+  },
+  {
+    "tag": "confianza",
+    "client": "Mi última agencia cobró y desapareció. ¿Por qué me voy a fiar de vosotros?",
+    "ask": "¿En qué momento te quedaste sin respuesta y qué necesitabas recuperar?",
+    "sample": "Antes de hablar de fechas, dejemos por escrito quién lleva el proyecto, qué veremos en la primera revisión y qué recibirás al terminar. Te enseño ahora un recorrido parecido para que puedas comprobarlo tú.",
+    "evidence": "Ejemplo que se pueda tocar, responsable confirmado y puntos de revisión acordados en la propuesta.",
+    "stop": "No atribuyas el error a otra agencia sin pruebas ni prometas atención permanente.",
+    "href": "/sobre-nosotros",
+    "terms": "mala experiencia quién responde equipo desaparece contacto garantía confianza"
+  },
+  {
+    "tag": "tiempo",
+    "client": "Entre el almacén y los clientes, no tengo ni un minuto para hacer una web.",
+    "ask": "¿Qué tarea te quitaría más tiempo, escribir los textos, sacar fotos o revisar el catálogo?",
+    "sample": "Empecemos con una referencia que ya tengáis preparada. La usamos como muestra y te digo qué podemos preparar nosotros y qué tiene que revisar alguien de la tienda.",
+    "evidence": "Lista corta de materiales, fuente, derechos de uso, quién valida y coste de carga de las demás fichas.",
+    "stop": "Si no puede revisar ni una muestra, buscad una fecha o aplazadlo. Una tienda necesita alguien que la mantenga al día.",
+    "href": "/briefing?decision=catalog",
+    "terms": "sin tiempo fotos contenido materiales textos responsabilidad validar"
+  },
+  {
+    "tag": "necesidad",
+    "client": "Con Instagram y WhatsApp me va bien. ¿Para qué quiero una web?",
+    "ask": "¿Qué contestas por mensaje varias veces cada semana?",
+    "sample": "Si la gente ya te escribe, aprovechémoslo. Por ejemplo, una ficha con medidas y disponibilidad puede hacer que te llegue la referencia elegida en el primer mensaje. ¿Probamos una?",
+    "evidence": "Enseña cómo una persona encuentra el modelo y qué recibe el negocio. Pregunta si eso ahorra una consulta repetida.",
+    "stop": "Si los canales actuales cubren la necesidad, no fuerces una tienda completa.",
+    "href": "/tienda/web",
+    "terms": "redes sociales instagram whatsapp ya funciona razones"
+  },
+  {
+    "tag": "garantias",
+    "client": "Si no salgo primero en Google, ¿me devolvéis el dinero?",
+    "ask": "¿Qué servicio quieres vender y desde qué localidades merece la pena atenderlo?",
+    "sample": "Podemos comprometernos con trabajo comprobable. Elegimos una búsqueda, revisamos qué página la responde y medimos cuántas consultas útiles os llegan. No te puedo garantizar un puesto ni ofrecer una devolución por ese resultado.",
+    "evidence": "Acordar punto de partida, entregables, revisión y datos que el negocio puede contrastar. Consultar condiciones antes de contratar.",
+    "stop": "No conviertas clics en ventas ni ofrezcas devoluciones fuera del acuerdo.",
+    "href": "/tienda/seo",
+    "terms": "seo primero garantía posiciones google ranking devolucion"
+  },
+  {
+    "tag": "proveedor",
+    "client": "Tengo una empresa que me lleva la web y no quiero dejarla tirada.",
+    "ask": "¿Qué hace bien ahora y qué parte os gustaría resolver con nosotros?",
+    "sample": "Podemos estudiar una pieza concreta. Si vuestro proveedor mantiene la web y nosotros hacemos un comparador, primero acordamos con él cómo encaja y quién se ocupa de cada cosa.",
+    "evidence": "Dibuja responsabilidades, permisos necesarios y qué ocurre si una de las dos partes cambia algo.",
+    "stop": "Sin autorización para trabajar juntos o sin un problema claro, no pidas accesos ni propongas sustituir el sistema.",
+    "href": "/briefing",
+    "terms": "agencia actual programador colaborar sustituir acceso"
+  },
+  {
+    "tag": "competencia",
+    "client": "¿Por qué no lo hago yo con una herramienta de inteligencia artificial?",
+    "ask": "¿Qué te gustaría gestionar tú y qué no querrías tener que reparar un sábado?",
+    "sample": "Puede servirte para poner en marcha algo sencillo. Si quieres unir caja, web y pedidos, probemos juntos qué ocurre con una devolución. Así podrás decidir qué parte te compensa encargarnos.",
+    "evidence": "Elige una excepción realista y concreta quién responde cuando falla. Respeta que el cliente prefiera hacerlo por su cuenta.",
+    "stop": "Evita desacreditar plataformas o dar por hecho que la complejidad será necesaria.",
+    "href": "/proyectos",
+    "terms": "inteligencia artificial ia wordpress lovable wix herramienta plantilla"
+  },
+  {
+    "tag": "estilo",
+    "client": "He visto vuestra calle en tres dimensiones. Somos una empresa seria. No quiero un videojuego.",
+    "ask": "Cuando entra un cliente, ¿qué tiene que ver en los primeros segundos para confiar en vuestro trabajo?",
+    "sample": "La calle es una pieza nuestra para enseñar lo que sabemos hacer. Para tu empresa podemos dar el protagonismo a las obras, las fichas y la forma de contactar. Mira cómo cambia el ritmo en este ejemplo.",
+    "evidence": "Enseñar el archivo de obras de F5 Arquitectos. Acordar una dirección visual con una página antes de extenderla al resto.",
+    "stop": "No incluir una experiencia especial en el precio de la web base ni imponerla por lucimiento.",
+    "href": "/proyectos/f5-arquitectos",
+    "terms": "juego 3d tele seria diseño web formal sobria rápida"
+  },
+  {
+    "tag": "cobertura",
+    "client": "En la nave tengo dos rayas. Vuestra página será muy bonita, pero aquí, ¿quién va a esperar?",
+    "ask": "¿Desde dónde consultas normalmente las fichas y qué dato buscas primero?",
+    "sample": "Probémoslo con tu móvil y con la cobertura que usas a diario. Busca una cubierta, localiza la referencia y llega hasta pedir precio. Si algo estorba, ya tenemos una decisión de diseño.",
+    "evidence": "Enseña una ficha técnica desde su dispositivo, sin enviar la consulta. Acordad qué recorrido comprobar y en qué condiciones.",
+    "stop": "Si la web actual ya lo resuelve y el problema es devolver las llamadas, no vendas un rediseño completo.",
+    "href": "/proyectos/panelex",
+    "terms": "lenta móvil internet velocidad rendimiento carga conexión"
+  },
+  {
+    "tag": "control",
+    "client": "Ya perdí el dominio una vez. No vuelvo a poner mi empresa en manos de nadie.",
+    "ask": "¿Puedes ver en tu cuenta quién figura como titular y quién recibe los avisos de renovación?",
+    "sample": "Antes de mover nada vamos a localizar dónde están el nombre, la web y el correo. El dominio debe quedar bajo tu control. Acordaremos por escrito qué te llevas y cómo se hace el traspaso si un día decides cambiar.",
+    "evidence": "El titular revisa el panel sin enseñar contraseñas. Documentar responsable, permisos, dependencias, licencias y coste de salida.",
+    "stop": "Si hay una disputa de titularidad o no hay autorización, detén el traslado.",
+    "href": "/blog/entrega-de-accesos-y-documentacion-al-cambiar-de-proveedor-web",
+    "terms": "migración propiedad dominio web proveedor email correo titularidad"
+  },
+  {
+    "tag": "cierre",
+    "client": "Mándamelo por WhatsApp y ya te diré algo.",
+    "ask": "¿Te viene mejor que te pase solo la ficha de ejemplo o también quieres una estimación con lo que incluye?",
+    "sample": "Te mando lo que hemos hablado por aquí. ¿Prefieres escribirme tú cuando lo veas o quieres que acordemos un momento para revisarlo?",
+    "evidence": "Distinguir envío solicitado, canal y alcance del permiso. Anotar una nueva cita solo si la acepta.",
+    "stop": "El silencio y un doble visto no son permiso para iniciar una secuencia ni llamar por otro canal.",
+    "href": "/propuesta",
+    "terms": "llamada consentimiento resumen solo whatsapp enviar silencio no insistir"
+  },
+  {
+    "tag": "decision",
+    "client": "Tengo que hablarlo con mi socio. Él no está nada convencido.",
+    "ask": "¿Qué va a mirar primero, el coste, cómo se atiende un pedido o qué pasa si falla?",
+    "sample": "Te dejo una hoja con el encargo, el coste separado y lo que queda por confirmar. Si quiere, en diez minutos le enseñamos el caso que le preocupa y lo puede probar él mismo.",
+    "evidence": "Resumen útil para decidir. Fecha propuesta, persona con capacidad de aceptar y condición para avanzar.",
+    "stop": "Respeta que quiera hablarlo en privado. No trates la conversación como una aprobación.",
+    "href": "/briefing",
+    "terms": "jefe socio dirección autorización firma presupuesto decisor"
+  },
+  {
+    "tag": "retorno",
+    "client": "La otra agencia me mandaba muchas gráficas. ¿Cuánto me cuesta conseguir un trabajo?",
+    "ask": "De los últimos diez presupuestos, ¿cuántos eran de una zona donde trabajáis y cuántos terminasteis cobrando?",
+    "sample": "Todavía no tenemos ese dato. Podemos reconstruir un periodo contigo, sumar lo que costó atenderlo y separar las consultas de los trabajos cobrados. Así sabremos qué merece la pena repetir.",
+    "evidence": "Comparar periodos equivalentes, origen y coste por trabajo cobrado. Si aún no hay cobros, deja el coste por trabajo sin calcular.",
+    "stop": "Si ya tiene la agenda llena, investiga si conviene seleccionar mejor las consultas antes de ofrecer captación.",
+    "href": "/blog/medir-resultados-despues-de-estrenar-web",
+    "terms": "roi beneficios retorno coste cuánto cierres contrato medición leads seo"
+  },
+  {
+    "tag": "inventario",
+    "client": "Cada vez que se agota una talla tengo que pedir ayuda. El sábado devolví dos cobros.",
+    "ask": "¿Quién vende la última unidad en la tienda y cómo se entera la web?",
+    "sample": "Antes de activar el pago, hagamos una prueba con una sola prenda. Véndela en caja y comprueba qué ve el segundo comprador. Después ensayamos una cancelación.",
+    "evidence": "Si la sincronización no da garantías, valorar separar las existencias físicamente o confirmar cada pedido sin cobrarlo aún.",
+    "stop": "Si no se puede controlar el inventario y se rechazan las alternativas, no activar el cobro de esas referencias.",
+    "href": "/tienda/online",
+    "terms": "stock tpv sincronizar caja existencias tienda ecommerce talla devolución"
+  },
+  {
+    "tag": "urgencia",
+    "client": "La feria es el viernes. ¿Me la dejas hecha sí o sí?",
+    "ask": "¿Qué tiene que poder hacer quien escanee el cartel en la feria?",
+    "sample": "Si basta con enseñar un producto y pedir cita, podemos valorar esa primera pieza aparte. Confirmo materiales y disponibilidad con el equipo antes de darte una fecha.",
+    "evidence": "Acordar qué se prueba, qué se aplaza y quién autoriza la publicación. El compromiso inicial es responder sobre viabilidad.",
+    "stop": "Una demostración para el viernes no implica publicar el proyecto el viernes.",
+    "href": "/propuesta",
+    "terms": "entrega plazo viernes días feria urgencia mañana cuándo"
+  },
+  {
+    "tag": "documentacion",
+    "client": "Me preocupa que tengáis acceso a todas las ventas y a los datos de mis clientes.",
+    "ask": "¿Qué os gustaría poder comprobar sin abrir el sistema real?",
+    "sample": "Para la primera prueba nos basta un ejemplo inventado. Si después hacen falta permisos, concretaremos qué tiene que ver cada persona, quién lo autoriza y cuándo se retira el acceso.",
+    "evidence": "Un pedido ficticio con los campos imprescindibles. Acordar tratamiento y permisos antes de recibir información real.",
+    "stop": "No pidas contraseñas por chat, bases completas ni capturas con datos identificables.",
+    "href": "/briefing",
+    "terms": "datos seguridad contraseña permisos acceso privacidad clientes gdpr rgpd"
+  }
+]

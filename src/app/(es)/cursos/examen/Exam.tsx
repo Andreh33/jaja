@@ -33,9 +33,12 @@ type Props = {
   initial: ExamDraft;
   expires: number;
   revision: number;
+  originalRubric: boolean;
 };
 
-export default function Exam({ contact, questions, scenes, ticket, initial, expires, revision }: Props) {
+export default function Exam({
+  contact, questions, scenes, ticket, initial, expires, revision, originalRubric,
+}: Props) {
   const router = useRouter();
   const [draft, setDraft] = useState(initial);
   const [error, setError] = useState('');
@@ -284,8 +287,10 @@ export default function Exam({ contact, questions, scenes, ticket, initial, expi
               </button>
             </div>
             <p>
-              Necesitas <strong>17/24</strong> en el test y <strong>8/10</strong> en el caso. Una promesa sin
-              verificar sobre resultados, entregas o conexiones puede invalidar la práctica.
+              Necesitas <strong>17/24</strong> en el test y <strong>8/10</strong> en el caso, sin errores críticos.{' '}
+              {originalRubric
+                ? 'Este intento conserva sus criterios iniciales. Evita prometer resultados, entregas o conexiones pendientes de validar.'
+                : 'Exponer datos privados, inventar aprobaciones o prometer entregas, conexiones o resultados sin verificar impide aprobar el caso.'}
             </p>
           </details>
         </aside>
@@ -318,7 +323,7 @@ export default function Exam({ contact, questions, scenes, ticket, initial, expi
                     <span>{contact.business}</span>
                   </div>
                   <small>
-                    <MessageSquare size={14} /> Simulación
+                    <MessageSquare size={14} /> Caso ficticio
                   </small>
                 </div>
                 <p>{scene.client}</p>
@@ -387,8 +392,8 @@ export default function Exam({ contact, questions, scenes, ticket, initial, expi
           <section className={styles.card}>
             <h2>Última revisión</h2>
             <p>
-              Necesitas 17 aciertos y 8 puntos en el caso. Revisa cualquier promesa de resultados o plazos que
-              el equipo aún deba validar.
+              Necesitas 17 aciertos y 8 puntos en el caso, sin errores críticos. Comprueba qué autorizó el
+              cliente, qué información puedes usar y qué sigue pendiente de validar.
             </p>
             <div className={styles.summary}>
               {[

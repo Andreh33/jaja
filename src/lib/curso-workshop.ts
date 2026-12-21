@@ -14,6 +14,14 @@ export const WORKSHOPS = [
       ],
     ],
     tool: 'Ficha de diagnóstico',
+    prompt: 'Cuéntale a la directora qué probarías con una familia y qué te falta saber.',
+    summary:
+      'Las familias necesitan encontrar su etapa y consultar los requisitos de admisión desde el móvil. Falta saber quién mantendrá la información y quién puede aprobar la propuesta.',
+    criteria: [
+      'He explicado qué necesita encontrar una familia desde el móvil.',
+      'He preguntado quién mantiene los datos de admisión.',
+      'He preguntado quién puede aprobar la propuesta.',
+    ],
     checklist: [
       'Acción principal del visitante y ejemplo reciente del problema.',
       'Públicos distintos y qué información necesita cada uno.',
@@ -42,12 +50,20 @@ export const WORKSHOPS = [
         'Te envío un resumen y lo revisas cuando puedas. Si te encaja, acordamos una conversación.',
       ],
     ],
-    tool: 'Guion de entrada adaptable',
+    tool: 'Antes y después de una llamada solicitada',
+    prompt: 'Tienes al cliente ocupado. Cierra la llamada respetando lo que te ha pedido.',
+    summary:
+      'Nos has pedido un resumen de cómo se organiza una consulta. Te lo enviaré al correo del negocio. Lo revisas cuando puedas y, si te encaja, acordamos una conversación.',
+    criteria: [
+      'He concretado que solo enviaré un resumen sobre las consultas.',
+      'He confirmado que se enviará al correo del negocio.',
+      'He dejado que el cliente decida si quiere volver a hablar.',
+    ],
     checklist: [
-      'Identificación y motivo concreto, sin fingir una relación previa.',
-      'Permiso y disponibilidad antes de desarrollar la propuesta.',
-      'Una pregunta sobre necesidad, evitando un catálogo de servicios.',
-      'Canal y siguiente paso aceptados. Registrar cualquier petición de no contactar.',
+      'La persona pidió la llamada. He comprobado su solicitud y que sigue vigente.',
+      'He seguido el protocolo de identificación, finalidad, privacidad, oposición y grabación.',
+      'He comprobado si podía hablar y he respetado que estaba ocupado.',
+      'Solo enviaré el resumen solicitado por el canal acordado. Ante una oposición, la registraré y detendré el seguimiento.',
     ],
     projectIds: ['toldos-noa', 'panelex'],
     connection:
@@ -68,11 +84,19 @@ export const WORKSHOPS = [
       ],
     ],
     tool: 'Lectura del presupuesto antes de enviarlo',
+    prompt: 'Explica qué incluirías en la primera oferta y qué valorarías si quieren cobrar en la web.',
+    summary:
+      'Ahora os interesa que el cliente pueda consultar productos. Acordemos quién prepara las fichas y cómo se actualizan. Si más adelante queréis vender, valoraremos el pago y la gestión de pedidos.',
+    criteria: [
+      'He acotado la primera oferta a un catálogo con consultas.',
+      'He preguntado quién prepara y actualiza las fichas.',
+      'He separado el pago y la gestión de pedidos de la oferta inicial.',
+    ],
     checklist: [
-      'Trabajo inicial separado de cuotas y periodicidad.',
+      'Trabajo inicial, cuotas, periodicidad y servicios de terceros desglosados.',
       'Extras confirmados separados de opciones todavía por decidir.',
       'Impuestos indicados según el presupuesto vigente.',
-      'Inclusiones, exclusiones y condiciones pendientes de revisión técnica.',
+      'Alcance del mantenimiento y coste de renovar el dominio. Migración de correo y conexiones pendientes de valoración, si proceden.',
     ],
     projectIds: ['megias-frutas', 'precios-locos', '05-maquinaria'],
     connection:
@@ -97,6 +121,14 @@ export const WORKSHOPS = [
       ],
     ],
     tool: 'Preparación de una demo de diez minutos',
+    prompt: 'Te dicen que la otra oferta es más barata. Explica qué compararías antes de hablar del precio.',
+    summary:
+      'Nos falta saber si la otra oferta cubre la carga de productos. Revisemos cuántos son, dónde están las fichas y quién las preparará. Con ese dato podremos comparar el arranque y las cuotas.',
+    criteria: [
+      'He identificado que falta comprobar si la otra oferta cubre la carga de productos.',
+      'He pedido la cantidad de fichas, el origen y quién las prepara.',
+      'He distinguido el trabajo inicial de las cuotas.',
+    ],
     checklist: [
       'Una tarea principal acordada en el diagnóstico.',
       'Datos de ejemplo identificados como simulación.',
@@ -105,7 +137,7 @@ export const WORKSHOPS = [
     ],
     projectIds: ['autos-rs-montijo', 'quality-homes', 'jdc-gallery'],
     connection:
-      'Compara el filtrado por talla y color en JDC Gallery con el comparador de Autos RS Montijo. En Quality Homes, busca los planos y la disponibilidad. Explica qué parte de un futuro comparador de pisos habría que construir y cómo se actualizarían las fichas.',
+      'Fíjate en los filtros de JDC Gallery y en la comparación de coches de Autos RS Montijo. En Quality Homes, busca los planos y la disponibilidad. Si una inmobiliaria quisiera comparar dos pisos, ¿qué habría que construir y cómo se actualizarían las fichas?',
   },
   {
     heading: 'Cerrar el acuerdo y coordinar el arranque',
@@ -122,9 +154,17 @@ export const WORKSHOPS = [
       ],
     ],
     tool: 'Acta de traspaso a ejecución',
+    prompt: 'Responde a la petición de publicar el viernes sin comprometer una fecha que depende de las fotos.',
+    summary:
+      'Habéis aceptado la propuesta y queréis publicar el viernes. Nos faltan las fotografías. En cuanto sepamos quién las envía y cuándo llegan, revisaremos el calendario con el equipo y os confirmaremos una fecha.',
+    criteria: [
+      'He distinguido la propuesta aceptada de la fecha solicitada.',
+      'He preguntado quién envía las fotos y cuándo llegarán.',
+      'He explicado que falta validar el calendario con el equipo.',
+    ],
     checklist: [
-      'Versión del presupuesto aceptado, alcance y condiciones.',
-      'Objetivo del negocio y recorrido principal acordado.',
+      'Versión aprobada, alcance, exclusiones, pago inicial, cuotas e impuestos. Baja y entrega de archivos por escrito.',
+      'Objetivo y recorrido acordados. Cada cambio requiere revisar precio, fechas y aceptación de la nueva versión.',
       'Contacto que decide y contacto que entrega materiales.',
       'Pendientes con responsable, calendario por validar y canal para accesos técnicos.',
     ],
@@ -150,14 +190,22 @@ export const WORKSHOPS = [
       ],
     ],
     tool: 'Plantilla de nota comercial',
+    prompt: 'Deja un mensaje para que Alba sepa qué hacer el martes y qué debe confirmar antes.',
+    summary:
+      'Gerencia está valorando separar las consultas por servicio. El martes Alba enviará un resumen por el canal que confirme el cliente. Falta acordar la revisión y definir el formulario. La propuesta sigue en evaluación.',
+    criteria: [
+      'He explicado qué valora gerencia y qué sigue pendiente.',
+      'He asignado a Alba el envío del resumen el martes.',
+      'He dejado pendiente confirmar el canal y la fecha de revisión.',
+    ],
     checklist: [
       'Necesidad expresada por la persona que contactó.',
       'Participantes en la decisión y criterios conocidos.',
       'Preguntas abiertas y responsable de resolverlas.',
-      'Próxima tarea, fecha y canal acordado. Estado respaldado por la conversación.',
+      'Alba debe confirmar por qué canal enviar el resumen del martes. Fecha de revisión y aprobación aún pendientes.',
     ],
     projectIds: ['quality-homes'],
     connection:
-      'El catálogo de Quality Homes describe consultas conectadas con un CRM propio. Úsalo para hablar de continuidad entre consulta y gestión. Pregunta siempre qué herramienta utiliza el cliente y qué información necesita recibir en ella.',
+      'Quality Homes es un ejemplo de consultas conectadas a un CRM propio. La inmobiliaria de Marta es un caso ficticio distinto. Antes de plantear una conexión, pregunta qué herramienta utiliza el negocio y qué debe recibir cada oficina.',
   },
 ];

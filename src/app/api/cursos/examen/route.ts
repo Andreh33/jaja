@@ -70,14 +70,14 @@ export async function POST(req: Request) {
     const score = review.filter((r) => r.isCorrect).length;
     const total = review.length;
     const decisions = parsed.data.decisions;
-    const steps = practicalCase(ticket.caseId)!.decisions;
+    const steps = practicalCase(ticket)!.decisions;
     if (Object.keys(decisions).length !== steps.length || steps.some((d) => !Object.hasOwn(decisions, d.id)))
       return NextResponse.json({ error: 'Completa las cinco decisiones de la simulación.' }, { status: 400 });
     const practice = gradePractical(
       Object.fromEntries(
         steps.map((d) => [d.id, optionOrder(ticket, d.id, d.options.length)[decisions[d.id]]]),
       ),
-      ticket.caseId,
+      ticket,
     );
     if (!practice) return NextResponse.json({ error: 'Revisa la simulación.' }, { status: 400 });
     const passed = score / total >= PASS_MARK && practice.passed;

@@ -1,0 +1,112 @@
+.sheets {
+  display: none;
+}
+@media print {
+  :global(html):has(.sheets),
+  :global(body):has(.sheets) {
+    background: white !important;
+  }
+  :global(body):has(.sheets) :global(.skip-link) {
+    display: none !important;
+  }
+  .sheets {
+    display: block;
+    font:
+      400 10pt/1.3 var(--font-geist),
+      Arial,
+      sans-serif;
+    color: #132735;
+    overflow-wrap: break-word;
+  }
+  .sheets article {
+    padding: 8mm 9mm;
+    break-after: page;
+  }
+  .sheets article:last-child {
+    break-after: auto;
+    font-size: 9.5pt;
+    line-height: 1.26;
+  }
+  .sheets :is(p, h2, h3) {
+    max-width: none;
+    color: #132735;
+    text-wrap: pretty;
+  }
+  .sheets header div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1pt solid #152f3e;
+    padding-bottom: 2mm;
+    margin-bottom: 3mm;
+  }
+  .sheets header b {
+    font: 700 14pt/1.2 var(--display);
+  }
+  .sheets h2 {
+    font: 700 20pt/1.1 var(--display);
+    margin-bottom: 2mm;
+  }
+  .sheets h3 {
+    font:
+      650 11pt/1.2 var(--font-geist),
+      Arial,
+      sans-serif;
+    margin-bottom: 1mm;
+  }
+  .sheets a {
+    font-weight: 550;
+    color: #06485e;
+    text-decoration: underline;
+  }
+  .sheets ul {
+    list-style: square;
+    padding-left: 4mm;
+  }
+  .sheets li {
+    margin-top: 1mm;
+  }
+  .entry {
+    border-top: 0.5pt solid #8199a7;
+    margin-top: 2.5mm;
+    padding-top: 2.5mm;
+    break-inside: avoid;
+  }
+  .entry blockquote {
+    margin: 1.5mm 0;
+    padding-left: 3mm;
+    border-left: 1.5pt solid #065e79;
+    font-weight: 550;
+  }
+  .sheets footer {
+    border-top: 1pt solid #132735;
+    margin-top: 4mm;
+    padding-top: 2mm;
+    font-size: 9pt;
+    font-weight: 550;
+  }
+  .refs {
+    display: flex;
+    gap: 1mm 3mm;
+    flex-wrap: wrap;
+    font-size: 8pt;
+    margin-top: 2mm;
+  }
+  .sheets table {
+    width: 100%;
+    margin: 2mm 0;
+    font-size: 8pt;
+  }
+  .sheets td,
+  .sheets th {
+    padding: 1mm 0.7mm;
+    border: 0.5pt solid #8199a7;
+    text-align: left;
+  }
+  .sheets td {
+    height: 8mm;
+  }
+  .entry p + p {
+    margin-top: 2mm;
+  }
+}

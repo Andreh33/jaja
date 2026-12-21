@@ -26,6 +26,25 @@ export async function readCourseAsset(
     end >= asset.size
   )
     throw Error('Rango de material no disponible.');
+  return readAcademyBlob(asset.path, asset.size, start, end, signal);
+}
+
+/** Only server-side validated, immutable academy paths may be read. */
+export async function readAcademyBlob(
+  path: string,
+  size: number,
+  start: number,
+  end: number,
+  signal: AbortSignal,
+): Promise<ReadableStream<Uint8Array>> {
+  if (
+    !/^academia\/(?:r4|ventas)\/[0-9a-f]{24}\/[a-z0-9-]+\.(?:mp4|mp3|webp|pdf|vtt)$/.test(path) ||
+    ![size, start, end].every(Number.isSafeInteger) ||
+    start < 0 ||
+    end < start ||
+    end >= size
+  )
+    throw Error('Rango de material no disponible.');
   signal.throwIfAborted();
 
   const storeId = process.env.ACADEMIA_STORE_ID;
@@ -39,8 +58,8 @@ export async function readCourseAsset(
   ]);
   const oidcToken = await getVercelOidcToken();
   if (!oidcToken?.trim()) throw Error('Identidad del servicio no disponible.');
-  const partial = start !== 0 || end !== asset.size - 1;
-  const result = await get(asset.path, {
+  const partial = start !== 0 || end !== size - 1;
+  const result = await get(path, {
     access: 'private',
     storeId,
     oidcToken,
@@ -48,7 +67,7 @@ export async function readCourseAsset(
     abortSignal: signal,
   });
   if (!result?.stream) throw Error('Material no disponible.');
-  const expectedRange = partial ? 'bytes ' + start + '-' + end + '/' + asset.size : null;
+  const expectedRange = partial ? 'bytes ' + start + '-' + end + '/' + size : null;
   const length = result.headers.get('content-length');
   if (
     result.headers.get('content-range') !== expectedRange ||

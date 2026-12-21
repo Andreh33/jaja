@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import { DEMO_ATTEMPT } from './curso-fixture';
 import { ASSESSMENT } from './curso-assessment';
 import { LESSONS, COURSE_VERSION } from './curso-content';
-import { CASEBOOK, practicalCase } from './curso-practical';
+import { CASEBOOK, PRACTICAL_RUBRIC, practicalCase, type PracticalTicket } from './curso-practical';
 import { courseExamDrafts, courseCases, type ExamDraft } from './curso-tables';
 
 export const PASS_MARK = 0.7;
@@ -19,11 +19,10 @@ export type ExamQuestion = {
   prompt: string;
   options: ExamOption[];
 };
-type Ticket = {
+type Ticket = PracticalTicket & {
   id: string;
   commercialId: string;
   version: string;
-  caseId: string;
   previousId: string | null;
   issued: number;
   questionIds: string[];
@@ -60,7 +59,7 @@ export function readExamTicket(token: string, commercialId: string): Ticket | nu
       ticket.version !== COURSE_VERSION ||
       !Array.isArray(ticket.questionIds) ||
       !ticket.caseId ||
-      !practicalCase(ticket.caseId) ||
+      !practicalCase(ticket) ||
       !(ticket.previousId === null || typeof ticket.previousId === 'string') ||
       ticket.questionIds.length !== LESSONS.length * QUESTIONS_PER_MODULE ||
       new Set(ticket.questionIds).size !== ticket.questionIds.length ||
@@ -178,6 +177,7 @@ export async function buildExam(commercialId: string, resume = false) {
     id: crypto.randomUUID(),
     commercialId,
     version: COURSE_VERSION,
+    rubric: PRACTICAL_RUBRIC,
     issued: Date.now(),
     previousId: previous!.previousId,
     caseId: previous!.caseId,
@@ -196,7 +196,7 @@ export async function buildExam(commercialId: string, resume = false) {
       options: display(id, q.options),
     };
   });
-  const record = practicalCase(ticket.caseId)!;
+  const record = practicalCase(ticket)!;
   const scenes = record.decisions.map((d) => ({
     id: d.id,
     title: d.title,
@@ -213,7 +213,8 @@ export async function buildExam(commercialId: string, resume = false) {
     questions,
     scenes,
     contact: { name: record.name, business: record.business, project: record.project },
-    ticket: payload + '.' + signature(payload),
+    ticket: recovered ? draft.ticket : payload + '.' + signature(payload),
+    originalRubric: ticket.rubric === undefined,
     initial,
     expires: ticket.issued + EXAM_LIFETIME,
     revision: recovered ? draft.revision : 0,

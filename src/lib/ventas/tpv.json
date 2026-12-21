@@ -1,0 +1,150 @@
+{
+  "id": "tpv",
+  "title": "TPV y cobros",
+  "client": "Tienda de ropa",
+  "place": "Badajoz",
+  "lead": "Dos ventas y una sola talla.",
+  "summary": "Comprueba qué sabe cada canal antes de cobrar.",
+  "context": "La caja descuenta al vender. La tienda online recibe un fichero al cierre. El terminal del banco funciona.",
+  "next": "Identificar versión de caja y operador. Simular la última unidad y un pago de resultado dudoso con las dos socias.",
+  "project": "jdc-gallery",
+  "proof": "Ver las prendas y sus variantes",
+  "role": "customer-f",
+  "turns": [
+    {
+      "line": "Me quiero quitar este TPV de encima. ¿Vosotros me podéis poner otro?",
+      "objective": "Identifica qué quiere cambiar sin adivinar qué significa TPV.",
+      "options": [
+        {
+          "label": "¿Caja, terminal o pago en la web?",
+          "said": "Podemos estudiarlo completo. ¿Te da problemas el aparato del banco, el programa de caja o el cobro en la web?",
+          "answer": "El banco va bien. El sábado vendí la última M y cinco minutos después alguien la pagó por internet.",
+          "why": "El problema ocurre entre caja y web. La palabra TPV por sí sola no indica qué hay que cambiar.",
+          "score": 2
+        },
+        {
+          "label": "¿Qué tipo de cuota te aplica el banco?",
+          "said": "¿Qué marca usas ahora? Antes de recomendarte otra podemos mirar lo que te cuesta cada mes.",
+          "answer": "No sé la marca. Y la cuota tampoco es lo que más me preocupa.",
+          "why": "Proveedor y versión importan una vez identificado el problema. Pregunta por la venta del sábado.",
+          "score": 1
+        },
+        {
+          "label": "El nuevo terminal resolverá las dos cosas.",
+          "said": "Sí. Te cambiamos el terminal y te dejamos resuelto el cobro por internet con la misma cuota.",
+          "answer": "¿Eso me lo cubre el banco? Yo no quiero cambiar de banco.",
+          "why": "No has comprobado proveedor, contrato ni compatibilidad. Separa el dispositivo, la caja y la pasarela.",
+          "score": 0
+        }
+      ]
+    },
+    {
+      "line": "Tuve que llamar a la chica que compró por la web y devolverle el dinero.",
+      "objective": "Localiza el desfase entre ambos canales.",
+      "options": [
+        {
+          "label": "¿Cuándo se entera la web?",
+          "said": "Al vender aquí la última M, ¿dónde queda registrada la venta y cuándo se entera la web?",
+          "answer": "En caja aparece al momento. A la web subo un fichero al cerrar.",
+          "why": "La actualización diaria deja una franja sin información. Comprueba qué puede comunicar la caja y con qué retraso.",
+          "score": 2
+        },
+        {
+          "label": "¿Cuántas veces habéis hecho devoluciones?",
+          "said": "¿Cuántas devoluciones tienes al mes y qué política aplicáis cuando no queda la talla?",
+          "answer": "Pocas. Pero cuando pasa, quedo fatal.",
+          "why": "La frecuencia y el trato importan. Necesitas localizar qué precio, talla y cantidad recibe cada sistema al vender.",
+          "score": 1
+        },
+        {
+          "label": "Mándame las claves y lo reviso.",
+          "said": "Pásame la clave de caja y el acceso al banco por el móvil. Con eso veo el fallo ahora mismo.",
+          "answer": "Las claves las tiene mi socia. ¿De verdad hacen falta para explicártelo?",
+          "why": "Basta el nombre y la versión del programa. La revisión técnica se prepara con permisos específicos y datos de prueba.",
+          "score": 0
+        }
+      ]
+    },
+    {
+      "line": "Es un programa antiguo. A lo mejor solo puedo sacar ese fichero.",
+      "objective": "Enseña qué se puede probar con una unidad sin acceso a la caja.",
+      "options": [
+        {
+          "label": "Dejemos esa referencia bajo consulta.",
+          "said": "Hasta comprobarlo, ¿te serviría poner esa referencia bajo consulta y confirmar las existencias antes de cobrar? Hagamos una prueba con una sola M.",
+          "answer": "Sí. Prefiero confirmar por teléfono antes de cobrar algo que ya no tengo.",
+          "why": "Sin datos al momento, ocultar solo la última unidad no basta. Podrían venderse varias. Separa existencias físicamente o confirma cada pedido.",
+          "score": 2
+        },
+        {
+          "label": "Actualicemos el fichero también a mediodía.",
+          "said": "Podríamos subir el fichero a mediodía además de al cierre y ver si se repite.",
+          "answer": "Me quita tiempo y las dos ventas fueron con cinco minutos de diferencia.",
+          "why": "Dos actualizaciones siguen dejando huecos. Acordad cómo tratar una unidad sin confirmar.",
+          "score": 1
+        },
+        {
+          "label": "El fichero nos dará ventas al instante.",
+          "said": "Si el fichero abre en el ordenador, podremos vender en tiempo real en los dos sitios y olvidarnos de los descuadres.",
+          "answer": "Pero solo lo saco al final del día. ¿De dónde lee la web lo que acabo de vender?",
+          "why": "Un fichero exportable no demuestra acceso al momento ni reserva simultánea. Prueba primero los dos canales.",
+          "score": 0
+        }
+      ]
+    },
+    {
+      "line": "Otra cosa. Si alguien va a pagar y se corta internet, ¿le digo que lo intente otra vez?",
+      "objective": "Distingue pago rechazado de resultado desconocido.",
+      "options": [
+        {
+          "label": "Pendiente hasta verificar el cobro.",
+          "said": "Si falta la respuesta, dejamos la operación pendiente y comprobamos su estado con el proveedor antes de repetir. ¿Quién lo revisa hoy?",
+          "answer": "Ahora tengo que mirarlo yo. Mi compañera no puede consultar el banco.",
+          "why": "El proveedor debe confirmar el resultado. Una persona autorizada resuelve el pendiente y evita el doble cobro.",
+          "score": 2
+        },
+        {
+          "label": "Retener la talla unos minutos y esperar.",
+          "said": "Guardaría el pedido y esperaría unos minutos con la talla apartada antes de hacer nada.",
+          "answer": "¿Y quién mira después si al final ha pagado?",
+          "why": "Has evitado repetir inmediatamente. Faltan una persona responsable y una comprobación verificable antes de liberar la prenda.",
+          "score": 1
+        },
+        {
+          "label": "Si no aparece, pedir que pague otra vez.",
+          "said": "Si aquí no sale el pedido, es que el banco lo habrá rechazado. Pídele que pague una segunda vez.",
+          "answer": "Me preocupa que le lleguen dos cargos.",
+          "why": "La falta de respuesta deja el pago sin confirmar. No equivale a un rechazo. No repitas la operación a ciegas.",
+          "score": 0
+        }
+      ]
+    },
+    {
+      "line": "¿Me puedes dejar ya un precio? También me gustaría que me hicierais la facturación.",
+      "objective": "Delimita qué se puede presupuestar.",
+      "options": [
+        {
+          "label": "¿Lo revisamos con quien lleva caja?",
+          "said": "Lo estudiamos. ¿El martes a las nueve y media con quien lleva caja? Traigo una venta y una cancelación de prueba. Necesitamos programa, versión y saber quién factura.",
+          "answer": "Sí. Estaremos mi socia y yo. Que venga luego la asesoría si hace falta.",
+          "why": "Acordaste la prueba. Separa terminal, cobro, inventario y facturación. Confirma con equipo, asesoría y proveedor el alcance aplicable.",
+          "score": 2
+        },
+        {
+          "label": "Te preparo un precio solo con la marca.",
+          "said": "Te preparo una horquilla con el nombre de la caja y ya añadimos la parte de facturación a la segunda reunión.",
+          "answer": "¿El banco me cobrará algo más?",
+          "why": "Define primero qué se integra, qué exige el proveedor y quién mantiene cada pieza. Evita una horquilla sin base.",
+          "score": 1
+        },
+        {
+          "label": "Facturación y comisiones van incluidas.",
+          "said": "Con la cuota de tienda te incluyo el terminal, las comisiones y la facturación homologada. Esto ya lo hacemos en todas.",
+          "answer": "Estupendo. ¿Dónde lo veo por escrito?",
+          "why": "Esas partidas no figuran en la cuota base. No atribuyas certificaciones ni instalaciones sin comprobarlas.",
+          "score": 0
+        }
+      ]
+    }
+  ]
+}

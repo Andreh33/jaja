@@ -570,7 +570,8 @@
     height: 40px;
   }
   .message small {
-    display: none;
+    margin-left: 0;
+    font-size: 12px;
   }
   .message > p {
     font-size: 15px;

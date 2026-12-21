@@ -1,0 +1,147 @@
+.plan {
+  position: relative;
+  width: 100%;
+  max-width: 475px;
+  margin: 10px auto;
+  background:
+    repeating-linear-gradient(5deg, transparent 0 3px, #705a4604 3px 4px),
+    linear-gradient(100deg, #eae5d8, #fffdf0);
+  border-radius: 4px;
+  transform: rotate(-1.5deg);
+  box-shadow:
+    0 12px 30px #04131b66,
+    0 2px 3px #010e1377;
+  padding: 12px;
+}
+.layout {
+  position: relative;
+}
+.map {
+  display: block;
+  width: 100%;
+  border-radius: 1px;
+}
+.place {
+  position: absolute;
+  transform: translate(-50%, calc(-100% - 9px));
+  color: #fff9e9;
+  background: #122823dd;
+  padding: 3px 8px;
+  border-radius: 4px;
+  font-size: clamp(11px, 1.1vw, 14px);
+  font-weight: 550;
+  transition:
+    background 0.28s,
+    color 0.28s;
+}
+.place[data-active='true'] {
+  background: #affbff;
+  color: #062532;
+}
+.plan::before {
+  content: '';
+  display: block;
+  position: absolute;
+  pointer-events: none;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 32%,
+    #0b150f17 33%,
+    #fff2 33.08%,
+    transparent 35%,
+    transparent 64%,
+    #fff2 66%,
+    #0b150f17 66.08%,
+    transparent 68%
+  );
+}
+.order,
+.payload {
+  font: 500 13px/1.35 var(--type);
+  position: relative;
+}
+.order {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 12px;
+  padding-bottom: 7px;
+  border-bottom: 1px dashed #809089;
+  gap: 8px;
+}
+.order span {
+  color: #375d54;
+  text-align: right;
+}
+.payload {
+  margin-top: 7px;
+  font-size: 12px;
+  animation: mark 0.35s ease-out both;
+}
+.payload b {
+  color: #a76f35;
+  font-weight: 600;
+}
+.route {
+  stroke-dasharray: 1;
+  animation: travel 0.72s cubic-bezier(0.33, 0.9, 0.55, 1) both;
+}
+.beacon {
+  animation: pulse 1.4s ease-out 3 both;
+}
+.message {
+  background: #e2eee8;
+  color: #112630;
+  padding: 15px 19px;
+  border-radius: 12px 12px 12px 0;
+  font-size: 16px;
+  line-height: 1.55;
+  animation: mark 0.38s ease-out both;
+}
+@keyframes travel {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+@keyframes pulse {
+  from {
+    opacity: 1;
+    r: 7px;
+  }
+  to {
+    opacity: 0;
+    r: 25px;
+  }
+}
+@keyframes mark {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@media (max-width: 850px) {
+  .plan {
+    max-width: 357px;
+    padding: 8px;
+    margin: 2px auto;
+  }
+  .order {
+    margin-top: 7px;
+    padding-bottom: 4px;
+    font-size: 12px;
+  }
+  .payload {
+    margin-top: 5px;
+    font-size: 11px;
+  }
+}
+@media (max-width: 360px) {
+  .place {
+    font-size: 10px;
+    padding: 2px 4px;
+  }
+  .message {
+    font-size: 14px;
+    padding: 12px;
+  }
+}

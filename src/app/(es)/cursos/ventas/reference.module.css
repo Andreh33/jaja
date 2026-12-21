@@ -1,0 +1,497 @@
+.reference {
+  display: grid;
+  grid-template-columns: 100%;
+  gap: 30px;
+}
+.head {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4%;
+  align-items: start;
+}
+.head h2 {
+  font-size: clamp(34px, 3.8vw, 48px);
+  letter-spacing: -0.05em;
+  margin-bottom: 12px;
+}
+.head p {
+  font-size: 16px;
+}
+.input {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: #10202a;
+  min-height: 54px;
+  padding: 4px 12px 4px 17px;
+  border-radius: 9px;
+  border: 1px solid #406071;
+  color: var(--bright);
+}
+.input input {
+  font-size: 17px;
+  flex: 1;
+  min-width: 0;
+  color: var(--text);
+  min-height: 42px;
+}
+.input input:focus-visible {
+  outline: none;
+}
+.input:focus-within {
+  border-color: var(--bright);
+  box-shadow: 0 0 0 1px var(--bright);
+}
+.input input::placeholder {
+  color: #a6bac5;
+}
+.input button {
+  display: grid;
+  place-items: center;
+  min-width: 42px;
+  height: 42px;
+}
+.suggestions {
+  display: flex;
+  gap: 0 18px;
+  flex-wrap: wrap;
+}
+.suggestions button,
+.repeat,
+.wheel button,
+.filters a,
+.more {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  font-size: 14px;
+  color: var(--bright);
+}
+.suggestions button:hover,
+.repeat:hover,
+.wheel button:hover,
+.filters a:hover,
+.more:hover {
+  text-decoration: underline;
+  text-underline-offset: 5px;
+}
+.filters,
+.filters > div,
+.wheel,
+.actions,
+.faq header {
+  display: flex;
+  gap: 9px 15px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.filters {
+  justify-content: space-between;
+  border-block: 1px solid var(--border);
+  padding: 9px 0;
+}
+.filters button {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 15px;
+  letter-spacing: -0.018em;
+  color: #d4e5ee;
+  padding: 7px 12px;
+  border-radius: 6px;
+}
+.filters button span,
+.faq header span {
+  font: 500 13px var(--type);
+}
+.filters button[aria-pressed='true'] {
+  background: var(--paper);
+  color: #082434;
+  font-weight: 650;
+}
+.filters button[aria-pressed='false']:hover {
+  background: #1b303e;
+}
+.training {
+  display: grid;
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.35fr);
+  gap: clamp(20px, 4vw, 48px);
+  align-items: start;
+}
+.choose {
+  min-width: 0;
+}
+.wheel {
+  justify-content: space-between;
+  margin-bottom: 10px;
+  min-height: 44px;
+}
+.wheel h3 {
+  letter-spacing: -0.024em;
+}
+.indices {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.indices button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 14px;
+  letter-spacing: -0.02em;
+  color: #e4edf1;
+  padding: 13px 15px;
+  min-height: 50px;
+  border-radius: 7px;
+  text-align: left;
+  background: #0e1a24;
+  border: 1px solid #253844;
+  line-height: 1.28;
+  transition:
+    border-color 0.22s,
+    background 0.22s;
+}
+.indices span {
+  font: 400 12px var(--type);
+  color: #81a4b7;
+}
+.indices button:hover,
+.indices button[aria-pressed='true'] {
+  border-color: #5ba5b6;
+  background: #153642;
+  color: var(--bright);
+}
+.indices button[aria-pressed='true'] span {
+  color: var(--bright);
+}
+.dropdown {
+  display: none;
+}
+.board {
+  outline: none;
+  min-width: 0;
+  scroll-margin: 20px;
+}
+.card {
+  border-radius: 14px;
+  background: #0e1a24;
+  border: 1px solid #314550;
+  overflow: hidden;
+}
+.card,
+.comparison,
+.answer {
+  animation: appear 0.32s ease both;
+}
+@keyframes appear {
+  from {
+    opacity: 0.04;
+    transform: translateY(7px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.paper,
+.prompt,
+.comparison,
+.empty {
+  padding: clamp(23px, 3vw, 40px);
+}
+.paper {
+  background: linear-gradient(115deg, #fffbee, var(--paper));
+  color: #10202b;
+  position: relative;
+  padding-bottom: 18px;
+}
+.paper:after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 31px;
+  height: 31px;
+  background: linear-gradient(45deg, #c1bdac 50%, #132331 51%);
+}
+.paper h3,
+.comparison h4,
+.answer h4 {
+  font: 550 12px/1.5 var(--type);
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  margin-bottom: 11px;
+  color: var(--honey);
+}
+.paper h3 {
+  color: #864116;
+}
+.paper blockquote {
+  font:
+    400 clamp(24px, 2.4vw, 32px)/1.24 Georgia,
+    serif;
+  letter-spacing: -0.03em;
+}
+.paper > div {
+  --audio: #07576c;
+}
+.paper button:focus-visible {
+  outline: 2px solid #064d5e;
+}
+.prompt > p {
+  font-size: 18px;
+  font-weight: 550;
+  letter-spacing: -0.025em;
+  color: var(--text);
+  margin-bottom: 20px;
+}
+.action {
+  display: inline-flex;
+  min-height: 47px;
+  align-items: center;
+  gap: 10px;
+  justify-content: center;
+  padding: 11px 18px;
+  color: #052130;
+  background: var(--bright);
+  border-radius: 8px;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.024em;
+  transition: background 0.22s;
+}
+.action:hover {
+  background: #b4f6ff;
+}
+.prompt .action,
+.empty .action {
+  margin-top: 19px;
+}
+.comparison {
+  display: grid;
+  gap: 21px;
+}
+.comparison > div > div {
+  margin-top: 5px;
+}
+.comparison > div > p {
+  font-size: 17px;
+  color: var(--text);
+}
+.comparison .check {
+  padding: 20px 21px 10px;
+  background: #182b37;
+  border-left: 2px solid var(--bright);
+}
+.comparison .check p,
+.answer p {
+  font-size: 15px;
+  color: #c7dce6;
+}
+.check h4,
+.answer h4 {
+  color: var(--bright);
+}
+.limit {
+  color: #ffcca3;
+  font-size: 15px;
+}
+.faq {
+  padding-top: 22px;
+}
+.faq header {
+  gap: 12px;
+}
+.faq header svg,
+.faq header span {
+  color: var(--bright);
+}
+.faq > p {
+  margin: 13px 0 25px;
+}
+.faq article {
+  border-top: 1px solid #324551;
+}
+.faq article:last-child {
+  border-bottom: 1px solid #324551;
+}
+.faq h3 button {
+  display: grid;
+  grid-template-columns: 28px 1fr 28px;
+  width: 100%;
+  align-items: center;
+  gap: 14px;
+  text-align: left;
+  font-size: 18px;
+  letter-spacing: -0.029em;
+  min-height: 64px;
+  padding: 17px 0;
+}
+.faq h3 span {
+  font: 500 13px var(--type);
+  color: var(--bright);
+}
+.faq button[aria-expanded='true'],
+.faq button:hover {
+  color: var(--bright);
+}
+.answer {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  align-items: start;
+  gap: 6%;
+  padding: 0 42px 25px;
+}
+.answer > div + div {
+  background: var(--surface);
+  padding: 22px 24px 12px;
+  border-left: 2px solid var(--bright);
+}
+.answer > div:first-child > div {
+  margin: 0;
+}
+.answer blockquote {
+  font:
+    400 23px/1.33 Georgia,
+    serif;
+  letter-spacing: -0.02em;
+  padding-block: 10px;
+}
+.empty {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.empty h3 {
+  margin-bottom: 9px;
+}
+@media (max-width: 970px) {
+  .indices {
+    gap: 5px;
+  }
+  .indices button {
+    padding: 10px;
+    gap: 7px;
+    font-size: 13px;
+  }
+  .training {
+    grid-template-columns: 1fr 1.4fr;
+  }
+  .suggestions {
+    gap: 0 13px;
+  }
+  .answer {
+    padding: 0 0 20px;
+    gap: 4%;
+  }
+}
+@media (max-width: 760px) {
+  .reference {
+    gap: 22px;
+  }
+  .head,
+  .training,
+  .answer {
+    grid-template-columns: 100%;
+    gap: 18px;
+  }
+  .head h2 {
+    font-size: clamp(30px, 7vw, 39px);
+  }
+  .head p {
+    font-size: 15px;
+  }
+  .head .suggestions {
+    display: none;
+  }
+  .input input {
+    font-size: 16px;
+  }
+  .filters {
+    gap: 2px;
+    padding: 6px 0;
+  }
+  .filters > div {
+    justify-content: space-between;
+    gap: 3px;
+  }
+  .filters button {
+    font-size: 14px;
+    padding: 6px 9px;
+    gap: 6px;
+  }
+  .filters button span {
+    font-size: 11px;
+  }
+  .indices {
+    display: none;
+  }
+  .dropdown {
+    display: block;
+    width: 100%;
+    min-height: 46px;
+    color: #eaf3f8;
+    background: #112533;
+    border: 1px solid #396073;
+    padding: 8px 11px;
+    font-size: 16px;
+    border-radius: 7px;
+  }
+  .dropdown:focus-visible {
+    outline: 2px solid white;
+    outline-offset: 3px;
+  }
+  .wheel {
+    margin-bottom: 5px;
+  }
+  .paper,
+  .prompt,
+  .comparison {
+    padding: 22px 19px;
+  }
+  .paper {
+    padding-bottom: 10px;
+  }
+  .prompt > p {
+    font-size: 16px;
+  }
+  .comparison > div > p {
+    font-size: 16px;
+  }
+  .faq h3 button {
+    grid-template-columns: 19px 1fr 22px;
+    gap: 10px;
+    font-size: 16px;
+  }
+  .faq h2 {
+    font-size: 24px;
+  }
+  .faq header {
+    gap: 9px;
+  }
+  .answer blockquote {
+    font-size: 21px;
+  }
+  .action {
+    font-size: 14px;
+    padding: 10px 15px;
+  }
+}
+@media (max-width: 399px) {
+  .filters button {
+    font-size: 13px;
+    padding: 6px 7px;
+    gap: 4px;
+  }
+  .faq h2 {
+    font-size: 21px;
+  }
+  .faq header svg {
+    width: 18px;
+  }
+  .faq header {
+    gap: 7px;
+  }
+}

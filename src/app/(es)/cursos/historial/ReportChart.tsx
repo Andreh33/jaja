@@ -109,7 +109,7 @@ export default function ReportChart({ marks, score, practice, critical }: Props)
         </p>
         <p>
           {critical
-            ? 'Revisa la promesa que hiciste en el caso. El equipo tenía que validarla antes.'
+            ? 'Revisa la decisión marcada como error crítico y ensaya la respuesta propuesta.'
             : practiceGap === 0
               ? 'Has alcanzado el mínimo de 8 puntos en el caso.'
               : practiceGap === 1

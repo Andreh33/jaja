@@ -92,13 +92,13 @@ export default async function ReviewPage({ params }: { params: Promise<{ attempt
           <p>
             {attempt.passed
               ? 'Has superado el test y resuelto el caso práctico. Puedes consultar esta revisión desde tu historial.'
-              : 'Objetivos para aprobar · 17 aciertos en el test y 8 puntos en el caso, sin comprometer entregas ni conexiones sin validar.'}
+              : 'Objetivos para aprobar · 17 aciertos en el test y 8 puntos en el caso, sin errores críticos.'}
           </p>
         ) : (
           <p>Este resultado se conserva con los criterios que tenía tu examen cuando lo realizaste.</p>
         )}
         {attempt.practiceReview?.some((r) => r.critical) && (
-          <p className={css.warning}>Una promesa sin validar impide aprobar el caso incluso con 8 puntos.</p>
+          <p className={css.warning}>Un error crítico impide aprobar el caso incluso con 8 puntos.</p>
         )}
         <div className={css.actions}>
           {current && attempt.passed && attempt.practicePassed && (
@@ -185,8 +185,8 @@ export default async function ReviewPage({ params }: { params: Promise<{ attempt
               </summary>
               {d.critical && (
                 <p className={css.warning}>
-                  <strong>Compromiso sin validar</strong> Esta respuesta impide aprobar el caso con
-                  independencia de la suma.
+                  <strong>Error crítico</strong> Esta respuesta impide aprobar el caso aunque sumes
+                  ocho puntos o más.
                 </p>
               )}
               <p>«{d.client}»</p>

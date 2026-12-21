@@ -35,7 +35,7 @@ export async function POST(req: Request) {
       { error: 'Este intento ha caducado. Abre otro examen desde el curso.' },
       { status: 410 },
     );
-  const record = practicalCase(ticket.caseId)!;
+  const record = practicalCase(ticket)!;
   const length = ticket.questionIds.length + record.decisions.length;
   if (
     data.step > length ||

@@ -1,0 +1,128 @@
+[
+  {
+    "q": "¿Hay permanencia?",
+    "a": "No exigimos una duración mínima. Si quieres dejar el servicio, avísanos con antelación para preparar el cambio. La baja pone fin al alojamiento y al mantenimiento con Latech.",
+    "proof": "No inventes días de preaviso. Acordad por escrito aviso, fecha de salida, accesos y destino antes de dar de baja el alojamiento.",
+    "href": "/documentos/terminos.pdf",
+    "terms": "contrato cancelar irme penalización baja permanencia preaviso"
+  },
+  {
+    "q": "¿Al marcharme me llevo la web, el código y los datos?",
+    "a": "Ofrecemos la entrega de código, dominio y datos. Dejemos por escrito qué archivos, cuentas, exportaciones y documentación te llevas y qué licencias externas hay que revisar.",
+    "proof": "Las condiciones reconocen la titularidad del contenido al abonar el desarrollo. Concretar código, servicios externos, licencias, formatos y coste del traslado en la propuesta.",
+    "href": "/documentos/terminos.pdf",
+    "terms": "propiedad titularidad fuente código copia salir proveedor portabilidad"
+  },
+  {
+    "q": "¿Puedo conservar el dominio que ya tengo?",
+    "a": "Normalmente sí. Podemos cambiar la web manteniendo el nombre. Primero comprobamos quién es el titular, dónde se renueva y quién administra la configuración.",
+    "proof": "Distingue apuntar la web a otro alojamiento, transferir el dominio a otro registrador y cambiar el nombre. Nunca pidas la contraseña por chat.",
+    "href": "/blog/dominio-hosting-explicado",
+    "terms": "dns migrar URL titular conservar web"
+  },
+  {
+    "q": "¿Y si quiero otro nombre de dominio?",
+    "a": "Revisamos las direcciones que reciben visitas, decidimos el destino de cada una y probamos las redirecciones. Después vigilamos errores y tráfico para corregir incidencias.",
+    "proof": "No abandones el dominio anterior sin planificar renovaciones, enlaces y correo. No garantices conservar todas las posiciones.",
+    "href": "/blog/guia-internacional-migracion-web-seo",
+    "terms": "dominio nuevo redirigir 301 google posicionamiento visitas cambio nombre migración"
+  },
+  {
+    "q": "¿Seguiré recibiendo el correo?",
+    "a": "Podemos mantener el proveedor de correo aunque cambie la página. Antes revisamos buzones y configuración, y comprobamos envío y recepción después del cambio.",
+    "proof": "Conservar los registros necesarios, validar desde una cuenta externa y dejar preparado cómo volver atrás. Migrar buzones es un trabajo distinto que se confirma aparte.",
+    "href": "/blog/dominio-hosting-explicado",
+    "terms": "correo email outlook gmail buzones mx dns traslado"
+  },
+  {
+    "q": "¿Qué cuesta el dominio?",
+    "a": "Si ya lo tienes, revisamos la renovación. Si necesitas uno, te ayudamos a elegirlo y registrarlo a tu nombre. Confirmamos con el registrador el precio del primer año y los siguientes.",
+    "proof": "En la oferta habitual se valora aparte. No confundas el coste del nombre con el alojamiento o el correo.",
+    "href": "/",
+    "terms": "comprar renovar dominio cuánto año registrador"
+  },
+  {
+    "q": "¿Qué entra en la cuota mensual?",
+    "a": "La referencia incluye alojamiento y mantenimiento de la web. Concretamos por escrito el soporte, las actualizaciones y qué cambios menores atiende el equipo.",
+    "proof": "Distingue un cambio puntual de fotos o textos de una función nueva. Acordar horarios, límites y tiempos de respuesta. No prometas disponibilidad permanente de una persona.",
+    "href": "/blog/mantenimiento-web-que-incluye",
+    "terms": "hosting ssl seguridad soporte mantenimiento cambio mensual"
+  },
+  {
+    "q": "¿Puedo editar los productos y los textos?",
+    "a": "Podemos preparar un editor para tu equipo o gestionar nosotros los cambios acordados. Elijamos qué tendrás que modificar y hagamos una prueba con quien lo usará.",
+    "proof": "Mostrar alta, cambio y retirada de un producto ficticio. Revisar roles, formación y coste del panel antes de incluirlo.",
+    "href": "/tienda/web",
+    "terms": "administrar por mi cuenta panel gestor CMS cambiar fotos"
+  },
+  {
+    "q": "¿Cuánto tardáis en entregarla?",
+    "a": "Para una web sencilla hablamos de veinticuatro a cuarenta y ocho horas con el alcance aprobado, el pago inicial y todo el material listo. Una tienda o integración necesita su propio calendario.",
+    "proof": "Confirmar disponibilidad, materiales, revisiones y pruebas con el equipo antes de comprometer una fecha. Distinguir demo, entrega y publicación.",
+    "href": "/documentos/terminos.pdf",
+    "terms": "plazo entrega tiempo material 24 48 horas"
+  },
+  {
+    "q": "¿Qué cuenta como mejora aparte?",
+    "a": "Una sección nueva, un comparador o una conexión con otro programa se valoran según el alcance. Te explicamos el coste y esperamos tu aprobación antes de hacerlo.",
+    "proof": "Dejar constancia del cambio, su precio, el plazo revisado y quién lo aprobó.",
+    "href": "/propuesta",
+    "terms": "precio extras cambios incluidos ampliación integraciones 3d"
+  },
+  {
+    "q": "¿Me podéis dar precio ahora?",
+    "a": "Te puedo enseñar una referencia separando la creación y la cuota. Para confirmar un importe necesito revisar el catálogo, las funciones, quién aporta los materiales y los servicios externos.",
+    "proof": "Consulta los importes vigentes en la calculadora. Son estimaciones sin IVA. No apliques la tarifa web automáticamente a gestión, hardware o TPV.",
+    "href": "/propuesta",
+    "terms": "precio mensual inicio 800 60 80 cuota tienda factura IVA"
+  },
+  {
+    "q": "¿Si cancelo me devolvéis el importe?",
+    "a": "No hay permanencia. Las condiciones para profesionales y empresas excluyen devoluciones una vez iniciado el servicio o confirmada la contratación. Podemos revisar vuestro caso con el equipo.",
+    "proof": "Distingue baja de cuotas futuras y devolución de trabajos contratados. No resuelvas una disputa por tu cuenta ni descartes revisar una incidencia.",
+    "href": "/documentos/terminos.pdf",
+    "terms": "devolución reembolso baja cancelar dinero garantía"
+  },
+  {
+    "q": "¿Podemos cobrar con Bizum, tarjeta o transferencia?",
+    "a": "Podemos estudiar esas formas de pago. Revisamos tu banco o pasarela, el contrato, las comisiones y cómo se gestionan los rechazos y devoluciones.",
+    "proof": "Prueba pago aceptado, rechazado, pendiente y reembolso en pruebas. La aprobación bancaria y las tarifas de terceros se comprueban con el proveedor.",
+    "href": "/tienda/online",
+    "terms": "tpv virtual pago stripe redsys comisiones tarjetas"
+  },
+  {
+    "q": "¿Me instaláis también la caja, el datáfono y la facturación?",
+    "a": "Podemos estudiar las tres cosas. Dime qué confirma hoy el pago, dónde se descuenta el producto y qué programa emite la factura. Así vemos qué conservar, instalar o conectar.",
+    "proof": "Validar equipo, versión, proveedor, licencias y requisitos aplicables con el equipo y la asesoría. El cobro por sí solo no acredita una solución de facturación.",
+    "href": "/briefing",
+    "terms": "TPV físico lector caja ticket factura facturación hardware datáfono verifactu"
+  },
+  {
+    "q": "¿Tenéis que quitarme mi programa de gestión?",
+    "a": "Primero estudiamos si podemos mantenerlo. Podemos diseñar una herramienta aparte o conectar las partes necesarias tras comprobar qué datos permite intercambiar.",
+    "proof": "Confirmar proveedor, permisos, versión, quién corrige, frecuencia y alternativa si falla. No prometer compatibilidad universal.",
+    "href": "/briefing",
+    "terms": "erp crm programa integrar conectar gestión importar excel datos"
+  },
+  {
+    "q": "¿La web incluye SEO?",
+    "a": "Preparamos la estructura y el contenido acordados para que se entienda cada servicio. El trabajo continuo de nuevas páginas, análisis y mejoras se concreta aparte.",
+    "proof": "Define qué se revisa antes de publicar y qué se medirá después. No prometas posiciones, ventas ni plazos de indexación.",
+    "href": "/tienda/seo",
+    "terms": "seo local búsquedas primera página bing google tráfico"
+  },
+  {
+    "q": "¿Atendéis fuera de Badajoz?",
+    "a": "Sí. Podemos reunirnos por videollamada y probar la web juntos desde dos pantallas. En Puebla de la Calzada recibimos con cita. Si interesa desplazarse, consultamos disponibilidad.",
+    "proof": "Confirmar zona, personas que participan y horario. No dar por reservado un hueco hasta recibir confirmación.",
+    "href": "/contacto#visita",
+    "terms": "presencial teléfono España sede dirección remoto"
+  },
+  {
+    "q": "¿Qué necesitáis para empezar?",
+    "a": "Un ejemplo de lo que debería poder hacer tu cliente, el material que tengas con permiso de uso y la persona que dará el visto bueno. Lo que falte lo apuntamos antes de presupuestar.",
+    "proof": "Pide ejemplos ficticios. Acordar alcance, coste, accesos, aprobación, pago y fecha. No recopilar datos reales a través del ejercicio.",
+    "href": "/briefing",
+    "terms": "empezar fotos logo textos alcance empezar documentos contrato requisitos"
+  }
+]
