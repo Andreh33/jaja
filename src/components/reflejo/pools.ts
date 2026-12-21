@@ -4,7 +4,7 @@ import * as T from 'three';
 import type {Ground} from './ground';
 import { catchment, period, side } from './rainfall';
 
-const poolSource=`
+export const poolSource=`
 uniform sampler2D basins;
 uniform sampler2D streetProfile;
 uniform float waterTime;
@@ -266,5 +266,5 @@ export function lowTide(ground:Ground,compact:boolean,wet:{value:number}){
   };
   return material;
  }
- return {field:profile.field,prime:profile.prime,update,bind,contact,dispose(){profile.dispose();texture.dispose()}};
+ return {uniforms,field:profile.field,prime:profile.prime,update,bind,contact,dispose(){profile.dispose();texture.dispose()}};
 }

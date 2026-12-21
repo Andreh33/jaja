@@ -1,3 +1,4 @@
+import {townCars} from './traffic/avenues';
 import {neighbours} from './vega/neighbours';
 import {extension} from './vega';
 import {heroes} from './heroes';
@@ -44,6 +45,14 @@ import {pointerSpace} from './landscape';
 import {addresses} from './doors';
 import type {Showcase} from './salons';
 import type {Exhibit,ExhibitCommand} from './controls';
+import type {CarEdit} from './controls';
+import {foreman,distanceToShop} from './vehicles/custom/foreman';
+import {models,type Tuning} from './vehicles/custom/catalog';
+import {checkpoint,readBookmark} from './checkpoint';
+import {getValley} from './vega/data';
+import {activeLayout} from './network/layout';
+import {compactPose} from './network/movement';
+import {ROOM_VERSION} from './network/wire';
 import { fittingRoom } from './fitting';
 import { gauntlets } from "./gauntlets";
 import {reflectionLayer} from './shopglass';
@@ -119,7 +128,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   hooks.store(exhibit);
   sound.hit(cmd==='toggle'?'wood':'swoop',.08,.54);
  }
- const ground=new Ground([...city.parts,...works(),...trafficParts()]);
+ const ground=new Ground([...city.parts,...works(),...trafficParts(),...townCars()]);
  registerLayout(ground.pieces);
  const lamps=lights(scene,ground);
  const soot=footprints(scene,ground);
@@ -152,7 +161,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  const body=bodyAt();
  const trains=metro(ground,blocks,sound);
  const commutersView=commuters(scene,ground,mobile);
- const ride=roadTraffic(scene,ground,mobile,sound);
+ const ride=roadTraffic(scene,ground,mobile,sound,blocks.probe);
  const fare=booking(ground,city.places,sound,p=>{cancel();move(p);if(p.y&&p.y>24)pitch=-.198;stamp=0});
  const journey=walkingClock(body,ground),stance=journey.sample;
  const movie=theatre(scene,ground,renderer,mobile);
@@ -166,7 +175,16 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  const framePos=new T.Vector3(),cleanDir=new T.Vector3();
  const remote=new Map<string,Visitor>();
  const driver=cruise({
-  ride,scene,workshop:workshopView,
+  ride,scene,workshop:{crash(point,radius,energy,piece){
+   if(piece.id>=0)return workshopView.crash(point,radius,energy,piece);
+   const broken=valley.crash(piece.part,point,radius,energy);
+   if(!broken.length)return 0;
+   piece.dead=true;
+   room?.change({kind:'break',ids:broken.map(String)});
+   sparks.burst(point,piece.part.color,'break',energy);
+   sound.emit(piece.part.surface==='steel'?'alloy':'fracture',point,.76,.98);
+   return broken.length;
+  }},
   body,ground,blocks,sound,room:()=>room,notify:hooks.notify,
   active:()=>!disposed&&view==='play'&&!war&&!preparing&&!flying&&!carsAbove.riding()&&!gantry.current&&!fare.travelling,
   changed(angle,elevation){
@@ -473,7 +491,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   gantry.leave(true);
   dolly=0;nearest=place;boom=-1;Object.assign(sole,boots());buoyancy=0;
   flying=false;boost=0;flightAge=0;
-  valley.focus(place.x,place.z);
+  valley.focus(place.x,place.z,place.y);
   ground.recover(body,place);
   yaw=place.yaw;pitch=place.project&&place.id.startsWith('vega-local-')?.124:place.name==='San Pedro Apóstol'?.31:place.name==='Nuestra Señora de la Encarnación'?.385:place.id.startsWith('vega-local-')?.224:place.id.startsWith('vega-plaza-')?.091:place.id==='maqueta'?-.523:place.id==='estudio'?.005:0;
   aim.clear();arrows.clear();mouse.clear();travel.reset();journey.snap();range=0;
@@ -499,7 +517,12 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   if(!audience)hooks.notify(['Do','Re','Mi','Sol','La','Do alto','Re alto','Mi alto','Sol alto'][n]);
   return true;
  }
+ function council(){
+  return body.x>350&&!driver.driving&&!duel.heldBy&&!duel.holding&&!duel.thrown&&(!flying||body.y<0)?valley.access(body,yaw):undefined;
+ }
  function cue(){
+  const hall=council();
+  if(hall)return hall.inside?'Salir':'Entrar';
   if(war)return '';
   if(driver.driving)return 'Bajar';
   if(courtSide)return 'Salir del tenis';
@@ -519,6 +542,17 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  }
  function act(name:Action,down=true){
   if(view!=='play')return;
+  if(name==='lever'&&down&&!war?.dead){
+   const door=council();
+   if(door){
+    const dest=door.destination;
+    valley.focus(dest.x,dest.z,dest.y);
+    move(room?mapArrival(ground,dest,seat):dest);
+    war?.move();stamp=0;
+    hooks.notify(door.inside?'Plaza de España · '+door.place.zone:'Salón de plenos · Recreación');
+    return;
+   }
+  }
   if(war){
    if(war.dead)return;
    if(name==='pulse'){combat('trigger',down);return}
@@ -642,9 +676,104 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    }catch{fallback()}
   }
  }
+ const forecourt=foreman(scene,mobile);
+ let bay:ReturnType<typeof import('./vehicles/custom/studio').studio>|undefined;
+ let edit:CarEdit|undefined,openingBay=false,greeted=false;
+ function workshopHint(){
+  if(war||preparing||courtSide||gantry.current||fare.travelling||carsAbove.riding()||flying||duel.heldBy||duel.holding||duel.thrown)return;
+  if(driver.driving&&driver.model<0)return;
+  if(distanceToShop(body)<(driver.driving?20:10.4))return 'Taller' as const;
+  if(driver.driving)return 'Ir al taller' as const;
+ }
+ function chooseCar(model:number){
+  if(!bay||!models[model]||!Number.isInteger(model)||driver.driving&&driver.model!==model)return;
+  const style=driver.style(model);
+  bay.show(model,style);
+  edit={model,style,id:driver.drivingId??null};
+  hooks.editCar?.(edit);
+ }
+ async function openGarage(){
+  if(openingBay||disposed||war||preparing)return;
+  const invitation=view==='boutique'&&exhibit.id==='autos-rs-montijo';
+  const hint=invitation?'Taller':view==='play'?workshopHint():undefined;
+  if(!hint){hooks.notify('Busca al mecánico de Autos RS con un coche de tráfico');return}
+  if(room&&!driver.driving){hooks.notify('En sala, trae un coche de tráfico al taller');return}
+  const owner=driver.drivingId;
+  const originalView=view;
+  openingBay=true;
+  try{
+   if(hint==='Ir al taller'){
+    hooks.notify('Destino · Autos RS en Montijo');
+    await getValley();
+    if(disposed||view!==originalView||driver.drivingId!==owner||war||!driver.driving)return;
+    valley.focus(3046.92,-702.12);
+    if(!driver.deliver(seat)){
+     valley.focus(body.x,body.z,body.y);
+     hooks.notify('Acceso ocupado · Vuelve a intentarlo en unos segundos');
+     return;
+    }
+    journey.snap();room?.sendPose(pose());stamp=0;
+    return;
+   }
+   if(driver.speed>1){hooks.notify('Frena junto al mecánico para entrar');return}
+   const [{studio}]=await Promise.all([import('./vehicles/custom/studio'),driver.driving?null:getValley()]);
+   if(disposed||view!==originalView||driver.drivingId!==owner||war||driver.speed>1||(!invitation&&workshopHint()!=='Taller'))return;
+   bay??=studio(mobile,blocks.probe);
+   chooseCar(driver.selected);
+   if(edit)hooks.panel('garage');
+  }catch(e){console.error(e);hooks.notify('No se pudo abrir el taller. Vuelve a intentarlo.')}
+  finally{openingBay=false}
+ }
+ function save(){
+  if(room||war||disposed||preparing)return false;
+  const at=checkpoint({pose:pose(),avatar:player,night,rain,bridge:opening,perk,timer,
+    home:home?compactPose({x:home.x,y:home.y??0,z:home.z,yaw:home.yaw,pitch:0,action:0}):undefined,
+    broken:[...ground.broken,...valley.damage],fleet:driver.parking()});
+  if(at)hooks.saved?.(at);
+  return !!at;
+ }
+ async function load(){
+  const data=readBookmark(),entry=view;
+  if(!data||room||war||preparing||disposed)return false;
+  const compatible=data.layout===activeLayout();
+  if(data.pose.x>210||data.fleet.cars.some(p=>p.x>210)){
+   try{await getValley()}catch{return false}
+  }
+  if(room||war||preparing||disposed||view!==entry)return false;
+  cancel();driver.reset();fare.reset();crowd.reset();gantry.reset();trails.reset();gadgets.clear();movie.reset();undress();
+  const ids=compatible?data.broken:[];
+  valley.sync(ids);
+  workshopView.sync({version:ROOM_VERSION,revision:0,bridge:data.bridge,broken:ids.map(String)},true);
+  ground.opening=opening=data.bridge;bridgeLag=0;
+  night=data.night;rain=data.rain;hooks.weather?.(night,rain);
+  setCharacter(data.avatar,seat);hooks.wardrobe?.(data.avatar);
+  move({...start,...compactPose(data.pose)});
+  pitch=clamp(data.pose.pitch,-1.22,1.19);
+  flying=!!(data.pose.action&128)&&!body.swimming;
+  perk=data.perk;timer=data.timer;
+  if(data.home)home={...start,...compactPose(data.home)};
+  if(compatible)driver.loadGarage(data.fleet);
+  journey.snap();stamp=0;
+  hooks.notify(compatible?'Partida recuperada':'Mapa actualizado · Recuperados personaje, clima y posición');
+  return true;
+ }
+ function finishCar(style:Tuning){
+  if(!edit||view!=='garage')return;
+  const request=edit;
+  if(request.id===null&&body.x<350)valley.focus(3046.92,-702.12);
+  if(!driver.tune(request.model,style,request.id)){
+   valley.focus(body.x,body.z,body.y);hooks.panel('play');
+   hooks.notify('No hay vehículo disponible. Vuelve con otro coche.');
+   return;
+  }
+  hooks.panel('play');
+  sound.hit('restore',0,.6);journey.snap();stamp=0;
+  hooks.notify(room?'Preparación compartida con tu sala':save()?'Coche y partida guardados en este dispositivo':'Coche listo · El navegador no ha guardado la partida');
+ }
  function changeView(next:View){
   if(next!==view){
    if(view==='boutique')leaveShop();
+   if(view==='garage'){bay?.close();edit=undefined}
    cancel();
    if(next==='postcard')panorama=0;
    if(next==='fitting')spin=0;
@@ -660,6 +789,9 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  }
  window.addEventListener('keydown',e=>{
   if(e.ctrlKey||e.altKey||e.metaKey)return;
+  if(e.code==='KeyY'&&(view==='play'||view==='boutique')&&!war){
+   e.preventDefault();if(!e.repeat)void openGarage();return;
+  }
   if(view==='boutique'&&!e.repeat){
    if(e.code==='KeyZ'){e.preventDefault();interact('equip');return}
    if(e.code==='KeyE')interact('toggle');
@@ -669,6 +801,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   }
   if(view!=='play')return;
   if(war?.dead)return;
+  if(war&&e.code==='KeyE'&&council()){e.preventDefault();if(!e.repeat)act('lever');return}
   if(war&&warKeys[e.code]){e.preventDefault();if(!e.repeat)combat(warKeys[e.code]);return}
   if(war&&menus[e.code]&&!['KeyP','KeyM',...(room?['KeyI']:[])].includes(e.code))return;
   if(e.code==='Escape'){
@@ -781,7 +914,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   ground.tide(body,opening,dt+correction);
   const wasWet=body.swimming;
   const input=travel.read(last-1000*lag);
-  if(driver.driving){driver.step(dt,input.forward,input.side,input.up);return}
+  if(driver.driving){driver.step(dt,input.forward,input.side,input.up||view==='garage');return}
   if(carsAbove.riding()||fare.travelling){jump=coyote=0;return}
   if(ground.mounting(body)){jump=coyote=0;ground.advance(body,dt);return}
   if(gantry.current){
@@ -994,9 +1127,9 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   const guests=room.sample(performance.now());
   const friend=id?guests.find(p=>p.online&&p.id===id):guests.find(p=>p.online);
   if(!friend)return false;
-  valley.focus(friend.pose.x,friend.pose.z);
+  valley.focus(friend.pose.x,friend.pose.z,friend.pose.y);
   const point=rendezvous(ground,friend.pose,seat,guests);
-  if(!point){valley.focus(body.x,body.z);return false}
+  if(!point){valley.focus(body.x,body.z,body.y);return false}
   fare.reset();
   move({...start,...point});
   pitch=Math.atan2(friend.pose.y+.98-body.y-1.578,dist(body,friend.pose));
@@ -1014,7 +1147,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   }
   const store=venue();
   if(store){nearest=store;best=dist(body,store)}
-  const address=valley.street(body.x,body.z);
+  const address=council()?.place??valley.street(body.x,body.z);
   if(address&&!store){nearest=address;best=0}
   range=best;
   let relief='';
@@ -1028,7 +1161,12 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    }
    if(score>30)relief='Distrito Latech';
   }
-  hooks.paint({court:courtSide?court.status():undefined,hero:room&&!courtSide&&!war&&!driver.driving&&(duel.heldBy||duel.holding||duel.energy<1)?{energy:duel.energy,holding:!!duel.holding,held:!!duel.heldBy}:undefined,perk:!war&&!driver.driving&&!gantry.current&&(perk||mayor)?{id:perk,time:timer,mayor}:undefined,driving:driver.panel(),leader:room?.squad().host,war:war?.panel(),signals:people.length?markers(people,camera):undefined,relief,pose:pose(),place:nearest,range,people,charge,bridge:opening,station:cue(),ticket:fare.ticket(body),crane:gantry.panel(),inspecting:inspect>0,carrying:workshopView.carrying||!!duel.holding,lost:ground.broken.size});
+  const workshop=workshopHint();
+  if(workshop==='Taller'&&!greeted&&view==='play'){
+   greeted=true;
+   hooks.notify(room&&!driver.driving?'Autos RS · Ven al volante de un coche de tráfico':(touch?'Toca Taller':'Y · Taller')+' · Soy el mecánico de Autos RS');
+  }else if(distanceToShop(body)>23)greeted=false;
+  hooks.paint({workshop,court:courtSide?court.status():undefined,hero:room&&!courtSide&&!war&&!driver.driving&&(duel.heldBy||duel.holding||duel.energy<1)?{energy:duel.energy,holding:!!duel.holding,held:!!duel.heldBy}:undefined,perk:!war&&!driver.driving&&!gantry.current&&(perk||mayor)?{id:perk,time:timer,mayor}:undefined,driving:driver.panel(),leader:room?.squad().host,war:war?.panel(),signals:people.length?markers(people,camera):undefined,relief,pose:pose(),place:nearest,range,people,charge,bridge:opening,station:cue(),ticket:fare.ticket(body),crane:gantry.panel(),inspecting:inspect>0,carrying:workshopView.carrying||!!duel.holding,lost:ground.broken.size+valley.damage.size});
  }
  function adjust(dt:number){
   if(elapsed<1.8)return;
@@ -1075,6 +1213,10 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   const wheel=driver.frame(dt,playing);
   if(wheel){yaw=wheel.yaw;pitch=wheel.pitch}
   actions();
+  if(view==='garage'&&bay){
+   if(room)room.sendPose(pose(),now);
+   bay.draw(renderer,dt);return;
+  }
   if(view==='fitting'||view==='boutique')kit.update('',elapsed);
   if(view==='boutique'){
    if(room)room.sendPose(pose(),now);
@@ -1121,7 +1263,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   bridge.update(ground.opening,elapsed,camera.position,body,people);
   crowd.update(playing||room||view==='cover'?dt:0,elapsed,camera,blocks.sunset.value,blocks.wet.value,!!war);
   sparks.update(dt,elapsed);
-  const wet=drizzle.update(dt,elapsed,camera,rain,blocks.sunset.value,renderer);
+  const wet=drizzle.update(dt,elapsed,camera,rain,blocks.sunset.value,renderer,body.x>350&&body.y< -2.5);
   blocks.wet.value=wet;
   sound.update(camera.position,direction,elapsed,wet,blocks.sunset.value,carsAbove.riding(),flying?Math.hypot(body.vx,body.vy,body.vz):0);
   blocks.sunset.value=night?Math.min(1,blocks.sunset.value+dt*.75):Math.max(0,blocks.sunset.value-dt*.75);
@@ -1136,7 +1278,8 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   camera.updateMatrixWorld(true);
   ride.draw(camera,blocks.sunset.value);
   commutersView.update(epoch,camera);
-  valley.update(body.x,body.z,elapsed);
+  forecourt.update(body,elapsed);
+  valley.update(body.x,body.z,elapsed,body.y);
   visitors.update(epoch,camera);
   blocks.prepare(camera);
   if(started||warmFrame>0)blocks.reflect(renderer,scene,camera,elapsed,detail);
@@ -1167,7 +1310,8 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  },{signal});
  frame=requestAnimationFrame(tick);
  return {
-  view:changeView,shop,interact,
+  view:changeView,shop,interact,workshop:openGarage,chooseCar,save,load,finishCar,
+  preview(style){bay?.tune(style)},turnCar(dx,zoom){bay?.turn(dx,zoom)},
   avatar(value){setCharacter(value,seat);room?.sendAvatar(value)},
   night(value){night=value;room?.change({kind:'sky',sky:{night}})},
   rain(value){rain=value;room?.change({kind:'sky',sky:{rain}})},
@@ -1175,11 +1319,11 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   mix(value){sound.mix(value)},
   action:act,
   look:turn,steer(forward,strafe,at=performance.now()){if(view==='play')travel.thumb(forward,strafe,at)},
-  reset(){if(!room){gadgets.clear();undress();driver.reset();movie.reset();trails.reset();gantry.reset();crowd.reset();fare.reset();workshopView.reset();ground.opening=opening=0;move(start);hooks.notify('Distrito restaurado')}},
+  reset(){if(!room){valley.sync([]);gadgets.clear();undress();driver.reset();movie.reset();trails.reset();gantry.reset();crowd.reset();fare.reset();workshopView.reset();ground.opening=opening=0;move(start);hooks.notify('Distrito restaurado')}},
   move(place){
    fare.reset();
    if(room&&seat>0&&place.id.startsWith('vega-')){
-    valley.focus(place.x,place.z);
+    valley.focus(place.x,place.z,place.y);
     place=mapArrival(ground,place,seat);
    }
    move(place);war?.move()
@@ -1192,7 +1336,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    if(!value){people=[];gantry.leave(true);return}
    if(spawn){
     Object.assign(body,bodyAt(spawn.x,spawn.z,spawn.y));
-    valley.focus(body.x,body.z);
+    valley.focus(body.x,body.z,body.y);
     ground.reconcile(body);
     yaw=spawn.yaw;pitch=spawn.pitch;journey.snap();
     buoyancy=body.swimming?.646:0;Object.assign(sole,boots());
@@ -1210,7 +1354,10 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
     hooks.weather?.(night,rain);
    }
    streetInbox.accept(snapshot.volleys,quiet,crowd.remoteHit);
-   if(quiet||snapshot.impacts?.length||!snapshot.damageUnchanged||snapshot.broken.length!==ground.broken.size)workshopView.sync(snapshot,quiet);
+   if(quiet||snapshot.impacts?.length||!snapshot.damageUnchanged||snapshot.broken.length!==ground.broken.size+valley.damage.size){
+    valley.sync(snapshot.broken.map(Number));
+    workshopView.sync(snapshot,quiet);
+   }
    gantry.sync(snapshot,quiet);
    if(!quiet&&snapshot.bridge!==opening){
     if(controlAt(body))sound.hit('lift');
@@ -1232,7 +1379,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   dispose(){
    disposed=true;driver.release();leaveShop();cancelAnimationFrame(frame);observer.disconnect();lifetime.abort();
    if(document.pointerLockElement===canvas)document.exitPointerLock();
-   visitors.dispose();valley.dispose();driver.dispose();ride.dispose();commutersView.dispose();
+   forecourt.dispose();bay?.dispose();visitors.dispose();valley.dispose();driver.dispose();ride.dispose();commutersView.dispose();
    court.dispose();kit.dispose();gadgets.dispose();war?.dispose();carsAbove.dispose();crowd.dispose();sound.dispose();movie.dispose();drizzle.dispose();lamps.dispose();soot.dispose();trails.dispose();workshopView.dispose();bridge.dispose();sparks.dispose();blocks.dispose();
    for(const unit of remote.values()){unit.weapon?.dispose();unit.model.dispose();unit.wing.dispose()}
    sail.dispose();

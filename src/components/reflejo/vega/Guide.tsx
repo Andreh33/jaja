@@ -1,3 +1,4 @@
+import { panorama } from './street-view';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
@@ -313,6 +314,7 @@ function Directory({ data, frame, go, home, choose, town }: Props & { data: Vall
     selected?.zone === towns[town] && (!local || selected.project)
       ? selected
       : ((local ? places.find((p) => p.zone === towns[town] && p.project) : undefined) ?? places[town]);
+  const street = panorama(point);
   const list = useMemo(
     () =>
       places
@@ -395,9 +397,10 @@ function Directory({ data, frame, go, home, choose, town }: Props & { data: Vall
               podido verificar.
             </p>
             <p>
-              Comercios revisados en diciembre de 2026. Las fachadas de Zona Sport, González del Viejo en
-              Sánchez Rivera y Ágora en Puebla se inspiran en fotos del exterior. La de Ágora es de 2022.
-              Los demás escaparates son interpretaciones de las marcas.
+              Once locales revisados en diciembre de 2026. Para diez fachadas se consultaron fotos de los
+              negocios o vistas de calle de Google Street View. La imagen de Ágora en Puebla es de 2022. La
+              fachada de JDC es una interpretación. Los interiores de los ayuntamientos, las glorietas y la
+              parcela del nuevo Mercadona son aproximados.
             </p>
             <p>
               Recreación sin validez oficial. Dirección General del Catastro (Ministerio de Hacienda),
@@ -405,7 +408,8 @@ function Directory({ data, frame, go, home, choose, town }: Props & { data: Vall
             </p>
             <p>
               Obra derivada de IGR-RT 2026 CC-BY 4.0 scne.es y de BDLJE CC-BY 4.0 ign.es. Referencias
-              visuales de las plazas y ortofotos del PNOA, Instituto Geográfico Nacional.
+              visuales de las plazas y ortofotos del PNOA, Instituto Geográfico Nacional. Materiales de
+              suelo y fachada de Poly Haven (CC0).
             </p>
             <a
               target="_blank"
@@ -429,6 +433,10 @@ function Directory({ data, frame, go, home, choose, town }: Props & { data: Vall
               href="https://creativecommons.org/licenses/by/4.0/deed.es"
             >
               CC BY 4.0
+            </a>{' '}
+            ·{' '}
+            <a target="_blank" rel="noopener noreferrer" href="https://polyhaven.com/a/asphalt_01">
+              Poly Haven
             </a>
           </div>
         )}
@@ -440,6 +448,18 @@ function Directory({ data, frame, go, home, choose, town }: Props & { data: Vall
           </small>
           <h3>{point.name}</h3>
           <p>{point.hint}</p>
+          {street && (
+            <a
+              href={street}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={styles.panorama}
+              title="La fecha de la panorámica puede ser anterior a la apertura del negocio"
+            >
+              <MapPin size={14} />
+              Ver calle en Google Street View ↗
+            </a>
+          )}
           <div>
             <button className={css.gold} onClick={() => go(point)}>
               Ir aquí <ArrowRight />

@@ -115,14 +115,14 @@ export function shower(scene:T.Scene,ground:Ground,mobile:boolean){
    return ()=>{drops.visible=false};
   },
   exposure(x:number,y:number,z:number){
-   if(amount<=0)return 0;
+   if(amount<=0||x>350&&y< -2.5)return 0;
    const i=Math.floor((x-bounds.west)*2.5),j=Math.floor((z-bounds.north)*2.5);
    if(i<0||j<0||i>=w||j>=h)return amount;
    return y+1.79<heights[j*w+i]*(60/255)?0:amount;
   },
-  update(dt:number,time:number,cam:T.Camera,rain:boolean,dusk=0,renderer?:T.WebGLRenderer){
+  update(dt:number,time:number,cam:T.Camera,rain:boolean,dusk=0,renderer?:T.WebGLRenderer,sheltered=false){
    amount=clamp(amount+(rain?dt:-dt)*1.6,0,1);
-   drops.visible=amount>0;
+   drops.visible=amount>0&&!sheltered;
    if(drops.visible){
     grid.update(bake,upload.send,renderer,7);
     material.uniforms.dusk.value=dusk;
@@ -131,7 +131,7 @@ export function shower(scene:T.Scene,ground:Ground,mobile:boolean){
     const pos=cam.position;
     material.uniforms.center.value.copy(pos);
    }
-   return amount;
+   return sheltered?0:amount;
   },
   dispose(){
    drops.removeFromParent();upload.dispose();material.dispose();geometry.dispose();

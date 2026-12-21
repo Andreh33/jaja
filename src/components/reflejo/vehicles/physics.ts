@@ -58,7 +58,7 @@ const yielding=new Set(['wood','lime','tile','rubber'])
 export function vehiclePhysics(ground: Ground, spec: VehicleSpec, turbo=false,smash?:Impact){
  const bus=spec.length>8
  const strike=new Vector3()
- let lastCrash=-1,delay=0,impactSpeed=0
+ let lastCrash:Piece|undefined,delay=0,impactSpeed=0
  const loss=bus?.78:1
  const car:Shape={x:0,z:0,s:0,c:1,w:spec.width*.5,l:spec.length*.5}
  const span=hypot(car.w,car.l)
@@ -189,15 +189,15 @@ export function vehiclePhysics(ground: Ground, spec: VehicleSpec, turbo=false,sm
    strike.x+=nx*worst;strike.z+=nz*worst
    strike.applyMatrix4(item.inverse).clampScalar(-.5,.5).applyMatrix4(item.matrix)
   }
-  if(!item||delay>0&&item.id===lastCrash)return 0
-  lastCrash=item.id;delay=.208
+  if(!item||delay>0&&item===lastCrash)return 0
+  lastCrash=item;delay=.208
   const part=item.part
   const brittle=soft.has(part.surface),fragile=yielding.has(part.surface)
   const hardness=brittle?.194:fragile?.647:part.automobile?.88:1
   const amount=min(.69,(.0094*(speed-2)+.00069*(speed-2)**2)*loss*hardness)
   pose.damage=min(1,(pose.damage??0)+amount)
-  const threshold=(brittle?3.7:fragile?5.8:part.surface==='steel'?10.8:8.36)*(bus?.76:1)
-  if(!smash||part.fixed||part.automobile||part.tread||speed<threshold)return 0
+  const threshold=(part.group==='vega-mobiliario'?5.4:brittle?3.7:fragile?5.8:part.surface==='steel'?10.8:8.36)*(bus?.76:1)
+  if(!smash||(part.fixed&&part.group!=='vega-mobiliario')||part.automobile||part.tread||speed<threshold)return 0
   const energy=clamp((speed-threshold)/18+.354+(bus?.153:0),.35,1.22)
   const radius=(brittle?.591:.779)+energy*(bus?1.52:1.209)
   if(!smash(strike,radius,energy,item)||!item.dead)return 0
@@ -288,6 +288,6 @@ export function vehiclePhysics(ground: Ground, spec: VehicleSpec, turbo=false,sm
   pitch+=(roadPitch+pitchLoad-pitch)*(1-exp(-dt*16))
   roll+=(roadRoll+rollLoad-roll)*(1-exp(-dt*15))
  }
- return {step,get spin(){return spin},get pitch(){return pitch},get roll(){return roll},
+ return {step,free(x:number,z:number,yaw:number,y:number){return collision(x,z,sin(yaw),cos(yaw),y)===0&&Number.isFinite(terrain(x,z,y,sin(yaw),cos(yaw)))},get spin(){return spin},get pitch(){return pitch},get roll(){return roll},
   strike,get impactSpeed(){return impactSpeed},get impact(){return impact},get target(){return target}}
 }

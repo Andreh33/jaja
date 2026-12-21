@@ -37,6 +37,7 @@ function temple(f: Yard, x = 0, z = 0, a = 0) {
 // Sampling in this coordinate frame keeps the courses continuous at corners.
 function stonework(clock: T.IUniform<T.Vector2>) {
   const mat = new T.MeshStandardMaterial({ side: T.DoubleSide, vertexColors: true, roughness: 0.83 });
+  mat.userData.vegaPaving = true;
   mat.customProgramCacheKey = () => 'vega-piedra-pedro-1';
   mat.onBeforeCompile = (s) => {
     const header = 'varying vec3 site; varying float coating; uniform vec2 pedroClock;\n';

@@ -496,7 +496,9 @@ export function plazoletas(mobile:boolean,foliage:T.Texture):T.Group[] {
     else juanCarlos()
     const common={vertexColors:true,side:T.DoubleSide}
     const luminous=new T.MeshStandardMaterial({...common,emissive:0xffb371,emissiveIntensity:0})
-    body.attach(group,new T.MeshStandardMaterial({...common,roughness:.807}),'Pavimento y mobiliario',true)
+    const pavingMaterial=new T.MeshStandardMaterial({...common,roughness:.807})
+    pavingMaterial.userData.vegaPaving=true
+    body.attach(group,pavingMaterial,'Pavimento y mobiliario',true)
     leaves.attach(group,new T.MeshLambertMaterial({...common,map:foliage,alphaTest:.313}),'Arbolado',true)
     lamps.attach(group,luminous,'Faroles',false)
     group.userData.tick=(elapsed:number,dusk:number)=>{

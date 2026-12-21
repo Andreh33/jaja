@@ -1,10 +1,13 @@
+import type {Tuning} from './vehicles/custom/catalog';
 import type {CranePanel} from './gantries';
 import type { Place } from './city';
 import type { Avatar, Player, Pose, RoomClient, World } from './network/types';
 
-export type View='cover'|'play'|'pause'|'map'|'help'|'fitting'|'social'|'postcard'|'print'|'boutique';
+export type View='cover'|'play'|'pause'|'map'|'help'|'fitting'|'social'|'postcard'|'print'|'boutique'|'garage';
+export type CarEdit={model:number;style:Tuning;id:number|null};
 export type Action='power'|'unequip'|'gas'|'reverse'|'inspect'|'pulse'|'leap'|'repair'|'grab'|'lever'|'hello'|'focus'|'dash'|'flight';
 export type Frame={
+ workshop?:'Taller'|'Ir al taller';
  court?:{hint:string;score:string;waiting:boolean}; hero?:{energy:number;holding:boolean;held:boolean};
  perk?:import('./powers/catalog').Perk;driving?:import('./vehicles/cruise').Dashboard;leader?:number;war?:import('./war/rules').BattleFrame;place:Place;pose:Pose;range:number;charge:number;relief?:string;ticket?:import('./fare').Ticket;
  people:Player[];signals?:import('./rendezvous').Signal[];bridge:number;station:string;crane?:CranePanel;inspecting?:boolean;carrying:boolean;lost:number;
@@ -12,6 +15,8 @@ export type Frame={
 export type Exhibit={id:string;branch?:Place;active:boolean;detail:boolean;ready:boolean;error?:boolean};
 export type ExhibitCommand='court'|'equip'|'toggle'|'detail'|'closer'|'wider'|'reset';
 export type Hooks={
+ editCar?(edit:CarEdit):void;
+ saved?(date:number):void;
  store(exhibit:Exhibit):void;
  paint(frame:Frame):void;
  notify(label:string):void;
@@ -23,6 +28,8 @@ export type Hooks={
  loaded(places:Place[]):void;
 }
 export type Engine={
+ save():boolean;load():Promise<boolean>;
+ workshop():void;chooseCar(model:number):void;preview(style:Tuning):void;turnCar(dx:number,zoom:number):void;finishCar(style:Tuning):void;
  shop(id:string):void;
  interact(cmd:ExhibitCommand):void;
  view(view:View):void;avatar(avatar:Avatar):void;night(value:boolean):void;rain(value:boolean):void;
@@ -40,6 +47,6 @@ export const commands:Record<string,Action>={
 export const menus:Record<string,View>={KeyM:'map',KeyH:'help',KeyP:'pause',KeyI:'social',KeyC:'postcard',KeyB:'fitting'};
 export const keys=[
  ['W A S D','Caminar'],['Ratón','Mirar · arrastra si el cursor está libre'],
- ['Clic · X','Pulso · mantén para cargar'],['Derecho · F','Coger o soltar una pieza'],['R','Reconstruir lo que miras'],['Espacio','Saltar'],['Mayús','Correr'],['E','Conducir coches y autobuses, bajar, entrar en tiendas o usar mecanismos'],['Al volante','W/S gas y reversa · A/D girar · Espacio freno · F luces · Q claxon · V cámara · R reparar en parado'],['G','Desplegar o plegar el ala'],['En vuelo','Avanza mirando arriba o abajo · Espacio para subir'],['Z','Usar el poder equipado en una tienda'],['F o derecho','Sujetar o soltar a un amigo en modo libre'],['Clic o X','Golpear o lanzar · mantén para cargar'],['E en pista','Jugar al tenis · clic para sacar y devolver'],['V','Primera persona o cámara exterior'],['T','Mirar el reloj'],['Q','Saludar'],['M','Mapa y viaje rápido'],['B','Cambiar de avatar'],['I','Sala e invitaciones'],['L','Día o noche'],['C','Hacer una foto'],['Esc · P','Pausa']
+ ['Clic · X','Pulso · mantén para cargar'],['Derecho · F','Coger o soltar una pieza'],['R','Reconstruir lo que miras'],['Espacio','Saltar'],['Mayús','Correr'],['E','Conducir coches y autobuses, bajar, entrar en tiendas o usar mecanismos'],['Y','Taller de Autos RS · Entra junto al mecánico o viaja en un coche de tráfico y pulsa Y de nuevo'],['Al volante','W/S gas y reversa · A/D girar · Espacio freno · F luces · Q claxon · V cámara · R reparar en parado'],['G','Desplegar o plegar el ala'],['En vuelo','Avanza mirando arriba o abajo · Espacio para subir'],['Z','Usar el poder equipado en una tienda'],['F o derecho','Sujetar o soltar a un amigo en modo libre'],['Clic o X','Golpear o lanzar · mantén para cargar'],['E en pista','Jugar al tenis · clic para sacar y devolver'],['V','Primera persona o cámara exterior'],['T','Mirar el reloj'],['Q','Saludar'],['M','Mapa y viaje rápido'],['B','Cambiar de avatar'],['I','Sala e invitaciones'],['L','Día o noche'],['C','Hacer una foto'],['Esc · P','Pausa']
 ] as const;
 export type { Avatar, Player, Pose, RoomClient, World, Place };

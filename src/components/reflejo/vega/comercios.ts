@@ -11,18 +11,17 @@ const plaster = 1,
   ribbed = 7,
   gate = 8,
   iron = 9,
-  canvas = 10,
   metal = 13,
   tiles = 14,
   stone = 15,
-  cladding = 16,
   flute = 17,
   arch = 18,
   foyer = 19,
   medallion = 21,
   screen = 22,
   fanlight = 23,
-  lamp = 27
+  lamp = 27,
+  smokedGlass = 28
 const chalk = 0xf5f2e7,
   cream = 0xe6dccc,
   graphite = 0x34363b,
@@ -98,11 +97,7 @@ function parapet(s: Shopfront, y: number, bays: number, trim: number, rail: bool
   for (let i = 0; i < bays; i++)
     over(s, ((i + 0.5) / bays - 0.5) * f.w, y, (f.w / bays) * 0.452, f.h - y, trim, rail, i)
 }
-function awning({ put, run }: Shopfront, x: number, y: number, w: number, cloth: number) {
-  put(x, y, 0.465, w, 0.794, 0.038, cloth, canvas, 0.773, 1, 0, -1.077, 0.21)
-  run(x, y - 0.273, 0.806, w, 0.193, 0.04, cloth)
-  for (const d of both) run(x + d * (w * 0.5 - 0.137), y - 0.204, 0.799, 0.037, 0.038, 0.69, steel, metal)
-}
+// Accessories are sized relative to the actual survey of each storefront.
 function shelves({ put }: Shopfront, x: number, w: number, base: number, rows: number, bays: number) {
   const tones = [0xd58238, 0x377288, 0xcb4941, 0xebe4ca, 0x5e625e, 0xbab278]
   for (let j = 0; j < rows; j++) {
@@ -164,6 +159,7 @@ function rivera(s: Shopfront) {
     else {
       transom(s, x, 1.391, 3.741, 1.749, graphite)
       shelves(s, x, 3.563, 0.593, 2, 10)
+      put(x, 1.391, 0.184, 3.662, 1.681, 0, steel, 30)
       put(x, 1.672, 0.161, 0.882, 0.994, 0, 0xebe4db)
       put(x, 1.902, 0.163, 0.759, 0.204, 0, olive)
       for (let j = 0; j < 3; j++)
@@ -223,28 +219,60 @@ function colon(s: Shopfront) {
       }
     }
   }
-  run(0, 1.706, 0.088, w, 3.379, 0.079, 0xe1dfd0, stone)
-  run(0, 0.291, 0.134, w, 0.506, 0.128, 0x6a6a69, plinth)
+  const black = 0x26282a, yellow = 0xe7bf32
+  // The central residential entrance breaks the sign into two fascias.
+  // The glazed corner return projects a metre beyond the right-hand shop.
+  run(0, 1.706, 0.088, w, 3.379, 0.079, chalk, plaster)
   for (const d of both) {
-    const x = d * 5.061
-    transom(s, x, 1.573, 5.724, 1.934, steel)
-    shelves(s, x, 5.497, 0.623, 2, 10)
-    put(x, 1.931, 0.162, 1.82, 0.647, 0, olive)
-    label(x, 1.936, 0.17, 1.603, 0.443, 'ferrOkey', 'brass')
-    transom(s, d * 11.599, 1.506, 2.658, 2.041, steel)
-    put(d * 11.59, 2.89, 0.178, 3.396, 0.563, 0.052, 0xb7afa4, shutter)
-    put(d * 8.766, 1.684, 0.181, 0.476, 3.306, 0.159, olive)
+    const x = d * 6.162, width = 9.716
+    const front = d > 0 ? 0.973 : 0.166
+    run(x, 1.674, front, width, 3.332, front - 0.025, black, iron)
+    run(x, 3.014, front + 0.149, width + 0.064, 0.778, 0.244, black)
+    label(x - 2.657, 3.026, front + 0.158, 2.823, 0.547, 'ferrOkey', 'brass')
+    label(x + 1.683, 3.026, front + 0.158, 5.276, 0.432, 'González del Viejo', 'brass')
+    run(x, 2.674, front + 0.371, width, 0.166, 0.496, black, iron)
+    for (const a of both) run(x, 2.676 + a * 0.051, front + 0.38, width, 0.021, 0.023, yellow)
+    const u = d > 0 ? x : x - 1.637, glass = d > 0 ? 8.908 : 5.61
+    run(d > 0 ? x : x - 1.624, 0.45, front + 0.067, d > 0 ? width : width - 3.248, 0.788, 0.126, black, plinth)
+    put(u, 1.69, front + 0.01, glass, 1.687, 0, ink, foyer)
+    run(u, 0.833, front + 0.093, glass + 0.044, 0.066, 0.109, graphite, iron)
+    put(u, 1.69, front + 0.055, glass, 1.634, 0, steel, 30)
+    for (let i = 0; i < (d > 0 ? 4 : 3); i++) {
+      const col = glass / (d > 0 ? 4 : 3), c = u - glass / 2 + col * (i + 0.5)
+      run(c - col / 2, 1.69, front + 0.064, 0.058, 1.702, 0.072, black, iron)
+      put(c, 1.645, front + 0.019, col - 0.073, 1.422, 0, 0x554937, flute, 0.395, 0.931)
+      for (let j = 0; j < 5; j++) {
+        const handle = c + (j - 2) * col * 0.182
+        const hue = [0xc95124,0xad4041,0xe29d3f,0x88aa52][(i+j)%4]
+        put(handle, 1.749, front + 0.026, 0.064, 0.699, 0, hue, 0, 0.581, 0.944, -0.084)
+        put(handle - 0.026, 2.054, front + 0.03, 0.207, 0.105, 0, steel, metal)
+        put(handle, 1.121, front + 0.035, col * 0.164, 0.335, 0, hue)
+        put(handle, 1.211, front + 0.04, col * 0.144, 0.044, 0, chalk)
+      }
+    }
+    run(u + glass / 2, 1.69, front + 0.064, 0.058, 1.702, 0.072, black, iron)
+    put(u, 2.461, front + 0.047, glass - 0.048, 0.064, 0, chalk, lamp)
+    door(s, d * 12.202, 1.49, 2.707, cream)
   }
-  door(s, 0, 3.48, 2.564, graphite)
-  door(s, 9.705, 1.198, 2.561, steel)
-  run(-9.618, 1.312, 0.181, 1.297, 2.462, 0.075, 0x585452, gate)
-  run(0, 3.021, 0.233, 18.002, 0.918, 0.208, olive)
-  logo(0, 3.029, 0.244, 5.322, 0.885, 0xfdfdf9)
+  door(s, 0, 1.804, 2.622, cream)
+  put(-2.951, 1.319, 0.184, 2.728, 2.426, 0, 0x403C38, foyer)
+  for (const a of both) {
+    run(-2.951 + a * 0.081, 1.224, 0.236, 0.029, 0.445, 0.061, steel, metal)
+    put(-2.951 + a * 0.689, 1.33, 0.206, 1.292, 0.067, 0, yellow)
+  }
+  logo(-2.951, 1.873, 0.211, 1.193, 0.287, 0xf6f5ee)
+  // Wheelbarrow with sloping tray, tubular stand and rubber wheel.
+  const x = -5.073
+  run(x, 0.533, 0.813, 0.846, 0.285, 0.508, 0xb2321c, metal)
   for (const d of both) {
-    label(d * 5.636, 3.013, 0.248, 4.81, 0.478, d < 0 ? 'Ferretería' : 'Hogar y jardín', 'civic')
-    awning(s, d * 5.083, 2.446, 5.649, 0xb7c74b)
+    put(x + d * 0.452, 0.545, 0.817, 0.138, 0.289, 0.516, 0xc84429, metal, 0.713, 0.911, -d * 0.371)
+    put(x - 0.216 + d * 0.083, 0.237, 0.781, 0.031, 0.393, 0.032, steel, metal, 0.548, 1, -d * 0.369)
+    put(x - 0.111, 0.49, 0.571 + d * 0.199, 1.616, 0.039, 0.051, steel, metal, 0.633, 1, -0.271)
   }
-  numerals(s, 1.991, 1.952, '24')
+  run(x, 0.704, 0.836, 1.123, 0.048, 0.55, 0xe45038)
+  put(x + 0.51, 0.239, 0.684, 0.377, 0.377, 0, ink, medallion)
+  put(x + 0.51, 0.239, 0.693, 0.179, 0.179, 0, steel, medallion)
+  numerals(s, 1.138, 1.952, '24')
 }
 
 // Subtle steel and timber figures in the window echo the boutique's rail,
@@ -283,6 +311,7 @@ function jdc(s: Shopfront) {
   for (const d of both) {
     const x = d * w * 0.307
     transom(s, x, 1.591, width, 2.428, graphite)
+    put(x, 1.591, 0.219, width - 0.047, 2.39, 0, steel, 30)
     run(x, 0.208, 0.234, width + 0.166, 0.298, 0.21, 0xc6b89f, stone)
     display(s, x - d * 0.456, d < 0 ? 0x963c4b : 0xe9dbcf, d < 0)
     display(s, x + d * 0.54, d < 0 ? 0x3e5261 : 0x5c4840, d < 0)
@@ -304,46 +333,59 @@ function jdc(s: Shopfront) {
 }
 function vehicles(s: Shopfront) {
   const { f, put, run, logo, label } = s
-  wall(s, 0xf2eee6)
+  // Ronda del Valle 70, September 2026. A residential brass gate separates
+  // two independent black display windows. The sign spans all three bays.
+  const trim = 0xbd6549, black = 0x191c20, brass = 0xc49b50
+  wall(s, 0xf2cda5, tiles)
   const { w } = f
-  parapet(s, 3.867, 4, 0xe1e1dc, false)
-  put(0, 1.952, 0.097, w, 3.772, 0, 0x57595a, cladding)
-  run(0, 0.229, 0.158, w, 0.367, 0.133, 0x525051, plinth)
-  const blue = 0x203e6e
+  parapet(s, 3.51, 3, trim, true)
+  run(0, 0.357, 0.087, w, 0.666, 0.079, 0x868485, plinth)
+  run(0, 0.702, 0.1, w, 0.038, 0.064, 0x686966, stone)
   for (const d of both) {
-    const x = d * 3.45
-    transom(s, x, 1.626, 4.76, 2.698, 0xa7aaaa)
-    for (let j = -1; j < 2; j++) run(x + j * 1.231, 1.604, 0.179, 0.059, 2.709, 0.055, steel, metal)
-    // Car display behind the shutter line, modelled in shallow relief.
-    const colour = d < 0 ? 0x839090 : 0xd9d6d1
-    const c = x + d * 0.599
-    put(c, 0.97, 0.151, 1.826, 0.539, 0, colour, 0, 0.561, 1)
-    put(c, 1.512, 0.152, 1.872, 0.584, 0, colour, fanlight)
-    put(c, 1.497, 0.154, 1.69, 0.494, 0, 0x303738, fanlight)
-    put(c, 1.218, 0.158, 1.702, 0.101, 0, colour, metal)
-    put(c, 0.929, 0.16, 0.961, 0.283, 0, graphite, ribbed)
-    put(c, 0.791, 0.162, 1.331, 0.097, 0, 0x2d3034)
-    put(c, 1.043, 0.164, 0.153, 0.064, 0, steel, medallion)
+    const x = d * w * 0.324, span = 3.728
+    run(x, 1.473, 0.114, span + 0.32, 2.895, 0.088, trim, plaster)
+    transom(s, x, 1.493, span, 2.631, black)
+    run(x, 0.37, 0.187, span + 0.143, 0.456, 0.068, black, iron)
+    run(x, 0.61, 0.192, span + 0.157, 0.035, 0.087, 0x424143, iron)
+    if (d < 0) put(x, 1.533, 0.143, span, 1.821, 0, 0x722333, smokedGlass, 0.294, 0.953, 0, 0, 0.23)
     for (const a of both) {
-      put(c + a * 0.689, 0.53, 0.162, 0.279, 0.356, 0, ink)
-      put(c + a * 0.719, 0.832, 0.162, 0.272, 0.106, 0, ink, ribbed)
-      put(c + a * 0.58, 1.397, 0.156, 0.284, 0.133, 0, 0x596366, medallion)
-      put(c + a * 0.627, 1.3, 0.157, 0.467, 0.031, 0, 0x111921, iron, 1, 1, a * 0.219)
-      put(c + a * 0.887, 1.217, 0.161, 0.267, 0.089, 0, colour, metal)
-      put(c + a * 0.685, 1.05, 0.163, 0.376, 0.098, 0, chalk, lamp, 1, 1, a * 0.144)
+      put(x + a * 0.928, 2.574, 0.153, 1.813, 0.395, 0, black, pane, 0.768, 1, 0, 0, 0.228)
+      run(x + a * (span / 2), 1.491, 0.197, 0.063, 2.684, 0.076, black, iron)
     }
-    put(c, 0.872, 0.166, 0.514, 0.099, 0, chalk)
-    put(c - 0.225, 0.875, 0.168, 0.044, 0.097, 0, blue)
-    for (const j of [1.961, 2.387]) put(x, j, 0.152, 4.771, 0.061, 0, 0xc4d2d7, metal)
-    run(x, 2.832, 0.197, 4.899, 0.243, 0.182, 0x919592, ribbed)
-    run(x, 3.426, 0.217, 4.899, 0.663, 0.171, 0xefece7, metal)
-    label(x + d * 0.791, 3.443, 0.226, 2.404, 0.209, d < 0 ? 'VENTA · OCASIÓN' : 'ALQUILER', 'tile')
+    run(x, 1.484, 0.202, 0.068, 2.664, 0.091, black, iron)
+    put(x, 1.479, 0.181, span - 0.052, 1.673, 0, steel, 30)
+    run(x, 2.341, 0.203, span, 0.068, 0.085, black, iron)
+    // The projected 3D stock is added by showWindows in dealership.ts.
+    // These lights and ribs show through the open space above the bonnets.
+    for (const a of both) {
+      put(x + a * 1.382, 1.453, 0.145, 0.042, 1.611, 0, 0x767a80, metal)
+      put(x + a * 0.946, 2.152, 0.146, 1.334, 0.028, 0, 0xf0f0ef, lamp)
+    }
+    run(x, 2.808, 0.211, span + 0.128, 0.074, 0.112, black, iron)
   }
-  door(s, 0, 1.592, 2.813, 0x9ca6a6)
-  run(0, 3.396, 0.25, 5.949, 0.884, 0.143, chalk)
-  logo(0, 3.414, 0.257, 5.649, 0.831, 0xffffff)
-  for (const d of both) run(0, d * 0.445 + 3.371, 0.277, w, 0.046, 0.239, d < 0 ? 0xcc2d29 : blue, metal)
-  numerals(s, 0.932, 2.202, '70')
+  run(0, 1.499, 0.131, 2.018, 2.826, 0.127, trim, plaster)
+  run(0, 1.462, 0.145, 1.709, 2.628, 0.078, black, iron)
+  for (const d of both) {
+    const x = d * 0.416
+    run(x, 0.554, 0.172, 0.806, 0.718, 0.053, 0x8c6632, metal)
+    run(x, 0.544, 0.178, 0.694, 0.608, 0.016, brass, metal)
+    for (const u of both) run(x + u * 0.392, 1.464, 0.194, 0.046, 2.622, 0.063, brass, metal)
+    for (let k = -3; k <= 3; k++) {
+      const ox = x + k * 0.096
+      run(ox, 1.828, 0.189, 0.019, 1.837, 0.029, brass, metal)
+      put(ox, 2.146, 0.201, 0.059, 0.059, 0, brass, metal, 0.74, 1.18, 0.785)
+    }
+    for (const y of [0.212, 0.913, 1.194, 2.305, 2.747])
+      run(x, y, 0.199, 0.823, 0.043, 0.046, brass, metal)
+    run(d * 0.102, 1.216, 0.247, 0.039, 0.371, 0.049, brass, metal)
+  }
+  run(0, 0.103, 0.372, 1.961, 0.159, 0.354, steel, stone)
+  run(0, 3.16, 0.194, w - 0.233, 0.451, 0.134, 0xfaf9f4)
+  run(0, 3.391, 0.225, w - 0.182, 0.036, 0.202, steel, metal)
+  label(-3.578, 3.159, 0.206, 4.615, 0.269, 'Alquiler de Vehículos sin conductor', 'civic')
+  label(0.457, 3.159, 0.206, 2.384, 0.289, 'vitalquiler.com', 'tile')
+  logo(4.162, 3.16, 0.209, 2.809, 0.421, 0xffffff)
+  numerals(s, 1.235, 2.209, '70')
 }
 
 // The cream frontage turns onto the long side street on the right,
@@ -351,23 +393,33 @@ function vehicles(s: Shopfront) {
 function side(s: Shopfront) {
   const { f, put, run, label } = s
   const { w } = f
-  wall(s, 0xf5ebd7, tiles)
-  run(0, 0.378, 0.129, w, 0.69, 0.105, 0x806454, plinth)
-  parapet(s, 3.664, 6, 0xf0e3c9, true)
+  wall(s, 0xf1d1b3, tiles)
+  parapet(s, 3.664, 6, 0xf6e6ce, true)
   run(0, 6.859, 0.233, w, 0.16, 0.212, 0xd1a164, plaster)
-  for (let i = 0; i < 6; i++) {
-    const x = w * ((i + 0.5) / 6 - 0.5)
-    if (i === 1 || i === 4) {
-      run(x, 1.421, 0.142, 2.369, 2.69, 0.13, 0x705038, gate)
-      put(x, 2.917, 0.138, 2.369, 0.448, 0, graphite, arch)
-    } else {
-      run(x, 1.833, 0.149, 1.451, 2.176, 0.139, 0xe6d6bc, plaster)
-      put(x, 1.812, 0.151, 1.286, 1.922, 0, 0x5f554c, pane)
-      put(x, 1.799, 0.201, 1.354, 1.985, 0, 0x3c3934, screen)
+  run(0, 1.819, 0.094, w, 3.571, 0.091, 0xf7f5ef, plaster)
+  run(0, 0.412, 0.118, w, 0.764, 0.116, 0xcda983, brick)
+  // The number 2A frontage turns the corner onto Reina María Cristina.
+  // Three windows lead to the neighbouring residential entrance.
+  const blue = 0x213753
+  for (let i = 0; i < 3; i++) {
+    const x = -w * 0.5 + 2.532 + i * 4.826
+    transom(s, x, 1.836, 3.72, 2.028, chalk)
+    put(x, 1.836, 0.182, 3.644, 1.987, 0, steel, 30)
+    run(x, 0.793, 0.205, 3.914, 0.087, 0.179, cream, stone)
+    for (const a of both) run(x + a * 0.633, 1.839, 0.196, 0.042, 2.047, 0.064, chalk, metal)
+    for (const a of [-1, 0, 1]) {
+      saw(s, x + a * 1.227, 0.942, i % 2 ? 1 : -1)
+      saw(s, x + a * 1.227, 1.674, i % 2 ? -1 : 1)
     }
+    run(x, 1.612, 0.184, 3.731, 0.038, 0.097, steel, metal)
+    put(x, 2.489, 0.201, 3.715, 0.329, 0, blue)
+    label(x, 2.489, 0.208, 2.25, 0.288, ['Husqvarna', '05 Maquinaria', 'Bosque y Jardín'][i], 'brass')
   }
-  run(-w * 0.5 + 0.539, 2.91, 0.191, 0.871, 0.513, 0.093, chalk, stone)
-  label(-w * 0.5 + 0.539, 2.9, 0.197, 0.778, 0.283, 'BARBAÑO', 'tile')
+  run(-w * 0.5 + 7.346, 3.163, 0.355, 14.688, 0.392, 0.351, blue)
+  door(s, 4.814, 1.493, 2.709, 0xb5ab9b)
+  run(9.059, 1.409, 0.143, 4.796, 2.693, 0.14, 0x795b43, gate)
+  run(-w * 0.5 + 0.539, 2.89, 0.213, 0.914, 0.337, 0.076, chalk, stone)
+  label(-w * 0.5 + 0.539, 2.897, 0.221, 0.873, 0.225, 'REINA M. CRISTINA', 'tile')
 }
 function saw({ put }: Shopfront, x: number, y: number, d: number) {
   put(x + d * 0.238, y + 0.053, 0.16, 0.551, 0.113, 0, 0xbbbdba, metal)
@@ -381,47 +433,61 @@ function saw({ put }: Shopfront, x: number, y: number, d: number) {
 function machinery(s: Shopfront) {
   const { f, put, run, logo, label } = s
   const { w } = f
-  wall(s, 0xf2e5cf, tiles)
-  parapet(s, 3.633, 2, 0xf3e7d2, true)
-  const blue = 0x203d5d
-  run(0, 1.861, 0.094, w, 3.611, 0.086, 0xd8d5c6, cladding)
-  run(0, 0.23, 0.124, w, 0.344, 0.118, blue, plinth)
+  wall(s, 0xf1d1b3, tiles)
+  parapet(s, 3.664, 2, 0xf6e6ce, true)
+  const blue = 0x213753
+  run(0, 1.819, 0.094, w, 3.571, 0.091, 0xf7f5ef, plaster)
+  run(0, 0.412, 0.118, w, 0.764, 0.116, 0xcda983, brick)
   for (const d of both) {
-    const u = d * 2.013
-    transom(s, u, 1.651, 2.189, 2.257, steel)
-    run(u, 0.292, 0.219, 2.29, 0.418, 0.201, blue)
+    const u = d * 2.137
+    transom(s, u, 1.825, 1.583, 1.983, chalk)
+    put(u, 1.825, 0.193, 1.522, 1.92, 0, steel, 30)
     for (let i = 0; i < 3; i++) {
-      const y = 0.635 + i * 0.581
-      put(u, y, 0.151, 2.077, 0.051, 0, cream, metal)
-      for (let j = 0; j < 2; j++) saw(s, u + (j - 0.5) * 0.995, y + 0.04, d)
+      const y = 0.926 + i * 0.568
+      put(u, y, 0.151, 1.538, 0.051, 0, cream, metal)
+      saw(s, u, y + 0.046, d)
     }
-    put(u, 2.554, 0.162, 2.116, 0.361, 0, blue)
-    label(u, 2.55, 0.169, 1.494, 0.251, d < 0 ? 'Husqvarna' : 'Jardinería', 'brass')
   }
-  door(s, 0, 1.49, 2.765, steel)
-  run(0, 3.19, 0.229, w - 0.096, 0.843, 0.181, 0xecefe9, metal)
-  logo(0, 3.191, 0.236, 4.954, 0.774, 0xf7f7f3)
-  run(0, 2.794, 0.271, w - 0.079, 0.058, 0.222, 0x456736)
-  numerals(s, -w * 0.5 + 0.196, 2.023, '2A')
+  door(s, 0, 2.161, 2.849, chalk)
+  for (const a of both) run(a * 0.569, 0.416, 0.179, 1.012, 0.468, 0.055, chalk, metal)
+  run(0, 3.163, 0.355, w, 0.392, 0.352, blue)
+  run(0, 3.368, 0.369, w, 0.034, 0.345, 0x5e7181, metal)
+  for (const d of both) {
+    label(2.226 * d, 3.16, 0.364, 1.898, 0.289, d < 0 ? 'Husqvarna' : 'Bosque y Jardín', 'brass')
+  }
+  label(0, 3.158, 0.364, 2.184, 0.321, '05 Maquinaria', 'brass')
+  logo(0, 2.608, 0.185, 1.876, 0.284, 0xf6f5ee)
+  numerals(s, -w * 0.5 + 0.183, 2.028, '2A')
 }
 function workshop(s: Shopfront) {
-  const { f, put, run, logo, label } = s
+  const { f, put, run, label } = s
   const { w } = f
-  wall(s, 0xddcdb3)
-  put(0, 1.495, 0.069, w, 2.883, 0, 0xd6ac8b, brick)
-  run(0, 0.223, 0.126, w, 0.349, 0.115, 0x8e8d87, plinth)
-  run(-1.188, 1.394, 0.166, 4.105, 2.71, 0.155, graphite, iron)
-  put(-1.19, 1.388, 0.176, 3.884, 2.618, 0, 0x989d99, ribbed)
-  for (let j = 0; j < 4; j++) put(-2.526 + j * 0.893, 1.745, 0.182, 0.71, 0.256, 0, graphite, pane)
-  run(1.751, 1.204, 0.147, 1.192, 2.292, 0.135, 0x4c5551, gate)
-  put(1.765, 1.971, 0.154, 0.949, 0.493, 0, 0x3e3a32, pane)
-  run(2.943, 1.775, 0.18, 0.729, 0.897, 0.162, 0x807d72, shutter)
-  run(0, 3.086, 0.261, w, 0.734, 0.237, 0xf3f2ea, metal)
-  logo(-1.267, 3.109, 0.273, 4.419, 0.665, 0xf8f8ed)
-  put(2.265, 3.08, 0.271, 2.463, 0.561, 0, 0x354f37)
-  label(2.254, 3.08, 0.279, 2.303, 0.257, 'SERVICIO TÉCNICO', 'brass')
-  run(0, 2.691, 0.389, w, 0.068, 0.34, 0x405e44)
-  numerals(s, 2.451, 2.156, '7')
+  wall(s, 0xf8f7ef)
+  run(0, 0.367, 0.105, w, 0.708, 0.103, 0x888987, plinth)
+  const x = -1.087, width = 4.148, blue = 0x183359
+  transom(s, x, 1.423, width, 2.548, 0x838585)
+  // A real scissor lattice assembled out of crossed straps and verticals.
+  const pitch = width / 14
+  for (let j = 0; j < 15; j++) {
+    const u = x + (j - 7) * pitch
+    run(u, 1.426, 0.198, 0.035, 2.526, 0.042, steel, metal)
+    if (j === 14) continue
+    for (let k = 0; k < 4; k++) {
+      const y = 0.483 + k * 0.624
+      for (const d of both) put(u + pitch / 2, y, 0.202 + d * 0.006, 0.022, 0.696, 0, steel, metal, 0.67, 1, d * 0.443)
+    }
+  }
+  run(x, 2.797, 0.255, width + 0.236, 0.203, 0.209, steel, ribbed)
+  run(2.316, 1.407, 0.14, 1.898, 2.697, 0.137, 0x838182, stone)
+  run(2.316, 1.342, 0.161, 1.521, 2.436, 0.065, 0x584933, gate)
+  put(2.316, 1.946, 0.167, 1.244, 0.546, 0, 0x3e3a32, pane)
+  run(2.316, 0.098, 0.353, 1.805, 0.127, 0.341, steel, stone)
+  run(3.154, 2.362, 0.186, 0.182, 0.254, 0.062, graphite, stone)
+  label(3.154, 2.362, 0.192, 0.151, 0.236, '7', 'brass')
+  run(x, 3.148, 0.205, 4.628, 0.56, 0.176, 0xf9f8f2)
+  label(x, 3.144, 0.217, 3.613, 0.526, '05 Maquinaria', 'civic')
+  put(x - 1.112, 1.747, 0.224, 1.421, 0.419, 0, blue)
+  label(x - 1.112, 1.754, 0.231, 1.287, 0.323, 'Husqvarna', 'brass')
 }
 
 export function comercios(s: Shopfront): boolean {

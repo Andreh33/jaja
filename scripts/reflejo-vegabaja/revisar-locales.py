@@ -38,8 +38,10 @@ PHOTOS = {
     "Zona Sport · tienda": "https://zonasportpuebla.com/category-photos/tienda-real.jpg",
     "Ágora · Puebla": "https://autoescuelaagora.com/gallery/fachada-puebla.jpg",
     "Ferrokey · González del Viejo": "https://www.ferrokey.eu/media/wysiwyg/img_6797.jpg",
-    "Ágora · Montijo (calle pendiente)": "https://autoescuelaagora.com/gallery/fachada-montijo.jpg",
+    "Ágora · Montijo": "https://autoescuelaagora.com/gallery/fachada-montijo.jpg",
 }
+DGT = "DGT · Ágora Montijo BA0346/02"
+DGT_QUERY = "https://gis.dgt.es/server/rest/services/Hosted/Autoescuelas/FeatureServer/0/query"
 MAX_BYTES = 6 * 1024 * 1024
 ADDRESS = re.compile(
     r"(?<!\w)(calle\b|c[./]|avenida\b|av(?:da)?\b\.?|ronda\b|plaza\b|paseo\b|ctra\b\.?|carretera\b|"
@@ -174,7 +176,41 @@ def read_public(url):
         return None, type(err).__name__
 
 
+def check_school():
+    # La coordenada DGT cae fuera de Extremadura. La posición del portal
+    # se obtiene del Catastro y aquí se comprueba sólo la dirección pública.
+    params = {
+        "where": "cescuela='BA0346' AND cseccion='02'",
+        "outFields": "nombre_autoescuela,cescuela,cseccion,tpoblaci,ctipovia,tnombvia,tnumevia,codposta",
+        "returnGeometry": "false",
+        "f": "json",
+    }
+    try:
+        with requests.Session() as session:
+            session.trust_env = False
+            with session.get(DGT_QUERY, params=params, timeout=(5, 12), allow_redirects=False,
+                             headers={"User-Agent": "Latech-RevisionLocales/1.0", "Accept": "application/json"}) as response:
+                if response.status_code != 200:
+                    return None, f"HTTP {response.status_code}"
+                data = response.json()
+        if "error" in data or data.get("exceededTransferLimit"):
+            return None, "Consulta DGT incompleta"
+        features = data["features"]
+        if len(features) != 1:
+            return None, "Revisar el alta de la sección BA0346/02"
+        a = features[0]["attributes"]
+        if (a["cescuela"], a["cseccion"], clean(a["nombre_autoescuela"]),
+                clean(a["tpoblaci"]), a["codposta"]) != ("BA0346", "02", "agora", "montijo", "06480"):
+            return None, "Revisar el nombre, la sección o el municipio en la DGT"
+        street = f"{a['ctipovia']} {a['tnombvia']}, {a['tnumevia']}"
+        return {"direcciones": sorted(set(addresses(street)))}, None
+    except (requests.RequestException, ValueError, KeyError, TypeError, AttributeError) as err:
+        return None, type(err).__name__
+
+
 def read_reference(key):
+    if key == DGT:
+        return check_school()
     if key not in PHOTOS:
         return read_public(key)
     try:
@@ -225,6 +261,7 @@ def run():
     previous = json.loads(base.read_text(encoding="utf-8"))["paginas"] if base.exists() else {}
     urls = list(dict.fromkeys(url for pages in SOURCES.values() for url in pages))
     urls.extend(PHOTOS)
+    urls.append(DGT)
     with ThreadPoolExecutor(max_workers=4) as pool:
         results = list(pool.map(read_reference, urls))
     timestamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -238,6 +275,8 @@ def run():
     locations = {}
     for row in storefronts():
         urls = SOURCES.get(row["project"], ())
+        if row["project"] == "autoescuela-agora" and row["town"] == 0:
+            urls = (DGT,)
         found = {key for u in urls for key in pages.get(u, {}).get("direcciones", ())}
         expected = set(addresses(row["address"]))
         if not urls:
@@ -247,7 +286,7 @@ def run():
         elif not all(url in pages for url in urls):
             status = "sin lectura completa"
         elif not found:
-            status = "sin calle verificable en el HTML"
+            status = "sin calle verificable en la fuente"
         else:
             status = "dirección por revisar"
         locations[row["name"]] = status

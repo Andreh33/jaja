@@ -1,3 +1,4 @@
+import { dimensions } from './custom/catalog';
 import type { VehiclePose } from '../network/types';
 import type { Seat, VehicleSpec } from './assembly';
 
@@ -23,11 +24,33 @@ const commuter = {
   steering: 0.551,
 };
 
+const eyes = [
+  [0.415, 1.116, -0.192],
+  [0.398, 1.194, -0.081],
+  [0.427, 1.184, -0.138],
+  [0.421, 1.358, -0.099],
+  [0.446, 1.012, 0.109],
+];
+const variants = dimensions.map(([length, width, height, radius], i) => {
+  const [wheelbase, track] = [
+    [2.713, 1.608],
+    [2.603, 1.56],
+    [2.881, 1.626],
+    [2.674, 1.599],
+    [2.633, 1.681],
+  ][i];
+  return { length, width, height, radius, wheelbase, track, steering: 0.552 };
+});
+export const modelIndex = (slot: number) => (slot < 5 ? -1 : (slot - 5) % 5);
 export function trafficSpec(pose: VehiclePose, index: number): VehicleSpec {
-  return { ...(index < 5 ? bus : commuter), rest: { ...pose } };
+  return { ...(index < 5 ? bus : (variants[modelIndex(index)] ?? commuter)), rest: { ...pose } };
 }
 
 export function trafficSeat(index: number): Seat {
+  if (index >= 5) {
+    const [x, y, z] = eyes[modelIndex(index)];
+    return { x, y, z, yaw: Math.PI };
+  }
   return index < 5
     ? { x: 0.66, y: 1.812, z: 3.913, yaw: Math.PI }
     : { x: 0.4, y: 1.222, z: -0.076, yaw: Math.PI };
@@ -35,7 +58,7 @@ export function trafficSeat(index: number): Seat {
 // The wheels touch the road but must let kerbs pass underneath the main
 // hull. The visible roof is included so tall coaches cannot clip a balcony.
 export function trafficSize(index: number) {
-  const { width, height, length } = index < 5 ? bus : commuter;
+  const { width, height, length } = index < 5 ? bus : (variants[modelIndex(index)] ?? commuter);
   const clearance = index < 5 ? 0.269 : 0.17;
   return { w: width, h: height - clearance, d: length, y: (height + clearance) * 0.5 };
 }

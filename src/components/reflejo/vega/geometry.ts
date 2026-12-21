@@ -1,26 +1,47 @@
+import { pavingHead, roadFinish, type paving } from './paving';
+import { sidewalk as lane } from './aceras';
+
 import * as T from 'three';
+import { ironwork, returns } from './ironwork';
 import { pigment } from '../pigment';
-import { edge, segments, type Shell, type Lane, type Block, type Valley } from './data';
+import { edge, segments, type Shell, type Block, type Valley } from './data';
 import type { Front } from './facades';
 import type { structures } from '../materials';
-export type Textures = Pick<ReturnType<typeof structures>, 'atlasSet' | 'wet' | 'sunset' | 'canopy'>;
-export function finish({ atlasSet, wet, sunset }: Textures) {
+export type Textures = Pick<ReturnType<typeof structures>, 'atlasSet' | 'wet' | 'sunset' | 'canopy'> & {
+  paving?: ReturnType<typeof paving>;
+};
+export type RainInputs = ReturnType<typeof structures>['rainSurface'];
+export function finish({ atlasSet, wet, sunset, paving: p }: Textures) {
   const paint = new T.MeshStandardMaterial({ roughness: 0.89, vertexColors: true, side: T.DoubleSide });
   paint.customProgramCacheKey = () => 'vega-piedra-2';
   paint.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, {
+      vegaNormal: atlasSet.normalSheet,
+      vegaLift: atlasSet.heightActive,
+      vegaScans: p?.amount ?? { value: 0 },
+      vegaTar: p?.asphalt ?? atlasSet.albedo,
+      vegaSlabs: p?.cement ?? atlasSet.albedo,
+      vegaSand: p?.sandstone ?? atlasSet.albedo,
+      vegaTarN: p?.asphaltN ?? atlasSet.normalSheet,
+      vegaSlabsN: p?.cementN ?? atlasSet.normalSheet,
+      vegaSandN: p?.sandstoneN ?? atlasSet.normalSheet,
       finishSheet: atlasSet.albedo,
       mapped: atlasSet.active,
       storm: wet,
       dusk: sunset,
     });
     s.vertexShader =
-      'attribute vec3 surfaceRef; varying vec3 vRegion;\n' +
-      s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vRegion=surfaceRef;');
+      'varying vec3 vStreetWorld; attribute vec3 surfaceRef; varying vec3 vRegion;\n' +
+      s.vertexShader.replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\n vRegion=surfaceRef;vStreetWorld=position;',
+      );
     s.fragmentShader =
       pigment +
+      pavingHead +
       'varying vec3 vRegion; uniform float storm; uniform float dusk;\n' +
       s.fragmentShader
+        .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + roadFinish)
         .replace(
           '#include <color_fragment>',
           `
@@ -103,7 +124,7 @@ export class Batch {
     const p = (s: number, t: number) => {
       const px = x + s * dx - t * dz,
         pz = z + s * dz + t * dx;
-      this.point(px, y, pz, col, px / scale, pz / scale, map);
+      this.point(px, y, pz, col, px / scale, pz / scale, map === 3 ? map + (0.45 * (t - shift)) / h : map);
     };
     p(-start, shift - h);
     p(-start, shift + h);
@@ -305,85 +326,16 @@ export function frontage(rows: Shell[], data: Valley) {
     }
   return result;
 }
-function lane(b: Batch, road: Lane, trees: number[][], places: Valley['places']) {
-  const [ax, az, bx, bz, width, c, , , quiet] = road;
-  const x = ax * 0.01,
-    z = az * 0.01,
-    u = bx * 0.01,
-    v = bz * 0.01,
-    w = width * 0.01;
-  const len = Math.hypot(x - u, z - v);
-  if (len < 0.01) return;
-  const foot = c === 2,
-    dirt = c === 3,
-    artery = c === 1;
-  const ext = Math.min(1.65, w * 0.31);
-  if (!dirt) {
-    b.strip(x, z, u, v, 0.01, w + (artery ? 7.2 : 7.8), 0xb6aea1, 1, ext + 2);
-    for (const side of [-1, 1]) {
-      b.strip(x, z, u, v, 0.015, w * 0.025 + 0.045, 0x877d70, 6, ext, ext, side * (w * 0.514 + 0.04));
-    }
-  }
-  b.strip(
-    x,
-    z,
-    u,
-    v,
-    dirt ? 0.012 : artery ? 0.024 : foot ? 0.029 : 0.02,
-    w,
-    dirt ? 0xb8a17b : foot ? 0xbeb2a2 : 0x555559,
-    dirt ? 14 : foot ? 8 : 3,
-    ext,
-  );
-  if (quiet || foot || dirt || len < 4) return;
-  const dx = (u - x) / len,
-    dz = (v - z) / len;
-  if (artery && width > 575) {
-    for (const side of [-1, 1])
-      b.strip(x, z, u, v, 0.034, 0.105, 0xe0dcd2, 16, -0.45, -0.45, side * (w * 0.5 - 0.24));
-    for (let p = 1; p < len - 3.5; p += 7.72)
-      b.strip(x + p * dx, z + p * dz, x + (p + 3.1) * dx, z + (p + 3.1) * dz, 0.034, 0.097, 0xe8e5de);
-  }
-  if (len > 13 && width > 360 && Math.abs(ax + bz) % 4 === 1) {
-    for (let j = -Math.floor(w * 0.5) + 1; j <= Math.floor(w * 0.5) - 1; j++) {
-      b.strip(
-        x + dx * 3.1,
-        z + dz * 3.1,
-        x + dx * 5.15,
-        z + dz * 5.15,
-        0.036,
-        0.486,
-        0xe7e2d9,
-        16,
-        0,
-        0,
-        j,
-      );
-    }
-  }
-  if (len > 13 && width >= 440) {
-    const side = (ax + bz) % 2 ? 1 : -1;
-    const px = x + 0.44 * (u - x) - side * dz * (0.5 * w + 0.47),
-      pz = z + 0.44 * (v - z) + side * dx * (0.5 * w + 0.47);
-    if (places.some(([, , x, z]) => (x - px) ** 2 + (z - pz) ** 2 < 169)) return;
-    b.column(px, pz, 0, 0.49, 0.136, 0.107, 0x283330);
-    b.column(px, pz, 0.47, 3.54, 0.071, 0.044, 0x384343);
-    b.column(px, pz, 4.01, 0.26, 0.095, 0.189, 0xffdc98, 17);
-    b.column(px, pz, 4.27, 0.14, 0.205, 0.048, 0x233434);
-    if (artery && width > 500) {
-      const tx = x + 0.58 * (u - x) + side * dz * (w * 0.5 + 1),
-        tz = z + 0.58 * (v - z) - side * dx * (w * 0.5 + 1);
-      if (tx > 350) {
-        b.column(tx, tz, 0, 2.7, 0.135, 0.091, 0x73513a, 12);
-        trees.push([tx, tz, 3.1 + (Math.abs(bz) % 7) * 0.115]);
-      }
-    }
-  }
-}
 export function fabric([buildings, lanes]: Block, mat: T.Material, places: Valley['places']) {
   const b = new Batch(),
     trees: number[][] = [];
-  for (const shell of buildings) building(b, shell);
-  for (const road of lanes) lane(b, road, trees, places);
+  for (const shell of buildings) {
+    building(b, shell);
+    returns(b, shell);
+  }
+  for (const road of lanes) {
+    lane(b, road, trees, places);
+    ironwork(b, road);
+  }
   return { body: b.build(mat), trees };
 }

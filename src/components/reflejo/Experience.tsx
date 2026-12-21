@@ -1,4 +1,9 @@
 'use client';
+import Garage from './vehicles/custom/Garage';
+import {readBookmark} from './checkpoint';
+import type {CarEdit} from './controls';
+import {Wrench,Save,FolderOpen} from 'lucide-react';
+import MiniMap from './MiniMap';
 import {BattleHud} from './war/BattleHud';
 import {powers} from './powers/catalog';
 import {CarFront,Crosshair,Zap} from 'lucide-react';
@@ -52,6 +57,8 @@ export default function Experience(){
  const status=useRef(0);
  const night=useRef(false);
  const room=useRef<RoomClient|null>(null);
+ const [custom,editCar]=useState<CarEdit>();
+ const [bookmark,saved]=useState(0);
  const [current,store]=useState<Exhibit|null>(null);
  const [destination,setDestination]=useState<Place|null>(null);
  const [view,setView]=useState<View>('cover');
@@ -99,7 +106,7 @@ export default function Experience(){
   status.current=window.setTimeout(()=>setEvent(''),2550);
  },[]);
  function panel(next:View){
-  if(next==='fitting'||next==='boutique'){clearTimeout(status.current);setEvent('')}
+  if(next==='garage'||next==='fitting'||next==='boutique'){clearTimeout(status.current);setEvent('')}
   mode.current=next;
   api.current?.view(next);
   setView(next);setConfirm(false);
@@ -123,13 +130,14 @@ export default function Experience(){
   function key(e:KeyboardEvent){
    if(root.current?.querySelector('dialog[open]'))return;
    if(e.key==='Escape'&&!waiting.current&&mode.current!=='play'&&mode.current!=='cover'&&!document.pointerLockElement){
-    if(mode.current==='pause'||mode.current==='boutique'){panel('play');e.stopImmediatePropagation()}
+    if(mode.current==='pause'||mode.current==='garage'||mode.current==='boutique'){panel('play');e.stopImmediatePropagation()}
     else panel(entered.current?'pause':'cover');
    }
   }
   const main=async()=>{
    try{
     hash();
+    saved(readBookmark()?.date??0);
     const mixer=readMix();
     setSound(mixer.enabled);setLevels(mixer.levels);
     const avatar=readAvatar();
@@ -145,7 +153,7 @@ export default function Experience(){
     await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
     if(dead)return;
     api.current=open(surface,avatar,project,{
-     paint(f){if(mode.current==='play'||mode.current==='map'||mode.current==='pause'||mode.current==='social'||mode.current==='boutique'||mode.current==='cover'&&f.place.project)setFrame(f)},store,
+     paint(f){if(mode.current==='play'||mode.current==='map'||mode.current==='pause'||mode.current==='social'||mode.current==='boutique'||mode.current==='cover'&&f.place.project)setFrame(f)},store,editCar,saved,
      weather(dark,wet){night.current=dark;setDark(dark);setRain(wet)},
      panel,notify,wardrobe(next){setPlayer(next);try{localStorage.setItem(keeper,JSON.stringify(next))}catch{}},switchLight:changeLight,fail:setError,
      progress(stage,fraction){if(!dead)setProgress({stage,fraction})},
@@ -159,8 +167,9 @@ export default function Experience(){
         if(dead||mode.current!=='cover'||location.hash)return;
         const list=addresses(data);
         const shop=list.find(p=>p.zone===towns[town]&&p.project&&localKey(p)===params.get('local'));
-        api.current?.move(shop??list[town]);
-        setDestination(shop??{...list[town],name:towns[town]});
+        const hall=params.get('lugar')==='mercadona'&&town===0?list.find(p=>p.id==='vega-local-mercadona'):params.get('lugar')==='ayuntamiento'?list.find(p=>p.zone===towns[town]&&p.name.startsWith('Ayuntamiento de ')):undefined;
+        api.current?.move(shop??hall??list[town]);
+        setDestination(shop??hall??{...list[town],name:towns[town]});
        }).catch(()=>{if(!dead)notify('No se pudo cargar el pueblo. Reintenta desde el mapa.')}).finally(()=>{if(!dead)setReady(true)});
        return;
       }
@@ -262,6 +271,15 @@ export default function Experience(){
    }
   }finally{waiting.current=false;setBusy(false)}
  }
+ async function recover(){
+  if(!api.current||waiting.current||busy||connected)return;
+  waiting.current=true;setBusy(true);listen(sound);void landscape.request();
+  try{
+   if(await api.current.load()){setDestination(null);panel('play')}
+   else notify('No se pudo cargar la partida guardada en este navegador');
+  }finally{waiting.current=false;setBusy(false)}
+ }
+ const date=bookmark?new Date(bookmark).toLocaleString('es-ES',{dateStyle:'short',timeStyle:'short'}):'';
  function solo(){
   listen(sound);
   void landscape.request();
@@ -332,7 +350,7 @@ export default function Experience(){
     {!invite&&<button disabled={!ready||busy} className={css.warStart} aria-label="Guerra" onClick={()=>void combat(true)}><Crosshair/>{busy?'Cargando…':'Guerra'}</button>}
     {!invite&&!canResume&&<button disabled={!ready||busy} className={css.light} onClick={()=>panel('social')}><UsersRound/>Jugar con amigos</button>}
    </div>
-   <div className={css.options}><button disabled={!ready} onClick={()=>panel('fitting')}><Orbit/> Elegir avatar</button><button disabled={!ready} onClick={()=>panel('help')}><CircleHelp/> Controles</button></div>
+   <div className={css.options}>{!invite&&!!bookmark&&<button disabled={!ready||busy} title={date} onClick={()=>void recover()}><FolderOpen/> Cargar partida</button>}<button disabled={!ready} onClick={()=>panel('fitting')}><Orbit/> Elegir avatar</button><button disabled={!ready} onClick={()=>panel('help')}><CircleHelp/> Controles</button></div>
   </div>
  </section>}
  {view==='play'&&<>
@@ -341,13 +359,15 @@ export default function Experience(){
    <button className={css.location} aria-label="Abrir mapa" onClick={()=>panel('map')}>
     {!war&&frame?.place.project?<Logo id={frame.place.project}/>:<Paper/>}<span><small>{frame?.place.zone??'Distrito'}</small><strong>{frame?.place.name??'Reflejo'}</strong></span>
    </button>
-   {frame?.station&&<button className={css.contextButton} title={frame.station} aria-label={frame.station} onClick={()=>api.current?.action('lever')}>{frame.station.includes('tenis')?<span>{frame.station}</span>:frame.station==='Conducir'?<><CarFront/>Conducir</>:frame.station==='Bajar'?<><DoorOpen/>Bajar</>:frame.station.includes('billete')||frame.station.includes('Regresar')?<TicketIcon/>:frame.station==='Entrar'?<><DoorOpen/><span className={css.doorLabel}>Entrar</span></>:frame.crane?<Unplug/>:frame.station==='Operar grúa'?<Magnet/>:<Hand/>}</button>}
+   {frame?.station&&<button className={css.contextButton} title={frame.station} aria-label={frame.station} onClick={()=>api.current?.action('lever')}>{frame.station.includes('tenis')?<span>{frame.station}</span>:frame.station==='Conducir'?<><CarFront/>Conducir</>:frame.station==='Bajar'?<><DoorOpen/>Bajar</>:frame.station.includes('billete')||frame.station.includes('Regresar')?<TicketIcon/>:frame.station==='Entrar'||frame.station==='Salir'?<><DoorOpen/><span className={css.doorLabel}>{frame.station}</span></>:frame.crane?<Unplug/>:frame.station==='Operar grúa'?<Magnet/>:<Hand/>}</button>}
+   {frame?.workshop&&<button className={css.contextButton+' '+css.workshop} aria-label={frame.workshop} title={frame.workshop+' · Y'} onClick={()=>api.current?.workshop()}><Wrench/><span>{frame.workshop}</span>{!touch&&<kbd>Y</kbd>}</button>}
    </div>
    <div className={css.tools}>
     {inRoom&&<button aria-label="Ver sala" onClick={()=>panel('social')}><UsersRound/>{members.filter(p=>p.online).length}</button>}
     <button aria-label="Pausa" onClick={()=>panel('pause')}><Pause fill="currentColor"/></button>
    </div>
   </div>}
+  {frame&&!(frame.pose.x>350&&frame.pose.y< -2.5)&&<MiniMap frame={frame} places={places} open={()=>panel('map')}/>}
   {war&&<BattleHud war={war} lobby={()=>panel('social')} replay={startWar} leave={stopWar} touch={touch} busy={busy}/>}
   {inRoom&&!frame?.court&&!war?.dead&&frame?.signals?.filter(mark=>!war?.bonus||mark.y>39||Math.abs(mark.x-50)>20).map(mark=><span key={mark.id} className={css.companion} style={{left:mark.x+'%',top:mark.y+'%'}} data-side={mark.side}>
     <i style={{backgroundColor:glazes[mark.colour]?.color}}/>0{mark.seat+1}<small>{mark.distance} m</small>
@@ -412,6 +432,12 @@ export default function Experience(){
      <button onClick={()=>panel('fitting')}><Orbit/>Avatar</button><button onClick={()=>panel('postcard')}><Camera/>Foto</button>
      <button onClick={()=>panel('help')}><Keyboard/>Controles</button><button onClick={()=>{go();api.current?.action('focus')}}><ArrowUp/>Cámara</button></>}
     </div>
+    {!war&&!inRoom&&<section aria-label="Partida local" className={css.bookmark}>
+     <p>{date?'En este navegador · '+date:'Partida en este navegador'}</p>
+     <div className={css.commands}>
+      <button disabled={busy} onClick={()=>notify(api.current?.save()?'Partida guardada en este navegador':'No se pudo guardar la partida')}><Save/>Guardar partida</button>
+      <button disabled={!bookmark||busy} onClick={()=>void recover()}><FolderOpen/>Cargar partida</button>
+     </div></section>}
     <section className={css.mix} aria-label="Mezcla de sonido">
      <div><h3>Sonido</h3><button aria-pressed={sound} onClick={()=>listen(!sound)}>{sound?<Volume2/>:<VolumeX/>}{sound?'Activado':'Silenciado'}</button></div>
      {(['main','fx','world'] as const).map((key,i)=><label key={key}>
@@ -446,6 +472,7 @@ export default function Experience(){
  <dl className={css.instructions}>{keys.map(([label,action])=><div key={label}><dt>{label}</dt><dd>{action}</dd></div>)}</dl>
  <button className={css.gold} onClick={resume}>Entendido <Check/></button>
  </div></section>}
+ {view==='garage'&&custom&&<Garage key={custom.model} model={custom.model} style={custom.style} choose={custom.id===null?m=>api.current?.chooseCar(m):undefined} preview={style=>api.current?.preview(style)} turn={(dx,zoom)=>api.current?.turnCar(dx,zoom)} cancel={go} save={style=>api.current?.finishCar(style)}/>}
  {view==='boutique'&&current&&<Boutique key={current.id} current={current} api={api} back={go} map={()=>panel('map')} notify={notify}/>}
  {view==='map'&&frame&&<Atlas shop={id=>{if(war){const place=places.find(p=>p.project===id);if(place)api.current?.move(place);go()}else api.current?.shop(id)}} places={places} frame={frame} go={p=>{api.current?.move(p);go()}} back={resume}/>}
  {view==='social'&&<Salon host={host} fighting={!!war} start={startWar} stop={stopWar} meet={meet} room={connected} players={members} invite={!!invite} recover={canResume} busy={busy} message={network} close={inRoom?go:resume} enter={enter} leave={leave} solo={solo} notify={notify}/>}

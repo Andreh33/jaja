@@ -282,7 +282,13 @@ test('bridge terrain renders across tile edges and disposes evicted geometry wit
     streets.update(280, roadZ, 0);
     assert.equal(streets.street(280, roadZ)?.name, 'Puente de Levante');
     const stores = addresses(data).filter((p) => p.project);
-    assert.equal(stores.length, 10);
+    assert.equal(stores.length, 11);
+    const agora = stores.filter((p) => p.project === 'autoescuela-agora');
+    assert.deepEqual(agora.map(shopLink).sort(), [
+      '/distrito/reflejo?pueblo=montijo&local=autoescuela-agora-4',
+      '/distrito/reflejo?pueblo=puebla&local=autoescuela-agora-2',
+    ]);
+    assert.match(agora.find((p) => p.zone === 'Montijo')!.hint, /^Calle Huerta de los Frailes, 4\b/);
     assert.equal(new Set(stores.map(shopLink)).size, stores.length);
     const fronts = Object.values(data.tiles)
       .flatMap(([s]) => frontage(s, data))
@@ -302,7 +308,7 @@ test('bridge terrain renders across tile edges and disposes evicted geometry wit
       assert.ok(Number.isFinite(surface.find(p.x, p.z, 0)), p.name);
     }
     streets.focus(280, roadZ);
-    const root = scene.children[0];
+    const root = scene.getObjectByName('Vegas Bajas');
     assert.ok(root);
     const tiles = root.children.filter(
       (o): o is Mesh => o instanceof Mesh && 'surfaceRef' in o.geometry.attributes,

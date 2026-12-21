@@ -380,3 +380,28 @@
     padding: 2px 6px;
   }
 }
+
+.index .head a.panorama {
+  display: inline-flex;
+  font-size: 13px;
+  font-weight: 550;
+  min-height: 36px;
+  color: #90f3de;
+  gap: 6px;
+  line-height: 1.1;
+  align-items: center;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.index .head a.panorama:hover {
+  color: var(--sun);
+}
+@container glass (max-height:540px) {
+  .index .head a.panorama {
+    min-height: 27px;
+    font-size: 12px;
+  }
+  .head:has(a.panorama) p {
+    margin-block: 0;
+  }
+}

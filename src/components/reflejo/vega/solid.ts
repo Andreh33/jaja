@@ -1,3 +1,6 @@
+import {rotondas} from './glorietas';
+import {marketPlot} from './data';
+import { insideHall, civicLevel } from './council';
 import type { Part } from '../city';
 import type { Ground } from '../ground';
 import { edge, field, inside, sector, segments, type Valley, type Shell } from './data';
@@ -14,11 +17,12 @@ const wall = (x: number, z: number, w: number, d: number, h: number, ry: number)
 });
 export function foundations(data: Valley, ground: Ground) {
   const masonry: Part[] = [wall(286, 80.8, 129, 0.22, 1.14, 0), wall(286, 93.2, 129, 0.22, 1.14, 0)];
-  for (const plaza of data.plazas) {
+  for (const plaza of [...data.plazas,marketPlot]) {
     for (const [x, z, r, h] of plaza.solids)
       masonry.push({ ...wall(x, z, r * 2, r * 2, h, 0), shape: 'cylinder' });
     for (const rect of plaza.walls) masonry.push(wall(...rect));
   }
+  for (const [x,z,r,h] of rotondas) masonry.push({...wall(x,z,2*r,2*r,h,0),shape:'cylinder'});
   const clear = ground.fixtures(masonry);
   const loaded = new Map<number, () => void>();
   type Box = { minX: number; maxX: number; minZ: number; maxZ: number; row: Shell };
@@ -129,9 +133,11 @@ export function foundations(data: Valley, ground: Ground) {
   }
   ground.extension = {
     blocked(x, z, y) {
+      if (insideHall(x, z, y)) return false;
       return covering(x, z) > y + 0.006;
     },
     roof(x, z, y) {
+      if (insideHall(x, z, y)) return civicLevel;
       if (y < 1.6) return 0;
       const h = covering(x, z);
       return y >= h - 0.18 ? h : 0;

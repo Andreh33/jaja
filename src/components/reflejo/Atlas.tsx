@@ -13,7 +13,7 @@ import css from './Experience.module.css';
 const number=(n:number)=>String(n+1).padStart(2,'0');
 const degrees=(n:number)=>n*180/Math.PI;
 const gap=(p:Place,f:Frame)=>Math.round(Math.hypot(p.x-f.pose.x,p.z-f.pose.z));
-function coordinate(p:Place){
+export function coordinate(p:Place){
  if(p.id==='intercambiador')return {x:-22,z:-88};
  if(p.id==='ayuntamiento')return {x:0,z:-112};
  if(p.id==='teleferico-cima')return {x:-204,z:54};
@@ -31,14 +31,14 @@ function coordinate(p:Place){
  if(p.id==='faro')return {x:0,z:94};
  return {x:p.x-12*Math.sin(p.yaw),z:p.z-12*Math.cos(p.yaw)};
 }
-const roads=[
+export const roads=[
  'M130 87H240 M-130 -160H130V144 M-130 144V-160 M-174 -76H216 M143 34H216 M143 -76V34 M216 -76V144',
  ...[-65,-25,25,65].map(x=>'M'+x+' -76V118'),
  ...[-31,12,35,62,87].map(z=>'M-130 '+z+'H130'),
  'M0 -3V86','M-92 -55 V26','M95 -55V40','M-118 109H118',
 
 ];
-const lake='M-59 39.7H59V54.7H-59Z M-96 164V118H96V164Z';
+export const lake='M-59 39.7H59V54.7H-59Z M-96 164V118H96V164Z';
 const atlasX=(x:number)=>(x+242)/4.84+'%';
 const atlasZ=(z:number)=>(z+196)/3.8+'%';
 const directions=['N','NO','O','SO','S','SE','E','NE'];

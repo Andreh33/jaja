@@ -10,12 +10,14 @@ export function compactCar(v: VehiclePose): VehiclePose {
   return {
     id: v.id, x: round(v.x), y: round(v.y), z: round(v.z), yaw: round(wrap(v.yaw)),
     steer: Math.round(v.steer * 100) / 100, speed: Math.round(v.speed * 10) / 10, lights: v.lights,
+    ...(v.tuning===undefined?{}:{tuning:v.tuning}),
     ...(v.damage === undefined ? {} : { damage: v.damage }),
   };
 }
 
 export function validCar(v: VehiclePose) {
   return !!v && Number.isInteger(v.id) && v.id >= 0 && v.id < MAX_PARTS &&
+    (v.tuning===undefined||typeof v.tuning==='string'&&/^[0-4]{20}$/.test(v.tuning))&&
     onMap(v.x,v.z) &&
     Number.isFinite(v.y) && Math.abs(v.y) <= VERTICAL_LIMIT &&
     Number.isFinite(v.yaw) && Math.abs(v.yaw) <= full &&
@@ -27,7 +29,7 @@ export function validCar(v: VehiclePose) {
 
 function differs(v: VehiclePose, b: VehiclePose) {
   return v.id !== b.id || v.x !== b.x || v.z !== b.z || v.y !== b.y || v.yaw !== b.yaw ||
-    v.speed !== b.speed || v.steer !== b.steer || v.lights !== b.lights || v.damage !== b.damage;
+    v.speed !== b.speed || v.steer !== b.steer || v.lights !== b.lights || v.damage !== b.damage||v.tuning!==b.tuning;
 }
 
 // Older final-pose packets may lack the field. Only a deliberate zero is
@@ -134,7 +136,7 @@ export class Fleet {
     const car = progress(this.mine, compact);
     if (!differs(this.mine, car)) return;
     if (this.mine.damage && car.damage === 0) this.repaired = true;
-    const report = !this.damageDirty && car.damage !== this.mine.damage;
+    const report = !this.damageDirty && (car.damage !== this.mine.damage||car.tuning!==this.mine.tuning);
     if (report) this.damageDirty = true;
     this.mine = car;
     this.dirty = true;
@@ -207,7 +209,7 @@ export class Fleet {
       this.last = now;
       if (sent.kind === 'park' && sent.car === this.parking) { this.parking = undefined; this.repaired = false; }
       if (sent.kind === 'drive' && sent.car === this.mine) this.dirty = false;
-      if (sent.kind === 'drive' && sent.car.id === this.mine?.id && sent.car.damage === this.mine.damage) {
+      if (sent.kind === 'drive' && sent.car.id === this.mine?.id && sent.car.damage === this.mine.damage && sent.car.tuning===this.mine.tuning) {
         this.damageDirty = this.repaired = false;
       }
       if (sent.kind === 'take' && sent.car === this.acquiring?.car) {
@@ -229,6 +231,7 @@ export class Fleet {
     const entry = this.entries.get(car.id);
     if (!entry || entry.driver !== id || entry.source !== source || entry.tick >= tick || entry.expires <= now) return;
     if (!validCar(car)) return;
+    if(!car.tuning&&entry.car.tuning)car={...car,tuning:entry.car.tuning};
     entry.car = car.damage === undefined && entry.car.damage !== undefined ? { ...car, damage: entry.car.damage } : car;
     entry.direct = entry.arrival = now;
     entry.tick = tick;

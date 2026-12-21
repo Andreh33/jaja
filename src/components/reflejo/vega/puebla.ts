@@ -1300,6 +1300,7 @@ export function puebla(mobile: boolean, texture?: T.Texture): T.Group {
   mist(f, root, mobile, clock);
   plantings(f, root, mobile, texture, clock);
   const mat = new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: 0.833 });
+  mat.userData.vegaPaving = true;
   mat.customProgramCacheKey = () => 'puebla-1';
   mat.onBeforeCompile = (s) => {
     s.uniforms.uPuebla = clock;

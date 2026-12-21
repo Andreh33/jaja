@@ -26,16 +26,6 @@ export function BattleHud({war:w,replay,leave,lobby,touch,busy}:{lobby:()=>void;
   <strong>{w.left} <span>{w.left===1?'enemigo':'enemigos'}</span></strong>
   <small>{pad(w.kills)} {w.kills===1?'baja':'bajas'}</small>
  </div>
- <div className={css.radar}>
-  <svg viewBox="-55 -55 110 110" aria-label="Radar de enemigos">
-   <path d="M0 0L-35 -35Q0 -62 35 -35Z" fill="#c6ffed24"/>
-   <g stroke="#cef5e751" fill="none" strokeWidth=".66">
-    <circle r="45"/><circle r="24"/><path d="M-48 0H48 M0 -48V48" strokeDasharray="2 3"/>
-   </g>
-   {w.radar.map((o,i)=><circle cx={o.x*44} cy={o.z*44} key={i} r={o.flash?4.7:o.heavy?3.9:2.9} fill={o.flash?'#fff':o.heavy?'#ffbf6e':'#ff6957'} stroke="#471620" strokeWidth=".8"/>)}
-   <path d="M0 -6L-4 4L0 2L4 4Z" fill="#dcfff2"/>
-  </svg>
- </div>
  {w.time>0&&!w.waiting&&<div className={css.countdown}>Oleada {pad(w.round)} en {Math.ceil(w.time)} s</div>}
  {w.waiting&&<div className={css.countdown}>Sincronizando con la sala…</div>}
  {w.pickup&&w.time<=0&&!w.waiting&&!w.bonus&&w.aim<.45&&<div className={css.loot}>{w.pickup}</div>}

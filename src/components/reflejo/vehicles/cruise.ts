@@ -8,7 +8,10 @@ import type {figure} from '../figures';
 import {motorpool} from './motorpool';
 import {vehiclePhysics} from './physics';
 import {services} from '../transit/signs';
-import {trafficSpec,trafficSeat} from './traffic-physics';
+import {models,decodeStyle,encodeStyle,type Tuning} from './custom/catalog';
+import type {Parking} from '../checkpoint';
+import {compactCar} from '../network/fleet';
+import {modelIndex,trafficSpec,trafficSeat} from './traffic-physics';
 import {breakdown} from './damage';
 import type {VehicleSpec} from './assembly';
 
@@ -60,7 +63,9 @@ export function cruise({ground,blocks,body,sound,notify,room,active,changed,scen
   else ride?.pose(e.car,pitch,roll,e.spin,driven,open);
  }
  let mine:Driver|undefined,request=0,waiting=false,exterior=false;
- let special=false;
+ let special=false,lastModel=0;
+ const model=(e?:Vehicle)=>e?.index===undefined?-1:modelIndex(e.index);
+ const owned=new Map<number,number>();
  let brake=false,accelerator=0,gas=0,slip=0,horn=0,impact=0;
  let pan=0,tilt=0,settle=0,chase=0;
  const vec=new Vector3(),target=new Vector3(),seatPoint=new Vector3(),offset=new Vector3(),start=new Vector3(),rotate=new Euler();
@@ -112,6 +117,10 @@ export function cruise({ground,blocks,body,sound,notify,room,active,changed,scen
  function mount(entry:Vehicle){
   const p=entry.car;
   repair=0;
+  if(model(entry)>=0){
+   lastModel=model(entry);
+   owned.delete(lastModel);owned.set(lastModel,p.id);
+  }
   entry.left=!entry.bus&&!!onFoot(p,1.67,-.29);
   entry.remote=false;entry.timer=.94;
   mine=Object.assign(entry,{physics:vehiclePhysics(ground,entry.spec,special&&entry.kind==='kuga',workshop?.crash)});
@@ -169,7 +178,7 @@ export function cruise({ground,blocks,body,sound,notify,room,active,changed,scen
   changed(wrap(p.yaw+PI),-.1);
  }
  function reset(){
-  exit(true);pool.reset();ride?.reset();effects?.clear();
+  exit(true);owned.clear();lastModel=0;special=false;pool.reset();ride?.reset();effects?.clear();
   for(const e of lot.values()){e.car={...e.spec.rest};e.timer=e.spin=0;e.remote=false;e.driver=null}
  }
  function step(dt:number,forward:number,steer:number,keyBrake:boolean){
@@ -299,7 +308,79 @@ export function cruise({ground,blocks,body,sound,notify,room,active,changed,scen
   if(!photo)target.addScaledVector(vec.set(-sin(yaw),0,-cos(yaw)),1.44);
   camera.lookAt(target);return true;
  }
+ // Distribute handovers along the kerb where the shop meets Ronda del Valle.
+ // Reject blocked positions using the same oriented collider as driving.
+ function delivery(e:Vehicle,seat:number){
+  const physics=vehiclePhysics(ground,e.spec);
+  const yaw=-.764,s=sin(yaw),c=cos(yaw);
+  const slots=[0,5.72,-5.72,11.44,-11.44,17.16,-17.16];
+  for(let i=0;i<slots.length;i++){
+   const shift=slots[(i+seat)%slots.length];
+   for(const side of [1.79,1.35]){
+    const x=3046.92+s*shift-c*side,z=-702.12+c*shift+s*side;
+    const y=ground.surfaceHeight(x,z,0);
+    if(!physics.free(x,z,yaw,y))continue;
+    if(room()?.sample(performance.now()).some(a=>a.online&&Math.hypot(a.pose.x-x,a.pose.z-z)<2.57))continue;
+    Object.assign(e.car,{x,y,z,yaw,speed:0,steer:0});
+    return true;
+   }
+  }
+  return false;
+ }
+ function pickup(m:number){
+  const id=owned.get(m);
+  const e=id===undefined?undefined:lot.get(id);
+  if(e&&!ground.pieces[e.car.id].dead)return e;
+  return Array.from(lot.values()).find(v=>model(v)===m&&ride?.motion(v.car.id)&&!ground.pieces[v.car.id].dead);
+ }
+ function tune(m:number,style:Tuning,expected:number|null){
+  if(waiting||expected!==(mine?.car.id??null))return false;
+  const e=mine??(!room()?pickup(m):undefined);
+  if(!e||model(e)!==m||ground.pieces[e.car.id].dead)return false;
+  if(!mine&&!delivery(e,0))return false;
+  e.car.tuning=encodeStyle(style);
+  if(!mine){special=false;mount(e)}
+  e.car.speed=0;
+  exterior=true;pan=-.65;chase=0;settle=1.5;
+  apply(e,0,0,true,0);
+  room()?.drive(e.car);
+  return true;
+ }
+ function parking():Parking{
+  return {recent:Array.from(owned.values()),active:mine?.car.id??null,special, outside:exterior,cars:Array.from(lot.values())
+   .filter(e=>e.index===undefined||!ride?.motion(e.car.id)).map(e=>compactCar(e.car))};
+ }
+ function loadGarage(data:Parking){
+  if(room())return;
+  for(const p of data.cars){
+   const e=lot.get(p.id);
+   if(!e)continue;
+   e.car={...compactCar(p),speed:0,lights:p.lights&1};
+   if(model(e)>=0)owned.set(model(e),e.car.id);
+   apply(e,0,0,false,0);
+  }
+  for(const id of data.recent??[]){
+   const number=model(lot.get(id));
+   if(number<0)continue;
+   lastModel=number;owned.delete(number);owned.set(number,id);
+  }
+  const active=data.active!==null?lot.get(data.active):undefined;
+  if(active&&!ground.pieces[active.car.id].dead){
+   special=data.special;mount(active);active.timer=0;exterior=data.outside;
+  }
+ }
  return {
+  get model(){return model(mine)},
+  get selected(){return mine?model(mine):lastModel},
+  get speed(){return abs(mine?.car.speed??0)},
+  style(m:number){return decodeStyle((mine??(!room()?pickup(m):undefined))?.car.tuning,m)},
+  tune,parking,loadGarage,
+  deliver(seat:number){
+   if(!mine||model(mine)<0||!delivery(mine,seat))return false;
+   mount(mine);mine.timer=0;exterior=true;pan=-.32;
+   room()?.drive(mine.car);
+   return true;
+  },
   dispose(){effects?.dispose()},
   get drivingId(){return mine?.car.id},
   get driving(){return !!mine},
@@ -339,7 +420,7 @@ export function cruise({ground,blocks,body,sound,notify,room,active,changed,scen
    const damage=p.damage??0,broken=damage>=1;
    const gears=motorSpeed(p.speed,gas);
    if(broken||repair>0){gears.rpm=0;gears.gear='N'}
-   return {damage,broken,repair,name:mine.bus?'Línea '+services[mine.index!][0]:mine.index!==undefined?'Audi Q2':special?(mine.kind==='school'?'Ágora · Invertido':'Kuga · Turbo'):names[mine.kind],speed:Math.round(abs(p.speed)*3.6),...gears,lights:!!(p.lights&1),brake:!!(p.lights&10),exterior};
+   return {damage,broken,repair,name:mine.bus?'Línea '+services[mine.index!][0]:mine.index!==undefined?models[model(mine)]:special?(mine.kind==='school'?'Ágora · Invertido':'Kuga · Turbo'):names[mine.kind],speed:Math.round(abs(p.speed)*3.6),...gears,lights:!!(p.lights&1),brake:!!(p.lights&10),exterior};
   }
  }
 }

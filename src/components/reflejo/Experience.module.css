@@ -899,3 +899,12 @@
  .driver .integrity span{font-size:10px}
  .integrity meter{width:37px}
 }
+
+
+.bookmark p{margin:0 0 9px;color:#c5d5d0;font-size:13px;font-variant-numeric:tabular-nums}
+.bookmark .commands button{font-size:14px;min-height:54px;padding-inline:12px}
+.bookmark button:disabled{opacity:.48;cursor:default}
+.game .contextButton.workshop{background:#ffcf79;color:#132426;font-weight:650}
+.workshop kbd{font:600 11px/1 system-ui;border:1px solid currentColor;padding:4px;border-radius:4px}
+@container(max-width:850px){.workshop kbd{display:none}.options{gap:12px}}
+@container(max-width:700px){.workshop span{display:none}.options{gap:8px;flex-wrap:wrap}}

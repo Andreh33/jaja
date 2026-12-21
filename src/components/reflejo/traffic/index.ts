@@ -4,7 +4,10 @@ import type { VehiclePose, Player } from '../network/types';
 import type { instrument } from '../sound';
 import { trafficSize } from '../vehicles/traffic-physics';
 import { fleet } from '../transit';
-import { commutersCars } from './cars';
+import { customCar } from '../vehicles/custom/model';
+import { modelIndex } from '../vehicles/traffic-physics';
+import { decodeStyle } from '../vehicles/custom/catalog';
+import { townRoutes } from './avenues';
 import { buses, cars } from './route';
 import { reflectionLayer } from '../shopglass';
 
@@ -17,9 +20,9 @@ export function roadTraffic(
   ground: Ground,
   mobile: boolean,
   sound: Pick<ReturnType<typeof instrument>, 'emit'>,
+  probe?: T.CubeTexture,
 ) {
-  const busView = fleet(mobile),
-    carView = commutersCars(mobile);
+  const busView = fleet(mobile);
   const root = new T.Group();
   root.name = 'Transporte urbano';
   scene.add(root);
@@ -29,9 +32,9 @@ export function roadTraffic(
     .map((piece) => {
       const slot = piece.part.traffic!,
         bus = slot < 5,
-        index = bus ? slot : slot - 5;
-      const lane = bus ? buses : cars;
-      const group = bus ? busView.buses[index] : carView.cars[index];
+        index = bus ? slot : slot < 13 ? slot - 5 : (slot - 13) % 2;
+      const lane = bus ? buses : slot < 13 ? cars : townRoutes[(slot - 13) >> 1];
+      const group = bus ? busView.buses[index] : new T.Group();
       if (bus && !mobile) group.traverse((child) => child.layers.enable(reflectionLayer));
       root.add(group);
       const pos: VehiclePose = {
@@ -46,7 +49,21 @@ export function roadTraffic(
       };
       const size = trafficSize(slot);
       const bind = new T.Matrix4().makeScale(size.w, size.h, size.d).setPosition(0, size.y, 0);
-      return { piece, pos, index, bus, lane, group, bind, spin: 0, door: 0, ...empty() };
+      return {
+        model: modelIndex(slot),
+        rig: undefined as ReturnType<typeof customCar> | undefined,
+        finish: '?',
+        piece,
+        pos,
+        index,
+        bus,
+        lane,
+        group,
+        bind,
+        spin: 0,
+        door: 0,
+        ...empty(),
+      };
     });
   type Unit = (typeof units)[number];
   const byId = new Map(units.map((item) => [item.piece.id, item]));
@@ -60,7 +77,6 @@ export function roadTraffic(
   }
   function pilot(u: Unit, show: boolean) {
     if (u.bus) busView.pilot(u.index, show);
-    else carView.pilot(u.index, show);
   }
   // The very first human pose withdraws this service for the rest of the
   // session. A later park or disconnect never resurrects the original NPC.
@@ -86,6 +102,7 @@ export function roadTraffic(
     for (const u of units) {
       Object.assign(u, empty());
       u.pos.damage = 0;
+      delete u.pos.tuning;
       pilot(u, true);
     }
     advance(0, { x: 0, y: -11, z: 0 }, [], false);
@@ -175,7 +192,8 @@ export function roadTraffic(
     const eye = camera.position;
     root.visible = eye.y > -0.6;
     if (!root.visible) return;
-    for (const { group, piece, pos: p, spin, door, index, bus } of units) {
+    for (const u of units) {
+      const { group, piece, pos: p, spin, door, index, bus } = u;
       const d = eye.distanceTo(group.position);
       group.visible = !piece.dead && d < (mobile ? 98 : 158);
       if (!group.visible) continue;
@@ -183,7 +201,17 @@ export function roadTraffic(
         headlamps = p.lights & 1 ? 1 : night;
       if (bus)
         busView.motion(index, spin, door, -p.steer * 0.725, brake, headlamps, p.speed, p.damage ?? 0);
-      else carView.motion(index, spin, p.steer, brake, d, headlamps, p.damage ?? 0);
+      else {
+        if (!u.rig) {
+          u.rig = customCar(u.model, mobile, probe);
+          group.add(u.rig.root);
+        }
+        if (u.finish !== (p.tuning ?? '')) {
+          u.rig.tune(decodeStyle(p.tuning, u.model));
+          u.finish = p.tuning ?? '';
+        }
+        u.rig.update(spin, p.steer, p.lights | (night > 0.55 ? 1 : 0), p.damage ?? 0, !u.claimed, door, d);
+      }
     }
   }
   reset();
@@ -195,7 +223,7 @@ export function roadTraffic(
     reset,
     dispose() {
       busView.dispose();
-      carView.dispose();
+      for (const unit of units) unit.rig?.dispose();
       root.removeFromParent();
     },
   };

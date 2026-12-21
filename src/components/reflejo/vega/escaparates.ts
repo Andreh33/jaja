@@ -3,7 +3,7 @@ import type { Shopfront } from './shopfront'
 // Material numbers shared by the sector's instanced geometry. These stores
 // use the same two geometry batches and the existing sign atlas as the street.
 const plaster=1,plinth=2,shutter=4,pane=6,ribbed=7,iron=9,disc=11,metal=13,stone=15
-const cladding=16,foyer=19,screen=22,lamp=27
+const foyer=19,screen=22,lamp=27
 const dark=0x262524,silver=0xbebdb5,snow=0xeeeae0,ink=0x17181a
 const ends=[-1,1]
 
@@ -120,6 +120,7 @@ function sport(d:Shopfront){
   run(u,1.392,.127,width+.113,2.14,.084,0xd6c9b8,stone)
   framing(d,u,.341,2.422,width,0xe3dccd,.212)
   run(u,.324,.232,width+.125,.054,.165,0xac9787,stone)
+  put(u,1.391,.239,width-.093,1.978,0,silver,30)
   put(u,1.556,.149,.916,1.385,0,0x584732,plaster,.391,.891)
   logo(u,2.017,.156,.703,.447,0x584732)
   for(const a of ends){
@@ -230,6 +231,7 @@ function agora(d:Shopfront){
  plant(entry-.826,.454,.36,.748)
  framing(d,window,.463,2.948,2.89,0xb4a58c,.267)
  run(window,.427,.357,3.042,.083,.194,base,stone)
+ put(window,1.707,.254,2.788,2.389,0,silver,30)
  for(let i=0;i<4;i++)light(d,window+(i-1.5)*.666,2.814,.229)
  put(window+.696,1.014,.204,.417,.294,0,0x3c3934,disc)
  put(window+.696,.821,.205,.415,.375,0,0x3c3934)
@@ -268,6 +270,101 @@ function agora(d:Shopfront){
  run(0,3.16,.223,.064,1.211,.076,0x533f35,metal)
 }
 
+// Huerta de los Frailes, 4. The doorway sits to the right of a single
+// display, unlike the branch in Puebla. The floor above projects in steps.
+// The window divisions above the shop soffit are an interpretation.
+function agoraMontijo(d:Shopfront){
+ const {f:{w,h,floors},put,run,blade,logo,label,plant}=d
+ const granite=0x787174,trim=0xc6c4be,blue=0x204e8c,violet=0x55437c,peach=0xe6b795
+ const head=3.478,count=Math.max(1,floors-1),step=(h-head)/count,entry=1.471,window=-1.047
+ // Set the granite cheeks forward of the glazing to leave a recessed entry.
+ put(0,head*.5,.087,w-.003,head,.077,granite,plinth,.67,.95)
+ for(const [x,width] of [[-2.719,.405],[.472,.082],[2.65,.548]]){
+  run(x,head*.5,.333,width,head,.29,granite,stone)
+ }
+ run(0,3.073,.333,w-.012,.811,.287,granite,stone)
+ run(0,.067,.362,w-.004,.134,.348,0x514b50,plinth)
+ run(entry,.101,.527,1.861,.136,.43,granite,stone)
+ run(entry,.158,.516,1.78,.023,.404,0xaaa19c,stone)
+ run(entry,.173,.257,1.676,.01,.186,0x91857e)
+ for(const s of ends){
+  run(entry+s*.908,1.367,.341,.043,2.52,.244,trim,metal)
+  run(entry+s*.844,1.339,.148,.037,2.366,.071,dark,metal)
+ }
+ put(entry,1.345,.115,1.672,2.356,0,ink,foyer,.33,.569)
+ put(entry+.429,1.354,.153,.781,.797,0,0x969da0,0,.68,.921)
+ put(entry+.429,1.832,.159,.781,.108,0,0x9ca39e,0,.728,.972)
+ run(entry+.019,1.314,.191,.026,2.316,.043,0xa0a4a6,metal)
+ handle(d,entry+.127,1.121,.216)
+ run(entry,2.596,.356,1.858,.281,.206,0xe6ded0,metal)
+ run(entry,2.437,.369,1.837,.041,.087,ink,metal)
+ run(entry,2.773,.348,1.826,.047,.07,0xd1cdc5,metal)
+ // Small white learner car on the classroom wall, with a mark for the L.
+ const car=entry-.417
+ put(car,1.147,.131,.646,.705,0,0x284552)
+ put(car,1.29,.138,.509,.219,0,0x95afb2,disc)
+ put(car,1.251,.143,.406,.126,0,0x354c56)
+ put(car,1.046,.151,.621,.261,0,snow,disc)
+ put(car,1.051,.157,.325,.075,0,dark,disc)
+ for(const s of ends){
+  put(car+s*.213,.925,.144,.077,.098,0,ink,disc)
+  put(car+s*.228,1.088,.159,.071,.071,0,0xe8a958,disc)
+ }
+ put(car+.097,1.427,.155,.095,.113,0,blue)
+ label(car,.975,.166,.203,.053,'ÁGORA','tile')
+ // The translucent strips pivot independently. They cast narrow slivers
+ // on the shop window without requiring alpha blending or another draw.
+ framing(d,window,.139,2.745,2.985,trim,.362)
+ const n=29,pitch=2.868/n
+ for(let k=0;k<n;k++){
+  const u=window+(k-(n-1)*.5)*pitch
+  const angle=.728+.137*Math.sin(.63*k)
+  blade(u,1.447,.323,.093,2.413,.008,k%6===0?0xc1bba6:0xdbd6c5,angle)
+  put(u,1.436,.337,.019,2.388,0,0xa6a49a,0,.715,1)
+ }
+ run(window,.146,.402,3.02,.079,.171,0xa9a59f,metal)
+ run(window,2.672,.375,2.953,.083,.086,silver,metal)
+ put(window,1.438,.38,2.874,2.469,0,silver,30)
+ logo(window,1.465,.387,1.829,.374,0xd4d3c8)
+ plant(-1.993,.368,.321,.831)
+ put(.232,1.511,.374,.198,.257,0,snow)
+ put(.232,1.478,.381,.176,.144,0,violet)
+ for(let i=0;i<3;i++)put(.232,1.513-i*.031,.389,.132-i*.024,.011,0,snow)
+ // Brushed sign box, two-sided blade, high-level vent and alarm beacon.
+ run(window,3.069,.477,2.843,.532,.177,0x97938f,metal)
+ logo(window,3.075,.483,2.793,.487,0xf4eee7)
+ run(.395,2.883,.672,.069,.055,.352,silver,metal)
+ learner(d,.395,3.12)
+ run(1.738,3.132,.358,1.111,.572,.052,0x827d75,metal)
+ put(1.738,3.132,.364,1.043,.495,0,ink)
+ for(let i=0;i<10;i++)run(1.738,2.922+i*.046,.394,1.037,.021,.036,0x91877b,metal)
+ put(2.621,3.128,.442,.272,.272,.122,snow,metal,.61,1,.785)
+ put(2.621,3.223,.447,.104,.104,0,0xcc4934,0,.67,.99,.785)
+ for(let k=0;k<5;k++)put(2.569+k*.019,3.057,.448,.008,.036,0,dark)
+ numeral(d,-2.716,3.124,.365,'4')
+ // The peach coloured upper facade wraps over the fascia in two deep bays.
+ put(0,(head+h)*.5,.407,w-.014,h-head,.391,peach,plaster,.687,.976)
+ for(let j=0;j<count;j++){
+  const y=head+step*j
+  for(const s of ends){
+   const x=s*1.387,depth=s>0?.713:.843
+   run(x,y+step*.5,depth,2.234,step,.553,peach,plaster)
+   run(x,y+.141,depth+.025,2.268,.079,.079,0xc19172)
+   const top=y+2.598,b=y+.867
+   run(x,(top+b)*.5,depth+.023,1.528,top-b+.263,.063,0xf3d8bf,plaster)
+   put(x,(top+b)*.5,depth+.034,1.321,top-b,0,trim,pane,.77,.934,0,0,.62+j*.261+s*.135)
+   const drop=.26+.314*(1+Math.sin(j*2.7+s*.72))
+   put(x,top-drop*.5,depth+.043,1.267,drop,0,0xbcb19c,shutter)
+   run(x,b-.042,depth+.166,1.516,.093,.233,snow,stone)
+   if(j===0){
+    put(x,b+.309,depth+.134,1.328,.548,0,dark,screen)
+    run(x,b+.611,depth+.158,1.353,.046,.054,dark,iron)
+   }
+  }
+ }
+ run(0,h-.097,.946,w-.018,.189,.948,0xecdbc9,stone)
+}
+
 function washer({put}:Shopfront,x:number,b:number,z:number,caseColour:number){
  put(x,b+.389,z,.554,.771,0,caseColour,0,.756,1)
  put(x,b+.373,z+.013,.557,.026,0,0x898b85,metal)
@@ -292,138 +389,130 @@ function fridge({put}:Shopfront,x:number,b:number,z:number,c:number){
  for(let i=0;i<4;i++)put(x+.157+i*.006,b+1.663-i*.029,z+.029,.044+i*.012,.023,0,[0x44784c,0x89b460,0xf2bc36,0xb94721][i])
 }
 
-// Ronda del Valle, 64. Architectural interpretation of the shop envelope
-// with its own brand and stock, without invented prices or opening hours.
+// Ronda del Valle, 64. One white-painted bay with two red hoods,
+// the asymmetric entrance, roller shutter and a hand-painted radial burst.
 function offers(d:Shopfront){
  const {f:{w,h},put,run,label,logo}=d
- const frame=0x444543,bone=0xdedbcf,red=0xa92620
- put(0,h*.5,.083,w-.008,h,.079,0xe3dbc9,plaster,.673,.911)
- put(0,.189,.146,w-.017,.379,.114,0x817973,plinth,.639,.917)
- put(0,h-.188,.235,w,.367,.214,0xb5afa5,stone,.568,.979)
- run(0,h-.061,.277,w,.119,.261,0x6f6b62,metal)
- run(0,3.191,.238,w-.104,.997,.213,0x4b4240,metal)
- run(0,2.739,.294,w-.123,.096,.134,red,metal)
- put(0,3.181,.248,w-.146,.774,0,red,0,.617,.986)
- // Projecting double-depth sign. The side lettering remains readable
- // from the street when another car is parked in front of the centre.
- run(0,3.21,.38,2.221,1.118,.217,0x712624)
- logo(0,3.21,.388,2.153,1.063,0xaa2017)
- label(-w*.306,3.248,.251,w*.282,.27,'ELECTRODOMÉSTICOS','brass')
- label(w*.306,3.248,.251,w*.246,.27,'HOGAR Y COCINA','brass')
- framing(d,0,.128,2.532,1.89,frame,.222)
- run(0,.109,.412,1.971,.217,.367,0x8f8e84,stone)
- run(0,1.317,.25,.081,2.418,.06,frame,metal)
- run(0,2.583,.319,1.939,.136,.203,silver,metal)
- numeral(d,1.096,2.226,.172,'64')
+ const red=0xce221c,gold=0xffce34,white=0xfaf8f3,frame=0x9a9993
+ const entry=-2.819,x=1.154,span=4.887
+ put(0,h*.5,.087,w-.004,h,.083,white,plaster,.767,1)
+ run(0,.438,.116,w-.01,.842,.108,red,plaster)
+ run(0,h-.065,.261,w,.122,.251,white,stone)
+ for(const [u,width] of [[entry,1.949],[x,span]]){
+  run(u,1.394,.129,width+.124,2.707,.119,frame,metal)
+  framing(d,u,.122,2.693,width,silver,.217)
+  run(u,2.683,.277,width+.134,.092,.218,frame,metal)
+  run(u,2.809,.446,width+.294,.193,.431,red)
+  run(u,2.687,.451,width+.294,.065,.044,0x851817,metal)
+ }
+ run(entry,.097,.326,2.035,.152,.298,frame,stone)
+ run(entry,1.404,.247,.057,2.494,.096,frame,metal)
  for(const s of ends){
-  const x=w*.307*s,width=w*.319
-  framing(d,x,.292,2.552,width,frame,.317)
-  run(x,.263,.379,width+.073,.081,.251,0x877b72,stone)
-  run(x,2.583,.352,width+.072,.136,.271,0xaba799,shutter)
-  for(const a of ends)light(d,x+.844*a,2.423,.38)
-  run(s*.12,1.155,.313,.033,.632,.039,silver,metal)
-  put(s*.469,1.015,.181,.799,.062,0,0xb33928,0,.768,.84)
-  put(s*.469,1.065,.181,.799,.015,0,bone)
-  put(x,.467,.265,width-.113,.183,0,bone)
-  put(x,.405,.272,width-.113,.029,0,red)
-  const positions=[x-.94*s,x-.317*s,x+.317*s,x+.94*s]
-  for(let i=0;i<4;i++){
-   const u=positions[i]
-   if(i<2){
-    washer(d,u,.552,.285,i===0?0xc7c8c0:0x9f9e98)
-    if(s===1)washer(d,u,1.341,.278,i===1?0xc0bfb7:0xadada7)
-    else{
-     put(u,1.446,.273,.51,.297,0,bone)
-     put(u-.039,1.447,.278,.383,.206,0,0x292c2e)
-     put(u+.19,1.485,.282,.043,.043,0,0x737572,disc)
-     put(u+.19,1.409,.282,.043,.043,0,0x737572,disc)
-    }
-   }else fridge(d,u,.527,.273,i===2?0xa9aba8:0xe6e4da)
-   if(i%2===0){
-    put(u,2.009,.343,.412,.192,0,0xbe3021,0,.899,1,.031)
-    label(u,2.009,.348,.374,.121,i===0?'LAVADO':'FRÍO','brass')
-   }
+  run(entry+s*.104,1.194,.291,.033,.516,.041,silver,metal)
+  put(entry+s*.484,1.113,.161,.887,.082,0,red)
+ }
+ numeral(d,-1.597,2.216,.181,'64')
+ run(x,.468,.28,span+.106,.797,.232,red,plaster)
+ run(x,.857,.311,span+.103,.058,.235,0x9b2622)
+ for(let i=0;i<7;i++){
+  const u=x+(i-3)*.661
+  if(i<3)washer(d,u,.903,.153,0xd5d4cb)
+  else fridge(d,u,.903,.153,i%2?0xa9aba8:0xe6e4da)
+ }
+ put(x,1.301,.21,span-.086,.837,0,silver,30)
+ put(x,2.199,.204,span-.056,.925,0,0x969692,shutter)
+ run(x,1.735,.234,span-.052,.061,.071,0x60615c,metal)
+ for(const s of ends)run(x+s*.835,1.318,.211,.036,.89,.053,frame,metal)
+ // Two folded red visors at the coping, airing gap around the shop name.
+ for(const s of ends){
+  const u=s*2.813
+  put(u,h-.189,.393,2.754,.649,.047,red,0,.81,.99,0,-1.321)
+  run(u,h-.337,.712,2.758,.15,.052,red)
+  for(const a of ends)run(u+a*1.221,h-.36,.693,.036,.037,.566,dark,metal)
+ }
+ const y=3.507
+ for(let k=0;k<19;k++){
+  const a=k*Math.PI/19
+  const length=2.331/Math.hypot(Math.cos(a),Math.sin(a)*1.992)
+  put(0,y,.145+k*.001,length*(k%2?.85:1),.213,0,red,0,.76,1,a)
+ }
+ logo(0,y,.185,1.553,.809,red)
+ for(const s of ends){
+  label(s*1.465,y,.19,.329,.451,'%','civic')
+  for(let i=0;i<6;i++){
+   const u=s*(1.884+i*.397),v=y+.17*Math.sin(i*2.182+s)
+   const size=i%2?.109:.182
+   for(let j=0;j<2;j++)put(u,v,.197+j*.002,size,size,0,i%3?gold:red,0,.89,1,j*.785)
   }
-  run(s*(w*.5-.153),1.354,.264,.141,2.654,.201,0xaba393,stone)
+  for(const v of [.24,.643])for(let j=0;j<2;j++)
+   put(s*3.955,v,.12+j*.002,.138,.138,0,white,0,.89,1,j*.785)
  }
 }
 
-// No dated photograph of the street face is published by the factory.
-// The building and height come from the map, the products and finishes from
-// the manufacturer's catalogue. The locations of the loading bay and foyer
-// are interpretive.
+// The manufacturer paints the stepped white gable, paired gate and two
+// framed product murals directly on the industrial frontage.
 function panels(d:Shopfront){
  const {f:{w,h},run,put,logo,label}=d
- const half=w*.5,edge=0x42464a,blue=0x424a8b,orange=0xe8892f,panel=0xd7d8d1
- const door=w*.166,width=w*.348,bay=4.276
- const office=-w*.281
- put(0,h*.5,.087,w-.007,h,.083,panel,cladding,.644,.999)
- put(0,.468,.108,w-.014,.937,.054,0x928e83,plinth,.631,.899)
- put(0,h-.178,.157,w,.344,.128,blue,metal,.578,.911)
- run(0,h-.032,.205,w,.062,.197,edge,metal)
- run(0,h-.402,.147,w,.061,.099,orange)
+ const half=w*.5,edge=0x42464a,blue=0x354397,orange=0xe8892f,white=0xf5f2e9
+ const width=w*.25,bay=h*.70,black=0x191c20
+ put(0,h*.5,.087,w-.007,h,.083,white,plaster,.767,.997)
+ // Three stepped parapet levels and a cap with a dark underside.
+ for(const [u,span,lift] of [[0,w*.486,.654],[-w*.33,w*.174,.317],[w*.33,w*.174,.317],[-w*.458,w*.082,.026],[w*.458,w*.082,.026]]){
+  run(u,h+lift*.5-.064,.171,span,lift+.137,.389,white,plaster)
+  run(u,h+lift,.232,span+.043,.067,.507,0xd1cdc0,stone)
+ }
+ run(0,.243,.124,w,.483,.084,0x353639,plinth)
+ run(0,.671,.13,w,.378,.087,0x89b2d3,plaster)
+ run(0,.984,.127,w,.262,.074,white,plaster)
+ run(0,1.173,.132,w,.129,.072,blue)
+ // Powder-coated steel gate with a raised rectangular perimeter.
+ run(0,bay*.5,.15,width+.337,bay+.077,.124,edge,iron)
+ put(0,bay*.5,.171,width,bay,.05,black,iron,.574,.941)
+ logo(0,bay*.546,.19,width*.858,bay*.657,black)
+ run(0,bay*.5,.209,.029,bay,.04,0x23252a,iron)
+ run(0,.145,.228,width,.203,.075,0x232629,metal)
  for(const s of ends){
-  const u=s*(half-.212)
-  run(u,h*.5-.045,.229,.157,h-.09,.158,edge,metal)
-  run(u,.431,.323,.224,.862,.22,0x6a6861,iron)
-  for(const a of [.843,2.29,3.862,5.411])run(u,a,.253,.194,.051,.172,0xa0a097,metal)
+  run(s*(width*.5-.027),bay*.5,.231,.064,bay,.094,edge,metal)
+  for(const y of [.589,2.411,3.823])run(s*(width*.5+.027),y,.264,.098,.175,.064,edge,metal)
+  run(s*.074,.813,.256,.024,.313,.056,silver,metal)
  }
- // Rolling shutter, break lines between sections, guide tracks and door hood.
- put(door,bay*.5,.131,width+.16,bay,.05,ink,metal)
- put(door,bay*.5,.147,width-.231,bay-.098,0,0x9ca4a7,ribbed,.559,1)
- run(door,bay-.179,.467,width+.477,.316,.436,edge,metal)
- run(door,bay+.004,.496,width+.515,.067,.482,silver,metal)
- for(let j=0;j<7;j++){
-  const y=.193+j*.569
-  put(door,y,.157,width-.119,.021,0,0x55595b,iron)
-  for(const x of [-1,0,1])put(door+x*width*.271,y,.171,.071,.061,0,0xb7b9b4,metal)
- }
- for(let i=0;i<5;i++){
-  const x=door+(i-2)*.987
-  put(x,2.719,.174,.803,.283,0,edge,metal)
-  put(x,2.719,.184,.753,.226,0,dark,pane,.836,.957,0,0,i*.16)
- }
+ run(0,bay+.044,.247,width+.317,.092,.183,0x212324,metal)
+ label(0,bay+1.404,.183,6.244,.883,'PANELEX S.L','indigo')
+ label(0,bay+.576,.186,6.188,.493,'Fabricantes de panel sándwich','orange')
+ numeral(d,-width*.5-.367,2.038,.171,'62')
+ // Product murals. A folded seam panel and a terracotta roof sample are
+ // built in low relief, with measured offsets instead of texture fetches.
  for(const s of ends){
-  const x=door+s*(width*.5-.034),u=x+s*.261
-  run(x,bay*.5,.266,.187,bay-.018,.17,edge,metal)
-  run(u,.494,.49,.143,.976,.149,orange,metal)
-  for(const a of [.319,.649])run(u,a,.502,.159,.116,.173,dark,metal)
-  run(u,.062,.547,.271,.123,.26,0x636058,stone)
-  light(d,x,bay+.296,.24)
+  const u=s*w*.316,span=w*.241
+  run(u,2.923,.15,span+.225,2.833,.106,edge,metal)
+  put(u,2.923,.163,span+.119,2.715,0,white)
+  put(u,2.923,.177,span,2.599,0,s<0?blue:orange,0,.62,1.122)
+  for(let i=0;i<6;i++){
+   const x=u+(i-2.5)*.436
+   if(s<0){
+    put(x,2.95-.053*i,.192+i*.003,.449,1.428,0,i%2?0xa9bbc4:0xdde8e8,metal,.582,1.156,-.477)
+    run(x-.153,2.868,.18,.027,.161,.026,edge,iron)
+   }else{
+    for(let j=0;j<4;j++){
+     const v=x+j*.089,y=2.216+.34*j-.041*i
+     put(v,y,.19+j*.012,.39,.432,0,0x8e3724,0,.583,1.144,-.241)
+     put(v-.103,y,.195+j*.012,.143,.433,0,0xce6338,0,.723,1.191,-.241)
+    }
+   }
+  }
+  for(const a of ends)light(d,u+a*.939,4.411,.251)
+  run(s*(half-.142),h*.5,.173,.098,h,.096,0xadaa9e,metal)
+  for(const y of [.586,2.46,4.77])run(s*(half-.142),y,.201,.135,.069,.061,0x797770,iron)
  }
- // Sample rack. Three profile samples show the local tile colours.
- const stand=w*.42
- run(stand,.193,.497,1.42,.206,.383,edge,metal)
- for(let i=0;i<3;i++){
-  const u=stand+(i-1)*.434
-  run(u,1.04,.276,.373,1.486,.122,0xb39d63,stone)
-  put(u,1.04,.298,.352,1.481,0,[0x914932,0x5b463c,0x4c555b][i],cladding,.637,.992)
-  for(let k=0;k<3;k++)run(u+(k-1)*.124,1.04,.319,.018,1.47,.038,[0x934930,0x65504a,0x57595b][i],metal)
- }
- // Glazed office with a pair of roof-profile samples and a sheltered entrance.
- run(office,2.949,.641,5.386,.184,.628,blue,metal)
- run(office,2.874,.656,5.397,.049,.048,orange)
- framing(d,office-1.719,.132,2.63,1.219,edge,.251)
- handle(d,office-1.311,1.181,.312)
- run(office-1.72,.1,.326,1.351,.197,.279,0x797771,stone)
- numeral(d,office-.92,2.173,.175,'62')
- framing(d,office+.907,.947,2.629,3.091,edge,.238)
- for(let i=0;i<3;i++){
-  const x=office-.12+i*1.03,height=[.477,.261,.387][i]
-  put(x,2.595-height*.5,.221,.953,height,0,0xc0c1b6,shutter)
- }
- for(const x of [office+.36,office+1.463])run(x,1.782,.249,.066,1.664,.133,edge,metal)
- run(office+.907,.939,.328,3.196,.107,.253,0x909092,stone)
- run(office,4.421,.196,3.394,2.067,.113,edge,metal)
- logo(office,4.42,.204,3.314,1.995,snow)
- run(door,4.918,.159,5.273,.542,.093,0xeee9db)
- label(door,4.918,.165,4.887,.341,'PANEL SÁNDWICH','tile')
 }
 
 export function escaparates(draw:Shopfront):boolean {
  switch(draw.f.project){
   case 'zonasport':sport(draw);return true
-  case 'autoescuela-agora':agora(draw);return true
+  case 'autoescuela-agora':
+   if(draw.f.town===0)agoraMontijo(draw)
+   else agora(draw)
+   return true
   case 'panelex':panels(draw);return true
   case 'precios-locos':offers(draw);return true
   default:return false

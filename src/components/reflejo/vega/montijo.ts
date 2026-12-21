@@ -1014,7 +1014,9 @@ export function montijo(mobile: boolean, foliage?: T.Texture): T.Group {
   }
   const marble=tile?new T.CanvasTexture(tile):null
   if(marble){marble.wrapS=marble.wrapT=T.RepeatWrapping;marble.anisotropy=4}
-  paving.bake(town,'Solería',new T.MeshStandardMaterial({map:marble,vertexColors:true,roughness:.718}))
+  const pavingMaterial=new T.MeshStandardMaterial({map:marble,vertexColors:true,roughness:.718})
+  pavingMaterial.userData.vegaPaving=true
+  paving.bake(town,'Solería',pavingMaterial)
   const finish = {vertexColors:true,side:T.DoubleSide}
   solid.bake(town,'Casas de la plaza',plaster(smooth),true)
   detail.bake(town,'Forja y mobiliario',new T.MeshStandardMaterial({...finish,roughness:.712,metalness:.129}),!mobile)

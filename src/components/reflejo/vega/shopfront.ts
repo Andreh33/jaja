@@ -34,7 +34,7 @@ export type Shopfront = {
     width: number,
     height: number,
     text: string,
-    style: 'civic' | 'cafe' | 'brass' | 'neon' | 'tile',
+    style: 'civic' | 'cafe' | 'brass' | 'neon' | 'tile' | 'orange' | 'indigo',
   ): void;
   blade(
     x: number,

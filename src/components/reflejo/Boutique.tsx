@@ -82,6 +82,7 @@ export default function Boutique({current,api,back,map,notify}:{current:Exhibit;
    {powers[id]&&<button className={css.equip} title={powers[id].hint} onClick={()=>api.current?.interact('equip')}>
      <Zap fill="currentColor"/><span><small>Poder del local</small>{powers[id].equip}</span>
    </button>}
+   {id==='autos-rs-montijo'&&<button className={css.toCourt} onClick={()=>api.current?.workshop()}><CarFront/>Taller de tuning<ArrowUpRight size={16}/></button>}
    {id==='zonasport'&&<button className={css.toCourt} onClick={()=>api.current?.interact('court')}><span/>Tenis con amigos<ArrowUpRight size={16}/></button>}
    <div className={css.interact}>
     <div className={css.gesture}><MoveHorizontal size={17}/> Arrastra para mirar</div>

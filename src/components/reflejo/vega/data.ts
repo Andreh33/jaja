@@ -1,3 +1,4 @@
+import site from './mercado.json';
 import type { Place } from '../city';
 import { edition } from './edition';
 export type Shell = [
@@ -65,18 +66,33 @@ export function shopLink(place: Place) {
     ? '/distrito/reflejo?pueblo=' + townKeys[t] + '&local=' + localKey(place)
     : undefined;
 }
+export const market: Place = {
+  id: 'vega-local-mercadona',
+  zone: towns[0],
+  name: 'Mercadona',
+  hint: 'Carretera de la Puebla, 1 · Aparcamiento',
+  x: site.arrival[0] - 703200,
+  z: 4308633 - site.arrival[1],
+  yaw: site.arrival[2],
+};
+export const marketPlot: Plaza = {
+  at: [site.center[0] - 703200, 4308633 - site.center[1]],
+  arrival: [market.x, market.z, market.yaw],
+  walls: site.walls.map(([e, n, w, d, h, yaw]) => [e - 703200, 4308633 - n, w, d, h, yaw]),
+  solids: site.solids.map(([e, n, r, h]) => [e - 703200, 4308633 - n, r, h]),
+};
+export const onMarket = (x: number, z: number) =>
+  Math.abs(x - marketPlot.at[0]) < 64 && Math.abs(z - marketPlot.at[1]) < 46;
 export function addresses(data: Valley) {
-  const result: Place[] = data.plazas
-    .slice(0, 2)
-    .map(({ arrival: [x, z, yaw] }, i) => ({
-      id: 'vega-plaza-' + i,
-      zone: towns[i],
-      name: 'Plaza de España',
-      x,
-      z,
-      yaw,
-      hint: i ? 'Ayuntamiento, fuente y Casa de la Cultura' : 'Ayuntamiento y quiosco de la plaza',
-    }));
+  const result: Place[] = data.plazas.slice(0, 2).map(({ arrival: [x, z, yaw] }, i) => ({
+    id: 'vega-plaza-' + i,
+    zone: towns[i],
+    name: 'Plaza de España',
+    x,
+    z,
+    yaw,
+    hint: i ? 'Ayuntamiento, fuente y Casa de la Cultura' : 'Ayuntamiento y quiosco de la plaza',
+  }));
   for (const [name, t, x, z, yaw, hint, branch] of data.places)
     result.push({
       project: branch?.project,
@@ -90,18 +106,21 @@ export function addresses(data: Valley) {
       yaw,
       hint: branch
         ? branch.address + (branch.approx ? ' · Portal aproximado' : '')
-        : name === 'San Pedro Apóstol'
-          ? 'Campo de la Iglesia'
-          : hint === 'bar'
-            ? 'Hostelería'
-            : hint === 'shop'
-              ? 'Comercio y servicios'
-              : hint === 'church'
-                ? 'Iglesia parroquial'
-                : hint === 'civic'
-                  ? 'Plaza de España'
-                  : 'Patrimonio y cultura',
+        : name.startsWith('Ayuntamiento de ')
+          ? 'Plaza de España · Salón de plenos visitable'
+          : name === 'San Pedro Apóstol'
+            ? 'Campo de la Iglesia'
+            : hint === 'bar'
+              ? 'Hostelería'
+              : hint === 'shop'
+                ? 'Comercio y servicios'
+                : hint === 'church'
+                  ? 'Iglesia parroquial'
+                  : hint === 'civic'
+                    ? 'Plaza de España'
+                    : 'Patrimonio y cultura',
     });
+  result.push(market);
   for (const [t, i, x, z, yaw, length] of data.streets) {
     const name = data.names[i];
     if (name === 'Plaza de España' || name === 'España') continue;

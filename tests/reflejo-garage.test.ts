@@ -1,0 +1,403 @@
+import assert from 'node:assert/strict';
+import test, { type TestContext } from 'node:test';
+import { Matrix4, Mesh, Vector3 } from 'three';
+import { checkpoint, readBookmark, slot, type Parking } from '../src/components/reflejo/checkpoint';
+import { bodyAt, Ground } from '../src/components/reflejo/ground';
+import { activeLayout } from '../src/components/reflejo/network/layout';
+import { MAX_PARTS, MAX_VEHICLES } from '../src/components/reflejo/network/wire';
+import type { VehiclePose, RoomClient } from '../src/components/reflejo/network/types';
+import { cruise } from '../src/components/reflejo/vehicles/cruise';
+import { trafficSize, trafficSpec, modelIndex } from '../src/components/reflejo/vehicles/traffic-physics';
+import {
+  calipers,
+  decodeStyle,
+  dimensions,
+  encodeStyle,
+  models,
+  neon,
+  options,
+  paint,
+} from '../src/components/reflejo/vehicles/custom/catalog';
+import { customCar } from '../src/components/reflejo/vehicles/custom/model';
+
+// Node can also expose localStorage behind a throwing getter. Replace its
+// descriptor without reading or writing a real browser profile.
+function memory(t: TestContext) {
+  const prior = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const store = {
+    raw: null as string | null,
+    readable: true,
+    writable: true,
+    getItem(key: string) {
+      if (!this.readable) throw new DOMException('Denied', 'SecurityError');
+      return key === slot ? this.raw : null;
+    },
+    setItem(key: string, raw: string) {
+      if (!this.writable) throw new DOMException('Full', 'QuotaExceededError');
+      if (key === slot) this.raw = raw;
+    },
+  };
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: store });
+  t.after(() => {
+    if (prior) Object.defineProperty(globalThis, 'localStorage', prior);
+    else Reflect.deleteProperty(globalThis, 'localStorage');
+  });
+  return store;
+}
+
+function saveData(fleet: Parking): Parameters<typeof checkpoint>[0] {
+  return {
+    fleet,
+    pose: { x: 3045.6139, y: 0, z: -703.3559, yaw: 0.13, pitch: -0.07, action: 0 },
+    avatar: { kind: 2, color: 4 },
+    night: true,
+    rain: false,
+    bridge: 1,
+    perk: '',
+    timer: 0,
+    broken: [9, 17],
+  };
+}
+
+// Only the streamed terrain and visual/audio outputs are doubles. Mounting,
+// oriented collisions, the handover slots and ownership use the game code.
+function street(t: TestContext, slots = [5, 6, 7, 8, 9], room: () => RoomClient | null = () => null) {
+  const traffic: VehiclePose[] = slots.map((_, id) => ({
+    id,
+    x: id * 10,
+    y: 0,
+    z: 0,
+    yaw: 0,
+    speed: 5,
+    steer: 0.12,
+    lights: 0,
+    damage: 0.25,
+  }));
+  const ground = new Ground(
+    traffic.map((p) => ({
+      ...trafficSize(slots[p.id]),
+      x: p.x,
+      z: p.z,
+      traffic: slots[p.id],
+      automobile: 'occasion',
+      fixed: true,
+      surface: 'steel',
+      color: '#386491',
+    })),
+  );
+  ground.extension = { blocked: () => false, roof: () => 0 };
+  const body = bodyAt(-2, 0);
+  const parked = new Map<number, VehiclePose>();
+  const matrix = new Matrix4(),
+    scale = new Vector3();
+  const api = cruise({
+    ground,
+    body,
+    blocks: {} as Parameters<typeof cruise>[0]['blocks'],
+    active: () => true,
+    room,
+    changed() {},
+    notify() {},
+    sound: { hit() {}, motor() {}, emit() {} },
+    ride: {
+      motion: (id) => (parked.has(id) ? undefined : traffic[id]),
+      pose(p) {
+        parked.set(p.id, { ...p });
+        const { w, h, d, y } = trafficSize(slots[p.id]);
+        matrix
+          .makeRotationY(p.yaw)
+          .scale(scale.set(w, h, d))
+          .setPosition(p.x, p.y + y, p.z);
+        ground.moveVehicle(ground.pieces[p.id], matrix);
+      },
+      reset() {
+        parked.clear();
+      },
+    },
+  });
+  t.after(() => api.dispose());
+  return { api, ground, body, parked };
+}
+
+const ids = [
+  'paint',
+  'wheels',
+  'kit',
+  'stripe',
+  'roof',
+  'spoiler',
+  'trim',
+  'glass',
+  'calipers',
+  'stance',
+  'lights',
+  'grille',
+  'bonnet',
+  'skirt',
+  'exhaust',
+  'front',
+  'rear',
+  'diffuser',
+  'mirror',
+  'neon',
+];
+test('the 20-digit garage format preserves the position and five choices of each option', () => {
+  assert.deepEqual(
+    options.map((x) => x.id),
+    ids,
+  );
+  assert.equal(models.length, 5);
+  assert.equal(new Set(models).size, 5);
+  for (const colours of [paint, calipers, neon]) assert.equal(new Set(colours).size, 5);
+  for (const [index, { id, values }] of options.entries()) {
+    assert.equal(values.length, 5);
+    assert.equal(new Set(values).size, 5);
+    for (let n = 0; n < 5; n++) {
+      const code = '0'.repeat(index) + n + '0'.repeat(19 - index);
+      const style = decodeStyle(code);
+      assert.equal(style[id], n);
+      assert.equal(encodeStyle(style), code);
+      assert.equal(encodeStyle({ ...style, [id]: n + 5 }), '0'.repeat(20));
+    }
+  }
+  for (const [m, base] of [1, 3, 0, 2, 4].entries()) {
+    const fallback = decodeStyle(undefined, m);
+    assert.equal(encodeStyle(fallback), base + '0'.repeat(19));
+    for (const bad of ['', '0'.repeat(19), '4'.repeat(21), '5'.repeat(20), 'tinted'])
+      assert.deepEqual(decodeStyle(bad, m), fallback);
+  }
+});
+
+test('all five traffic bodies can preview each kit and wheel family with finite geometry', () => {
+  for (const [m, name] of models.entries()) {
+    assert.equal(modelIndex(5 + m), m);
+    const car = customCar(m, m % 2 === 0);
+    try {
+      assert.equal(car.root.name, name);
+      const size = trafficSpec({ id: m, x: 0, z: 0, y: 0, yaw: 0, lights: 0, speed: 0, steer: 0 }, 5 + m);
+      assert.deepEqual([size.length, size.width, size.height, size.radius], dimensions[m]);
+      for (let option = 0; option < 5; option++) {
+        car.tune(decodeStyle(String(option).repeat(20), m));
+        car.update(0.55, -0.37, 3, 0.2, false, 0.37);
+        for (const label of ['Ruedas', 'Accesorios', 'Carrocería', 'Retrovisor']) {
+          const mesh = car.root.getObjectByName(label);
+          assert.ok(mesh instanceof Mesh);
+          const coords = mesh.geometry.getAttribute('position');
+          assert.ok(coords.count > 0 && coords.array.every(Number.isFinite), name + ' · ' + label);
+        }
+      }
+    } finally {
+      car.dispose();
+    }
+    assert.equal(car.root.children.length, 0);
+  }
+});
+
+for (const [m, name] of models.entries()) {
+  test(name + ' can be claimed, delivered to Autos RS, tuned and reloaded in a fresh solo world', (t) => {
+    memory(t);
+    const { api, body, parked } = street(t);
+    assert.deepEqual(api.parking().cars, []);
+    body.x = m * 10 - 2;
+    assert.ok(api.enter());
+    assert.equal(api.drivingId, m);
+    assert.equal(api.model, m);
+    assert.equal(api.panel()?.name, name);
+    assert.ok(api.deliver(m));
+    assert.ok(Math.hypot(body.x - 3046.92, body.z + 702.12) < 19);
+    assert.equal(api.speed, 0);
+    const code = ids.map((_, i) => (i + m) % 5).join('');
+    const style = decodeStyle(code, m);
+    assert.equal(api.tune(m, style, m + 1), false);
+    assert.equal(api.tune((m + 1) % 5, style, m), false);
+    assert.equal(parked.get(m)?.tuning, undefined);
+    assert.ok(api.tune(m, style, m));
+    assert.equal(parked.get(m)?.tuning, code);
+    api.control('grab', true);
+    api.control('hello', true);
+    const fleet = api.parking();
+    assert.equal(fleet.active, m);
+    assert.equal(fleet.cars.length, 1);
+    assert.equal(fleet.cars[0].lights, 5);
+    assert.equal(fleet.cars[0].tuning, code);
+    const date = checkpoint(saveData(fleet));
+    assert.equal(typeof date, 'number');
+    assert.equal(fleet.cars[0].lights, 5);
+    const saved = readBookmark();
+    assert.ok(saved);
+    assert.equal(saved.date, date);
+    assert.equal(saved.layout, activeLayout());
+    assert.equal(saved.fleet.cars[0].lights, 1);
+    const restored = street(t);
+    restored.api.loadGarage(saved.fleet);
+    assert.deepEqual(restored.api.parking(), saved.fleet);
+    assert.equal(restored.api.panel()?.exterior, true);
+    assert.equal(restored.api.panel()?.damage, 0.25);
+    assert.equal(restored.api.drivingId, m);
+    assert.deepEqual(restored.api.style(m), style);
+    assert.equal(restored.parked.get(m)?.tuning, code);
+    restored.api.exit();
+    assert.equal(restored.api.parking().active, null);
+    assert.equal(restored.api.tune(m, style, m), false);
+    assert.ok(restored.api.enter());
+    assert.equal(restored.api.drivingId, m);
+    assert.deepEqual(restored.api.style(m), style);
+  });
+}
+
+test('parked stock keeps each preparation separate and can be retrieved on foot', (t) => {
+  const { api } = street(t, [5, 6]);
+  const style = decodeStyle('44024100240342003141');
+  assert.ok(api.tune(1, style, null));
+  assert.equal(api.drivingId, 1);
+  api.exit();
+  assert.ok(api.tune(0, decodeStyle('1'.repeat(20)), null));
+  assert.equal(api.drivingId, 0);
+  api.exit();
+  const parked = api.parking();
+  assert.equal(parked.active, null);
+  assert.equal(parked.cars.length, 2);
+  const [a, b] = parked.cars;
+  assert.ok(Math.hypot(a.x - b.x, a.z - b.z) > 4.8);
+  const { api: restored } = street(t, [5, 6]);
+  restored.loadGarage(parked);
+  assert.equal(restored.driving, false);
+  assert.deepEqual(restored.style(1), style);
+  assert.deepEqual(restored.style(0), decodeStyle('1'.repeat(20)));
+  assert.ok(restored.tune(1, { ...style, wheels: 3 }, null));
+  assert.equal(restored.drivingId, 1);
+  assert.equal(restored.parking().cars.length, 2);
+  assert.equal(restored.parking().cars[0].tuning, a.tuning);
+  assert.deepEqual(restored.style(1), { ...style, wheels: 3 });
+});
+
+test('no delivery overwrites the active car when the kerb is blocked, and buses cannot be tuned', (t) => {
+  const { api, ground } = street(t);
+  assert.ok(api.enter());
+  const before = api.parking();
+  ground.fixtures([
+    { x: 3046.92, z: -702.12, y: 1.5, w: 50, d: 50, h: 3, color: '#112233', surface: 'stone' },
+  ]);
+  assert.equal(api.deliver(0), false);
+  assert.deepEqual(api.parking(), before);
+  const { api: bus } = street(t, [2]);
+  assert.ok(bus.enter());
+  assert.equal(bus.model, -1);
+  assert.equal(bus.deliver(0), false);
+  assert.equal(bus.tune(0, decodeStyle(), 0), false);
+});
+
+const sample: VehiclePose = {
+  id: 3,
+  x: 3046.92,
+  y: 0,
+  z: -702.12,
+  yaw: -0.764,
+  speed: 14,
+  steer: 0.25,
+  lights: 15,
+  tuning: '41324103201240104101',
+  damage: 0.12,
+};
+const fleet: Parking = { active: 3, special: false, outside: false, cars: [sample] };
+
+test('saving stops moving vehicles without modifying the running game, and failed saves preserve the slot', (t) => {
+  const storage = memory(t);
+  assert.equal(readBookmark(), undefined);
+  const data = saveData(fleet);
+  const date = checkpoint(data);
+  assert.equal(typeof date, 'number');
+  const serialized = storage.raw;
+  const saved = readBookmark();
+  assert.ok(saved);
+  assert.deepEqual(saved.fleet.cars, [{ ...sample, speed: 0, lights: 1 }]);
+  assert.equal(saved.pose.x, 3045.614);
+  assert.equal(saved.pose.z, -703.356);
+  assert.equal(data.fleet.cars[0].speed, 14);
+  assert.equal(data.fleet.cars[0].lights, 15);
+  assert.equal(checkpoint({ ...data, broken: [MAX_PARTS] }), false);
+  assert.equal(storage.raw, serialized);
+  storage.writable = false;
+  assert.equal(checkpoint({ ...data, rain: true }), false);
+  assert.equal(storage.raw, serialized);
+  assert.deepEqual(readBookmark(), saved);
+  storage.readable = false;
+  assert.equal(readBookmark(), undefined);
+});
+
+test('malformed, oversized or incompatible bookmark contents fail closed', (t) => {
+  const storage = memory(t);
+  assert.ok(checkpoint(saveData(fleet)));
+  const valid = readBookmark();
+  assert.ok(valid);
+  for (const raw of ['', 'null', '{', '{"fleet":', JSON.stringify(valid) + ' '.repeat(500001)]) {
+    storage.raw = raw;
+    assert.equal(readBookmark(), undefined);
+  }
+  for (const change of [
+    { version: 2 },
+    { bridge: 0.5 },
+    { perk: 'constructor' },
+    { timer: -1 },
+    { date: 0 },
+    { pose: { ...valid.pose, x: 17555 } },
+    { avatar: { kind: 9, color: 2 } },
+    { broken: [-1] },
+    { fleet: null },
+    { fleet: { ...fleet, active: 5 } },
+    { fleet: { ...fleet, cars: [sample, sample] } },
+    { fleet: { ...fleet, cars: Array.from({ length: MAX_VEHICLES + 1 }, (_, id) => ({ ...sample, id })) } },
+    ...[
+      { damage: 1.01 },
+      { tuning: '1'.repeat(19) },
+      { tuning: '5'.repeat(20) },
+      { id: MAX_PARTS },
+      { lights: 16 },
+    ].map((car) => ({ fleet: { ...fleet, active: null, cars: [{ ...sample, ...car }] } })),
+  ]) {
+    storage.raw = JSON.stringify({ ...valid, ...change });
+    assert.equal(readBookmark(), undefined, JSON.stringify(change));
+  }
+});
+
+test('two instances of the same model retain separate styles, including when the active id is zero', (t) => {
+  const { api, body } = street(t, [5, 10]);
+  const a = decodeStyle('22111230314034202311');
+  const b = decodeStyle('33343140123340202320');
+  body.x = 8;
+  assert.ok(api.enter());
+  assert.ok(api.tune(0, b, 1));
+  api.exit();
+  body.x = -2;
+  assert.ok(api.enter());
+  assert.ok(api.tune(0, a, 0));
+  const saved = api.parking();
+  assert.equal(saved.active, 0);
+  const { api: restored, parked } = street(t, [5, 10]);
+  restored.loadGarage(saved);
+  assert.equal(restored.drivingId, 0);
+  assert.deepEqual(restored.style(0), a);
+  assert.equal(parked.get(0)?.tuning, encodeStyle(a));
+  assert.equal(parked.get(1)?.tuning, encodeStyle(b));
+  api.exit();
+  const onFoot = street(t, [5, 10]).api;
+  onFoot.loadGarage(api.parking());
+  assert.equal(onFoot.driving, false);
+  assert.deepEqual(onFoot.style(0), a);
+  restored.reset();
+  assert.equal(restored.driving, false);
+  assert.deepEqual(restored.parking().cars, []);
+  assert.deepEqual(restored.style(0), decodeStyle(undefined, 0));
+});
+
+test('joining a room prevents solo imports and unclaimed workshop requests', (t) => {
+  const { api: solo } = street(t);
+  assert.ok(solo.tune(1, decodeStyle('4'.repeat(20)), null));
+  const session = {} as RoomClient;
+  const { api: online, parked } = street(t, [5, 6], () => session);
+  online.loadGarage(solo.parking());
+  assert.equal(online.driving, false);
+  assert.equal(online.tune(1, decodeStyle(), null), false);
+  assert.equal(parked.size, 0);
+  assert.deepEqual(online.parking().cars, []);
+});

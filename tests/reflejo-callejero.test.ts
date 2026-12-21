@@ -19,7 +19,7 @@ test('Las dos plazas conservan la escala de la red métrica y su orientación', 
   assert.equal(data.squares.length, 3);
   assert.ok(data.network.length > 4200);
   assert.equal(new Set(list.map((p) => p.id)).size, list.length);
-  assert.ok(list.length >= 502);
+  assert.ok(list.length >= 503);
   const street = list.find((p) => p.name === 'Calle San Antonio')!;
   const lacara = list.find((p) => p.name === 'Calle San Antonio (Lácara)')!;
   assert.ok(Math.hypot(street.x - lacara.x, street.z - lacara.z) > 6000);

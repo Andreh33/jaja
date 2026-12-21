@@ -1,3 +1,15 @@
+import { windowPrints } from './window-prints';
+import { showWindows } from './dealership';
+import { paving } from './paving';
+import { furniture } from './furniture';
+import type { Part } from '../city';
+import { glorietas } from './glorietas';
+import { mercadona } from './mercadona';
+import { onMarket, market, marketPlot } from './data';
+import { halls, insideHall, approach, civicLevel, councilSolids, threshold, type Hall } from './council';
+import { interiorPuebla } from './consistorio-puebla';
+import { interiorMontijo } from './consistorio-montijo';
+import { afterRain } from './after-rain';
 import * as T from 'three';
 import { crown } from '../orchard';
 import type { Ground } from '../ground';
@@ -34,23 +46,51 @@ function release(group: T.Group, common?: T.Texture) {
 type Patch = { body: T.Mesh; trees?: T.InstancedMesh; detail?: T.Group; dist: number };
 function district(scene: T.Scene, ground: Ground, mobile: boolean, textures: Textures, data: Valley) {
   const fixtures = foundations(data, ground);
+  const props = furniture(scene, ground, data, mobile);
+  const pavingMaps = paving();
+  textures = { ...textures, paving: pavingMaps };
   const main = finish(textures);
+  const rain = afterRain(data, mobile, textures, props);
+  rain?.bind(main, true);
   const root = new T.Group();
   root.name = 'Vegas Bajas';
   const port = pass(main);
   root.add(port.ground);
   scene.add(root);
   let squares: T.Group[] | undefined;
+  let rings: T.Group[] | undefined;
   const list = addresses(data);
+  const chambers = new Map<Hall, { group: T.Group; clear: () => void }>();
+  function focus(x: number, z: number, y = 0) {
+    fixtures.focus(x, z);
+    props.focus(x, z);
+    if (x > 210) pavingMaps.load();
+    const h = insideHall(x, z, y);
+    if (!h || chambers.has(h)) return;
+    const group = (h === halls[0] ? interiorMontijo : interiorPuebla)(mobile);
+    group.position.set(h.center.x, civicLevel, h.center.z);
+    group.rotation.y = h.yaw;
+    group.visible = false;
+    scene.add(group);
+    chambers.set(h, { group, clear: ground.fixtures(councilSolids(h, group.userData.solids)) });
+  }
+  function access(body: { x: number; y: number; z: number }, yaw: number) {
+    const room = insideHall(body.x, body.z, body.y);
+    const hall = room ?? approach(body, yaw);
+    const place = hall && list.find((p) => p.name === hall.name);
+    if (!hall || !place) return;
+    return { place, inside: !!room, destination: threshold(hall, place, !room) };
+  }
   const church = list.find((p) => p.name === 'San Pedro Apóstol')!;
-  const places = [montijo, puebla, sanPedro].map((fn, i) => {
-    const [x, z] = data.plazas[i].at;
+  const places = [montijo, puebla, sanPedro, mercadona].map((fn, i) => {
+    const [x, z] = i === 3 ? marketPlot.at : data.plazas[i].at;
     return {
       x,
       z,
       create: () => {
-        const group = fn(mobile, textures.canopy);
+        const group = fn(mobile, textures.canopy, textures);
         group.position.set(x, 0, z);
+        rain?.group(group);
         root.add(group);
         return group;
       },
@@ -64,11 +104,13 @@ function district(scene: T.Scene, ground: Ground, mobile: boolean, textures: Tex
     roughness: 0.72,
     alphaTest: 0.32,
   });
+  rain?.grove(grove);
   const leaves = crown(
     { x: 1, y: 0, z: 0, w: 1, d: 1, h: 1, foliage: 'orange', surface: 'plant', color: '#838543' },
     mobile,
   );
-  const matrix = new T.Matrix4();
+  const matrix = new T.Matrix4(),
+    scale = new T.Vector3();
   const visible = new Map<number, Patch>();
   function remove(patch: Patch) {
     patch.body.removeFromParent();
@@ -84,9 +126,14 @@ function district(scene: T.Scene, ground: Ground, mobile: boolean, textures: Tex
     settled = false;
   const far = mobile ? 311 : 360,
     near = mobile ? 105 : 145;
-  function update(x: number, z: number, elapsed: number) {
-    fixtures.focus(x, z);
-    root.visible = x > 0;
+  function update(x: number, z: number, elapsed: number, y = 0) {
+    focus(x, z, y);
+    props.update(x, z, elapsed, textures.sunset.value);
+    const inside = insideHall(x, z, y);
+    for (const [h, item] of chambers) item.group.visible = inside === h;
+    root.visible = x > 0 && !inside;
+    if (inside) return;
+    rain?.update(x, z);
     for (const entry of places) {
       const show = Math.hypot(entry.x - x, entry.z - z) < far;
       if (show && !entry.group) entry.group = entry.create();
@@ -97,9 +144,15 @@ function district(scene: T.Scene, ground: Ground, mobile: boolean, textures: Tex
     }
     if (x > 2150 && x < 4100 && Math.abs(z) < 1900 && !squares) {
       squares = plazoletas(mobile, textures.canopy);
+      for (const square of squares) rain?.group(square);
       root.add(...squares);
     }
-    for (const g of squares ?? []) {
+    if (!rings && x > 1170) {
+      rings = glorietas(mobile, textures.canopy);
+      for (const ring of rings) rain?.group(ring);
+      if (rings.length) root.add(...rings);
+    }
+    for (const g of [...(squares ?? []), ...(rings ?? [])]) {
       g.visible = Math.hypot(g.position.x - x, g.position.z - z) < far;
       if (g.visible) g.userData.tick?.(elapsed, textures.sunset.value);
     }
@@ -151,8 +204,14 @@ function district(scene: T.Scene, ground: Ground, mobile: boolean, textures: Tex
         if (trees.length) {
           const mesh = new T.InstancedMesh(leaves, grove, trees.length);
           for (let j = 0; j < trees.length; j++) {
-            const [tx, tz, w] = trees[j];
-            mesh.setMatrixAt(j, matrix.makeScale(w, w * 0.92, w).setPosition(tx, 3.54, tz));
+            const [tx, tz, w, y = 3.54, h = w * 0.92, d = w, angle = 0] = trees[j];
+            mesh.setMatrixAt(
+              j,
+              matrix
+                .makeRotationY(angle)
+                .scale(scale.set(w, h, d))
+                .setPosition(tx, y, tz),
+            );
           }
           mesh.castShadow = dist < 110;
           mesh.receiveShadow = true;
@@ -163,7 +222,13 @@ function district(scene: T.Scene, ground: Ground, mobile: boolean, textures: Tex
       }
       if (dist < near && !patch.detail) {
         const fronts = frontage(block[0], data);
-        patch.detail = fronts.length ? facades(fronts, mobile, textures) : new T.Group();
+        patch.detail = fronts.length ? facades(fronts, mobile, textures, rain?.skyline) : new T.Group();
+        if (fronts.some((f) => f.project === 'autos-rs-montijo'))
+          patch.detail.add(showWindows(fronts, mobile));
+        if (fronts.some((f) => f.project)) {
+          const panels = windowPrints(fronts, mobile, textures.sunset);
+          if (panels) patch.detail.add(panels);
+        }
         root.add(patch.detail);
       }
     }
@@ -205,6 +270,7 @@ function district(scene: T.Scene, ground: Ground, mobile: boolean, textures: Tex
     return store;
   }
   function street(x: number, z: number): Place {
+    if (onMarket(x, z)) return market;
     let closest = 9.5,
       point: Place | undefined;
     for (let i = 0; i < data.places.length + 2; i++) {
@@ -243,18 +309,29 @@ function district(scene: T.Scene, ground: Ground, mobile: boolean, textures: Tex
     return { x, z, yaw: 0, id: 'vega-aqui', zone, name, hint: 'Montijo y Puebla de la Calzada' };
   }
   return {
-    focus: fixtures.focus,
+    props,
+    access,
+    focus,
     street,
     facing,
     update,
     dispose() {
+      for (const { group, clear } of chambers.values()) {
+        clear();
+        release(group);
+      }
+      chambers.clear();
+      props.dispose();
+      pavingMaps.dispose();
       fixtures.dispose();
       for (const p of visible.values()) remove(p);
       for (const e of places) if (e.group) release(e.group, textures.canopy);
       for (const g of squares ?? []) release(g, textures.canopy);
+      for (const g of rings ?? []) release(g, textures.canopy);
       port.dispose();
       leaves.dispose();
       grove.dispose();
+      rain?.dispose();
       main.dispose();
       root.removeFromParent();
     },
@@ -265,12 +342,18 @@ export function extension(scene: T.Scene, ground: Ground, mobile: boolean, textu
     disposed = false,
     loading = false,
     next = 0;
+  let damage = new Set<number>();
+  const load = (data: Valley) => {
+    if (disposed || local) return;
+    local = district(scene, ground, mobile, textures, data);
+    local.props.sync(damage);
+  };
   function request() {
     if (loading || disposed || local || performance.now() < next) return;
     loading = true;
     void getValley()
       .then((data) => {
-        if (!disposed && !local) local = district(scene, ground, mobile, textures, data);
+        load(data);
       })
       .catch(() => {
         next = performance.now() + 3500;
@@ -281,23 +364,38 @@ export function extension(scene: T.Scene, ground: Ground, mobile: boolean, textu
   }
   request();
   return {
+    crash(part: Part, point: T.Vector3, radius: number, energy: number) {
+      const ids = local?.props.crash(part, point, radius, energy) ?? [];
+      for (const id of ids) damage.add(id);
+      return ids;
+    },
+    get damage() {
+      return damage;
+    },
+    sync(ids: Iterable<number>) {
+      damage = new Set(Array.from(ids).filter((id) => id >= 25000 && id < 32768));
+      local?.props.sync(damage);
+    },
     facing(at: { x: number; y: number; z: number }, yaw: number) {
       return local?.facing(at, yaw);
     },
-    focus(x: number, z: number) {
+    access(body: { x: number; y: number; z: number }, yaw: number) {
+      return local?.access(body, yaw);
+    },
+    focus(x: number, z: number, y = 0) {
       const data = valleyReady();
-      if (!disposed && !local && data) local = district(scene, ground, mobile, textures, data);
-      local?.focus(x, z);
+      if (data) load(data);
+      local?.focus(x, z, y);
     },
     street(x: number, z: number) {
       return x > 222 ? local?.street(x, z) : undefined;
     },
-    update(x: number, z: number, time: number) {
+    update(x: number, z: number, time: number, y = 0) {
       if (!local) {
         if (x > 130) request();
         return;
       }
-      local.update(x, z, time);
+      local.update(x, z, time, y);
     },
     dispose() {
       disposed = true;
