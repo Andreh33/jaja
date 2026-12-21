@@ -1,3 +1,5 @@
+import { compactHit, MAX_HITS, validHit, validSky, type Sky } from './street';
+import type { CrowdHit } from '../paseantes';
 import type { Change, CraneId, CranePosition, Cranes, Strike, World } from './types';
 import { BRIDGE_PER_MS, MAX_PARTS, MAX_PATCH, MAX_IMPACTS, HORIZONTAL_LIMIT, VERTICAL_LIMIT, ROOM_VERSION, type RoomReply } from './wire';
 
@@ -7,6 +9,7 @@ export type PendingChanges = {
   bridge?: number;
   cranes?: Cranes;
   impacts?: Strike[];
+  sky?: Sky;
 };
 
 export function validStrike(s: Strike | undefined): s is Strike {
@@ -65,6 +68,8 @@ export function readWorld(reply: RoomReply, transitMs = 0, prior?: { damage: num
   }
   const world: World = { version: ROOM_VERSION, revision: reply.revision, broken, bridge: snapshot.bridge };
   if (unchanged) world.damageUnchanged = true;
+  if (validSky(snapshot.sky)) world.sky = snapshot.sky;
+  if (snapshot.volleys) world.volleys = snapshot.volleys;
   if (snapshot.impacts) world.impacts = snapshot.impacts;
   if (snapshot.cranes) world.cranes = snapshot.cranes;
   if (snapshot.bridgePosition !== undefined) {
@@ -81,6 +86,8 @@ export class Changes {
   private bridge: number | undefined;
   private cranes?: Cranes;
   private impacts: Strike[] = [];
+  private sky?: Sky;
+  private hits: CrowdHit[] = [];
   private nextCrane = 0;
   private sending?: { seq: number; changes: Change[] };
 
@@ -89,29 +96,29 @@ export class Changes {
   }
 
   get queued() {
-    return !!this.impacts.length || this.bridge !== undefined || this.pieces.size > 0 || !!this.cranes;
+    return !!this.sky || !!this.hits.length || !!this.impacts.length || this.bridge !== undefined || this.pieces.size > 0 || !!this.cranes;
   }
 
   /** Only the newest arm position matters. Coalesce to 4 Hz while moving,
    * without holding up a collapse, a repair or the bridge. */
   delay(now: number) {
     if (!this.waiting) return Infinity;
-    if (this.sending || this.impacts.length || this.pieces.size || this.bridge !== undefined) return 0;
+    if (this.sending || this.sky || this.hits.length || this.impacts.length || this.pieces.size || this.bridge !== undefined) return 0;
     return Math.max(0, this.nextCrane - now);
   }
 
   save(): PendingChanges | undefined {
     if (!this.waiting) return;
-    return { sending: this.sending, pieces: Array.from(this.pieces), bridge: this.bridge, cranes: this.cranes, ...(this.impacts.length ? { impacts: this.impacts } : {}) };
+    return { ...(this.sky ? {sky: this.sky} : {}), sending: this.sending, pieces: Array.from(this.pieces), bridge: this.bridge, cranes: this.cranes, ...(this.impacts.length ? { impacts: this.impacts } : {}) };
   }
 
   /** Replay only unacknowledged edits after a reload. The server may have received the final pause. */
   restore(saved: PendingChanges | undefined, acknowledged: number) {
     if (!saved) return;
     if (saved.sending?.seq === acknowledged + 1 && Array.isArray(saved.sending.changes)) {
-      for (const change of saved.sending.changes.slice(0, 5 + MAX_IMPACTS)) {
-        if (change?.kind === 'strike' || change?.kind === 'bridge' || change?.kind === 'crane') this.push(change);
-        else if (change && ['break','repair'].includes(change.kind) && Array.isArray(change.ids)) {
+      for (const change of saved.sending.changes.slice(0, 7 + MAX_IMPACTS)) {
+        if (change?.kind === 'sky' || change?.kind === 'strike' || change?.kind === 'bridge' || change?.kind === 'crane') this.push(change);
+        else if (change && 'ids' in change && ['break','repair'].includes(change.kind) && Array.isArray(change.ids)) {
           this.push({ ...change, ids: change.ids.slice(0, MAX_PATCH) });
         }
       }
@@ -128,6 +135,7 @@ export class Changes {
     if (Array.isArray(saved.impacts)) {
       for (const strike of saved.impacts.slice(-MAX_IMPACTS)) this.push({ kind: 'strike', strike });
     }
+    if (saved.sky) this.push({kind:'sky', sky:saved.sky});
     if (saved.bridge !== undefined) this.push({ kind: 'bridge', value: saved.bridge });
   }
 
@@ -143,7 +151,14 @@ export class Changes {
   }
 
   push(change: Change) {
-    if (change.kind === 'strike') {
+    if (change.kind === 'sky') {
+      if (validSky(change.sky)) this.sky = { ...this.sky, ...change.sky };
+    } else if (change.kind === 'crowd') {
+      for (const h of change.hits) {
+        const sample = compactHit(h);
+        if (validHit(sample) && this.hits.length < MAX_HITS * 5) this.hits.push(sample);
+      }
+    } else if (change.kind === 'strike') {
       if (!validStrike(change.strike) || this.impacts.some(s => s.key === change.strike.key)) return;
       const { key, kind, x, y, z, power } = change.strike;
       this.impacts.push({ key, kind, x, y, z, power });
@@ -162,6 +177,9 @@ export class Changes {
   command(lastSeq: number, now = performance.now(), flush = false) {
     if (this.sending || !this.waiting || (!flush && this.delay(now) > 0)) return this.sending;
     const changes: Change[] = [];
+    if (this.sky) changes.push({kind:'sky',sky:this.sky});
+    this.sky = undefined;
+    if (this.hits.length) changes.push({kind:'crowd',hits:this.hits.splice(0,MAX_HITS)});
     const broken: string[] = [];
     const repaired: string[] = [];
     // The magnet may arrive during a large collapse. Prioritize its
@@ -210,11 +228,14 @@ export class Changes {
     if (!this.waiting) return world;
     const broken = new Set(world.broken);
     let bridge = world.bridge;
+    let sky = world.sky;
     const impacts = new Map(world.impacts?.map(s => [s.key, s]));
     let cranes: Cranes | undefined;
     for (const change of this.sending?.changes ?? []) {
       if (change.kind === 'crane') (cranes ??= {})[change.id] = armState(change);
       else if (change.kind === 'strike') impacts.set(change.strike.key, change.strike);
+      else if (change.kind === 'sky') sky = { ...sky, ...change.sky };
+      else if (change.kind === 'crowd') continue;
       else if (change.kind === 'bridge') bridge = change.value;
       else for (const id of change.ids) {
         if (change.kind === 'break') broken.add(id);
@@ -226,6 +247,7 @@ export class Changes {
       else broken.delete(id);
     }
     const next = { ...world, broken: Array.from(broken), bridge: this.bridge ?? bridge };
+    if (sky || this.sky) next.sky = { ...sky, ...this.sky };
     if (this.pieces.size || this.sending?.changes.some(c => 'ids' in c)) delete next.damageUnchanged;
     for (const strike of this.impacts) impacts.set(strike.key, strike);
     if (impacts.size) next.impacts = Array.from(impacts.values()).slice(-MAX_IMPACTS);

@@ -1,3 +1,4 @@
+import { HIT_LIFETIME, MAX_VOLLEYS, type Volley } from '../../components/reflejo/network/street';
 import type { Client, InStatement, Row } from '@libsql/client';
 import { createHash, createHmac, randomBytes } from 'node:crypto';
 import type { Avatar, Pose } from '../../components/reflejo/network/types';
@@ -95,8 +96,8 @@ function enter(
   });
   if (input.action === 'create') {
     statements.push({
-      sql: `INSERT OR IGNORE INTO reflejo_motion(room) SELECT id FROM reflejo_rooms WHERE id=? AND version=?`,
-      args: [id, user.version],
+      sql: `INSERT OR IGNORE INTO reflejo_motion(room,cranes) SELECT id,? FROM reflejo_rooms WHERE id=? AND version=?`,
+      args: [JSON.stringify({sky: input.sky}),id, user.version],
     });
   }
   return statements;
@@ -149,6 +150,29 @@ function update(input: Sync, user: Participant, pause = false): InStatement[] {
       AND seen>? AND seq=? AND frame<?)`;
     const args = [id, user.version, now, id, credential, connection, now - ROOM_GRACE_MS,
       input.command.seq - 1, input.frame];
+    // Merge rain and time independently. Two people may toggle separate switches on the same tick.
+    const sky = input.command.changes.find(c => c.kind === 'sky');
+    if (sky) tasks.push({
+      sql: `UPDATE reflejo_motion SET cranes=json_patch(cranes,?)
+        WHERE room=? AND EXISTS(SELECT 1 FROM reflejo_rooms WHERE ${authorized})`,
+      args: [JSON.stringify({sky:sky.sky}), id, ...args],
+    });
+    const batch = input.command.changes.find(c => c.kind === 'crowd');
+    if (batch) {
+      const volley: Volley = { by: player, at: now, seq: input.command.seq, hits: batch.hits };
+      tasks.push({
+        sql: `UPDATE reflejo_motion SET cranes=json_set(cranes,'$.volleys',(
+          SELECT json_group_array(json(value)) FROM (
+            SELECT value FROM (
+              SELECT key AS n,value FROM json_each(cranes,'$.volleys') WHERE json_extract(value,'$.at')>=?
+              UNION ALL SELECT ${MAX_VOLLEYS} AS n,? AS value
+              ORDER BY n DESC LIMIT ${MAX_VOLLEYS}
+            ) ORDER BY n ASC
+          )
+        )) WHERE room=? AND EXISTS(SELECT 1 FROM reflejo_rooms WHERE ${authorized})`,
+        args: [now - HIT_LIFETIME, JSON.stringify(volley), id, ...args],
+      });
+    }
     const impacts = input.command.changes.flatMap(c => c.kind === 'strike' ? [c.strike] : []);
     if (impacts.length) {
       // Append under the same seat+frame+sequence guard as the bitmap.
@@ -230,7 +254,8 @@ function snapshot(user: Participant, knownRevision: number): InStatement[] {
   return [
     {
       sql: `SELECT revision, version, expires, bridge, author, bridge_from, bridge_started, vehicles,
-        json_extract(cranes,'$.squad') AS squad, json_remove(cranes,'$.squad','$.impacts') AS cranes,
+        json_extract(cranes,'$.squad') AS squad, json_remove(cranes,'$.squad','$.impacts','$.sky','$.volleys') AS cranes,
+        json_extract(cranes,'$.sky') AS sky, json_extract(cranes,'$.volleys') AS volleys,
         json_extract(cranes,'$.impacts') AS impacts,
         CASE WHEN revision != ? THEN damage END AS damage,
         EXISTS(SELECT 1 FROM reflejo_seats WHERE room=? AND seen>?) AS occupied
@@ -276,6 +301,9 @@ function reply(input: Input, user: Participant, room: Row | undefined, seats: Ro
   if (input.action === 'sync' && input.command && input.command.seq > Number(self.seq)) {
     throw new RoomError(409, 'Recupera la sala para volver a sincronizar los cambios.');
   }
+  const volleys = room.damage && room.volleys && (input.action === 'sync' || input.action === 'peek')
+    ? (JSON.parse(String(room.volleys)) as Volley[]).filter(v => v.by !== user.player && v.at >= user.now - HIT_LIFETIME)
+    : [];
   const bridge = Number(room.bridge);
   const from = Number(room.bridge_from ?? bridge);
   const travelled = Math.max(0, user.now - Number(room.bridge_started)) * BRIDGE_PER_MS;
@@ -289,6 +317,8 @@ function reply(input: Input, user: Participant, room: Row | undefined, seats: Ro
     squad: squadPacket(room, seats, user.now),
     ...(room.damage ? { snapshot: {
       damage: JSON.parse(String(room.damage)), bridge, ...(bridgePosition !== undefined ? { bridgePosition } : {}),
+      ...(room.sky ? {sky:JSON.parse(String(room.sky))} : {}),
+      ...(volleys.length ? {volleys} : {}),
       ...(room.impacts ? { impacts: JSON.parse(String(room.impacts)) } : {}),
       ...(room.cranes && room.cranes !== '{}' ? { cranes: JSON.parse(String(room.cranes), (key, value) => key === 'owner' ? undefined : value) } : {}),
       ...(room.author ? { author: String(room.author) } : {}),

@@ -1,3 +1,4 @@
+import { civicSeal } from './city/town/seal';
 import {avenue} from './avenue';
 import {glOrigin,glSize} from './geography';
 import * as T from 'three';
@@ -345,6 +346,7 @@ export function structures(scene:T.Scene,ground:Ground,textureLimit=8192,manager
   sheet:tension('sheet',paint(noise,wet,light.sheet,sunset,atlasSet,spill,beacon),grove.seconds,wet),
   hem:tension('hem',paint(noise,wet,light.sheet,sunset,atlasSet,spill,beacon),grove.seconds,wet)
  };
+ const seal=civicSeal(scene,ground,reflectionLayer,manager);
  const displays=showroom(scene,ground,compact || textureLimit<4096,sunset,manager);
  const storefront=shopGlass(ground,compact,wet,sunset,noise,pools.field);
  const crystal=storefront.material;
@@ -444,11 +446,12 @@ export function structures(scene:T.Scene,ground:Ground,textureLimit=8192,manager
    d.batch.setMatrixAt(d.i,pose);d.batch.instanceMatrix.needsUpdate=true;
   }
  }
+ if(o.part.brand==='latech')seal?.update(o,matrix);
  if(o.part.showroom)displays.update(o,matrix);
  if(o.part.text)for(const board of boards)board.update(o,blank,matrix);
  },
  dispose(){
- fleet.dispose();probe.dispose();displays.dispose();grove.dispose();for(const board of boards)board.dispose();
+ seal?.dispose();fleet.dispose();probe.dispose();displays.dispose();grove.dispose();for(const board of boards)board.dispose();
  for(const mesh of batches){mesh.removeFromParent();mesh.geometry.dispose();mesh.dispose()}
  fabric.hem.dispose();fabric.sheet.dispose();
  beacon.dispose();marble.dispose();paving.dispose();spill.dispose();pools.dispose();

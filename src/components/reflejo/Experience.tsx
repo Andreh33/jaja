@@ -145,6 +145,7 @@ export default function Experience(){
     if(dead)return;
     api.current=open(surface,avatar,project,{
      paint(f){if(mode.current==='play'||mode.current==='map'||mode.current==='pause'||mode.current==='social'||mode.current==='boutique'||mode.current==='cover'&&f.place.project)setFrame(f)},store,
+     weather(dark,wet){night.current=dark;setDark(dark);setRain(wet)},
      panel,notify,wardrobe(next){setPlayer(next);try{localStorage.setItem(keeper,JSON.stringify(next))}catch{}},switchLight:changeLight,fail:setError,
      progress(stage,fraction){if(!dead)setProgress({stage,fraction})},
      loaded(places){if(dead)return;setResume(canResumeRoom());setPlaces(places);setReady(true);if(new URL(location.href).searchParams.get('visita')==='1')setDestination(places.find(p=>p.project===project)??null)}
@@ -210,7 +211,7 @@ export default function Experience(){
   };
   try{
    const pose=api.current.pose();
-   const client=choice==='create'?await createRoom(player,pose,handlers):choice==='resume'?await resumeRoom(handlers):await joinRoom(invite!,player,pose,handlers);
+   const client=choice==='create'?await createRoom(player,pose,handlers,{night:night.current,rain}):choice==='resume'?await resumeRoom(handlers):await joinRoom(invite!,player,pose,handlers);
    if(epoch.current!==id||!api.current){client.dispose();return}
    const mine=pending.players.find(p=>p.id===client.playerId);
    if(choice==='resume'&&mine)select(mine.avatar);

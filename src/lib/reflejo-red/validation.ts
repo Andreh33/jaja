@@ -1,3 +1,4 @@
+import { MAX_HITS, validHit, validSky } from '../../components/reflejo/network/street';
 import { validSquad } from '../../components/reflejo/network/squad-check';
 import type { SquadInput } from '../../components/reflejo/network/wire';
 import { z } from 'zod';
@@ -41,7 +42,14 @@ const strike = z.strictObject({
   kind: z.enum(['hand', 'rocket', 'repair']),
   x: position, y: altitude, z: position, power: z.number().min(0).max(1),
 });
+const sky = z.strictObject({ night:z.boolean().optional(), rain:z.boolean().optional() }).refine(validSky);
+const hit = z.strictObject({
+  id:z.int(), x:position, y:altitude, z:position, yaw:angle,
+  vx:z.number(), vy:z.number(), vz:z.number(), dx:z.number(), dy:z.number(), dz:z.number(),
+}).refine(validHit);
 const changes = z.array(z.union([
+  z.strictObject({ kind:z.literal('sky'), sky }),
+  z.strictObject({ kind:z.literal('crowd'), hits:z.array(hit).min(1).max(MAX_HITS) }),
   z.strictObject({ kind: z.literal('strike'), strike }),
   z.strictObject({ kind: z.enum(['break', 'repair']), ids: z.array(piece).min(1).max(MAX_PATCH) }),
   z.strictObject({ kind: z.literal('bridge'), value: z.number().min(0).max(1) }),
@@ -50,9 +58,11 @@ const changes = z.array(z.union([
     load: z.int().min(0).max(MAX_PARTS - 1).optional(),
     throw: z.boolean().optional(), spin: travel.optional(),
   }).refine(c => c.load === undefined || (c.throw === undefined && c.spin === undefined)),
-])).min(1).max(5 + MAX_IMPACTS).refine(list => {
+])).min(1).max(7 + MAX_IMPACTS).refine(list => {
   const strikes = list.filter(c => c.kind === 'strike');
-  return strikes.length <= MAX_IMPACTS && list.length - strikes.length <= 5 &&
+  const extra = list.filter(c=>c.kind==='crowd' || c.kind==='sky');
+  return new Set(extra.map(c=>c.kind)).size === extra.length &&
+    strikes.length <= MAX_IMPACTS && list.length - strikes.length - extra.length <= 5 &&
     new Set(strikes.map(c => c.strike.key)).size === strikes.length &&
     list.reduce((n, c) => n + ('ids' in c ? c.ids.length : 0), 0) <= MAX_PATCH;
 });
@@ -73,7 +83,7 @@ const frame = {
   command: z.strictObject({ seq: counter.min(1), changes }).optional(),
 };
 export const roomRequest = z.discriminatedUnion('action', [
-  z.strictObject({ action: z.literal('create'), ...enter }),
+  z.strictObject({ action: z.literal('create'), sky: sky.optional(), ...enter }),
   z.strictObject({ action: z.literal('join'), ...enter }),
   z.strictObject({ action: z.literal('resume'), ...seat, previous: token, rtc: z.boolean() }),
   z.strictObject({ action: z.literal('peek'), ...seat, revision: counter }),

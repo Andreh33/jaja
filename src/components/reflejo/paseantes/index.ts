@@ -1,5 +1,6 @@
 import * as T from 'three';
-import type {Ground} from '../ground';
+import {bodyAt,type Ground} from '../ground';
+import {validHit} from '../network/street';
 import type {instrument} from '../sound';
 import {contact} from './contact';
 import {hits,separate} from './impact';
@@ -10,6 +11,13 @@ import type {Detail,Person} from './rig';
 import {routes} from './routes';
 import {traffic} from './traffic';
 import {wardrobe} from './wardrobe';
+
+// World-space launch state, with the contact relative to the feet so a
+// compact transport can retain enough precision for angular momentum.
+export type CrowdHit={
+ id:number;x:number;y:number;z:number;yaw:number;
+ vx:number;vy:number;vz:number;dx:number;dy:number;dz:number;
+};
 
 export function paseantes(scene:T.Scene,ground:Ground,compact:boolean,sound:ReturnType<typeof instrument>,irradiance?:ReturnType<typeof radiance>['uniforms']){
  const root=new T.Group();
@@ -35,13 +43,46 @@ export function paseantes(scene:T.Scene,ground:Ground,compact:boolean,sound:Retu
   }
   return figure.rig;
  }
- function launch(person:Person,velocity:T.Vector3,point:T.Vector3){
+ let notify:((hit:CrowdHit)=>void)|undefined;
+ let ownsCar:((id:number)=>boolean)|undefined;
+ const received=new Map<number,{time:number;hit:CrowdHit}>();
+ const impulse=new T.Vector3(),contactPoint=new T.Vector3();
+ function launch(person:Person,velocity:T.Vector3,point:T.Vector3,local=true){
   pose(person);
   figures[person.id].launch(velocity,point);
+  if(local&&notify){
+   const {id,body:{x,y,z},yaw}=person;
+   notify({id,x,y,z,yaw:Math.atan2(Math.sin(yaw),Math.cos(yaw)),
+    vx:velocity.x,vy:velocity.y,vz:velocity.z,dx:point.x-x,dy:point.y-y,dz:point.z-z});
+  }
   if(sound.enabled&&point.distanceToSquared(listener)<24**2&&clock-lastSound>.07){
    sound.emit('vault',point,.24+Math.min(.48,velocity.length()*.031),.8+(person.id%5)*.064);
    lastSound=clock;
   }
+ }
+ function remoteHit(hit:CrowdHit){
+  if(disposed||hidden||!validHit(hit)||!people[hit.id])return false;
+  const {id,x,y,z,yaw,vx,vy,vz,dx,dy,dz}=hit;
+  const last=received.get(id);
+  if(last&&clock-last.time<.45){
+   const h=last.hit;
+   if(h.x===x&&h.y===y&&h.z===z&&h.vx===vx&&h.vy===vy&&h.vz===vz&&h.dx===dx&&h.dy===dy&&h.dz===dz)return false;
+  }
+  received.set(id,{time:clock,hit:{...hit}});
+  const person=people[id],body=person.body;
+  // Walk cycles are local. Rebase the struck walker to the sender's street
+  // position, but preserve articulated momentum on a second mid-air strike.
+  if(!person.stunned||(body.x-x)**2+(body.y-y)**2+(body.z-z)**2>.64){
+   Object.assign(body,bodyAt(x,z,y));
+   person.yaw=yaw;
+   person.speed=person.talk=person.look=0;
+   figures[id].reset();fresh[id]=1;
+  }
+  // A replicated vehicle may sweep across this same walker on the next tick.
+  road.suppress(person,clock);
+  launch(person,impulse.set(vx,vy,vz),contactPoint.set(x+dx,y+dy,z+dz),false);
+  paths.startle(contactPoint,Math.min(11,3+impulse.length()*.54));
+  return true;
  }
  function carStrike(person:Person,velocity:T.Vector3,point:T.Vector3){
   launch(person,velocity,point);
@@ -74,7 +115,7 @@ export function paseantes(scene:T.Scene,ground:Ground,compact:boolean,sound:Retu
   if(dt>0){
    paths.update(dt,clock,camera);
    fresh.fill(0);
-   road.collide(dt,clock,people,carStrike);
+   road.collide(dt,clock,people,carStrike,ownsCar);
   }
   // Limit foley to two nearby walkers, even when a plaza comes into view.
   let first=-1,second=-1,d1=144,d2=144;
@@ -124,7 +165,11 @@ export function paseantes(scene:T.Scene,ground:Ground,compact:boolean,sound:Retu
   clothing.update(wet,night);
  }
  return {
-  update,party:paths.party,
+  update,party:paths.party,remoteHit,
+  onHit(callback?:(hit:CrowdHit)=>void,authority?:(carId:number)=>boolean){
+   if(disposed)return;
+   notify=callback;ownsCar=authority;
+  },
   impact(point:T.Vector3,radius:number,energy:number,direction?:T.Vector3){
    if(hidden||disposed||!(energy>0)||!(radius>0))return 0;
    const hit=interaction.impact(point,radius,energy,direction);
@@ -136,13 +181,13 @@ export function paseantes(scene:T.Scene,ground:Ground,compact:boolean,sound:Retu
   },
   reset(){
    if(disposed)return;
-   clock=0;lastSound=-1;road.reset();paths.reset();spray.reset();
+   clock=0;lastSound=-1;received.clear();road.reset();paths.reset();spray.reset();
    for(const figure of figures)figure.reset();
    detail.fill(-1);fresh.fill(0);root.visible=false;
   },
   dispose(){
    if(disposed)return;
-   disposed=true;
+   disposed=true;notify=ownsCar=undefined;received.clear();
    scene.remove(root);clothing.dispose();shadows.dispose();spray.dispose();
   }
  };

@@ -15,6 +15,7 @@ export type Hooks={
  paint(frame:Frame):void;
  notify(label:string):void;
  panel(view:View):void;
+ weather?(night:boolean,rain:boolean):void;
  wardrobe?(avatar:Avatar):void;switchLight():void;
  fail(reason:string):void;
  progress?(stage:number,fraction:number):void;

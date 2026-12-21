@@ -28,6 +28,7 @@ float weave(vec2 p){
 }
 `;
 const visibility=decode+`
+#ifdef SUN_SHAFTS
 uniform highp sampler2DShadow directSun;
 uniform mat4 eyeToSun;
 uniform vec3 sunVector;
@@ -64,10 +65,15 @@ float atmosphere(vec3 eyePoint){
  float crossLight=contrast*(.36+.84*sunward);
  return min(density*(1./float(STEPS))*min(span,25.)*.0241*(phase+crossLight)*aerial*veil,.77);
 }
+#endif
 void main(){
  vec3 p=pointAt(uv0);
  float range=-p.z;
+ #ifdef SUN_SHAFTS
  float scattering=atmosphere(p);
+ #else
+ float scattering=0.;
+ #endif
  // A logarithmic guide keeps the bilateral comparison accurate even on
  // devices with 8-bit colour attachments.
  float guide=clamp(.5+.124*log2(range*.15),0.,1.);
@@ -212,7 +218,12 @@ export function photometry(renderer:T.WebGLRenderer,mobile:boolean){
  };
  const props={uniforms,vertexShader,depthTest:false,depthWrite:false,blending:T.NoBlending};
  const defines:Record<string,number>=compact?{HANDHELD:1}:{};
- const evaluate=new T.ShaderMaterial({...props,defines:{...defines,TAPS:compact?8:17,STEPS:compact?7:23},fragmentShader:visibility,toneMapped:false});
+ // A shadow sampler requires a comparison depth texture even when the
+ // shader's runtime branch skips it. The showroom has no directional map.
+ const guide={...props,fragmentShader:visibility,toneMapped:false};
+ const contacts={...defines,TAPS:compact?8:17};
+ const evaluate=new T.ShaderMaterial({...guide,defines:{...contacts,SUN_SHAFTS:1,STEPS:compact?7:23}});
+ const indoor=new T.ShaderMaterial({...guide,defines:contacts});
  const finish=new T.ShaderMaterial({...props,defines,fragmentShader:develop});
  const panel=new T.Mesh(quad,evaluate);
  panel.frustumCulled=false;
@@ -260,7 +271,7 @@ export function photometry(renderer:T.WebGLRenderer,mobile:boolean){
     if(verify&&!valid())usable=false;
     verify=false;
     if(usable){
-     panel.material=evaluate;
+     panel.material=available?evaluate:indoor;
      renderer.render(panel,presenter);
     }
    }
@@ -277,6 +288,6 @@ export function photometry(renderer:T.WebGLRenderer,mobile:boolean){
   }finally{renderer.setRenderTarget(before)}
  }
  return {draw,prepare,quality(value:boolean){full=value},dispose(){
-  source.dispose();occlusion.dispose();evaluate.dispose();finish.dispose();quad.dispose();
+  source.dispose();occlusion.dispose();evaluate.dispose();indoor.dispose();finish.dispose();quad.dispose();
  }};
 }

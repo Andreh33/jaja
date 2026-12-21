@@ -233,6 +233,7 @@ export function cruise({ground,blocks,body,sound,notify,room,active,changed}:Hos
   camera.lookAt(target);return true;
  }
  return {
+  get drivingId(){return mine?.car.id},
   get driving(){return !!mine},
   summon(kind:Model){
    const e=[...lot.values()].find(c=>c.kind===kind);

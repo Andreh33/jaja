@@ -576,3 +576,42 @@ test('Reflejo · last 16 impacts survive loss, reload, late joins, crane control
   }
   await fails(sync(id,3,3,{command:{seq:1,changes:[rocket,rocket]}}),400);
 });
+
+test('Reflejo · shared sky preserves independent concurrent switches, launch events go to peers only, once, and expire', async t => {
+  const { service, connect, sync, wait } = fixture(t);
+  const a = await service({...entrance(1,'create'),sky:{night:true,rain:false}},guest(1)) as RoomReply;
+  const { id } = a;
+  const b = await connect(2);
+  assert.deepEqual(readWorld(b)?.sky,{night:true,rain:false});
+  const h={id:129,x:1,y:.3,z:-2,yaw:2,vx:2,vy:7,vz:3,dx:0,dy:.6,dz:.1};
+  const command = (seq:number, sky:object, hit=h) => ({command:{seq,changes:[{kind:'sky',sky},{kind:'crowd',hits:[hit]}]}});
+  await Promise.all([sync(id,1,1,command(1,{night:false})),sync(id,2,1,command(1,{rain:true},{...h,id:0}))]);
+  const first=await sync(id,1,2,command(1,{night:true}));
+  const second=await sync(id,2,2);
+  assert.deepEqual(readWorld(first)?.sky,{night:false,rain:true});
+  assert.deepEqual(readWorld(first)?.volleys,[{by:b.playerId,at:a.now,seq:1,hits:[{...h,id:0}]}]);
+  assert.deepEqual(readWorld(second)?.volleys,[{by:a.playerId,at:a.now,seq:1,hits:[h]}]);
+  const third=await connect(3);
+  assert.deepEqual(readWorld(third)?.sky,{night:false,rain:true});
+  assert.equal(readWorld(third)?.volleys,undefined);
+  assert.equal(readWorld(third)?.cranes,undefined);
+  await fails(sync(id,1,3,command(2,{night:1})),400);
+  await fails(sync(id,1,3,command(2,{night:false},{...h,vx:200})),400);
+  await fails(sync(id,1,3,command(2,{night:false},{...h,id:130})),400);
+  wait(2500);
+  assert.equal(readWorld(await sync(id,2,3))?.volleys,undefined);
+});
+
+test('Reflejo · a pending time change never undoes a remote shower, transient launches do not replay on reload', () => {
+  const queue=new Changes();
+  const sky={night:false,rain:true};
+  const world={version:ROOM_VERSION,revision:1,bridge:0,broken:[],sky};
+  queue.push({kind:'sky',sky:{night:true}});
+  queue.push({kind:'crowd',hits:[{id:30,x:1,y:.3,z:-2,yaw:2,vx:2,vy:7,vz:3,dx:0,dy:.6,dz:.1}]});
+  assert.equal(queue.command(0)?.changes.length,2);
+  assert.deepEqual(queue.overlay(world).sky,{night:true,rain:true});
+  queue.push({kind:'sky',sky:{rain:false}});
+  const restored=new Changes();
+  restored.restore(queue.save(),0);
+  assert.deepEqual(restored.command(0)?.changes,[{kind:'sky',sky:{night:true,rain:false}}]);
+});

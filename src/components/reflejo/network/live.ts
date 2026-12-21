@@ -194,7 +194,7 @@ export function liveRoom(initial: RoomReply, room: SavedRoom, handlers: RoomHand
     };
     // Defer bulky LAN negotiation to the next tick when a mass collapse
     // and a full combat frame happen together. Never drop either action.
-    if (input.squad && input.signals && JSON.stringify(input).length > 40 * 1024) input.signals = undefined;
+    if (input.signals && JSON.stringify(input).length > 40 * 1024) input.signals = undefined;
     const readOnly = !refreshing && !input.squad && !input.drive && !input.command && !input.signals && !input.pose && !input.avatar &&
       !failures && now - lastWrite < 2500 && room.until - start > 37_000;
     try {

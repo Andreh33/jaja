@@ -162,14 +162,12 @@ function pediment(f:Frame) {
     balusters(crown.at(s*11.063,.052,.025),5.516);
   }
   const arms=crown.pole(0,1.491,.752,3.139,.619,alabaster,{shape:'disc',rx:Q,map:'losa'});
-  const trim=crown.trimOn(arms,'medium');
+  arms.brand='latech';
+  const trim=crown.trimOn(arms,'far');
   trim.pole(0,1.499,1.112,2.736,.214,gilt,{shape:'disc',rx:Q});
-  trim.pole(0,1.498,1.263,2.491,.138,azure,{shape:'disc',map:'azulejo',rx:Q});
-  // A stylised L integrated into the civic monogram, cut from raised brass.
-  trim.box(-.383,1.504,1.366,.344,1.496,.104,brass,{shape:'ashlar'});
-  trim.box(.081,.935,1.369,1.269,.328,.109,brass,{shape:'ashlar'});
-  trim.box(.266,1.972,1.368,.657,.315,.107,brass,{shape:'ashlar'});
-  trim.box(.419,1.569,1.369,.338,.612,.11,brass,{shape:'ashlar'});
+  // Print the original Latech artwork on the dark enamel face (seal.ts).
+  // Both layers remain attached to the same breakable stone roundel.
+  trim.pole(0,1.498,1.263,2.491,.138,['tile','#082239'],{shape:'disc',map:'esmalte',rx:Q});
   for(let i=0;i<24;i++){
     const a=Q*i/6;
     trim.orb(Math.sin(a)*1.354,1.499+Math.cos(a)*1.354,1.227,.079,.084,.085,p.brass);

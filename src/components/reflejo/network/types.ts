@@ -1,3 +1,5 @@
+import type { Sky, Volley } from './street';
+import type { CrowdHit } from '../paseantes';
 import type { SquadLink } from '../war/protocol';
 export type Avatar = { kind: 0 | 1 | 2 | 3 | 4; color: number };
 export type Pose = { x: number; y: number; z: number; yaw: number; pitch: number; action: number };
@@ -11,8 +13,10 @@ export type CraneId = 'oeste' | 'este';
 export type CranePosition = { turn: number; hoist: number; load?: number; throw?: boolean; spin?: number };
 export type Cranes = Partial<Record<CraneId, CranePosition>>;
 export type Strike = { key: number; x: number; y: number; z: number; power: number; kind: 'hand' | 'rocket' | 'repair' };
-export type World = { impacts?: Strike[]; version: typeof import('./wire').ROOM_VERSION; revision: number; broken: string[]; bridge: number; bridgePosition?: number; cranes?: Cranes; damageUnchanged?: true };
+export type World = { sky?: Sky; volleys?: Volley[]; impacts?: Strike[]; version: typeof import('./wire').ROOM_VERSION; revision: number; broken: string[]; bridge: number; bridgePosition?: number; cranes?: Cranes; damageUnchanged?: true };
 export type Change =
+  | { kind: 'sky'; sky: Sky }
+  | { kind: 'crowd'; hits: CrowdHit[] }
   | { kind: 'strike'; strike: Strike }
   | { kind: 'break' | 'repair'; ids: string[] }
   | { kind: 'bridge'; value: number }

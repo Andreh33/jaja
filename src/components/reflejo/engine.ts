@@ -1,3 +1,4 @@
+import {StreetInbox} from './network/street';
 import {powers,atCouncil,momentum} from './powers/catalog';
 import {oddities} from './powers/throws';
 import {outfit} from './powers/outfit';
@@ -233,6 +234,8 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  let people:Player[]=[];
  let view:View='cover';
  let inspect=0,boom=-1,shoulder=1,buoyancy=0;
+ const streetInbox=new StreetInbox();
+ crowd.onHit(hit=>room?.change({kind:'crowd',hits:[hit]}),id=>!room||driver.drivingId===id);
  let third=false,night=false,rain=false;
  let running=false,action=0,opening=0;
  let yaw=0,pitch=0,spin=0,bridgeLag=0;
@@ -1045,7 +1048,8 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  return {
   view:changeView,shop,interact,
   avatar(value){setCharacter(value,seat);room?.sendAvatar(value)},
-  night(value){night=value},rain(value){rain=value},
+  night(value){night=value;room?.change({kind:'sky',sky:{night}})},
+  rain(value){rain=value;room?.change({kind:'sky',sky:{rain}})},
   sound(value){return sound.set(value)},
   mix(value){sound.mix(value)},
   action:act,
@@ -1071,6 +1075,12 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    }
   },
   sync(snapshot,quiet){
+   if(snapshot.sky||quiet){
+    night=snapshot.sky?.night??false;
+    rain=snapshot.sky?.rain??false;
+    hooks.weather?.(night,rain);
+   }
+   streetInbox.accept(snapshot.volleys,quiet,crowd.remoteHit);
    if(quiet||snapshot.impacts?.length||!snapshot.damageUnchanged||snapshot.broken.length!==ground.broken.size)workshopView.sync(snapshot,quiet);
    gantry.sync(snapshot,quiet);
    if(!quiet&&snapshot.bridge!==opening){

@@ -1,3 +1,4 @@
+import type { Sky, Volley } from './street';
 import type { SquadEvent, SquadPacket, SquadState } from '../war/protocol';
 import type { Avatar, Change, Cranes, Strike, Player, Pose, Vehicle, VehiclePose } from './types';
 
@@ -42,7 +43,7 @@ export type Sync = Credentials & {
 };
 
 export type RequestData =
-  | { action: 'create' | 'join'; invite: string; connection: string; avatar: Avatar; pose: Pose; rtc: boolean }
+  | { action: 'create' | 'join'; sky?: Sky; invite: string; connection: string; avatar: Avatar; pose: Pose; rtc: boolean }
   | (Credentials & { action: 'resume'; previous: string; rtc: boolean })
   | (Credentials & { action: 'peek'; revision: number })
   | Sync
@@ -62,5 +63,5 @@ export type RoomReply = {
   peers: Peer[];
   vehicles?: FleetState[];
   squad?: SquadPacket;
-  snapshot?: { impacts?: Strike[]; damage: number[]; bridge: number; bridgePosition?: number; cranes?: Cranes; author?: string };
+  snapshot?: { sky?: Sky; volleys?: Volley[]; impacts?: Strike[]; damage: number[]; bridge: number; bridgePosition?: number; cranes?: Cranes; author?: string };
 };

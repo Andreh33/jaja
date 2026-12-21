@@ -386,7 +386,7 @@ export function workshop({scene,ground,blocks,sound,sparks,body,crowd,commit,rec
      if(ids.length>1)cloud.emit(point,Math.min(2.25,.57+Math.sqrt(ids.length)*.21),o.part.color,false);
     }else apply(ids,dead,point,.64,visible,dead&&!quiet);
     if(visible){
-     if(dead)crowd?.impact(point,2.4,.58);
+     // Pedestrian launches arrive separately with the actual contact and velocity.
      sparks.burst(point,o.part.color,dead?'break':'repair',.81);
      if(dead)sound.breakAt(o.part.surface,point,.58,ids.length);
      else sound.hit('restore',0,1/(1+here*.14));

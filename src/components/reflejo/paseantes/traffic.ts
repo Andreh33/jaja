@@ -30,10 +30,10 @@ export function traffic(ground:Ground){
    car.active=!piece.dead;
   }
  }
- function collide(dt:number,time:number,people:readonly Person[],launch:Launch){
+ function collide(dt:number,time:number,people:readonly Person[],launch:Launch,ownsCar?:(id:number)=>boolean){
   for(const car of cars){
    const speed=Math.hypot(car.vx,car.vz);
-   if(!car.active||speed<1.38)continue;
+   if(!car.active||speed<1.38||(ownsCar&&!ownsCar(car.id)))continue;
    const s=Math.sin(car.yaw),c=Math.cos(car.yaw);
    const length=car.length*.5+.14,width=car.width*.5+.14;
    // Sweep the footprint from its previous position in the car's frame.
@@ -66,5 +66,5 @@ export function traffic(ground:Ground){
  }
  function reset(){cooldown.clear();sample(0)}
  reset();
- return {cars,sample,collide,reset};
+ return {cars,sample,collide,reset,suppress(person:Person,time:number){cooldown.set(person,time+.74)}};
 }

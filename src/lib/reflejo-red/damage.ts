@@ -19,7 +19,7 @@ export function damagePatch(changes: Change[], player?: string) {
   };
   let cranes: Partial<Record<CraneId, Arm>> | undefined;
   for (const change of changes) {
-    if (change.kind === 'strike') continue;
+    if (change.kind === 'strike' || change.kind === 'sky' || change.kind === 'crowd') continue;
     if (change.kind === 'crane') {
       (cranes ??= {})[change.id] = {
         turn: change.turn, hoist: change.hoist, load: change.load ?? null,

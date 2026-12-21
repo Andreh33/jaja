@@ -29,10 +29,10 @@ async function enter(input: RequestData, token: string, invite: string, handlers
   }, handlers, (Date.now() - start) * .5);
 }
 
-export async function createRoom(avatar: Avatar, pose: Pose, handlers: RoomHandlers): Promise<RoomClient> {
+export async function createRoom(avatar: Avatar, pose: Pose, handlers: RoomHandlers, sky?: import('./street').Sky): Promise<RoomClient> {
   const invite = randomHex(24);
   return enter({
-    action: 'create', avatar, pose: compactPose(pose), invite, rtc: directAvailable(), connection: randomHex(12),
+    action: 'create', sky, avatar, pose: compactPose(pose), invite, rtc: directAvailable(), connection: randomHex(12),
   }, randomHex(32), invite, handlers);
 }
 
