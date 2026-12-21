@@ -1354,7 +1354,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   sparks.update(dt,elapsed);
   const wet=drizzle.update(dt,elapsed,camera,rain,blocks.sunset.value,renderer,body.x>350&&body.y< -2.5);
   blocks.wet.value=wet;
-  sound.update(camera.position,direction,elapsed,wet,blocks.sunset.value,carsAbove.riding(),flying?Math.hypot(body.vx,body.vy,body.vz):0);
+  sound.update(camera.position,direction,elapsed,wet,blocks.sunset.value,carsAbove.riding(),flying?Math.hypot(body.vx,body.vy,body.vz):0,passenger.cabin);
   blocks.sunset.value=night?Math.min(1,blocks.sunset.value+dt*.75):Math.max(0,blocks.sunset.value-dt*.75);
   blocks.wind(elapsed,renderer);blocks.light.update(elapsed,renderer);
   blocks.beacon.update(camera,elapsed,blocks.sunset.value,wet);

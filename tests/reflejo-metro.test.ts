@@ -228,8 +228,13 @@ test('Fenfe · through ride, missed frames, off and back on at both stops and re
     assert.equal(train.passenger.cue(b), 'Subir al tren');
     assert.ok(use());
     tick(34);
+    assert.ok(train.passenger.cabin?.tunnel);
+    assert.ok(train.passenger.cabin!.speed > 1);
+    tick(43);
+    assert.ok(train.passenger.cabin!.speed < .2);
     assert.ok(!use());
     tick(66);
+    assert.ok(train.passenger.cabin!.speed > 30 && !train.passenger.cabin!.tunnel);
     assert.ok(b.x > 2000 && b.y > 0);
     for (const [age, id] of [
       [96, 0],
@@ -237,6 +242,8 @@ test('Fenfe · through ride, missed frames, off and back on at both stops and re
       [224, 0],
     ] as const) {
       tick(age);
+      assert.equal(train.passenger.cabin?.speed,0);
+      assert.equal(train.passenger.cabin?.open,1);
       const stop = stops[id];
       assert.ok(Math.hypot(b.x - stop.x, b.z - stop.z) < 4);
       assert.equal(train.passenger.cue(b), 'Bajar del tren');
@@ -252,6 +259,7 @@ test('Fenfe · through ride, missed frames, off and back on at both stops and re
     assert.ok(b.y < -9);
     tick(304);
     assert.ok(use());
+    assert.equal(train.passenger.cabin,undefined);
     assert.ok(ground.safe(b));
     assert.ok(Math.abs(b.z - lines[i].z - 2.83) < 0.001);
   }

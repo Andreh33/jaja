@@ -1,3 +1,4 @@
+import {carriageAudio,type Cabin} from './carriage-audio';
 import {airBrake,diesel,engineLoop,roadVoices} from './road-audio';
 import {Vector3} from 'three';
 import {foley,passing,rate,tape,type Cue} from './foley';
@@ -54,6 +55,8 @@ export function soundscape(c:AudioContext,master:AudioNode,ground:Ground){
  }
  const wind=bed(85,775,.763),surf=bed(68,1761,.923),rain=bed(451,6478,1.33),tunnel=bed(46,156,.67);
  const road=bed(110,1452,1.09),tyre=bed(2270,7500,1.25);
+ const coachLevel=c.createGain();coachLevel.connect(fx);
+ let onboard=false,worldLevel=1,coach:ReturnType<typeof carriageAudio>|undefined;
  const engine=c.createGain(),exhaust=c.createBiquadFilter();
  engine.gain.value=0;exhaust.type='lowpass';exhaust.Q.value=.66;
  engine.connect(exhaust);exhaust.connect(effects);
@@ -101,6 +104,10 @@ export function soundscape(c:AudioContext,master:AudioNode,ground:Ground){
  }
  const waiting:Cue[]=['collapse','fracture','shatter','timber','alloy','burst','rifle','impact','clip','passCar','splash','passBus','strike','sniper','train','shotgun','rocket','horn','brake','vault','leaves','door'];
  function event(type:Cue,position?:Point,amount=1,pitch=1,delay=0,ambient=false){
+  if(onboard){
+   if(type==='train'||type==='passBus'||type==='passCar'||type==='horn')return;
+   amount*=type==='door'?.42:.155;
+  }
   if(voices>=32||amount<.001)return;
   const now=c.currentTime;
   const distance=position?sourceDirection.subVectors(sourcePoint.set(position.x,position.y,position.z),observer).length():0;
@@ -159,7 +166,7 @@ export function soundscape(c:AudioContext,master:AudioNode,ground:Ground){
   voiced.onended=()=>{voiced.disconnect();level.disconnect();pan.disconnect()};
  }
  const streets=roadVoices(c,world,p=>event('brake',p,.52,.985));
- const vent=airBrake(),cabin=bed(39,246,.78);
+ const vent=airBrake(),carCabin=bed(39,246,.78);
  const dieselMotor=c.createBufferSource(),dieselGain=c.createGain(),dieselFilter=c.createBiquadFilter();
  const cycle=engineLoop(true);
  dieselMotor.buffer=c.createBuffer(1,cycle.length,rate);dieselMotor.buffer.getChannelData(0).set(cycle);
@@ -177,9 +184,9 @@ export function soundscape(c:AudioContext,master:AudioNode,ground:Ground){
   if(bus)slew(dieselMotor.playbackRate,diesel(note!.speed,gas)/960,.092);
   slew(dieselGain.gain,bus?.086+.108*gas+.067*range(k*2):0,.08);
   slew(dieselFilter.frequency,(inside?1140:1920)+gas*1310);
-  slew(cabin.gain,note&&inside?.063+.24*Math.sqrt(k):0,.14);
-  slew(cabin.speed,.59+.48*k);
-  slew(cabin.cut,142+260*k);
+  slew(carCabin.gain,note&&inside?.063+.24*Math.sqrt(k):0,.14);
+  slew(carCabin.speed,.59+.48*k);
+  slew(carCabin.cut,142+260*k);
   slew(engine.gain,!bus&&note?.rpm?(.046+gas*.061+rev*.00025)*(inside?.78:1):0,.061);
   slew(exhaust.frequency,(inside?126:181)+3.6*rev+(inside?198:613)*gas);
   slew(road.gain,(inside?.088:.134)*Math.sqrt(k));
@@ -189,17 +196,24 @@ export function soundscape(c:AudioContext,master:AudioNode,ground:Ground){
   slew(tyre.cut,4140+k*3150);
  }
  function duck(pause:boolean){
+  slew(coachLevel.gain,pause?.18:1,.056);
   slew(effects.gain,pause?.225:1,.056);
   slew(world.gain,pause?.27:1,.084);
  }
  return {
   effects,event,vehicle,duck,
   road(id:number,p:Point,speed:number,bus:boolean){streets.road(id,p,speed,bus,observer,right)},
-  levels(value:Mix){slew(fx.gain,(value.fx/100)**1.43,.017);slew(beds.gain,(value.world/100)**1.43,.017)},
-  update(at:Point,dir:Point,time:number,wet:number,dusk:number,ride:boolean,flight:number){
+  levels(value:Mix){slew(fx.gain,(value.fx/100)**1.43,.017);worldLevel=(value.world/100)**1.43;slew(beds.gain,worldLevel*(onboard?.09:1),.017)},
+  update(at:Point,dir:Point,time:number,wet:number,dusk:number,ride:boolean,flight:number,cabin?:Cabin){
    const now=c.currentTime;
    if(now-lastMix<1/48&&now>=lastMix)return;
    lastMix=now;
+   if(onboard!==!!cabin){
+    onboard=!!cabin;
+    slew(beds.gain,worldLevel*(onboard?.09:1),.16);
+    if(onboard)coach??=carriageAudio(c,coachLevel,air);
+   }
+   coach?.update(cabin);
    const {x,y,z}=at;
    observer.set(x,y,z);forward.set(dir.x,dir.y,dir.z);right.crossVectors(forward,sky).normalize();
    const listener=c.listener;
@@ -245,7 +259,7 @@ export function soundscape(c:AudioContext,master:AudioNode,ground:Ground){
    }
    const w=range(flight/22),windPower=.43+.19*Math.sin(time*.49)+w*2.7+wet*.23+range(y/45)*.41;
    const tide=.51+.24*Math.cos(time*1.056)+.06*Math.sin(time*1.844);
-   slew(send.gain,.027+sub*.778+(1-sub)*roof*.22);
+   slew(send.gain,onboard?.032:.027+sub*.778+(1-sub)*roof*.22);
    slew(surf.gain,.281*spray*tide*open,.29);
    slew(surf.cut,660+tide*1036,.19);
    slew(wind.gain,.09*windPower*open,.37);
@@ -256,14 +270,14 @@ export function soundscape(c:AudioContext,master:AudioNode,ground:Ground){
     nextBird=now+4.55+seed()*2.68;
     birds(dusk,open*(1-w));
    }
-   if(now>nextTrain&&sub>.4){
+   if(!onboard&&now>nextTrain&&sub>.4){
     nextTrain=now+18+seed()*5;
     event('train',{x:x+seed()*9,y:-9,z:-127},.384,1,0,true);
    }
   },
   dispose(){
    for(const node of keep){node.stop();node.disconnect()}
-   keep.clear();streets.dispose();west.dispose();cupboard.clear();hall.disconnect();hall.buffer=null;fx.disconnect();beds.disconnect();
+   keep.clear();coach?.dispose();coachLevel.disconnect();streets.dispose();west.dispose();cupboard.clear();hall.disconnect();hall.buffer=null;fx.disconnect();beds.disconnect();
   }
  };
 }

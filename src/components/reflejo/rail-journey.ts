@@ -127,6 +127,18 @@ export function railJourney(departure: Motion) {
     get active() {
       return index >= 0;
     },
+    // Sample in track space. The underground and surface maps have
+    // different origins, so world deltas would spike at the portals.
+    get cabin() {
+      if (index < 0) return;
+      const state = service(epoch, index);
+      if (state.visible) {
+        const speed = abs(service(epoch + 25, index).d - service(epoch - 25, index).d) * 20;
+        return { speed, tunnel: state.d < 95, open: state.open };
+      }
+      const speed = abs(departure(epoch + 25, index).x - departure(epoch - 25, index).x) * 20;
+      return { speed, tunnel: true, open: departure(epoch, index).open };
+    },
     get turn() {
       return turn;
     },

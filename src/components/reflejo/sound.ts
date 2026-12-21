@@ -1,3 +1,4 @@
+import type {Cabin} from './carriage-audio';
 import {defaultMix,type Mix} from './mix';
 import {soundscape,type Point,type MotorNote} from './soundscape';
 import {fracture,type Cue} from './foley';
@@ -115,8 +116,8 @@ export function instrument(ground:Ground){
   set,hit,balcony,stopBalcony,
   mix(value:Mix){values=value;levels()},
   pause(value:boolean){paused=value;orchestra?.duck(value)},
-  update(at:Point,dir:Point,time:number,wet:number,dusk:number,ride:boolean,flight:number){
-   if(active&&!muted)orchestra?.update(at,dir,time,wet,dusk,ride,flight);
+  update(at:Point,dir:Point,time:number,wet:number,dusk:number,ride:boolean,flight:number,cabin?:Cabin){
+   if(active&&!muted)orchestra?.update(at,dir,time,wet,dusk,ride,flight,cabin);
   },
   road(id:number,p:Point,speed:number,bus:boolean){
    if(active&&!muted&&!paused)orchestra?.road(id,p,speed,bus);
