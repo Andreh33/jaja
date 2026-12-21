@@ -89,16 +89,22 @@ export function customCar(model: number, mobile: boolean, probe?: T.CubeTexture)
   const halo = new T.ShaderMaterial({
     transparent: true,
     depthWrite: false,
-    uniforms: { tint: { value: material.under } },
+    uniforms: {
+      tint: { value: material.under },
+      footprint: { value: new T.Vector4(W, L, F, J) },
+      axle: { value: track * 0.5 },
+    },
     vertexShader:
       'varying vec2 at;void main(){at=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader: `varying vec2 at;uniform vec3 tint;
+    fragmentShader: `varying vec2 at;uniform vec3 tint;uniform vec4 footprint;uniform float axle;
    void main(){
     vec2 p=abs(at);
     float shape=length(pow(p*vec2(1.47,1.26),vec2(3.)));
     float cover=exp(-1.6*shape*shape);
-    vec2 edge=(p-vec2(.55,.475))*vec2(13.,19.);
-    float grey=cover*.68+exp(-dot(edge,edge))*.48;
+    vec2 q=at*footprint.xy*vec2(1.485,-1.268);
+    float tire=min(abs(q.y-footprint.z),abs(q.y-footprint.w));
+    vec2 edge=vec2(abs(q.x)-axle,tire)*vec2(7.5,6.1);
+    float grey=1.-(1.-cover*.77)*(1.-exp(-dot(edge,edge))*.89);
     float rim=exp(-pow(abs(shape-.583)*2.65,2.))*min(1.,length(tint));
     gl_FragColor=vec4(vec3(.012,.009,.009)+tint*rim*2.7,max(grey,rim*.79));
     #include <tonemapping_fragment>
@@ -107,7 +113,7 @@ export function customCar(model: number, mobile: boolean, probe?: T.CubeTexture)
   });
   const shadow = new T.Mesh(new T.PlaneGeometry(W * 2.97, L * 2.536), halo);
   shadow.rotation.x = -Math.PI * 0.5;
-  shadow.position.y = 0.019;
+  shadow.position.y = 0.035;
   shadow.renderOrder = -2;
   root.add(shadow);
   let old = '',

@@ -1,5 +1,5 @@
-import type { Part } from '../city'
-import { trafficSize } from '../vehicles/traffic-physics'
+import type { Part } from '../city';
+import { trafficSize } from '../vehicles/traffic-physics';
 
 // Surveyed road centre lines, in local metres. Keep the end manoeuvres
 // entirely inside uninterrupted stretches of the main carriageway.
@@ -62,81 +62,127 @@ const guides = [
     [2278.35, 1268.03],
     [2246.754, 1270.738],
   ],
-]
+  // Barbaño, Puebla and the eastern approach to Montijo.
+  [
+    [6171.8, 3061.45],
+    [6170.66, 3064.6],
+    [6161.23, 3090.56],
+    [6151.8, 3116.52],
+    [6138.78, 3152.52],
+    [6131.58, 3172.37],
+    [6127.3, 3184.15],
+  ],
+  [
+    [6085, 3032.54],
+    [6064.26, 3034.82],
+    [6035.56, 3037.96],
+    [6007.99, 3039.8],
+    [5975.02, 3042.06],
+    [5942.04, 3044.32],
+    [5915.3, 3046.14],
+    [5894.6, 3047.55],
+  ],
+  [
+    [2646, 890.67],
+    [2622.47, 895.28],
+    [2590.24, 900.79],
+    [2548.42, 904.54],
+    [2513.03, 908.9],
+    [2476.24, 913.71],
+    [2439.45, 918.51],
+    [2407.12, 922.72],
+  ],
+  [
+    [3566.35, -437.5],
+    [3575.73, -409.83],
+    [3581.26, -384.16],
+    [3586.79, -358.48],
+    [3597.27, -319.43],
+    [3600.16, -308.51],
+    [3601.41, -304.1],
+    [3610.04, -271.49],
+    [3618.68, -238.88],
+    [3627.31, -206.27],
+    [3629.61, -197.89],
+    [3636.29, -177.96],
+    [3644.8, -154.63],
+    [3656.5, -127],
+  ],
+];
 function localRoute(path: number[][]) {
   const offset = 1.38,
     radius = 0.435,
-    turn = Math.PI * radius
-  const arc = [0]
+    turn = Math.PI * radius;
+  const arc = [0];
   for (let i = 1; i < path.length; i++)
-    arc.push(arc[i - 1] + Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]))
+    arc.push(arc[i - 1] + Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]));
   const end = arc[arc.length - 1],
-    length = 2 * (end + turn)
+    length = 2 * (end + turn);
   function centre(s: number) {
-    let i = 1
-    while (i < arc.length - 1 && arc[i] < s) i++
+    let i = 1;
+    while (i < arc.length - 1 && arc[i] < s) i++;
     const f = (s - arc[i - 1]) / (arc[i] - arc[i - 1]),
       [x0, z0] = path[i - 1],
-      [x1, z1] = path[i]
-    return { x: x0 + f * (x1 - x0), z: z0 + f * (z1 - z0) }
+      [x1, z1] = path[i];
+    return { x: x0 + f * (x1 - x0), z: z0 + f * (z1 - z0) };
   }
   function position(distance: number) {
-    const at = ((distance % length) + length) % length
-    const forward = at < end + turn
-    const t = forward ? at : at - end - turn
-    const s = forward ? Math.min(end, t) : Math.max(0, end - t)
+    const at = ((distance % length) + length) % length;
+    const forward = at < end + turn;
+    const t = forward ? at : at - end - turn;
+    const s = forward ? Math.min(end, t) : Math.max(0, end - t);
     // Smooth the surveyed tangent, otherwise an abrupt normal change
     // displaces the side of the car by centimetres at a segment boundary.
     const a = centre(s - 2.2),
       b = centre(s + 2.2),
-      p = centre(s)
-    const yaw = Math.atan2(b.x - a.x, b.z - a.z) + (forward ? 0 : Math.PI) + Math.max(0, t - end) / radius
+      p = centre(s);
+    const yaw = Math.atan2(b.x - a.x, b.z - a.z) + (forward ? 0 : Math.PI) + Math.max(0, t - end) / radius;
     // The axis of a turning car moves toward the crown of the street.
     // Leave clearance for the 4.76 m saloon's outside bumper corners.
     const f = Math.min(1, s / 10, (end - s) / 10),
-      r = radius + (offset - radius) * f * f * (3 - 2 * f)
-    return { x: p.x - r * Math.cos(yaw), z: p.z + r * Math.sin(yaw) }
+      r = radius + (offset - radius) * f * f * (3 - 2 * f);
+    return { x: p.x - r * Math.cos(yaw), z: p.z + r * Math.sin(yaw) };
   }
   function sample(s: number) {
     const point = position(s),
       a = position(s - 0.12),
-      b = position(s + 0.12)
-    return { ...point, yaw: Math.atan2(b.x - a.x, b.z - a.z) }
+      b = position(s + 0.12);
+    return { ...point, yaw: Math.atan2(b.x - a.x, b.z - a.z) };
   }
   function steering(s: number) {
-    const a = sample(s - 1.2).yaw - sample(s + 1.2).yaw
-    return Math.max(-1, Math.min(1, Math.atan2(Math.sin(a), Math.cos(a)) / 0.55))
+    const a = sample(s - 1.2).yaw - sample(s + 1.2).yaw;
+    return Math.max(-1, Math.min(1, Math.atan2(Math.sin(a), Math.cos(a)) / 0.55));
   }
   const speed = 7.21,
     crawl = 0.467,
-    approach = 7.5
+    approach = 7.5;
   const bend = (turn * 0.5) / crawl,
-    ramp = (2 * approach) / (speed + crawl)
-  const half = 2 * (bend + ramp) + (end - approach * 2) / speed
+    ramp = (2 * approach) / (speed + crawl);
+  const half = 2 * (bend + ramp) + (end - approach * 2) / speed;
   function timetable(epoch: number, index: number) {
-    const t = (((epoch / (half * 1000) + index * 0.99 + 0.15) % 2) + 2) % 2
-    const phase = (t % 1) * half
-    const elapsed = Math.min(phase, half - phase)
-    const dt = Math.max(0, elapsed - bend)
-    const velocity = crawl + (speed - crawl) * Math.min(1, dt / ramp)
+    const t = (((epoch / (half * 1000) + index * 0.99 + 0.15) % 2) + 2) % 2;
+    const phase = (t % 1) * half;
+    const elapsed = Math.min(phase, half - phase);
+    const dt = Math.max(0, elapsed - bend);
+    const velocity = crawl + (speed - crawl) * Math.min(1, dt / ramp);
     const dist =
       elapsed <= bend
         ? elapsed * crawl
         : dt < ramp
           ? turn * 0.5 + (velocity + crawl) * dt * 0.5
-          : turn * 0.5 + approach + speed * (dt - ramp)
-    const s = Math.floor(t) * (end + turn) + (phase <= half * 0.5 ? dist : end + turn - dist) - turn * 0.5
-    return { s, velocity, brake: velocity < speed, door: 0 }
+          : turn * 0.5 + approach + speed * (dt - ramp);
+    const s = Math.floor(t) * (end + turn) + (phase <= half * 0.5 ? dist : end + turn - dist) - turn * 0.5;
+    return { s, velocity, brake: velocity < speed, door: 0 };
   }
-  return { length, sample, steering, timetable, spin: 1 / 0.337 }
+  return { length, sample, steering, timetable, spin: 1 / 0.337 };
 }
-export const townRoutes = guides.map(localRoute)
+export const townRoutes = guides.map(localRoute);
 export function townCars(): Part[] {
-  return Array.from({ length: 8 }, (_, i) => {
+  return Array.from({ length: guides.length * 2 }, (_, i) => {
     const traffic = i + 13,
       lane = townRoutes[i >> 1],
-      p = lane.sample(lane.timetable(0, i % 2).s)
-    const { w, h, d, y } = trafficSize(traffic)
+      p = lane.sample(lane.timetable(0, i % 2).s);
+    const { w, h, d, y } = trafficSize(traffic);
     return {
       x: p.x,
       z: p.z,
@@ -150,6 +196,6 @@ export function townCars(): Part[] {
       fixed: true,
       traffic,
       automobile: 'occasion',
-    }
-  })
+    };
+  });
 }

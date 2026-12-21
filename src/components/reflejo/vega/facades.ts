@@ -3,10 +3,12 @@ import {comercios} from './comercios'
 import {escaparates} from './escaparates'
 import type {atlas} from '../surfaces'
 import {pigment} from '../pigment'
+import {claim,type Masking,type Slice} from './masking'
 
 /** One street-facing cadastral edge. The photometric front lies along +Z
  * when yaw is zero. Keep x,z relative to the district origin in metres. */
 export type Front={
+ shellId?:number;edgeId?:number
  x:number;z:number;yaw:number;w:number;h:number;floors:number;town:0|1;seed:number;kind:number;place?:string;project?:string;address?:string
 }
 
@@ -212,6 +214,7 @@ uniform float bumpOn;
 #endif
 uniform float vegaDusk;
 uniform float vegaRain;
+uniform float neighbourhoodTime;
 // The same low-resolution cadastral elevation used by the wet street is
 // projected into each window. No capture passes and no readback per frame.
 #ifdef HOUSE_SKYLINE
@@ -426,6 +429,16 @@ const colour=`
    vec3 reflected=laneInGlass(vSide.zw,p.y,salt);
    vec3 hearth=vec3(.519,.287,.133)*smoothstep(.373,.763,roomSeed)
      *(1.-.555*curtain)*(.664+shades*.175);
+   // A slow shift of activity behind the curtains. Avoid camera-space
+   // flicker and give each neighbouring room a different phase.
+   float phase=neighbourhoodTime*(.036+.049*decor)+19.71*salt;
+   float sleeping=smoothstep(.83,.88,sin(phase));
+   float tvGlow=.54+.29*sin(phase*25.)+.17*cos(phase*49.);
+   float screen=step(.73,decor)*smoothstep(.23,.66,roomSeed);
+   float passingShadow=smoothstep(.68,.76,cos(phase*3.1))*(1.-smoothstep(.056,.24,abs(st.x-.5-.49*sin(phase*4.3))))*(1.-smoothstep(.47,.58,st.y));
+   hearth*=1.-.81*sleeping;
+   hearth=mix(hearth,vec3(.11,.18,.27)*tvGlow,screen*.67);
+   hearth*=1.-.45*passingShadow;
    float glint=(.094+.249*decor+.094*g+.043*vegaRain)*(1.-frame)*recess*(1.-.52*valance);
    totalEmissiveRadiance+=reflected*glint;
    totalEmissiveRadiance+=(hearth*vegaDusk+interior*(.337-.283*vegaDusk))*(1.-frame)*recess;
@@ -654,7 +667,7 @@ const colour=`
  roughnessFactor=max(.082,roughnessFactor-.169*damp);
 `
 
-type Weather={paving?:ReturnType<typeof import('./paving').paving>;sunset:T.IUniform<number>;wet:T.IUniform<number>;atlasSet?:ReturnType<typeof atlas>}
+type Weather={clock?:T.IUniform<number>;paving?:ReturnType<typeof import('./paving').paving>;sunset:T.IUniform<number>;wet:T.IUniform<number>;atlasSet?:ReturnType<typeof atlas>}
 type Skyline={profile:T.Texture;origin:T.Vector2}
 const clearWeather:Weather={sunset:{value:0},wet:{value:0}}
 
@@ -674,6 +687,7 @@ function finish(weather:Weather,mobile:boolean,skyline?:Skyline){
   })
   s.uniforms.vegaDusk=weather.sunset
   s.uniforms.vegaRain=weather.wet
+  s.uniforms.neighbourhoodTime=weather.clock??{value:0}
   s.vertexShader=vertex+s.vertexShader.replace('#include <color_vertex>','#include <color_vertex>\n'+setup)
   s.fragmentShader=options+(skyline?'\n#define HOUSE_SKYLINE\n':'')+(mobile?'\n#define HOUSE_MOBILE\n':'')+surface+s.fragmentShader
     .replace('#include <metalnessmap_fragment>','#include <metalnessmap_fragment>\n'+colour)
@@ -782,16 +796,20 @@ function randomFor(seed:number){
  }
 }
 
-type Batch={matrices:number[];finishes:number[];colours:number[]}
-const batch=():Batch=>({matrices:[],finishes:[],colours:[]})
-function collection(weather:Weather,mobile:boolean,skyline?:Skyline){
+type Keep=(front:Front,x:number,y:number,w:number,h:number)=>boolean
+type Batch={matrices:number[];finishes:number[];colours:number[];slices:Slice[]}
+const batch=():Batch=>({matrices:[],finishes:[],colours:[],slices:[]})
+function collection(weather:Weather,mobile:boolean,skyline?:Skyline,masks?:Masking,keep?:Keep){
  const wall=batch(),skin=batch(),letters=batch(),glass=batch(),names:Lettering[]=[]
  const compose=new T.Matrix4(),local=new T.Matrix4(),placement=new T.Matrix4()
  const q=new T.Quaternion(),rotate=new T.Euler(),vec=new T.Vector3(),scale=new T.Vector3()
  const palette=new Map<number,T.Color>()
  function insert(f:Front,parts:Part[]){
   placement.makeRotationY(f.yaw).setPosition(f.x,0,f.z)
+  const wallStart=wall.matrices.length,skinStart=skin.matrices.length
+  const glassStart=glass.matrices.length,signStart=letters.matrices.length
   for(const p of parts){
+   if(keep&&!keep(f,p.x,p.y,p.w,p.h))continue
    const b=p.label?letters:p.code===30?glass:p.d?wall:skin
    if(p.label)names.push(p.label)
    const c=palette.get(p.colour)??new T.Color(p.colour)
@@ -803,6 +821,12 @@ function collection(weather:Weather,mobile:boolean,skyline?:Skyline){
    compose.multiplyMatrices(placement,local).toArray(b.matrices,b.matrices.length)
    b.colours.push(c.r,c.g,c.b)
    b.finishes.push(p.code,p.seed,p.bottom,p.top)
+  }
+  if(masks){
+   claim(wall.slices,f.shellId,wallStart,wall.matrices.length)
+   claim(skin.slices,f.shellId,skinStart,skin.matrices.length)
+   claim(glass.slices,f.shellId,glassStart,glass.matrices.length)
+   claim(letters.slices,f.shellId,signStart,letters.matrices.length)
   }
  }
  function render(){
@@ -836,10 +860,14 @@ function collection(weather:Weather,mobile:boolean,skyline?:Skyline){
    // Detach instance buffers at the same time as their geometry is released.
    g.addEventListener('dispose',()=>mesh.dispose())
    mesh.computeBoundingSphere()
+   masks?.instances(mesh,b.slices)
    root.add(mesh)
   }
   const labels=signs(letters,names,weather)
-  if(labels)root.add(labels)
+  if(labels){
+   masks?.instances(labels,letters.slices)
+   root.add(labels)
+  }
   return root
  }
  return {insert,render}
@@ -2110,8 +2138,8 @@ function masonry(f:Front,mobile:boolean){
  return result
 }
 
-export function facades(edges:Front[],mobile:boolean,weather:Weather=clearWeather,skyline?:Skyline):T.Group{
- const draw=collection(weather,mobile,skyline)
+export function facades(edges:Front[],mobile:boolean,weather:Weather=clearWeather,skyline?:Skyline,masks?:Masking,keep?:Keep):T.Group{
+ const draw=collection(weather,mobile,skyline,masks,keep)
  for(const front of edges){
   if(!Number.isFinite(front.x+front.z+front.w+front.h+front.yaw+front.floors+front.seed)||front.w<.26||front.h<.39)continue
   draw.insert(front,masonry(front,mobile))

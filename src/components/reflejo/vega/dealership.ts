@@ -22,6 +22,7 @@ import {
   type Vec,
 } from '../vehicles/custom/layout';
 import type { Front } from './facades';
+import type { Masking } from './masking';
 
 // Display stock is static. Bake the visible surfaces (no drivetrain,
 // chassis or rear trim) using the same body stations as the drivable fleet.
@@ -401,7 +402,7 @@ function displayMaterial() {
   return mat;
 }
 
-export function showWindows(fronts: Front[], mobile: boolean) {
+export function showWindows(fronts: Front[], mobile: boolean, masks?: Masking) {
   const root = new T.Group();
   root.name = 'Autos RS · Ronda del Valle';
   const mat = displayMaterial();
@@ -420,6 +421,7 @@ export function showWindows(fronts: Front[], mobile: boolean) {
       models.position.set(f.x + x * cos(f.yaw), 0, f.z - x * sin(f.yaw));
       models.rotation.y = f.yaw;
       models.layers.enable(5);
+      masks?.object(models, f.shellId);
       geo.boundingSphere = new T.Sphere(new T.Vector3(0, 1.479, 0.15), 2.531);
       root.add(models);
     }

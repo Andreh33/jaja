@@ -1,13 +1,15 @@
 import * as T from 'three';
 import type { Front } from './facades';
+import { claim, type Masking, type Slice } from './masking';
 
 type Cut = readonly [number, number, number, number];
 const whole: Cut = [0, 0, 1, 1];
 // Source rectangles are expressed in the existing brand artwork, which
 // doubles as a contact sheet. No separate texture is needed per SKU.
-export function windowPrints(fronts: Front[], mobile: boolean, night: T.IUniform<number>) {
+export function windowPrints(fronts: Front[], mobile: boolean, night: T.IUniform<number>, masks?: Masking) {
   if (typeof document === 'undefined' || typeof Image === 'undefined') return;
   const quad: T.Vector3 = new T.Vector3(),
+    slices: Slice[] = [],
     pos: number[] = [],
     uv: number[] = [],
     ids: number[] = [];
@@ -45,6 +47,7 @@ export function windowPrints(fronts: Front[], mobile: boolean, night: T.IUniform
         uv.push(n, a, b);
       }
       ids.push(i, i + 1, i + 2, i, i + 2, i + 3);
+      if (masks) claim(slices, f.shellId, ids.length - 6, ids.length);
     }
     switch (f.project) {
       case 'gonzalez-del-viejo':
@@ -275,5 +278,6 @@ export function windowPrints(fronts: Front[], mobile: boolean, night: T.IUniform
   const display = new T.Mesh(g, material);
   display.name = 'Exposición · Catálogo del comercio';
   display.receiveShadow = true;
+  masks?.indexed(display, slices);
   return display;
 }

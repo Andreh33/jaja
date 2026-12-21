@@ -50,7 +50,7 @@ import {foreman,distanceToShop} from './vehicles/custom/foreman';
 import {models,type Tuning} from './vehicles/custom/catalog';
 import {checkpoint,readBookmark} from './checkpoint';
 import {getValley} from './vega/data';
-import {activeLayout} from './network/layout';
+import {compatibleSave} from './network/layout';
 import {compactPose} from './network/movement';
 import {ROOM_VERSION} from './network/wire';
 import { fittingRoom } from './fitting';
@@ -169,7 +169,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  const bells=ground.pieces.filter(o=>['cone','bell'].includes(o.part.shape??'')&&Math.abs(o.part.x+37.4)<4.5&&Math.abs(o.part.z-74.78)<4);
  const pressBed=ground.pieces.find(o=>Math.abs(o.part.x+46.03)<.07&&Math.abs(o.part.z-25.93)<.05&&Math.abs(o.part.y-1.34)<.05);
  const cinema=city.places.find(p=>p.id==='cine');
- const workshopView=workshop({scene,ground,blocks,sparks,sound,body,crowd,record:(point,parts,count)=>movie.take(point,parts,count,body),commit:c=>room?.change(c),notify:hooks.notify});
+ const workshopView=workshop({scene,ground,blocks,sparks,sound,body,crowd,valley,record:(point,parts,count)=>movie.take(point,parts,count,body),commit:c=>room?.change(c),notify:hooks.notify});
  const gantry=gantries({ground,blocks,body,sound,workshop:workshopView,send:c=>room?.change(c),notify:hooks.notify});
  const here=new T.Vector3(),target=new T.Vector3(),direction=new T.Vector3();
  const framePos=new T.Vector3(),cleanDir=new T.Vector3();
@@ -735,7 +735,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  async function load(){
   const data=readBookmark(),entry=view;
   if(!data||room||war||preparing||disposed)return false;
-  const compatible=data.layout===activeLayout();
+  const compatible=compatibleSave(data.layout);
   if(data.pose.x>210||data.fleet.cars.some(p=>p.x>210)){
    try{await getValley()}catch{return false}
   }
@@ -1279,6 +1279,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   ride.draw(camera,blocks.sunset.value);
   commutersView.update(epoch,camera);
   forecourt.update(body,elapsed);
+  if(body.x>350)valley.headlights(driver.trafficLights(),body.x,body.z);
   valley.update(body.x,body.z,elapsed,body.y);
   visitors.update(epoch,camera);
   blocks.prepare(camera);
@@ -1354,10 +1355,12 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
     hooks.weather?.(night,rain);
    }
    streetInbox.accept(snapshot.volleys,quiet,crowd.remoteHit);
-   if(quiet||snapshot.impacts?.length||!snapshot.damageUnchanged||snapshot.broken.length!==ground.broken.size+valley.damage.size){
-    valley.sync(snapshot.broken.map(Number));
-    workshopView.sync(snapshot,quiet);
+   const changes=quiet||!snapshot.damageUnchanged||snapshot.broken.length!==ground.broken.size+valley.damage.size;
+   if(changes){
+    valley.sync(snapshot.broken.map(Number),quiet);
+    if(!driver.driving&&!flying&&body.x>350&&body.y>=0&&!ground.safe(body))ground.reconcile(body);
    }
+   if(changes||snapshot.impacts?.length)workshopView.sync(snapshot,quiet);
    gantry.sync(snapshot,quiet);
    if(!quiet&&snapshot.bridge!==opening){
     if(controlAt(body))sound.hit('lift');

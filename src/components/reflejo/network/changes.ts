@@ -1,7 +1,8 @@
 import { compactHit, MAX_HITS, validHit, validSky, type Sky } from './street';
 import type { CrowdHit } from '../paseantes';
 import type { Change, CraneId, CranePosition, Cranes, Strike, World } from './types';
-import { BRIDGE_PER_MS, MAX_PARTS, MAX_PATCH, MAX_IMPACTS, onMap, VERTICAL_LIMIT, ROOM_VERSION, type RoomReply } from './wire';
+import { BRIDGE_PER_MS, HOUSE_LIMIT, MAX_PARTS, MAX_PATCH, MAX_IMPACTS, onMap, validDamageId, VERTICAL_LIMIT, ROOM_VERSION, type RoomReply } from './wire';
+import { eachHouse, validHouses } from './house-words';
 
 export type PendingChanges = {
   sending?: { seq: number; changes: Change[] };
@@ -21,7 +22,7 @@ export function validStrike(s: Strike | undefined): s is Strike {
 }
 
 export function validPiece(id: string) {
-  return typeof id === 'string' && /^(0|[1-9][0-9]{0,4})$/.test(id) && Number(id) < MAX_PARTS;
+  return typeof id === 'string' && /^(0|[1-9][0-9]{0,6})$/.test(id) && validDamageId(Number(id));
 }
 
 const craneIds = ['oeste', 'este'] as const;
@@ -45,6 +46,7 @@ function armState({ turn, hoist, load, throw: fling, spin }: CranePosition, prio
 export function validSnapshot(snapshot: RoomReply['snapshot']) {
   return !!snapshot && Array.isArray(snapshot.damage) && snapshot.damage.length === MAX_PARTS / 32 &&
     snapshot.damage.every(n => Number.isInteger(n) && n >= 0 && n <= 0xffffffff) &&
+    (snapshot.houses === undefined || validHouses(snapshot.houses)) &&
     (!snapshot.impacts || (Array.isArray(snapshot.impacts) && snapshot.impacts.length <= MAX_IMPACTS &&
       snapshot.impacts.every(validStrike))) &&
     (!snapshot.cranes || Object.entries(snapshot.cranes).every(([id, arm]) => craneIds.includes(id as CraneId) && validArm(arm))) &&
@@ -53,10 +55,15 @@ export function validSnapshot(snapshot: RoomReply['snapshot']) {
       snapshot.bridgePosition >= 0 && snapshot.bridgePosition <= 1));
 }
 
-export function readWorld(reply: RoomReply, transitMs = 0, prior?: { damage: number[]; broken: string[] }): World | undefined {
+export type DamageBaseline = { damage: number[]; houses?: number[]; broken: string[] };
+
+export function readWorld(reply: RoomReply, transitMs = 0, prior?: DamageBaseline): World | undefined {
   const snapshot = reply.snapshot;
   if (reply.version !== ROOM_VERSION || !snapshot || !validSnapshot(snapshot)) return;
-  const unchanged = prior && snapshot.damage.every((word, i) => word === prior.damage[i]);
+  const houses = snapshot.houses;
+  const unchanged = prior && houses?.length === prior.houses?.length &&
+    snapshot.damage.every((word, i) => word === prior.damage[i]) &&
+    (!houses || houses.every((word, i) => word === prior.houses?.[i]));
   const broken: string[] = unchanged ? prior.broken : [];
   for (let word = 0; !unchanged && word < snapshot.damage.length; word++) {
     const mask = snapshot.damage[word];
@@ -65,6 +72,7 @@ export function readWorld(reply: RoomReply, transitMs = 0, prior?: { damage: num
       if ((mask & (1 << bit)) !== 0) broken.push(String(word * 32 + bit));
     }
   }
+  if (!unchanged && houses) eachHouse(houses, (id) => broken.push(String(id)));
   const world: World = { version: ROOM_VERSION, revision: reply.revision, broken, bridge: snapshot.bridge };
   if (unchanged) world.damageUnchanged = true;
   if (validSky(snapshot.sky)) world.sky = snapshot.sky;
@@ -123,7 +131,7 @@ export class Changes {
       }
     }
     if (Array.isArray(saved.pieces)) {
-      for (const pair of saved.pieces.slice(0, MAX_PARTS)) {
+      for (const pair of saved.pieces.slice(0, HOUSE_LIMIT)) {
         if (Array.isArray(pair) && validPiece(pair[0]) && typeof pair[1] === 'boolean') this.pieces.set(pair[0], pair[1]);
       }
     }

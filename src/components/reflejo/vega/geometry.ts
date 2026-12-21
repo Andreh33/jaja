@@ -3,12 +3,14 @@ import { sidewalk as lane } from './aceras';
 
 import * as T from 'three';
 import { ironwork, returns } from './ironwork';
+import { claim, type Masking, type Slice } from './masking';
 import { pigment } from '../pigment';
 import { edge, segments, type Shell, type Block, type Valley } from './data';
 import type { Front } from './facades';
 import type { structures } from '../materials';
 export type Textures = Pick<ReturnType<typeof structures>, 'atlasSet' | 'wet' | 'sunset' | 'canopy'> & {
   paving?: ReturnType<typeof paving>;
+  clock?:T.IUniform<number>;
 };
 export type RainInputs = ReturnType<typeof structures>['rainSurface'];
 export function finish({ atlasSet, wet, sunset, paving: p }: Textures) {
@@ -189,25 +191,19 @@ export class Batch {
 }
 const lime = [0xe7dcca, 0xe3dbc7, 0xf4eadc, 0xe2cbae, 0xebe4d4, 0xe1d1b3, 0xe5ded6, 0xcda997, 0xe2cb9c];
 const tile = [0xb76343, 0xa9563e, 0xb65b39, 0xbd6b49, 0x99533c];
-function building(b: Batch, row: Shell) {
-  const [height, kind, , , id, , xy, tri] = row;
-  if (kind >= 4) return;
-  const h = height / 100,
-    industrial = kind === 1,
+export function wallPaint(row: Shell) {
+  const industrial = row[1] === 1,
+    id = row[4],
     brick = !industrial && id % 7 === 0;
   const col = industrial ? 0xbcb7aa : brick ? 0xa46249 : lime[id % lime.length];
-  segments(row, (j, k) => {
-    const x = xy[j * 2] * 0.01,
-      z = xy[j * 2 + 1] * 0.01,
-      u = xy[k * 2] * 0.01,
-      v = xy[k * 2 + 1] * 0.01;
-    b.wall(x, z, u, v, 0, h, col, brick ? 2 : 0, 0.51, 1.08);
-  });
+  return { col, brick };
+}
+function apron(b: Batch, row: Shell) {
   for (const [j] of row[8]) {
     const face = edge(row, j, (j + 1) % row[5][0]);
     const nx = Math.sin(face.yaw),
       nz = Math.cos(face.yaw);
-    const d = kind === 2 ? 6.6 : 2.7;
+    const d = row[1] === 2 ? 6.6 : 2.7;
     b.strip(
       face.x + nz * face.w * 0.5,
       face.z - nx * face.w * 0.5,
@@ -221,6 +217,22 @@ function building(b: Batch, row: Shell) {
       0.14,
       -d * 0.5,
     );
+  }
+}
+export function building(b: Batch, row: Shell, roofOnly = false) {
+  const [height, kind, , , id, , xy, tri] = row;
+  if (kind >= 4) return;
+  const h = height / 100,
+    industrial = kind === 1;
+  if (!roofOnly) {
+    const { col, brick } = wallPaint(row);
+    segments(row, (j, k) => {
+      const x = xy[j * 2] * 0.01,
+        z = xy[j * 2 + 1] * 0.01,
+        u = xy[k * 2] * 0.01,
+        v = xy[k * 2 + 1] * 0.01;
+      b.wall(x, z, u, v, 0, h, col, brick ? 2 : 0, 0.51, 1.08);
+    });
   }
   const roof = industrial ? 0x9a9993 : tile[id % 5];
   const start = b.pts.length / 3;
@@ -254,7 +266,7 @@ export function frontage(rows: Shell[], data: Valley) {
   const result: Front[] = [];
   for (const row of rows)
     for (const [i, p] of row[8]) {
-      const f = edge(row, i, (i + 1) % row[5][0]);
+      const f = { ...edge(row, i, (i + 1) % row[5][0]), shellId: row[4], edgeId: i };
       const branch = data.places[p]?.[6];
       if (branch) {
         const shift = (offset: number, w: number): Front => ({
@@ -326,16 +338,23 @@ export function frontage(rows: Shell[], data: Valley) {
     }
   return result;
 }
-export function fabric([buildings, lanes]: Block, mat: T.Material, places: Valley['places']) {
+export function fabric([buildings, lanes]: Block, mat: T.Material, places: Valley['places'], masks?: Masking) {
   const b = new Batch(),
+    slices: Slice[] = [],
     trees: number[][] = [];
   for (const shell of buildings) {
+    if (shell[1] >= 4) continue;
+    apron(b, shell);
+    const first = b.ids.length;
     building(b, shell);
     returns(b, shell);
+    if (masks) claim(slices, shell[4], first, b.ids.length);
   }
   for (const road of lanes) {
     lane(b, road, trees, places);
     ironwork(b, road);
   }
-  return { body: b.build(mat), trees };
+  const body = b.build(mat);
+  masks?.indexed(body, slices);
+  return { body, trees };
 }

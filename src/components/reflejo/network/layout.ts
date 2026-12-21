@@ -9,10 +9,12 @@ type LayoutPart = {
 };
 
 let current = '';
+let shared = '';
+let prior = '';
 
 /** Hash only the authored, ordered collider list. CSS, quality, paint, art and LOD are irrelevant.
  * Round to millimetres after removing sub-micrometre trig noise across JS engines. */
-export function layoutKey(pieces: readonly { id: number; part: LayoutPart }[]) {
+function layoutKeys(pieces: readonly { id: number; part: LayoutPart }[]) {
   let a = 0x811c9dc5;
   let b = 0x239b961b;
   function put(n: number) {
@@ -41,13 +43,38 @@ export function layoutKey(pieces: readonly { id: number; part: LayoutPart }[]) {
     label(p.group ?? ''); label(p.shape ?? 'box'); label(p.surface);
   }
   const hex = (n: number) => (n >>> 0).toString(16).padStart(8, '0');
-  return hex(a) + hex(b);
+  const solo = hex(a) + hex(b);
+  // Existing solo saves still refer to identical district parts and parked cars.
+  // Multiplayer additionally requires a shared numbering scheme for town walls.
+  label('vega-cells-v1');
+  return { solo, room: hex(a) + hex(b) };
+}
+
+export function layoutKey(pieces: readonly { id: number; part: LayoutPart }[]) {
+  return layoutKeys(pieces).solo;
 }
 
 export function registerLayout(pieces: readonly { id: number; part: LayoutPart }[]) {
-  current = pieces.length > MAX_PARTS ? 'oversize' : layoutKey(pieces);
+  if (pieces.length > MAX_PARTS) {
+    current = shared = 'oversize';
+    return;
+  }
+  // Cars added at the end of the list have no effect on existing piece IDs.
+  const appended=pieces.findIndex(o=>o.part.traffic===21);
+  prior=appended>0 && pieces.slice(appended).every((o,i)=>o.part.traffic===21+i)?layoutKey(pieces.slice(0,appended)):'';
+  const keys = layoutKeys(pieces);
+  current = keys.solo;
+  shared = keys.room;
 }
 
 export function activeLayout() {
   return current;
+}
+
+export function roomLayout() {
+  return shared;
+}
+
+export function compatibleSave(layout:string){
+ return layout===current || (!!prior && layout===prior);
 }

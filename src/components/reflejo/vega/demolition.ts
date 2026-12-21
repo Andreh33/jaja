@@ -1,0 +1,141 @@
+import { Vector3 } from 'three';
+import { FIRST_HOUSE } from '../network/wire';
+import { failure, holes, lots, partition } from './fracture';
+import type { Scar, Dust, ruins } from './remains';
+import type { Valley, Shell } from './data';
+import type { Masking } from './masking';
+import type { foundations } from './solid';
+
+const { min, max } = Math;
+export function demolition(
+  data: Valley,
+  fixtures: ReturnType<typeof foundations>,
+  masks: Masking,
+  view: ReturnType<typeof ruins>,
+) {
+  const index = lots(data);
+  const scars = new Map<number, Scar>();
+  const tiles = new Map<number, Set<number>>();
+  const loaded = new Set<number>();
+  let emit: Dust | undefined;
+  function change(row: Shell, hits: Set<number>, point?: Vector3) {
+    const id = row[4],
+      tile = index.tiles[id];
+    const prior = scars.get(id);
+    if (!hits.size) {
+      if (!prior) return;
+      fixtures.change(id);
+      masks.set(id, false);
+      scars.delete(id);
+      tiles.get(tile)?.delete(id);
+      view.remove(id);
+      return;
+    }
+    const plan = prior?.plan ?? partition(row, index.starts[id]);
+    const state = failure(plan, hits);
+    const scar = { plan, state, hits };
+    masks.set(id, true);
+    scars.set(id, scar);
+    fixtures.change(id, scar);
+    if (!tiles.has(tile)) tiles.set(tile, new Set());
+    tiles.get(tile)!.add(id);
+    if (loaded.has(tile)) view.render(scar, prior?.state, point, emit);
+  }
+  function mount(tile: number) {
+    loaded.add(tile);
+    tiles.get(tile)?.forEach((id) => view.render(scars.get(id)!));
+  }
+  function unload(tile: number) {
+    loaded.delete(tile);
+    tiles.get(tile)?.forEach((id) => view.remove(id));
+  }
+  function damage(point: Vector3, radius: number, energy: number, collision = false) {
+    if (point.x < 350 || point.y < -0.4 || !Number.isFinite(radius + energy + point.x + point.y + point.z))
+      return [];
+    const result: number[] = [];
+    const reach = min(16, max(0.1, radius));
+    for (const row of fixtures.nearby(point.x, point.z, max(2.5, reach * 1.35))) {
+      const id = row[4],
+        old = scars.get(id);
+      const plan = old?.plan ?? partition(row, index.starts[id]);
+      const hits = new Set(old?.hits);
+      const add = holes(plan, point, reach, energy, collision, hits).filter((k) =>
+        k === plan.first ? !old?.state.roof : !old?.state.gone.has(k),
+      );
+      if (!add.length) continue;
+      for (const k of add) {
+        hits.add(k);
+        result.push(k);
+      }
+      change(row, hits, point);
+    }
+    return result;
+  }
+  function sync(damage: ReadonlySet<number>, quiet: boolean) {
+    const requests = new Map<Shell, Set<number>>();
+    for (const key of damage) {
+      if (key < FIRST_HOUSE) continue;
+      const row = index.find(key);
+      if (!row) continue;
+      if (!requests.has(row)) requests.set(row, new Set());
+      requests.get(row)!.add(key);
+    }
+    for (const scar of scars.values()) if (!requests.has(scar.plan.row)) change(scar.plan.row, new Set());
+    for (const [row, keys] of requests) {
+      const old = scars.get(row[4]);
+      const key = Array.from(keys).find((k) => !old?.hits.has(k));
+      if (key === undefined && keys.size === old?.hits.size) continue;
+      let at: Vector3 | undefined;
+      if (!quiet && key !== undefined && loaded.has(index.tiles[row[4]])) {
+        const plan = old?.plan ?? partition(row, index.starts[row[4]]);
+        const panel = plan.cells[key - plan.first - 1];
+        at = panel ? new Vector3(panel.x, panel.y, panel.z) : new Vector3(plan.cx, row[0] * 0.01, plan.cz);
+      }
+      change(row, keys, at);
+    }
+  }
+  function restore(from: Vector3, dir: Vector3, limit = 68, radius = 1.6) {
+    if (from.x < 350 || from.y < -0.5) return [];
+    let chosen: Shell | undefined,
+      score = Infinity;
+    const p = new Vector3();
+    for (const { plan, state } of scars.values()) {
+      if (!loaded.has(index.tiles[plan.row[4]])) continue;
+      function consider(x: number, y: number, z: number, span: number) {
+        p.set(x, y, z).sub(from);
+        const along = p.dot(dir),
+          d = p.lengthSq();
+        const offset = Math.sqrt(max(0, d - along * along));
+        if (d > (limit + 1) ** 2 || (along < -0.4 && d > 9)) return;
+        if (offset > span && d > 9) return;
+        const weight = offset + Math.sqrt(d) * 0.077;
+        if (weight < score) {
+          score = weight;
+          chosen = plan.row;
+        }
+      }
+      if (state.roof) consider(plan.cx, plan.row[0] * 0.01, plan.cz, Math.sqrt(plan.area) * 0.51 + radius);
+      for (const c of plan.cells)
+        if (state.gone.has(c.key)) {
+          consider(c.x, c.y, c.z, radius);
+          if (c.level) consider(c.x, 0.2, c.z, radius);
+        }
+    }
+    if (!chosen) return [];
+    const ids = [...scars.get(chosen[4])!.hits];
+    change(chosen, new Set());
+    return ids;
+  }
+  return {
+    mount,
+    unload,
+    damage,
+    sync,
+    restore,
+    listen(fn: Dust) {
+      emit = fn;
+    },
+    update: view.update,
+    dispose: view.dispose,
+  };
+}

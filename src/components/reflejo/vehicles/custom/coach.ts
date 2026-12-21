@@ -8,6 +8,9 @@ import {
   roof,
   paint,
   steel,
+  mesh,
+  reflector,
+  enamel,
   seat,
   led,
   window,
@@ -48,11 +51,22 @@ export function coach(l: Layout, mobile: boolean) {
     doorB,
     ends,
   } = l;
-  const count = mobile ? 12 : 19;
+  const count = mobile ? 14 : 22;
   const archAt = (z: number, u: number, s: number, off: number): Vec =>
     wall(z - arch * cos(u * PI), R + arch * sin(u * PI), s, off);
   const spans = [-L, J - arch, J + arch, doorA, doorB, F - arch, F + arch, L];
-  const levels = [0, 0.077, 0.157, 0.211, 0.413, 0.682, 0.899, 0.979, 1];
+  // Use one rail at the wheel centre height. Both edges of a wheel opening
+  // then have *exactly* the same vertices as their neighbouring panels.
+  const levels = mobile
+    ? [0, 0.068, 0.18, 0.291, 0.406, 0.533, 0.794, 1]
+    : [0, 0.054, 0.12, 0.176, 0.225, 0.286, 0.349, 0.422, 0.512, 0.631, 0.816, 1];
+  const depth = (v: number) => levels[Math.round(v * (levels.length - 1))];
+  const corners = (s: number, u: number, v: number, lower = false) => {
+    const z = s * L;
+    const h = top(z, u * baseWidth(z))[1];
+    const y = lower ? mix(R, bottom, v) : mix(h, R, depth(v));
+    return ends(s, u * wall(z, y, 1)[0], y);
+  };
   for (const s of sides) {
     for (let j = 0; j < spans.length - 1; j++) {
       const a = spans[j],
@@ -60,29 +74,41 @@ export function coach(l: Layout, mobile: boolean) {
         well = j === 1 || j === 5;
       const target = j === 3 && s === 1 ? door : c;
       const zAt = (u: number) => mix(a, b, well ? (1 - cos(u * PI)) * 0.5 : u);
+      const divisions = well ? count : j === 3 ? (mobile ? 8 : 13) : j === 0 || j === 6 ? 9 : mobile ? 4 : 7;
       target.panel(
-        well ? count : j === 3 ? 10 : 5,
+        divisions,
         levels.length - 1,
         (u, v) => {
-          const z = zAt(u),
-            y = well ? R + arch * sin(PI * u) : bottom;
-          return wall(z, mix(beltline(z), y, levels[Math.round(v * (levels.length - 1))]), s);
+          const t = depth(v);
+          const z = well ? mix(mix(a, b, u), zAt(u), t * t * t) : zAt(u);
+          const y = well ? R + arch * sin(PI * u) : R;
+          return wall(z, mix(beltline(z), y, t), s);
         },
         paint,
         s < 0,
       );
       if (well) {
         const axle = (a + b) * 0.5;
-        c.panel(count, 1, (u, v) => archAt(axle, u, s, -0.262 * v), rubber, s > 0);
         c.panel(
           count,
           1,
+          (u, v) => {
+            const p = archAt(axle, u, s, 0);
+            p[0] -= 0.262 * v * s;
+            return p;
+          },
+          rubber,
+          s > 0,
+        );
+        c.panel(
+          count,
+          3,
           (u, v) =>
             wall(
-              axle - (arch + 0.025 * v) * cos(u * PI),
-              R + (arch + 0.025 * v) * sin(u * PI),
+              axle - (arch + 0.034 * v) * cos(u * PI),
+              R + (arch + 0.034 * v) * sin(u * PI),
               s,
-              0.012 - v * 0.007,
+              0.013 + 0.005 * sin(v * PI) - v * 0.009,
             ),
           l.suv ? ink : paint,
         );
@@ -93,20 +119,39 @@ export function coach(l: Layout, mobile: boolean) {
           count,
         );
         for (const k of sides)
-          c.panel(2, 1, (u, v) => wall(axle + arch * k, mix(bottom, R, u), s, -0.26 * v), ink);
+          c.panel(
+            4,
+            1,
+            (u, v) => {
+              const p = wall(axle + arch * k, mix(bottom, R, u), s);
+              p[0] -= 0.262 * v * s;
+              return p;
+            },
+            ink,
+          );
       } else {
-        target.panel(7, 1, (u, v) => wall(zAt(u), bottom, s, -0.194 * v), ink);
-        target.panel(7, 1, (u, v) => wall(zAt(u), bottom + 0.041 + v * 0.029, s, 0.006), rubber);
+        target.panel(divisions, 4, (u, v) => wall(zAt(u), mix(R, bottom, v), s), paint, s < 0);
+        target.panel(
+          divisions,
+          1,
+          (u, v) => {
+            const p = wall(zAt(u), bottom, s);
+            p[0] -= s * 0.166 * v;
+            return p;
+          },
+          ink,
+        );
+        if (j === 0 || j === 6)
+          target.panel(divisions, 1, (u, v) => wall(zAt(u), bottom + v * 0.031, s, 0.003), rubber);
       }
     }
     for (const z of [doorA, doorB]) {
-      c.line(
-        points(8, (v) => wall(z, mix(bottom, beltline(z), v), s, 0.005)),
-        0.0052,
-        ink,
-        8,
-      );
-      if (s > 0) door.panel(1, 8, (u, v) => wall(z, mix(bottom, beltline(z), v), s, -u * 0.092), seat);
+      const strip = points(4, (v) => wall(z, mix(bottom, R, v), s, 0.0015));
+      for (let j = levels.length - 2; j >= 0; j--)
+        strip.push(wall(z, mix(beltline(z), R, levels[j]), s, 0.0015));
+      c.line(strip, 0.0037, ink, strip.length - 1);
+      if (s > 0)
+        door.panel(1, 16, (u, v) => wall(z, mix(bottom, beltline(z), v), s, -0.017 - u * 0.091), seat);
     }
     const front = s > 0 ? door : c;
     front.panel(
@@ -116,16 +161,16 @@ export function coach(l: Layout, mobile: boolean) {
       seat,
     );
     front.block(
-      [s * (l.W - 0.134), l.belt - 0.206, (doorA + doorB) * 0.5],
+      [s * (l.W - 0.217), l.belt - 0.206, (doorA + doorB) * 0.5],
       [0.111, 0.083, 0.614],
       seat,
       0.024,
     );
     front.line(
       [
-        [s * (l.W - 0.168), l.belt - 0.166, 0.034],
-        [s * (l.W - 0.183), l.belt - 0.122, 0.193],
-        [s * (l.W - 0.14), l.belt - 0.119, 0.246],
+        [s * (l.W - 0.24), l.belt - 0.166, 0.034],
+        [s * (l.W - 0.248), l.belt - 0.122, 0.193],
+        [s * (l.W - 0.228), l.belt - 0.119, 0.246],
       ],
       0.013,
       steel,
@@ -151,14 +196,14 @@ export function coach(l: Layout, mobile: boolean) {
         );
     }
     // Upper moulding, curved glass and the three load-bearing pillars.
-    const breaks = [0, l.coupe ? 0.308 : l.hatch ? 0.125 : 0.21, post - 0.019, post + 0.014, 0.961, 1];
+    const breaks = [0, l.coupe ? 0.207 : l.hatch ? 0.122 : 0.18, post - 0.013, post + 0.014, 0.978, 1];
     for (let j = 0; j < 5; j++) {
       const a = breaks[j],
         b = breaks[j + 1],
         moving = s === 1 && j === 3;
       const chassis = moving ? door : c,
         skin = j % 2 === 0 ? chassis : moving ? pane : glass;
-      const n = j === 3 ? 10 : 5;
+      const n = j === 3 ? 10 : j === 1 || j === 0 ? 5 : 1;
       skin.panel(n, 5, (u, v) => canopy(s, mix(a, b, u), v), j % 2 ? window : j === 2 ? ink : paint, s > 0);
       chassis.line(
         points(n, (u) => canopy(s, mix(a, b, u), 0.021, 0.001)),
@@ -168,7 +213,7 @@ export function coach(l: Layout, mobile: boolean) {
       );
       chassis.line(
         points(n, (u) => canopy(s, mix(a, b, u), 0.025, 0.014)),
-        0.009,
+        0.007,
         trim,
         n,
       );
@@ -187,7 +232,7 @@ export function coach(l: Layout, mobile: boolean) {
             6,
           );
     }
-    c.panel(14, 3, (u, v) => canopy(s, u, 1 - 0.063 * v, 0.017), paint);
+    c.panel(18, 2, (u, v) => canopy(s, u, 1 - 0.057 * v, 0.013), paint);
     c.line(
       points(15, (u) => canopy(s, u, 1)),
       0.021,
@@ -195,19 +240,49 @@ export function coach(l: Layout, mobile: boolean) {
       15,
     );
     // The same cowl surface defines the window gasket, wipers and bonnet.
-    const z = s > 0 ? B : A,
-      t = s > 0 ? D : C;
-    const screen = (u: number, v: number, pad = 0): Vec => {
-      const a = top(z, u * baseWidth(z)),
-        b = head(t, u * windowW(t));
-      const bulge = sin(v * PI);
-      return [
-        mix(a[0], b[0], v) + u * 0.031 * bulge,
-        mix(a[1], b[1], v) + 0.007 * bulge + 0.032 * (1 - u * u) * bulge,
-        mix(z, t, v) + s * ((1 - u * u) * 0.063 * bulge + pad),
-      ];
-    };
+    const z = s > 0 ? B : A;
+    const screen = (u: number, v: number, pad = 0) => l.screen(s, u, v, pad);
     glass.panel(count, 7, (u, v) => screen(2 * u - 1, v), window, s < 0);
+    if (s < 0) {
+      const cover = screen(0, 0);
+      // The privacy shelf screens the rear wheel arches from the backlight.
+      c.panel(
+        14,
+        2,
+        (u, v) => {
+          const x = (u - 0.5) * l.baseWidth(A) * 1.98;
+          return [x, cover[1] - 0.078 - 0.054 * (2 * u - 1) ** 2, A - 0.02 + v * (l.hatch ? 0.56 : 0.35)];
+        },
+        ink,
+      );
+      c.line(
+        points(8, (u) => screen((u - 0.5) * 0.45, 0.926, 0.006)),
+        0.009,
+        ink,
+        8,
+      );
+      c.line(
+        points(8, (u) => screen((u - 0.5) * 0.39, 0.921, 0.012)),
+        0.006,
+        reflector,
+        8,
+      );
+      if (l.hatch) {
+        c.line(
+          points(8, (u) => screen(-0.027 + u * 0.687, 0.127 + 0.015 * sin(u * PI), 0.015)),
+          0.009,
+          ink,
+          8,
+        );
+        c.line(
+          [screen(0, 0.039, 0.022), screen(0.134, 0.106, 0.029), screen(0.326, 0.14, 0.024)],
+          0.014,
+          rubber,
+          3,
+        );
+        c.ball(screen(0, 0.039, 0.021), [0.034, 0.032, 0.026], ink, undefined, 8);
+      }
+    }
     for (const v of [0, 1]) {
       c.line(
         points(count, (u) => screen(2 * u - 1, v)),
@@ -225,7 +300,7 @@ export function coach(l: Layout, mobile: boolean) {
     for (const k of sides) {
       c.line(
         points(7, (v) => screen(k, v)),
-        0.032,
+        0.038,
         paint,
         7,
       );
@@ -251,71 +326,35 @@ export function coach(l: Layout, mobile: boolean) {
       }
     }
     const end = (u: number, v: number) => top(mix(z, L * s, v), u * baseWidth(mix(z, L * s, v)));
-    c.panel(count, 14, (u, v) => end(u * 2 - 1, v), s === 1 ? led : paint, s > 0);
+    c.panel(count, mobile ? 10 : 17, (u, v) => end(u * 2 - 1, v), s === 1 ? led : paint, s > 0);
     for (const k of sides) {
       c.line(
-        points(15, (u) => end(k * 0.722, u)),
+        points(15, (u) => end(k * (0.672 + 0.131 * (1 - u) ** 1.781), u)),
         0.0039,
         ink,
         15,
       );
       c.line(
-        points(13, (u) => end(k * 0.987, u)),
-        0.012,
+        points(18, (u) => end(k, u)),
+        0.006,
         paint,
-        13,
-      );
-      c.panel(
-        14,
-        2,
-        (u, v) => {
-          const Z = mix(z, L * s, u);
-          const a = top(Z, k * baseWidth(Z)),
-            b = wall(Z, beltline(Z), k);
-          return [mix(a[0], b[0], v), mix(a[1], b[1], v) + 0.006 * sin(v * PI), mix(a[2], b[2], v)];
-        },
-        paint,
+        18,
       );
     }
-    c.panel(
-      count,
-      8,
-      (u, v) => {
-        const x = (u * 2 - 1) * baseWidth(L * s);
-        const z = L * s;
-        const a = top(z, x);
-        return ends(s, x * (1 + 0.075 * (1 - v)), mix(bottom, a[1], v), sin(v * PI) * 0.024);
-      },
-      paint,
-      s < 0,
-    );
-    for (const k of sides)
-      c.panel(
-        4,
-        8,
-        (u, v) => {
-          const z = L * s,
-            x = k * baseWidth(z);
-          const a = ends(s, x * (1 + 0.075 * (1 - v)), mix(bottom, top(z, x)[1], v), sin(v * PI) * 0.024);
-          const b = wall(z, mix(bottom, beltline(z), v), k);
-          return [
-            mix(a[0], b[0], u) + k * 0.014 * sin(PI * u),
-            mix(a[1], b[1], u),
-            mix(a[2], b[2], u) + s * 0.021 * sin(PI * u),
-          ];
-        },
-        paint,
-      );
+    // The full bumper and the two return walls meet at the same samples.
+    // No bridge strip, which used to fold back behind the fender.
+    c.panel(count, levels.length - 1, (u, v) => corners(s, 2 * u - 1, v), paint, s > 0);
+    c.panel(count, 4, (u, v) => corners(s, 2 * u - 1, v, true), paint, s > 0);
     c.line(
       points(count, (u) => end(u * 2 - 1, 1)),
-      0.014,
-      paint,
+      0.006,
+      ink,
       count,
     );
   }
   c.panel(
-    14,
-    12,
+    count,
+    mobile ? 7 : 12,
     (u, v) => {
       const z = mix(C, D, v);
       return head(z, windowW(z) * (u * 2 - 1));
@@ -326,28 +365,50 @@ export function coach(l: Layout, mobile: boolean) {
   // An opening behind the swinging door exposes a deep rubber seal.
   for (const s of sides) {
     const z = s > 0 ? doorB : doorA;
-    c.panel(2, 6, (u, v) => wall(z, mix(bottom, beltline(z), v), 1, -0.169 * u), ink);
+    c.panel(2, 6, (u, v) => wall(z, mix(bottom, beltline(z), v), 1, -0.042 - 0.127 * u), ink);
   }
-  c.block([0, bottom + 0.027, 0], [l.W * 1.602, 0.076, 2 * L - 0.311], ink, 0);
+  c.block([0, bottom + 0.027, 0], [l.W * 1.315, 0.076, 2 * L - 0.734], ink, 0);
   if (id === 4) {
-    for (const s of sides)
-      c.panel(
-        7,
-        6,
-        (u, v) => {
-          const z = mix(J + arch + 0.022, doorA - 0.017, u),
-            y = mix(0.314 + 0.127 * u, beltline(z) - 0.116 - 0.035 * u, v);
-          return wall(z, y, s, 0.008);
-        },
-        ink,
-      );
-    for (const s of sides)
+    for (const s of sides) {
+      const intake = (u: number, v: number, d: number) => {
+        const near = J + arch + 0.066 + 0.026 * (1 - v);
+        const remote = doorA - 0.041 - 0.144 * (1 - v) ** 2;
+        const z = mix(near, remote, u);
+        const y = mix(0.291 + 0.142 * u, beltline(z) - 0.118 - 0.053 * u, v);
+        return wall(z, y, s, 0.009 + d);
+      };
+      c.panel(mobile ? 5 : 9, 6, (u, v) => intake(u, v, 0), mesh);
+      for (const v of [0, 1]) {
+        c.panel(11, 2, (u, k) => intake(u, v + (v - 0.5) * 0.117 * k, 0.033 * (1 - k) * (1 - u)), paint);
+        c.line(
+          points(11, (u) => intake(u, v, 0.031 * (1 - u))),
+          0.008,
+          enamel,
+          11,
+        );
+      }
+      for (let j = 1; j <= 4; j++) {
+        const f = j / 5;
+        c.panel(7, 1, (u, v) => intake(u, f + 0.028 * v, 0.003 + 0.011 * v), enamel);
+      }
+      c.panel(4, 8, (u, v) => intake(u * 0.197, v, 0.049 * (1 - u ** 2)), enamel);
       c.line(
-        points(9, (u) => wall(doorA - 0.057, 0.431 + u * 0.181, s, 0.017)),
+        points(9, (v) => intake(0, v, 0.046)),
         0.011,
-        trim,
+        paint,
         9,
       );
+      c.line(
+        points(9, (v) => intake(1, v, 0.004)),
+        0.006,
+        enamel,
+        9,
+      );
+    }
+    for (let j = 0; j < 6; j++) {
+      const Z = J - 0.481 + 0.064 * j;
+      c.panel(mobile ? 6 : 11, 1, (u, v) => top(Z + v * 0.039, (u - 0.5) * 0.972, 0.013 + 0.006 * v), enamel);
+    }
   }
   return { c, glass, door, pane };
 }

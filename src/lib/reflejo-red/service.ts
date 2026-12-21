@@ -7,6 +7,7 @@ import { vehicleCommand, releaseVehicle, fleetState } from './vehicles';
 import { setSquad, squadPacket, presence } from './squad';
 import { ensureTables } from './schema';
 import { damagePatch, intact } from './damage';
+import { houseWords } from '../../components/reflejo/network/house-words';
 import { parseRequest, RoomError } from './validation';
 
 const lifetime = 2 * 60 * 60 * 1000;
@@ -150,6 +151,19 @@ function update(input: Sync, user: Participant, pause = false): InStatement[] {
       AND seen>? AND seq=? AND frame<?)`;
     const args = [id, user.version, now, id, credential, connection, now - ROOM_GRACE_MS,
       input.command.seq - 1, input.frame];
+    if (patch.houses) {
+      // Merge against the latest committed words inside the same transaction
+      // as the district bitmap. JSON null removes a fully repaired word.
+      tasks.push({
+        sql: `UPDATE reflejo_motion SET cranes=json_patch(cranes, json_object('houses', json((
+            SELECT json_group_object(key, NULLIF(
+              (COALESCE(json_extract(cranes,'$.houses.'||key),0) & json_extract(value,'$[0]'))
+              | json_extract(value,'$[1]'), 0))
+            FROM json_each(?)
+          )))) WHERE room=? AND EXISTS(SELECT 1 FROM reflejo_rooms WHERE ${authorized})`,
+        args: [patch.houses, id, ...args],
+      });
+    }
     // Merge rain and time independently. Two people may toggle separate switches on the same tick.
     const sky = input.command.changes.find(c => c.kind === 'sky');
     if (sky) tasks.push({
@@ -255,13 +269,15 @@ function snapshot(user: Participant, knownRevision: number): InStatement[] {
   return [
     {
       sql: `SELECT revision, version, expires, bridge, author, bridge_from, bridge_started, vehicles,
-        json_extract(cranes,'$.squad') AS squad, json_remove(cranes,'$.squad','$.impacts','$.sky','$.volleys') AS cranes,
+        json_extract(cranes,'$.squad') AS squad,
+        CASE WHEN revision != ? THEN json_remove(cranes,'$.squad','$.impacts','$.sky','$.volleys','$.houses') END AS cranes,
+        CASE WHEN revision != ? THEN json_extract(cranes,'$.houses') END AS houses,
         json_extract(cranes,'$.sky') AS sky, json_extract(cranes,'$.volleys') AS volleys,
         json_extract(cranes,'$.impacts') AS impacts,
         CASE WHEN revision != ? THEN damage END AS damage,
         EXISTS(SELECT 1 FROM reflejo_seats WHERE room=? AND seen>?) AS occupied
         FROM reflejo_rooms LEFT JOIN reflejo_motion ON reflejo_motion.room=reflejo_rooms.id WHERE id=? AND expires>?`,
-      args: [knownRevision, id, now - ROOM_GRACE_MS, id, now],
+      args: [knownRevision, knownRevision, knownRevision, id, now - ROOM_GRACE_MS, id, now],
     },
     {
       sql: `SELECT seat,player,avatar,json_remove(pose,'$.actions') AS pose,frame,seq,connection,seen,paused,
@@ -318,6 +334,7 @@ function reply(input: Input, user: Participant, room: Row | undefined, seats: Ro
     squad: squadPacket(room, seats, user.now),
     ...(room.damage ? { snapshot: {
       damage: JSON.parse(String(room.damage)), bridge, ...(bridgePosition !== undefined ? { bridgePosition } : {}),
+      ...(room.houses && room.houses !== '{}' ? { houses: houseWords(JSON.parse(String(room.houses))) } : {}),
       ...(room.sky ? {sky:JSON.parse(String(room.sky))} : {}),
       ...(volleys.length ? {volleys} : {}),
       ...(room.impacts ? { impacts: JSON.parse(String(room.impacts)) } : {}),

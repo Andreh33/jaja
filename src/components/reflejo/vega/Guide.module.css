@@ -8,7 +8,7 @@
   background: #08252a80;
 }
 .switch button {
-  padding: 0 20px;
+  padding: 0 clamp(12px, 1.3cqw, 20px);
   min-height: 40px !important;
   border-radius: 30px;
 }
@@ -63,7 +63,6 @@
   text-align: center;
   padding: 5px 0;
   white-space: nowrap;
-  min-width: 32px;
 }
 .zooms {
   display: flex;
@@ -96,8 +95,7 @@
 }
 .center {
   position: absolute;
-  top: 50%;
-  left: 50%;
+
   transform: translate(-50%, -100%);
   pointer-events: none;
   display: grid;
@@ -155,7 +153,7 @@
 .bar {
   display: flex;
   justify-content: space-between;
-  padding: 1px 20px;
+  padding: 4px 20px;
 }
 .bar button {
   font-size: 13px;
@@ -214,18 +212,18 @@
   font-size: 14px;
   color: #daece8;
 }
-.head div {
+.head > div:last-child {
   display: flex;
   gap: 15px;
   align-items: center;
   margin-top: 12px;
 }
-.head div button:first-child {
+.head > div:last-child button:first-child {
   min-width: 126px;
   padding: 0 16px;
   min-height: 45px;
 }
-.head div button + button {
+.head > div:last-child button + button {
   font-size: 13px;
   gap: 4px;
 }
@@ -258,7 +256,7 @@
   .head {
     padding: 3px 0;
   }
-  .head div {
+  .head > div:last-child {
     gap: 7px;
     margin-top: 3px;
   }
@@ -269,17 +267,17 @@
   .head p {
     font-size: 11px;
   }
-  .head div button + button {
+  .head > div:last-child button + button {
     font-size: 12px;
   }
-  .head div button:first-child {
+  .head > div:last-child button:first-child {
     min-width: 104px;
     min-height: 38px;
     font-size: 13px;
     padding: 0 11px;
   }
   .bar {
-    padding: 0 12px;
+    padding: 4px 12px;
   }
   .bar button,
   .results button {
@@ -317,13 +315,13 @@
   .head {
     padding: 4px 0;
   }
-  .head div {
+  .head > div:last-child {
     margin-top: 5px;
   }
 }
 
 .survey canvas {
-  cursor: crosshair;
+  cursor: grab;
 }
 .compass,
 .measure {
@@ -358,19 +356,13 @@
 .results button[data-brand='true'] {
   grid-template-columns: 48px 1fr auto;
 }
-.results button .logo {
+.results button > span:first-child[aria-hidden] {
   width: 46px;
   height: 29px;
-  background-repeat: no-repeat;
-  background-position: center;
-  background-size: contain;
-  border-radius: 5px;
-  border: 3px solid transparent;
-  background-origin: padding-box;
 }
 @container glass (max-width:740px) {
   .bar {
-    padding: 0 6px;
+    padding: 4px 6px;
   }
   .bar button,
   .bar button.shopToggle {
@@ -403,5 +395,261 @@
   }
   .head:has(a.panorama) p {
     margin-block: 0;
+  }
+}
+
+.survey {
+  touch-action: none;
+  user-select: none;
+}
+.survey canvas:active {
+  cursor: grabbing;
+}
+.survey canvas:focus-visible {
+  outline: 2px solid var(--aqua);
+  outline-offset: -3px;
+  border-radius: 17px;
+}
+.survey .town {
+  position: absolute;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  transform: translate(-50%, -50%);
+  color: var(--paper);
+  border-radius: 50%;
+  min-height: 32px;
+}
+.survey .town:after {
+  content: '';
+  width: 10px;
+  height: 10px;
+  background: #10292e;
+  border: 3px solid var(--sun);
+  box-shadow: 0 0 0 5px #0719207d;
+  border-radius: 50%;
+}
+.survey button.town:active,
+.survey button.pin:active {
+  transform: translate(-50%, -50%);
+}
+.survey .town span {
+  display: flex;
+  position: absolute;
+  bottom: calc(50% + 15px);
+  transform: translateX(calc(-50% + 16px));
+  border: 1px solid #fff4;
+  padding: 9px 13px;
+  background: #09232a;
+  font-weight: 635;
+  gap: 8px;
+  align-items: center;
+  white-space: nowrap;
+  font-size: clamp(14px, 1.35cqw, 21px);
+  border-radius: 13px;
+  box-shadow: 0 4px 14px #08151b55;
+  transition:
+    background 0.22s,
+    color 0.22s;
+}
+.survey .town[data-zone='puebla'] span {
+  top: calc(50% + 17px);
+  bottom: auto;
+}
+.survey .town span svg {
+  width: 15px;
+  height: 15px;
+  color: var(--sun);
+}
+.survey .town:is(:hover, :focus-visible) span {
+  color: var(--ink);
+  background: var(--sun);
+}
+.survey .town:is(:hover, :focus-visible) span svg {
+  color: inherit;
+}
+.survey .town[data-zone='district'] span {
+  border-color: #9ae6d2;
+}
+.survey .town[data-zone='district']:after {
+  border-color: #9ae6d2;
+}
+.survey[data-wide='true'] .me {
+  box-shadow:
+    0 0 0 4px #198fff40,
+    0 0 0 9px #198fff23;
+}
+.survey .pin {
+  font-size: 12px;
+}
+.results button small {
+  display: block;
+  color: #aac6c9;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+}
+.results button.more {
+  display: flex;
+  justify-content: center;
+  color: var(--aqua);
+}
+.head > div:first-of-type > span:first-child {
+  width: 58px;
+  height: 38px;
+}
+.index {
+  min-width: 0;
+}
+.bar button {
+  gap: 7px;
+}
+.switch button {
+  white-space: nowrap;
+  display: block;
+}
+@container glass (max-width:970px) {
+  .switch button {
+    padding: 0 11px;
+    font-size: 13px;
+  }
+}
+@container glass (max-width:800px) {
+  .title {
+    display: none;
+  }
+  .switch button {
+    padding: 0 10px;
+    font-size: 12px;
+  }
+}
+@container glass (max-width:635px) {
+  .switch button span {
+    display: none;
+  }
+  .switch button {
+    padding: 0 clamp(4px, 1.35cqw, 9px);
+    font-size: 11px;
+  }
+}
+@container glass (max-height:540px) {
+  .index .head > div:first-of-type > span:first-child {
+    width: 46px;
+    height: 28px;
+  }
+  .index .head > div:last-child button:first-child {
+    min-width: 91px;
+  }
+  .index .head > div:last-child button {
+    min-height: 37px;
+    font-size: 13px;
+  }
+  .index .head > div:last-child button + button {
+    font-size: 12px;
+  }
+  .index .head h3 {
+    font-size: 20px;
+    margin-block: 0;
+  }
+  .index .head p {
+    font-size: 12px;
+  }
+  .survey .town span {
+    padding: 7px 10px;
+    border-radius: 10px;
+    font-size: 13px;
+    gap: 4px;
+  }
+  .measure {
+    font-size: 10px;
+    left: 15px;
+    bottom: 15px;
+  }
+  .bar button {
+    font-size: 12px;
+  }
+  .bar button svg {
+    width: 16px;
+  }
+}
+@container glass (max-width:818px) {
+  .bar button span {
+    display: none;
+  }
+  .bar button {
+    min-width: 40px;
+  }
+}
+@container glass (max-width:688px) {
+  .survey .town span {
+    font-size: 11px;
+    padding: 7px 9px;
+    gap: 0;
+  }
+  .survey .town span svg {
+    display: none;
+  }
+  .bar button {
+    gap: 5px;
+  }
+  .bar button.shopToggle {
+    padding: 3px 8px;
+  }
+  .compass {
+    font-size: 11px;
+    top: 8px;
+    right: 9px;
+    padding: 6px 8px;
+  }
+  .zooms {
+    right: 7px;
+    bottom: 7px;
+  }
+  .survey .zooms button {
+    min-width: 35px;
+    width: 35px;
+    min-height: 36px;
+  }
+  .index .head > div:last-child button:first-child {
+    padding: 0 9px;
+    min-width: 82px;
+  }
+}
+
+@container glass (max-width:825px) {
+  .switch button {
+    display: inline-block;
+  }
+}
+@container glass (max-width:688px) {
+  .survey .town[data-zone='puebla'] span {
+    transform: translateX(calc(-50% + 10px));
+  }
+}
+.survey .town span {
+  line-height: 1.04;
+}
+.survey .friend {
+  background: #10292e;
+  color: white;
+  border-width: 2px;
+}
+
+.bridge {
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  pointer-events: none;
+  padding: 6px 10px;
+  background: #122f32e0;
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: 550;
+}
+@container glass (max-height:540px) {
+  .bridge {
+    font-size: 10px;
+    left: 8px;
+    top: 7px;
+    padding: 4px 8px;
   }
 }

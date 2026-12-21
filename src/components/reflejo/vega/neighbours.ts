@@ -3,17 +3,28 @@ import { bodyAt, type Ground } from '../ground';
 import { wardrobe } from '../paseantes/wardrobe';
 import { motion } from '../paseantes/motion';
 import { contact } from '../paseantes/contact';
+import { traffic } from '../paseantes/traffic';
 import type { Person, Detail } from '../paseantes/rig';
+import { valleyReady } from './data';
+import { avoidCars, stroll, walksNear, type Stroll } from './promenade';
+import { shoppingBags } from './shopping-bags';
+import { plazaBarbano } from './barbano';
 
 type Plan = [count: number, speed: number, points: number[]];
 const { sin, cos, hypot, PI, min, max, atan2 } = Math;
 // Meter offsets from the origin of the compiled valley (703200, 4308633).
-// First Montijo's bandstand, Puebla's fountain, then Campo de la Iglesia.
+// Montijo's bandstand, Puebla's fountain, Campo de la Iglesia and Barbaño.
 const locations = [
   [3469.19, -675.32],
   [2722.25, 876.75],
   [3390, -847],
+  plazaBarbano.at,
 ];
+
+function alongIsland(x: number, z: number) {
+  const c = cos(.343), s = sin(.343);
+  return [x * c - z * s, z * c + x * s];
+}
 
 // Walks are in plaza coordinates. Positive counts describe loops, negative
 // counts stagger return trips and a zero is a conversation at two fixed marks.
@@ -117,6 +128,10 @@ const walks: Plan[][] = [
     [0, 0, [-10.9, 35.18, -9.6, 34.79]],
     [0, 0, [4.31, 15.11, 5.14, 14.25]],
   ],
+  [
+    [0, 0, [...alongIsland(-4.3, -.92), ...alongIsland(-5.42, -1.12)]],
+    [0, 0, [...alongIsland(4.04, 1.17), ...alongIsland(5.31, .76)]],
+  ],
 ];
 
 function sample(town: number, plan: Plan) {
@@ -186,6 +201,7 @@ function sample(town: number, plan: Plan) {
 // Pavement is a visual overlay in this part of the world. Sample the walking
 // surface at each ankle, including the two different slopes of the kerbs.
 function localFloor(x: number, z: number) {
+  if (z > 2500) return .113;
   const town = z > 0 ? 1 : z < -764 ? 2 : 0;
   const a = x - locations[town][0],
     b = z - locations[town][1];
@@ -231,10 +247,25 @@ export function neighbours(scene: T.Scene, ground: Ground, mobile: boolean) {
         roles.push({ town, slot, route, allowance: route.count > 0 ? 0.74 : route.count < 0 ? 0.31 : 0.21 });
       }
     }
-  // The main city uses terrain IK. These three plazas are static, so the same
-  // gait can take a constant-time height sampler for feet and contact shadows.
+  // Street slots share the same skin, pose texture and three draw calls as the
+  // main plazas. Do not allocate a character per street in the cadastral map.
+  const streetStart = cast.length, capacity = mobile ? 11 : 18;
+  const routes = new Map<number, Stroll>();
+  const cars = traffic(ground);
+  const bags = shoppingBags(root, capacity);
+  let centerX = Infinity, centerZ = Infinity;
+  for (let i = 0; i < capacity; i++) {
+    const id = cast.length;
+    cast.push({
+      id, body: bodyAt(), scale: .994 + .081 * sin(id * 2.849),
+      yaw: 0, speed: 0, distance: 0, talk: 0, look: 0, stunned: false,
+    });
+  }
+  // Street slots are on continuous paving and the four main plazas have a
+  // local height sampler for each ankle and its contact shadow.
   const paving: Ground = Object.create(ground);
-  paving.footHeight = localFloor;
+  let streetHeight: number | undefined;
+  paving.footHeight = (x, z) => streetHeight ?? localFloor(x, z);
   // Ray queries use Ground's own sequence counter, shared by every collider.
   // Binding keeps the shadow ray from stamping a second copy of that counter.
   paving.ray = ground.ray.bind(ground);
@@ -251,32 +282,63 @@ export function neighbours(scene: T.Scene, ground: Ground, mobile: boolean) {
   const far = mobile ? 57 : 86;
   const seen = new Float64Array(cast.length);
   const lateral = new Float32Array(cast.length);
+  const waited = new Float64Array(cast.length);
   const levels = new Int8Array(cast.length).fill(-1);
+  function populate() {
+    const data = valleyReady();
+    if (!data || !ground.extension || hypot(viewer.x - centerX, viewer.z - centerZ) < 11) return;
+    centerX = viewer.x;
+    centerZ = viewer.z;
+    const chosen = walksNear(data, ground, viewer, far).slice(0, capacity);
+    const keep = new Set(chosen.map(p => p.key));
+    for (const [id, route] of routes) {
+      if (keep.delete(route.key)) continue;
+      routes.delete(id);
+      clothing.show(id, -1);
+      levels[id] = -1;
+      seen[id] = lateral[id] = waited[id] = 0;
+    }
+    let slot = streetStart;
+    for (const path of chosen) {
+      if (!keep.delete(path.key)) continue;
+      while (routes.has(slot)) slot++;
+      routes.set(slot++, path);
+    }
+  }
   let last = 0,
     disposed = false;
   function update(epochMs: number, camera: T.Camera) {
     if (disposed || !Number.isFinite(epochMs)) return;
     camera.updateMatrixWorld();
     viewer.setFromMatrixPosition(camera.matrixWorld);
-    root.visible = locations.some(
-      ([x, z]) => Math.abs(viewer.x - x) < far + 63 && Math.abs(viewer.z - z) < far + 72,
-    );
+    root.visible = viewer.x > 350 && viewer.y >= -.72 && !!ground.extension;
     if (!root.visible) return;
+    populate();
     view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     frustum.setFromProjectionMatrix(view);
     const dt = min(0.12, max(0.001, (epochMs - last) * 0.001));
     const seconds = epochMs * 0.001;
     last = epochMs;
-    shadow.begin(dt, seconds);
+    cars.sample(dt);
+    // Float32 shadow cache times need a small local epoch, not Unix time.
+    shadow.begin(dt, seconds % 4096);
+    bags.begin();
     for (const person of cast) {
       const { id, body } = person;
-      const { town: where, slot, route, allowance } = roles[id];
-      const [cx, cz] = locations[where];
-      if (Math.abs(viewer.x - cx) > far + 63 || Math.abs(viewer.z - cz) > far + 72) {
-        clothing.show(id, -1);
-        continue;
+      const path = routes.get(id), px = body.x, pz = body.z;
+      const role = roles[id];
+      if (path) {
+        stroll(path, seconds - waited[id], person);
+      } else {
+        if (!role) continue;
+        const [cx, cz] = locations[role.town];
+        if (Math.abs(viewer.x - cx) > far + 63 || Math.abs(viewer.z - cz) > far + 72) {
+          clothing.show(id, -1);
+          continue;
+        }
+        role.route.at(seconds - waited[id], person, role.slot);
+        body.y = localFloor(body.x, body.z);
       }
-      route.at(seconds, person, slot);
       const dx = body.x - viewer.x,
         dz = body.z - viewer.z;
       const d = hypot(dx, dz);
@@ -288,18 +350,47 @@ export function neighbours(scene: T.Scene, ground: Ground, mobile: boolean) {
       const near = d < 2.8 && viewer.y < 2.51;
       const away = near
         ? (Math.abs(side) < 0.16 ? (lateral[id] < 0 ? -1 : 1) : Math.sign(side)) *
-          max(0, min(allowance, 0.85 - Math.abs(side))) *
+          max(0, min(path ? .54 : role.allowance, 0.85 - Math.abs(side))) *
           (1 - T.MathUtils.smoothstep(d, 0.66, 2.38))
         : 0;
-      lateral[id] += (away - lateral[id]) * (1 - Math.exp(-dt * 9.3));
-      body.x += cos(person.yaw) * lateral[id];
-      body.z -= sin(person.yaw) * lateral[id];
-      body.y = localFloor(body.x, body.z);
-      if (near) person.look += Math.sign(side) * 0.26;
+      const dodge = avoidCars(body, cars.cars, person.yaw, person.speed);
+      lateral[id] += ((dodge || away) - lateral[id]) * (1 - Math.exp(-dt * (dodge ? 13 : 9.3)));
+      const x = body.x, z = body.z;
+      const recent = seen[id] > 0 && epochMs - seen[id] < 220 && epochMs >= seen[id];
+      if (Math.abs(lateral[id]) > .001) {
+        // Sweep from the last valid position. A thin fence cannot be jumped
+        // by a full-width sidestep on a slow frame.
+        const tx = x + cos(person.yaw) * lateral[id], tz = z - sin(person.yaw) * lateral[id];
+        const x0 = recent ? px : x, z0 = recent ? pz : z;
+        const steps = max(1, Math.ceil(hypot(tx - x0, tz - z0) / .23));
+        for (let k = 1; k <= steps; k++) {
+          body.x = x0 + (tx - x0) * k / steps;
+          body.z = z0 + (tz - z0) * k / steps;
+          if (ground.safe(body)) continue;
+          body.x = x;
+          body.z = z;
+          break;
+        }
+      }
+      // When both sides of a narrow pavement are blocked, wait for the car.
+      // Holding the walk clock here avoids a jump through the other side.
+      if (recent && !ground.safe(body)) {
+        body.x = px;
+        body.z = pz;
+        person.speed = 0;
+        waited[id] += dt;
+      }
+      if (near) {
+        const forward = dx * sin(person.yaw) + dz * cos(person.yaw);
+        if (forward > -.4) {
+          person.look += T.MathUtils.clamp(atan2(side, forward), -.82, .82);
+          if (path && id % 4 === 1) person.talk = .31 * (1 + sin(seconds * 3.7));
+        }
+      } else if (dodge) person.look -= Math.sign(dodge) * .54;
       sphere.center.set(body.x, body.y + 0.96, body.z);
       if (
         (near && hypot(body.x - viewer.x, body.z - viewer.z) < 0.24) ||
-        !frustum.intersectsSphere(sphere)
+        !frustum.intersectsSphere(sphere) || !ground.safe(body)
       ) {
         clothing.show(id, -1);
         continue;
@@ -309,6 +400,7 @@ export function neighbours(scene: T.Scene, ground: Ground, mobile: boolean) {
       const level: Detail = d < close ? 0 : d < mid ? 1 : 2;
       const age = (epochMs - seen[id]) * 0.001;
       const figure = figures[id];
+      streetHeight = path?.y;
       if (age > 0.38 || age < 0) figure.reset();
       if (level !== levels[id] || level < 2 || age > 0.055 || age < 0) {
         figure.update(age > 0.38 || age <= 0 ? dt : age, seconds, level);
@@ -317,9 +409,11 @@ export function neighbours(scene: T.Scene, ground: Ground, mobile: boolean) {
         clothing.pose(person, figure.rig, seconds);
       }
       clothing.show(id, level);
+      if (path?.bag && d < 36) bags.draw(person, figure.rig, seconds);
       shadow.draw(person, figure.rig, d);
     }
     shadow.end();
+    bags.end();
     clothing.update(0, 0);
   }
   function dispose() {
@@ -327,6 +421,7 @@ export function neighbours(scene: T.Scene, ground: Ground, mobile: boolean) {
     disposed = true;
     root.removeFromParent();
     clothing.dispose();
+    bags.dispose();
     shadow.dispose();
   }
   return { update, dispose };

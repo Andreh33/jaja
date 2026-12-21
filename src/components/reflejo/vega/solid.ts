@@ -1,5 +1,7 @@
-import {rotondas} from './glorietas';
-import {marketPlot} from './data';
+import { plazaBarbano } from './barbano';
+import { breakable, type Plan, type Failure } from './fracture';
+import { rotondas } from './glorietas';
+import { marketPlot } from './data';
 import { insideHall, civicLevel } from './council';
 import type { Part } from '../city';
 import type { Ground } from '../ground';
@@ -17,31 +19,55 @@ const wall = (x: number, z: number, w: number, d: number, h: number, ry: number)
 });
 export function foundations(data: Valley, ground: Ground) {
   const masonry: Part[] = [wall(286, 80.8, 129, 0.22, 1.14, 0), wall(286, 93.2, 129, 0.22, 1.14, 0)];
-  for (const plaza of [...data.plazas,marketPlot]) {
+  for (const plaza of [...data.plazas, marketPlot, plazaBarbano]) {
     for (const [x, z, r, h] of plaza.solids)
       masonry.push({ ...wall(x, z, r * 2, r * 2, h, 0), shape: 'cylinder' });
     for (const rect of plaza.walls) masonry.push(wall(...rect));
   }
-  for (const [x,z,r,h] of rotondas) masonry.push({...wall(x,z,2*r,2*r,h,0),shape:'cylinder'});
+  for (const [x, z, r, h] of rotondas)
+    masonry.push({ ...wall(x, z, 2 * r, 2 * r, h, 0), shape: 'cylinder' });
   const clear = ground.fixtures(masonry);
   const loaded = new Map<number, () => void>();
   type Box = { minX: number; maxX: number; minZ: number; maxZ: number; row: Shell };
   const buckets = new Map<number, Box[]>();
-  function covering(x: number, z: number) {
+  type Wound = { plan: Plan; state: Failure };
+  const ruined = new Map<number, Wound>();
+  const rebuild = new Map<number, () => void>();
+  function nearby(x: number, z: number, r: number) {
+    const rows = new Set<Shell>();
+    for (let i = field(x - r); i <= field(x + r); i++)
+      for (let j = field(z - r); j <= field(z + r); j++) {
+        const found = buckets.get(sector(i, j));
+        if (found)
+          for (const e of found)
+            if (
+              e.maxX >= x - r &&
+              e.minX <= x + r &&
+              e.minZ <= z + r &&
+              e.maxZ >= z - r &&
+              breakable(e.row)
+            )
+              rows.add(e.row);
+      }
+    return rows;
+  }
+  function covering(x: number, z: number, solid = false) {
     const found = buckets.get(sector(field(x), field(z)));
     if (!found) return 0;
     let h = 0;
     for (const entry of found) {
       if (x < entry.minX || x > entry.maxX || z < entry.minZ || z > entry.maxZ) continue;
+      const wound = ruined.get(entry.row[4]);
+      if (wound && (solid || wound.state.roof)) continue;
       if (inside(entry.row, x, z)) h = Math.max(h, entry.row[0] * 0.01);
     }
     return h;
   }
   function add(id: number, shells: Shell[]) {
-    const pieces: Part[] = [],
-      cleanup: (() => void)[] = [];
+    const cleanup: (() => void)[] = [];
     for (const row of shells) {
       if (row[1] === 5) continue;
+      const pieces: Part[] = [];
       let minX = Infinity,
         maxX = -Infinity,
         minZ = Infinity,
@@ -88,6 +114,22 @@ export function foundations(data: Valley, ground: Ground) {
           });
         pieces.push(wall(f.x + c * 5.2 + s * 1.05, f.z - s * 5.2 + c * 1.05, 5.84, 2, 1.81, f.yaw));
       }
+      const editable = breakable(row);
+      if (editable) for (const p of pieces) p.group = 'vega-casa';
+      let removeParts: (() => void) | undefined;
+      const refresh = () => {
+        removeParts?.();
+        const wound = ruined.get(row[4]);
+        removeParts = ground.fixtures(
+          wound ? wound.plan.cells.filter((c) => !wound.state.gone.has(c.key)) : pieces,
+        );
+      };
+      refresh();
+      if (editable) rebuild.set(row[4], refresh);
+      cleanup.push(() => {
+        rebuild.delete(row[4]);
+        removeParts?.();
+      });
       const box = { minX, maxX, minZ, maxZ, row };
       for (let i = field(minX); i <= field(maxX); i++)
         for (let j = field(minZ); j <= field(maxZ); j++) {
@@ -101,9 +143,7 @@ export function foundations(data: Valley, ground: Ground) {
           });
         }
     }
-    const release = ground.fixtures(pieces);
     loaded.set(id, () => {
-      release();
       for (const drop of cleanup) drop();
     });
   }
@@ -134,7 +174,36 @@ export function foundations(data: Valley, ground: Ground) {
   ground.extension = {
     blocked(x, z, y) {
       if (insideHall(x, z, y)) return false;
-      return covering(x, z) > y + 0.006;
+      return covering(x, z, true) > y + 0.006;
+    },
+    roofRay(from, dir, limit) {
+      if (from.y < -0.5 || (dir.y < 0 && from.y < 1.6)) return limit;
+      const max = Math.min(limit, Math.abs((dir.y > 0 ? 75 - from.y : from.y) / dir.y));
+      const x = from.x + dir.x * max,
+        z = from.z + dir.z * max;
+      let nearest = limit;
+      for (let i = field(Math.min(x, from.x)); i <= field(Math.max(x, from.x)); i++)
+        for (let j = field(Math.min(z, from.z)); j <= field(Math.max(z, from.z)); j++) {
+          const entries = buckets.get(sector(i, j));
+          if (!entries) continue;
+          for (const e of entries) {
+            const t = (e.row[0] * 0.01 - from.y) / dir.y;
+            if (t < 0.001 || t >= nearest) continue;
+            const px = from.x + t * dir.x,
+              pz = from.z + t * dir.z;
+            if (
+              px < e.minX ||
+              px > e.maxX ||
+              pz < e.minZ ||
+              pz > e.maxZ ||
+              !breakable(e.row) ||
+              ruined.get(e.row[4])?.state.roof
+            )
+              continue;
+            if (inside(e.row, px, pz)) nearest = t;
+          }
+        }
+      return nearest;
     },
     roof(x, z, y) {
       if (insideHall(x, z, y)) return civicLevel;
@@ -144,6 +213,12 @@ export function foundations(data: Valley, ground: Ground) {
     },
   };
   return {
+    nearby,
+    change(id: number, wound?: Wound) {
+      if (wound) ruined.set(id, wound);
+      else ruined.delete(id);
+      rebuild.get(id)?.();
+    },
     focus,
     dispose() {
       ground.extension = undefined;
@@ -151,6 +226,8 @@ export function foundations(data: Valley, ground: Ground) {
       for (const drop of loaded.values()) drop();
       loaded.clear();
       buckets.clear();
+      ruined.clear();
+      rebuild.clear();
     },
   };
 }

@@ -15,6 +15,7 @@ import { Support } from './structure';
 import { shards } from './shards';
 
 type Toolset={
+ valley?:Pick<ReturnType<typeof import('./vega').extension>,'listen'|'impact'|'mend'>;
  crowd?:Pick<ReturnType<typeof import('./paseantes').paseantes>,'impact'|'trace'>;
  scene:T.Scene; ground:Ground; blocks:ReturnType<typeof structures>; sound:ReturnType<typeof instrument>;
  sparks:ReturnType<typeof effects>; body:Body;
@@ -27,7 +28,7 @@ const center=new T.Vector3(),a=new T.Vector3(),b=new T.Vector3();
 const mat=new T.Matrix4(),q=new T.Quaternion(),scale=new T.Vector3();
 const origin=new T.Vector3(),spin=new T.Quaternion(),turn=new T.Euler();
 
-export function workshop({scene,ground,blocks,sound,sparks,body,crowd,commit,record,notify}:Toolset){
+export function workshop({scene,ground,blocks,sound,sparks,body,crowd,valley,commit,record,notify}:Toolset){
  const support=new Support(ground);
  const reliefHistory:{point:T.Vector3;ids:number[]}[]=[];
  const falls=new Map<number,Descent>();
@@ -73,6 +74,19 @@ export function workshop({scene,ground,blocks,sound,sparks,body,crowd,commit,rec
   }
  }
  const fragments=shards(scene,ground,p=>sparks.burst(p,'#85eff9','splash',.4),blocks.atlasSet,{wet:blocks.wet,sunset:blocks.sunset,beacon:blocks.beacon.uniforms});
+ valley?.listen((at,strength,roof,panels)=>{
+  if(Math.hypot(body.x-at.x,body.z-at.z)>94||body.y<-.6)return;
+  if(roof){
+   cloud.emit(at,strength,'#c7ae93',true);
+   for(const side of [-1,1])cloud.emit(a.copy(at).addScaledVector(b.set(1,0,.49),side*2.7),1.87,'#b59f87',true);
+   if(clock-rumble>.21){sound.emit('collapse',at,1.08,.88);sound.emit('impact',at,.54,.67,.099);rumble=clock}
+  }else{
+   cloud.emit(at,strength,'#d7c2a5',false);
+   if(clock-crack>.074){sound.breakAt('brick',at,Math.min(1,strength*.5),panels.length);crack=clock}
+   for(const panel of panels)fragments.launch(pieceAt(panel,panel.key),at,.67,true);
+   sparks.burst(at,'#d5a176','break',.63);
+  }
+ });
  const rising=new Map<number,Rising>();
  const ballast:{part:Piece;velocity:T.Vector3;pos:T.Vector3;age:number;local:boolean}[]=[];
  let clock=0,flight:Flying|null=null;
@@ -119,6 +133,8 @@ export function workshop({scene,ground,blocks,sound,sparks,body,crowd,commit,rec
  }
  function fire(point:T.Vector3,r:number,power:number,hit?:Piece,direction?:T.Vector3,onTable=false,military=false,source?:Strike['kind'],collision=false){
   const bumped=military?0:crowd?.impact(point,r+.58,power,direction)??0;
+  const holes=point.x>350&&point.y>=-.4?valley?.impact(point,r,power,collision)??[]:[];
+  if(holes.length)commit({kind:'break',ids:holes.map(String)});
   const affected=ground.cluster(point,r,false,hit);
   // A bumper strike cracks the masonry ahead of the driver, without
   // deleting the car that struck it, the road deck, or an adjacent car.
@@ -131,9 +147,9 @@ export function workshop({scene,ground,blocks,sound,sparks,body,crowd,commit,rec
   let scar=false;
   if(source){
    scar=groundStrike(point,source,power);
-   if(scar||target)announce(point,power,source);
+   if(scar||target||holes.length)announce(point,power,source);
   }
-  if(!target){if(scar)return 0;if(!bumped)sound.hit('swoop');sparks.burst(point,'#f9d182','wave',.52);return 0}
+  if(!target){if(holes.length)return holes.length;if(scar)return 0;if(!bumped)sound.hit('swoop');sparks.burst(point,'#f9d182','wave',.52);return 0}
   const out=apply(ids,true,point,power,true,true);
   if(out.length>=2||target.part.surface==='brick'||target.part.surface==='lime'||target.part.surface==='stone'){
    cloud.emit(point,Math.min(2.4,.16+Math.sqrt(out.length)*.19+power*.57),target.part.color,false);
@@ -152,7 +168,7 @@ export function workshop({scene,ground,blocks,sound,sparks,body,crowd,commit,rec
   sound.breakAt(target.part.surface,point,power,out.length);
   sparks.burst(point,target.part.color,'break',power);
   pulse.position.copy(point);ring=.38;
-  return out.length;
+  return out.length+holes.length;
  }
  function destroy(from:T.Vector3,direction:T.Vector3,charge:number){
   if(flight?.held){
@@ -180,6 +196,7 @@ export function workshop({scene,ground,blocks,sound,sparks,body,crowd,commit,rec
    release();
    repair([o.id],o.box.getCenter(center));return;
   }
+  if(valley&&from.x>350&&mendHouse(from,direction))return;
   if(direction.y<-.005){
    const obstacle=ground.ray(from,direction,68);
    const floor=ground.floor(from.x,from.z,from.y);
@@ -219,6 +236,14 @@ export function workshop({scene,ground,blocks,sound,sparks,body,crowd,commit,rec
    hit.item.box.clampPoint(player,hit.point);
   }
   repair(ground.cluster(hit.point,4.55,true,hit.item),hit.point);
+ }
+ function mendHouse(from:T.Vector3,dir:T.Vector3,reach=68,radius?:number){
+  const ids=valley?.mend(from,dir,reach,radius);
+  if(!ids?.length)return false;
+  commit({kind:'repair',ids:ids.map(String)});
+  if(!ground.safe(body))ground.reconcile(body);
+  sound.hit('restore');sparks.burst(from.clone().addScaledVector(dir,2.4),'#94ffe9','repair',.71);notify('Casa reconstruida');
+  return true;
  }
  function repair(ids:number[],point:T.Vector3){
   const out=apply(support.connected(ids),false,point,0);
@@ -311,6 +336,7 @@ export function workshop({scene,ground,blocks,sound,sparks,body,crowd,commit,rec
  return {
   destroy,restore,carry,detach,hurl,
   build(point:T.Vector3,radius:number){
+   if(point.x>350&&mendHouse(point,a.set(0,1,0),radius,radius))return;
    const ids=ground.cluster(point,radius,true);
    if(ids.length)repair(ids,point);else notify('Esta zona ya está en pie');
   },

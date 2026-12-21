@@ -128,8 +128,8 @@ export class Ground {
  readonly pieces:Piece[]=[];
  readonly broken=new Set<number>();
  readonly groups=new Map<string,Piece[]>();
- // Streamed streets never consume a destructible room ID or enter the light atlas.
- extension?:{roof(x:number,z:number,y:number):number;blocked(x:number,z:number,y:number):boolean};
+ // Streamed colliders use separate damage IDs and stay out of the district light atlas.
+ extension?:{roof(x:number,z:number,y:number):number;blocked(x:number,z:number,y:number):boolean;roofRay?(from:Vector3,dir:Vector3,limit:number):number};
  limits(x:number,z:number){
   if(!this.extension||x<202)return bounds;
   if(x>=350&&Math.abs(z-87)>7)return outer;
@@ -396,6 +396,10 @@ export class Ground {
    const d=p.applyMatrix4(o.matrix).distanceTo(origin);
    if(d<length){length=d; item=o}
   }
+  if(mode!=='repair'&&mode!=='grab'&&!table&&origin.x>350&&Math.abs(dir.y)>.0001&&this.extension?.roofRay){
+   const roof=this.extension.roofRay(origin,dir,length);
+   if(roof<length){length=roof;item=undefined}
+  }
   if(mode==='camera'&&Math.abs(origin.z-canal.center)<limit+9&&Math.abs(origin.x)<limit+3){
    // Sample at short intervals to stop an orbit before it crosses a moving board.
    for(let d=.05;d<length;d+=.05){
@@ -404,7 +408,7 @@ export class Ground {
     if((y!==null&&Math.abs(y-sample.y)<.17)||railing(sample,this.opening,.068,.068)){length=d;break}
    }
   }
-  return {length,item,terrain:mountain===length,point:trace.at(length,new Vector3())};
+  return {length,item,terrain:mountain===length||(!item&&length<limit&&origin.x>350),point:trace.at(length,new Vector3())};
  }
  // Collect whole fasteners with the panel they are attached to. A repair reverses that exact unit.
  cluster(at:Vector3,r:number,dead:boolean,center?:Piece){
@@ -451,9 +455,13 @@ export class Ground {
   this.climbing.delete(body);
   const x=place?.x??body.x,z=place?.z??body.z,y=place?(place.y??0):body.y;
   const bounds=this.limits(x,z);
-  for(let i=0;i<180;i++){
-   const px=clamp(x+Math.cos(i*2.4)*Math.sqrt(i)*.56,bounds.west+radius,bounds.east-radius);
-   const pz=clamp(z+Math.sin(i*2.4)*Math.sqrt(i)*.56,bounds.north+radius,bounds.south-radius);
+  // A peer may repair an entire warehouse while we are still inside.
+  // Search wider rings on the same street before falling back to spawn.
+  const town=x>350&&y>=0&&!!this.extension;
+  for(let i=0;i<(town?532:180);i++){
+   const distance=i<180?Math.sqrt(i)*.56:7.5+(i-180)*.12;
+   const px=clamp(x+Math.cos(i*2.4)*distance,bounds.west+radius,bounds.east-radius);
+   const pz=clamp(z+Math.sin(i*2.4)*distance,bounds.north+radius,bounds.south-radius);
    const trial=bodyAt(px,pz,this.floor(px,pz,y));
    for(const t of this.local(px,pz,radius)){
     if(!solid(t)||!planarContact(trial,t,radius))continue;

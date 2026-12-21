@@ -11,6 +11,10 @@ import {
   bright,
   tail,
   chrome,
+  mesh,
+  reflector,
+  enamel,
+  projector,
   rubber,
   pearl,
   carbon,
@@ -26,7 +30,7 @@ import {
 // in a flat plane. Pad is the distance from the local bumper return.
 export function fascia(c: Casting, l: Layout, style: Tuning, mobile: boolean) {
   const { id, bottom, L, W, ends, beltline } = l;
-  const curved = (s: number, x: number, y: number, d: number) => ends(s, x, y, 0.027 + d);
+  const curved = (s: number, x: number, y: number, d: number) => ends(s, x, y, 0.009 + d);
   const front = (x: number, y: number, d = 0) => curved(1, x, y, d);
   const back = (x: number, y: number, d = 0) => curved(-1, x, y, d);
   const patch = (
@@ -44,19 +48,24 @@ export function fascia(c: Casting, l: Layout, style: Tuning, mobile: boolean) {
     const at = (u: number, v: number): Vec => {
       const t = u * 2 - 1,
         k = v * 2 - 1;
-      const fillet = 0.051 * (1 - sin(PI * v));
-      return curved(s, x + t * w * 0.5 * (1 + k * taper - fillet), y + k * h * 0.5 + rake * t, d);
+      const fillet = 0.079 * (1 - sin(PI * v));
+      return curved(
+        s,
+        x + t * w * 0.5 * (1 + k * taper - fillet),
+        y + k * h * 0.5 * (1 - 0.134 * t ** 6) + rake * t,
+        d,
+      );
     };
     c.panel(n, 4, at, col, s < 0);
     return at;
   };
-  const y = beltline(L) - 0.113;
+  const y = beltline(L) - (id === 4 ? 0.092 : 0.113);
   const upper = beltline(-L) - 0.103;
   const lip = bottom + 0.066;
   const intakeH = y - lip - 0.022;
   const grille = [0.667, 0.568, 0.817, 0.923, 0.441][id];
   const gw = grille * 0.5;
-  const a = patch(1, 0, lip + intakeH * 0.5, grille, intakeH, 0, dark, id === 4 ? 0.212 : -0.081);
+  const a = patch(1, 0, lip + intakeH * 0.5, grille, intakeH, 0, mesh, id === 4 ? 0.181 : -0.085);
   const count = mobile ? 9 : 17;
   for (const v of [0, 1])
     c.line(
@@ -118,39 +127,64 @@ export function fascia(c: Casting, l: Layout, style: Tuning, mobile: boolean) {
   const rear = style.rear,
     frontStyle = style.front;
   const rY = bottom + 0.161;
-  patch(-1, 0, rY, 1.399, 0.252, 0.006, rear === 2 ? carbon : ink, 0.092);
+  patch(-1, 0, rY, 1.399, 0.252, 0.006, rear === 2 ? carbon : mesh, 0.092);
   for (const s of sides) {
     // Headlamps combine a recessed pad, radial projectors, jewel dividers,
     // and a continuous day-running signature unique to each frame.
-    const x = s * [0.528, 0.539, 0.573, 0.617, 0.501][id];
-    const slope = s * [0.017, 0.041, 0.025, 0.002, 0.046][id],
-      w = [0.389, 0.407, 0.344, 0.284, 0.469][id];
-    const height = [0.113, 0.138, 0.128, 0.187, 0.079][id];
-    const base = y - (id === 3 ? 0.016 : 0.024);
-    const lens = patch(1, x, base, w, height, 0.011, ink, 0.012, slope, 11);
+    const x = s * [0.529, 0.531, 0.579, 0.613, 0.535][id];
+    const slope = s * [0.029, 0.049, 0.027, 0.009, 0.051][id],
+      w = [0.43, 0.409, 0.361, 0.321, 0.489][id];
+    const height = [0.126, 0.141, 0.12, 0.156, 0.102][id];
+    const base = y - (id === 3 ? 0.009 : 0.024);
+    const lens = patch(1, x, base, w, height, 0.01, enamel, 0.019, slope, 13);
     const guide = (u: number, v: number, z: number): Vec => {
       const p = lens(s > 0 ? u : 1 - u, v);
       p[2] += z;
       return p;
     };
-    const trail = points(10, (u) => guide(u, 0.821 - 0.411 * (1 - u) ** 7 - 0.133 * sin(u * PI), 0.015));
-    c.line(trail, id === 4 ? 0.013 : 0.011, bright, 10);
-    const eyes = id === 3 || id === 1 ? 2 : id === 4 ? 4 : 3;
-    for (let j = 0; j < eyes; j++) {
-      const u = 0.216 + (j * 0.589) / (eyes - 1);
-      const p = guide(u, 0.427, 0.008);
-      const r = id === 3 ? 0.043 : id === 4 ? 0.018 : 0.029;
-      c.ball(p, [r * 1.164, r, 0.021], steel, [0, 0.423 * s, 0], mobile ? 7 : 10);
-      p[2] += 0.01;
-      c.ball(p, [r * 0.691, r * 0.696, 0.023], bright, [0, 0.423 * s, 0], mobile ? 6 : 9);
-    }
-    if (id === 1 || id === 3)
+    // A continuous black bezel sits on the bumper with no light leaks.
+    for (const v of [0, 1]) {
+      c.panel(12, 1, (u, k) => guide(u, v, 0.009 - k * 0.027), ink);
       c.line(
-        points(7, (u) => guide(0.95, 0.88 - u * 0.732, 0.015)),
-        0.012,
+        points(12, (u) => guide(u, v, 0.009)),
+        v ? 0.0055 : 0.0045,
+        v ? ink : chrome,
+        12,
+      );
+    }
+    for (const u of [0, 1]) c.panel(4, 1, (v, k) => guide(u, v, 0.009 - k * 0.027), ink);
+    const arc = (u: number) =>
+      0.838 - (id === 0 || id === 4 ? 0.476 : 0.076) * (1 - u) ** 7 - 0.071 * sin(u * PI);
+    c.panel(14, 1, (u, v) => guide(u, arc(u) + (v - 0.5) * 0.11, 0.013), bright);
+    c.line(
+      points(14, (u) => guide(u, arc(u) - 0.092, 0.014)),
+      0.0038,
+      chrome,
+      14,
+    );
+    const eyes = id === 1 || id === 3 ? 2 : 3;
+    for (let j = 0; j < eyes; j++) {
+      const u = 0.213 + (j * 0.52) / (eyes - 1);
+      const r = height * (id === 3 ? 0.276 : 0.235);
+      // Map a rounded projector through the lens frame, so it remains
+      // seated in the housing even in the outer wing's tight radius.
+      const round = (t: number, d: number, z: number) => {
+        const a = t * PI * 2;
+        return guide(u + (Math.cos(a) * r * d) / w, 0.399 + (sin(a) * r * d) / height, z);
+      };
+      const segments = mobile ? 8 : 13;
+      c.panel(segments, 1, (t, k) => round(t, 0.659 + 0.46 * k, 0.017 - 0.011 * k), chrome);
+      c.panel(segments, 2, (t, k) => round(t, 0.676 * k, 0.022 - 0.005 * k * k), projector);
+    }
+    if (id === 3 || id === 1 || id === 4) {
+      const ext = id === 3 ? 0.747 : 0.571;
+      c.line(
+        points(7, (u) => guide(0.913 + 0.039 * (1 - u), 0.838 - ext * u, 0.013)),
+        0.0076,
         bright,
         7,
       );
+    }
     const x0 = gw + 0.034,
       x1 = W - 0.201;
     const sideY = lip + (base - lip - height * 0.67) * 0.5;
@@ -162,8 +196,21 @@ export function fascia(c: Casting, l: Layout, style: Tuning, mobile: boolean) {
       (x1 - x0) * (frontStyle ? 0.966 : 0.837),
       h,
       0.008,
-      frontStyle === 2 ? carbon : ink,
+      frontStyle === 2 ? carbon : mesh,
       frontStyle === 4 ? 0.172 : -0.082,
+    );
+    for (const u of [0, 1])
+      c.line(
+        points(6, (v) => vent(u, v)),
+        0.008,
+        ink,
+        6,
+      );
+    c.line(
+      points(9, (u) => vent(u, 1)),
+      0.007,
+      trim,
+      9,
     );
     const wings = [2, 3, 2, 1, 4][frontStyle];
     for (let j = 1; j <= wings; j++)
@@ -208,29 +255,50 @@ export function fascia(c: Casting, l: Layout, style: Tuning, mobile: boolean) {
       upper,
       0.409,
       id === 4 ? 0.097 : 0.142,
-      0.008,
-      ink,
+      0.011,
+      reflector,
       0.07,
       s * 0.019,
     );
+    for (const v of [0, 1])
+      c.line(
+        points(12, (u) => lamp(u, v)),
+        0.0065,
+        ink,
+        12,
+      );
+    for (const u of [0, 1])
+      c.line(
+        points(5, (v) => lamp(u, v)),
+        0.0045,
+        ink,
+        5,
+      );
     for (let j = 0; j < (id === 2 ? 2 : 1); j++)
       c.line(
         points(10, (u) => {
-          const p = lamp(u, 0.74 - 0.371 * j);
-          p[2] -= 0.011;
+          const p = lamp(0.052 + 0.896 * u, 0.74 - 0.371 * j);
+          p[2] -= 0.009;
           return p;
         }),
-        0.017,
+        0.011,
         tail,
         10,
       );
     const fins = id === 0 ? 3 : id === 4 ? 5 : 1;
     for (let j = 0; j < fins; j++) {
-      const p = lamp(0.5 + (0.417 - (0.638 * j) / fins) * s, 0.279);
-      p[2] -= 0.013;
-      c.line([p, [p[0] - 0.026 * s, p[1] + 0.077, p[2] - 0.009]], 0.017, tail, 1);
+      c.line(
+        points(2, (u) => {
+          const p = lamp(0.5 + (0.388 - (0.638 * j) / fins - 0.071 * u) * s, 0.242 + 0.491 * u);
+          p[2] -= 0.009;
+          return p;
+        }),
+        0.009,
+        tail,
+        2,
+      );
     }
-    patch(-1, 0.594 * s, bottom + 0.288, 0.142, 0.024, 0.021, tail, 0, 0.009 * s);
+    patch(-1, 0.594 * s, bottom + 0.303, 0.142, 0.024, 0.011, reflector, 0, 0.009 * s, 4);
     if (rear === 1 || rear === 4 || rear === 2) {
       const n = rear === 2 ? 4 : 2;
       for (let j = 0; j < n; j++)
@@ -252,7 +320,7 @@ export function fascia(c: Casting, l: Layout, style: Tuning, mobile: boolean) {
   if (id === 0 || id === 4)
     c.line(
       points(16, (u) => front(0.642 * (u - 0.5), y + 0.008, 0.026)),
-      0.0068,
+      0.0058,
       bright,
       16,
     );
@@ -267,18 +335,25 @@ export function fascia(c: Casting, l: Layout, style: Tuning, mobile: boolean) {
       return curved(
         s,
         x,
-        bottom + 0.073 - v * (0.082 + drop) + 0.021 * t * t,
+        bottom + 0.073 - v * (0.082 + drop) + 0.009 * t * t,
         reach * (0.316 + 0.684 * v) + pad,
       );
     };
-    c.panel(24, 3, (u, v) => lip(u, v, 0), k === 2 || k === 4 ? carbon : k === 3 ? paint : rubber, s > 0);
+    const segments = mobile ? 14 : 20;
+    c.panel(
+      segments,
+      3,
+      (u, v) => lip(u, v, 0),
+      k === 2 || k === 4 ? carbon : k === 3 ? paint : rubber,
+      s > 0,
+    );
     c.line(
-      points(24, (u) => lip(u, 1, 0.005)),
+      points(segments, (u) => lip(u, 1, 0.005)),
       k === 0 ? 0.008 : 0.014,
       k === 4 ? paint : trim,
-      24,
+      segments,
     );
-    c.panel(24, 2, (u, v) => lip(u, 1, -v * 0.188), dark);
+    c.panel(segments, 1, (u, v) => lip(u, 1, -v * 0.188), dark);
     for (const side of sides) {
       const u = side > 0 ? 1 : 0;
       c.panel(
@@ -304,10 +379,10 @@ export function fascia(c: Casting, l: Layout, style: Tuning, mobile: boolean) {
         ]);
       }
     }
-    const Y = s > 0 ? bottom + 0.153 : upper - 0.108;
-    const where = curved(s, 0, Y, 0.029);
+    const Y = s > 0 ? bottom + 0.142 : upper - 0.111;
+    const where = curved(s, 0, Y, 0.035);
     const z = where[2];
-    c.block(where, [0.497, 0.111, 0.022], ink, 0.006);
+    c.block(where, [0.497, 0.111, 0.022], ink, mobile ? 0 : 0.006);
     c.block([0, Y, z + s * 0.014], [0.489, 0.102, 0.008], pearl, 0);
     c.block([-0.217 * s, Y, z + s * 0.021], [0.043, 0.101, 0.006], '#193976', 0);
     // Fictional dealership plates. The four digits and RS badge are
@@ -328,11 +403,15 @@ export function fascia(c: Casting, l: Layout, style: Tuning, mobile: boolean) {
       for (let b = 0; b < 7; b++)
         if (glyphs[plate[j]] & (1 << b)) {
           const [dx, dy, horiz] = line[b];
-          c.block(
-            [s * (X + dx * 0.016), Y + dy * 0.031, z + s * 0.023],
-            [horiz ? 0.036 : 0.008, horiz ? 0.008 : 0.032, 0.004],
+          c.panel(
+            1,
+            1,
+            (u, v) => [
+              s * (X + dx * 0.016 + (u - 0.5) * (horiz ? 0.036 : 0.008)),
+              Y + dy * 0.031 + (v - 0.5) * (horiz ? 0.008 : 0.032),
+              z + s * 0.023,
+            ],
             ink,
-            0,
           );
         }
       if (j === 4)

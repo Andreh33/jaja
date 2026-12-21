@@ -65,6 +65,27 @@ export function soundscape(c:AudioContext,master:AudioNode,ground:Ground){
   o.connect(engine);o.start();keep.add(o);return o.frequency;
  }
  const crank=motorVoice(),drive=motorVoice();
+ // Three quiet layers under street traffic. A low rumble from the far
+ // road, a softer fountain near Puebla and a dusk chorus in the greenery.
+ const street=bed(63,398,.52),water=bed(826,5918,1.31),trees=bed(330,2886,.68);
+ let nextTown=0,nextBell=0;
+ function chime(pan:number,base:number,amount:number){
+  const at=c.currentTime+.02;
+  const stereo=c.createStereoPanner();stereo.pan.value=pan;stereo.connect(world);
+  const partials=[.5,1,1.188,1.499,2.008,2.64,3.027,4.173];
+  let pending=partials.length
+  for(const [j,hz] of partials.entries()){
+   const osc=c.createOscillator(),gain=c.createGain();
+   const duration=4.07/(1+.17*j);
+   osc.frequency.value=base*hz;
+   gain.gain.setValueAtTime(.00001,at);
+   gain.gain.exponentialRampToValueAtTime(amount*[.33,.79,.27,.39,.69,.19,.12,.068][j],at+.009);
+   gain.gain.exponentialRampToValueAtTime(.00001,at+duration);
+   osc.connect(gain);gain.connect(stereo);
+   osc.onended=()=>{keep.delete(osc);osc.disconnect();gain.disconnect();if(!--pending)stereo.disconnect()};
+   keep.add(osc);osc.start(at);osc.stop(at+duration+.01);
+  }
+ }
  let nextTrain=0,nextBird=0,lastMix=-1,lastSound=-1;
  let voices=0,serial=0;
  function sample(type:Cue,variant:number){
@@ -175,12 +196,35 @@ export function soundscape(c:AudioContext,master:AudioNode,ground:Ground){
     lastSound=now;sample(waiting.shift()!,0);
    }
    const sub=belowCity(x,z)?range((-y-.06)/3):0;
-   const roof=ground.ray(observer,sky,21,'camera').item?1:0;
+   const roof=ground.ray(observer,sky,21,'camera').length<21||x>350&&y<-.5?1:0;
    const open=(1-sub)*(1-.73*roof);
    const coast=Math.min(bounds.east-x,bounds.south-z,x-bounds.west,z-bounds.north,
      Math.hypot(Math.max(0,Math.abs(x)-basin.x),Math.max(0,basin.near-z)),
      Math.hypot(Math.max(0,Math.abs(x)-canal.x),Math.max(0,Math.abs(z-canal.center)-7.5)));
-   const spray=range(1-coast/19);
+   const spray=x>bounds.east?0:range(1-coast/19);
+   const land=range((x-290)/65)*open;
+   const bandstand=Math.hypot(x-3469.19,z+675.32);
+   const fountain=Math.hypot(x-2722.25,z-876.75);
+   const grove=Math.hypot(x-6174,z-3042);
+   const sanPedro=Math.hypot(x-3390,z+847);
+   const square=Math.min(bandstand,fountain,grove,sanPedro);
+   const town=land*Math.max(range(1-square/946),range(1-Math.hypot(x-3061,z-220)/1350));
+   const underTrees=land*range(1-square/67);
+   slew(street.gain,.051*town*(1-.63*dusk)*(.85+.15*Math.sin(.67*time)),.31);
+   slew(street.cut,390+61*Math.sin(.83*time),.34);
+   slew(water.gain,.091*land*range((36-fountain)/31)**2*(.97+.16*Math.cos(1.7*time)),.19);
+   slew(trees.gain,underTrees*(.013+.011*Math.cos(.92*time))*(1+wet*.72),.21);
+   if(underTrees>.24&&now>nextTown){
+    nextTown=now+7.13+seed()*3.2;
+    const angle=Math.PI*seed();
+    event('leaves',{x:x+Math.cos(angle)*9,z:z+Math.sin(angle)*9,y:3},.14*underTrees,.84+seed()*.24,.06,true);
+   }
+   if(town>.28&&square<74&&now>nextBell&&dusk<.6&&wet<.84){
+    nextBell=now+90+seed()*22;
+    const xx=square===fountain?2694:square===grove?6184:square===bandstand?3440:3390;
+    const zz=square===fountain?895:square===grove?3041:square===bandstand?-666:-847;
+    chime(.71*((xx-x)*right.x+(zz-z)*right.z)/Math.max(1,Math.hypot(xx-x,zz-z)),square===fountain?523:square===grove?587:392,.024*open/(1+square*.031))
+   }
    const w=range(flight/22),windPower=.43+.19*Math.sin(time*.49)+w*2.7+wet*.23+range(y/45)*.41;
    const tide=.51+.24*Math.cos(time*1.056)+.06*Math.sin(time*1.844);
    slew(send.gain,.027+sub*.778+(1-sub)*roof*.22);

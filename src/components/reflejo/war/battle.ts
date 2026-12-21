@@ -193,8 +193,8 @@ export function battle({places=[],coop,scene,camera,mobile,ground,body,sound,too
    }else if(env.item||env.terrain){
     const material=env.item?.part.surface;
     if(i<3)fx.impact(env.point,material==='steel'||material==='gold');
-    if(!shattered&&env.item&&!env.item.part.fixed){
-     if(gun!==0||material==='glass'||material==='wood'||lastHit!==env.item.id){
+    if(!shattered&&env.item&&(!env.item.part.fixed||env.item.part.group==='vega-casa')){
+     if(gun!==0||material==='glass'||material==='wood'||lastHit!==env.item.id||env.item.part.group==='vega-casa'){
       tools.detonate(env.point,gun===2?.94:gun===1?.81:.27,gun===0?.22:.56,env.item);
       shattered=true;
      }

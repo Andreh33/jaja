@@ -8,6 +8,12 @@ export const MAX_VEHICLES = 32;
 export const ROOM_GRACE_MS = 45_000;
 export const BRIDGE_PER_MS = 0.00062;
 export const MAX_PARTS = 32768;
+// Authoring IDs and the fixed district bitmap never expand with streamed streets.
+// Keep their range (including vehicle IDs and crane loads) separate from houses.
+export const FIRST_HOUSE = 65536;
+export const HOUSE_LIMIT = 4194304;
+export const validDamageId = (id: number) => Number.isInteger(id) &&
+  ((id >= 0 && id < MAX_PARTS) || (id >= FIRST_HOUSE && id < HOUSE_LIMIT));
 export const HORIZONTAL_LIMIT = 15200;
 // The only extension lies east of the port. Keep the old guard on all other sides.
 export const onMap=(x:number,z:number)=>Number.isFinite(x)&&Number.isFinite(z)&&(Math.abs(x)<=600&&Math.abs(z)<=600 || x>=300&&x<=12200&&z>=-15100&&z<=5500);
@@ -66,5 +72,5 @@ export type RoomReply = {
   peers: Peer[];
   vehicles?: FleetState[];
   squad?: SquadPacket;
-  snapshot?: { sky?: Sky; volleys?: Volley[]; impacts?: Strike[]; damage: number[]; bridge: number; bridgePosition?: number; cranes?: Cranes; author?: string };
+  snapshot?: { sky?: Sky; volleys?: Volley[]; impacts?: Strike[]; damage: number[]; houses?: number[]; bridge: number; bridgePosition?: number; cranes?: Cranes; author?: string };
 };

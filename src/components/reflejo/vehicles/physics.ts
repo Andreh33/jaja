@@ -197,7 +197,7 @@ export function vehiclePhysics(ground: Ground, spec: VehicleSpec, turbo=false,sm
   const amount=min(.69,(.0094*(speed-2)+.00069*(speed-2)**2)*loss*hardness)
   pose.damage=min(1,(pose.damage??0)+amount)
   const threshold=(part.group==='vega-mobiliario'?5.4:brittle?3.7:fragile?5.8:part.surface==='steel'?10.8:8.36)*(bus?.76:1)
-  if(!smash||(part.fixed&&part.group!=='vega-mobiliario')||part.automobile||part.tread||speed<threshold)return 0
+  if(!smash||(part.fixed&&part.group!=='vega-mobiliario'&&part.group!=='vega-casa')||part.automobile||part.tread||speed<threshold)return 0
   const energy=clamp((speed-threshold)/18+.354+(bus?.153:0),.35,1.22)
   const radius=(brittle?.591:.779)+energy*(bus?1.52:1.209)
   if(!smash(strike,radius,energy,item)||!item.dead)return 0

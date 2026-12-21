@@ -1,5 +1,5 @@
 import type { Change, CraneId } from '../../components/reflejo/network/types';
-import { MAX_PARTS } from '../../components/reflejo/network/wire';
+import { FIRST_HOUSE, MAX_PARTS } from '../../components/reflejo/network/wire';
 
 export const intact = JSON.stringify(new Array(MAX_PARTS / 32).fill(0));
 
@@ -47,6 +47,14 @@ export function damagePatch(changes: Change[], player?: string) {
       words.set(index, word);
     }
   }
+  // House IDs address several million potential wall cells. Only send the
+  // touched word masks to SQL, never a bitmap covering the entire valley.
+  const houses: Record<number, [number, number]> = {};
+  for (const [index, word] of words) {
+    if (index < FIRST_HOUSE / 32) continue;
+    houses[index] = [~word.clear >>> 0, word.set >>> 0];
+    words.delete(index);
+  }
   let expression = 'damage';
   const paths = Array.from(words, ([index, word]) => {
     const path = "'$[" + index + "]'";
@@ -86,7 +94,7 @@ export function damagePatch(changes: Change[], player?: string) {
     }
   }
   const repaired = changes.flatMap(c => c.kind === 'repair' ? c.ids.map(Number) : [])
-    .filter(id => bits(id) === '0');
+    .filter(id => id < MAX_PARTS && bits(id) === '0');
   if (repaired.length) {
     // Drop restored pieces even if the repair came from another player.
     // The guard skips a motion write for ordinary building repairs.
@@ -97,5 +105,6 @@ export function damagePatch(changes: Change[], player?: string) {
         ' THEN \'{"' + id + '":{"load":null,"owner":null}}\' ELSE \'{}\' END)';
     }
   }
-  return { expression, bridge, cranes, arms, values, repaired };
+  return { expression, bridge, cranes, arms, values, repaired,
+    houses: Object.keys(houses).length ? JSON.stringify(houses) : undefined };
 }

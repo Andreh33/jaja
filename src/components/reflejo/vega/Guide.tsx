@@ -1,236 +1,201 @@
-import { panorama } from './street-view';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import {
-  ArrowRight,
-  ChevronRight,
   LocateFixed,
   MapPin,
   Minus,
   Plus,
-  Search,
+  Store,
   Landmark,
   X,
-  ArrowLeft,
+  CornerUpRight,
+  Map as Paper,
 } from 'lucide-react';
 import type { Frame, Place } from '../controls';
-import { addresses, getValley, towns, field, sector, type Valley } from './data';
-import { Store } from 'lucide-react';
-import { finishes } from '../../district/brand-catalog';
+import { towns, type Valley } from './data';
+import { glazes } from '../figures/catalog';
+import { cartography } from './cartography';
+import {
+  area,
+  districts,
+  gesture,
+  label,
+  localView,
+  overview,
+  project,
+  scaleBar,
+  unproject,
+  coordinate,
+  type Camera,
+  type Position,
+  type Viewport,
+} from './atlas';
 import css from '../Experience.module.css';
 import styles from './Guide.module.css';
 
+export type Target = { kind: 'all' | 'area' | 'place'; point: Place };
 type Props = {
+  data?: Valley;
+  places: Place[];
+  centres: Place[];
+  district: Place[];
+  target: Target;
   frame: Frame;
-  town: number;
-  choose(n: number): void;
-  back(): void;
-  go(p: Place): void;
-  home: Place;
+  pick(p: Place): void;
+  focus(p: Place): void;
+  here(): void;
+  filter(): void;
+  storesOnly: boolean;
 };
-const normalized = (value: string) =>
-  value
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .trim();
-const distance = (p: Place, f: Frame) => Math.hypot(p.x - f.pose.x, p.z - f.pose.z);
 const scaleLabel = (d: number) =>
   d < 1000 ? Math.round(d) + ' m' : (d / 1000).toFixed(1).replace('.', ',') + ' km';
 
-export function Switch({ town, choose }: { town: number; choose(n: number): void }) {
-  return (
-    <nav className={styles.switch} aria-label="Cambiar mapa">
-      {[-1, 0, 1].map((n) => (
-        <button key={n} aria-pressed={town === n} onClick={() => choose(n)}>
-          {n === -1 ? 'Distrito' : n ? 'Puebla de la Calzada' : 'Montijo'}
-        </button>
-      ))}
-    </nav>
-  );
+function cursor(node: HTMLElement, e: { clientX: number; clientY: number }) {
+  const r = node.getBoundingClientRect();
+  return node.closest('[data-rotate="true"]')
+    ? { x: e.clientY - r.top, z: r.right - e.clientX }
+    : { x: e.clientX - r.left, z: e.clientY - r.top };
+}
+function pair(points: Map<number, Position>) {
+  const [a, b] = points.values();
+  return b
+    ? {
+        center: { x: (a.x + b.x) * 0.5, z: (a.z + b.z) * 0.5 },
+        gap: Math.max(3, Math.hypot(a.x - b.x, a.z - b.z)),
+      }
+    : { center: a, gap: 1 };
 }
 
-function Survey({
+export function Guide({
   data,
   places,
-  point,
+  district,
+  centres,
+  target,
   frame,
   pick,
+  focus,
+  here,
+  filter,
   storesOnly,
-}: {
-  storesOnly: boolean;
-  data: Valley;
-  places: Place[];
-  point: Place;
-  frame: Frame;
-  pick(p: Place): void;
-}) {
+}: Props) {
+  const node = useRef<HTMLDivElement>(null);
   const ref = useRef<HTMLCanvasElement>(null);
-  const [span, zoom] = useState(930);
-  const [w, setW] = useState(0);
-  const [h, setH] = useState(0);
-  const player = frame.pose;
-  const scale = Math.min(w, h) / span;
-  const sx = (x: number) => w / 2 + (x - point.x) * scale,
-    sz = (z: number) => h / 2 + (z - point.z) * scale;
+  const fingers = useRef(new Map<number, Position>());
+  const origin = useRef<Position | null>(null);
+  const moving = useRef(false);
+  const pressed = useRef<HTMLButtonElement | null>(null);
+  const flight = useRef(0);
+  const last = useRef<Camera | null>(null);
+  const [credit, credits] = useState(false);
+  const [v, setViewport] = useState<Viewport>({ w: 0, h: 0 });
+  const [cam, show] = useState<Camera>({ x: 0, z: 0, scale: 1 });
+  const { w, h } = v;
+  const { point } = target;
+  const { scale } = cam;
+  const draw = useMemo(() => cartography(data), [data]);
   useEffect(() => {
-    const canvas = ref.current!;
-    const observer = new ResizeObserver(([entry]) => {
-      setW(entry.contentRect.width);
-      setH(entry.contentRect.height);
-    });
-    observer.observe(canvas);
+    const observer = new ResizeObserver(([entry]) =>
+      setViewport({ w: entry.contentRect.width, h: entry.contentRect.height }),
+    );
+    observer.observe(node.current!);
     return () => observer.disconnect();
   }, []);
   useEffect(() => {
-    const canvas = ref.current!,
-      ctx = canvas.getContext('2d');
-    if (!ctx || !w || !h) return;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = Math.round(w * dpr);
-    canvas.height = Math.round(h * dpr);
-    ctx.scale(dpr, dpr);
-    ctx.fillStyle = '#143d42';
-    ctx.fillRect(0, 0, w, h);
-    ctx.translate(w / 2, h / 2);
-    ctx.scale(scale, scale);
-    ctx.translate(-point.x, -point.z);
-    const minX = point.x - w / (2 * scale),
-      maxX = point.x + w / (2 * scale);
-    const minZ = point.z - h / (2 * scale),
-      maxZ = point.z + h / (2 * scale);
-    ctx.beginPath();
-    for (let i = Math.floor(minX / 100); i * 100 < maxX; i++) {
-      ctx.moveTo(i * 100, minZ);
-      ctx.lineTo(i * 100, maxZ);
+    if (!v.w || !v.h) return;
+    const dest =
+      target.kind === 'all' && centres.length > 1
+        ? overview(v, centres)
+        : localView(v, target.point, target.kind !== 'place');
+    const start = last.current;
+    // Fly between distant neighbourhoods by pulling back far enough to retain
+    // a sense of direction. Dragging or zooming interrupts the flight immediately.
+    if (!start) {
+      last.current = dest;
+      flight.current = requestAnimationFrame(() => show(dest));
+    } else {
+      const travel = Math.hypot(start.x - dest.x, start.z - dest.z);
+      const peak = Math.max(1 / start.scale, 1 / dest.scale, (travel / Math.min(v.w, v.h)) * 0.74);
+      const now = performance.now();
+      const step = (time: number) => {
+        const t = Math.max(0, Math.min(1, (time - now) / (travel > 600 ? 465 : 280)));
+        const f = t * t * (3 - 2 * t);
+        const depth = (1 - f) ** 2 / start.scale + 2 * (1 - f) * f * peak + (f * f) / dest.scale;
+        const next = {
+          x: start.x * (1 - f) + dest.x * f,
+          z: start.z * (1 - f) + dest.z * f,
+          scale: 1 / depth,
+        };
+        last.current = next;
+        show(next);
+        if (t < 1) flight.current = requestAnimationFrame(step);
+      };
+      flight.current = requestAnimationFrame(step);
     }
-    for (let i = Math.floor(minZ / 100); i * 100 < maxZ; i++) {
-      ctx.moveTo(minX, i * 100);
-      ctx.lineTo(maxX, i * 100);
-    }
-    ctx.strokeStyle = '#a5dacf18';
-    ctx.lineWidth = 0.6 / scale;
-    ctx.stroke();
-    if (scale > 0.19) {
-      const footprints = [new Path2D(), new Path2D(), new Path2D()];
-      for (let i = field(minX) - 1; i <= field(maxX) + 1; i++)
-        for (let j = field(minZ) - 1; j <= field(maxZ) + 1; j++) {
-          const block = data.tiles[sector(i, j)];
-          if (!block) continue;
-          for (const row of block[0]) {
-            const shape = footprints[row[1] >= 4 ? 2 : row[1] === 2 ? 1 : 0],
-              xy = row[6];
-            let k = 0;
-            for (const end of row[5]) {
-              shape.moveTo(xy[2 * k] * 0.01, xy[2 * k + 1] * 0.01);
-              for (k++; k < end; k++) shape.lineTo(xy[2 * k] * 0.01, xy[2 * k + 1] * 0.01);
-              shape.closePath();
-            }
-          }
-        }
-      for (let i = 0; i < 3; i++) {
-        ctx.fillStyle = ['#285054', '#40615b', '#6c725d'][i];
-        ctx.fill(footprints[i]);
-        ctx.lineWidth = 0.48 / scale;
-        ctx.strokeStyle = '#143d42';
-        ctx.stroke(footprints[i]);
-      }
-    }
-    const paths = Array.from({ length: 5 }, () => new Path2D());
-    for (const [town, index, kind, coords] of data.network) {
-      const path = paths[point.zone === towns[town] && point.name === data.names[index] ? 4 : kind];
-      let active = false;
-      for (let j = 2; j < coords.length; j += 2) {
-        const x0 = coords[j - 2] / 10,
-          z0 = coords[j - 1] / 10,
-          x1 = coords[j] / 10,
-          z1 = coords[j + 1] / 10;
-        if (
-          Math.max(x0, x1) < minX ||
-          Math.min(x0, x1) > maxX ||
-          Math.min(z0, z1) > maxZ ||
-          Math.max(z0, z1) < minZ
-        ) {
-          active = false;
-          continue;
-        }
-        if (!active) path.moveTo(x0, z0);
-        path.lineTo(x1, z1);
-        active = true;
-      }
-    }
-    ctx.lineJoin = ctx.lineCap = 'round';
-    for (const i of [3, 0, 2, 1, 4]) {
-      ctx.lineWidth = Math.max((i === 4 ? 3 : i === 1 ? 1.6 : 0.83) / scale, [4.3, 7, 3.8, 2, 8][i]);
-      ctx.strokeStyle = ['#7b9f96', '#d2ccb1', '#c3966a', '#46726b', '#ffd064'][i];
-      ctx.stroke(paths[i]);
-    }
-    ctx.fillStyle = '#fae1ac';
-    for (const p of data.plazas) {
-      ctx.beginPath();
-      ctx.arc(p.at[0], p.at[1], 19, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    if (scale > 0.31) {
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.font = '500 11px system-ui';
-      ctx.textBaseline = 'middle';
-      ctx.textAlign = 'center';
-      const labels = [
-        [w / 2, h / 2 - 34, 119, 51],
-        [w - 40, h - 63, 39, 65],
-        [46, h - 26, 65, 21],
-      ];
-      const candidates = data.streets
-        .filter(
-          ([, i, x, z]) => data.names[i] !== point.name && x >= minX && x <= maxX && z >= minZ && z <= maxZ,
-        )
-        .sort((a, b) => b[5] - a[5]);
-      for (const [, index, x, z] of candidates) {
-        const text = data.names[index]
-          .replace(/^Calle /, 'C. ')
-          .replace(/^Avenida /, 'Av. ')
-          .replace(/^Plaza /, 'Pza. ');
-        const a = w / 2 + (x - point.x) * scale,
-          b = h / 2 + (z - point.z) * scale,
-          r = ctx.measureText(text).width * 0.5 + 7;
-        if (
-          a < r ||
-          a > w - r ||
-          b < 21 ||
-          b > h - 21 ||
-          labels.some(([u, v, q, d]) => Math.abs(u - a) < q + r && Math.abs(v - b) < d + 19)
-        )
-          continue;
-        if (
-          places
-            .slice(0, 2 + data.places.length)
-            .some((p) => Math.abs(x - p.x) * scale < r + 18 && Math.abs(z - p.z) * scale < 32)
-        )
-          continue;
-        labels.push([a, b, r, 16]);
-        ctx.lineWidth = 3.25;
-        ctx.strokeStyle = '#15373c';
-        ctx.strokeText(text, a, b);
-        ctx.fillStyle = '#cee1d9';
-        ctx.fillText(text, a, b);
-      }
-    }
-  }, [data, point, w, h, scale, places]);
-  const loc = (p: { x: number; z: number }) => ({ left: sx(p.x), top: sz(p.z) });
-  const near: Place[] = [];
-  const pins = places
-    .filter((p) => (!storesOnly || p.project) && !p.id.startsWith('vega-calle-'))
-    .sort((a, b) => Number(!!b.project) - Number(!!a.project));
-  for (const p of pins) {
-    if (p.id === point.id || p.id.startsWith('vega-calle-')) continue;
-    if (sx(p.x) < 18 || sx(p.x) > w - 18 || sz(p.z) < 25 || sz(p.z) > h - 18) continue;
-    if (Math.abs(sx(p.x) - w / 2) < 105 && sz(p.z) > h / 2 - 88 && sz(p.z) < h / 2 + 21) continue;
-    if (!near.some((q) => Math.hypot(p.x - q.x, p.z - q.z) * scale < 35)) near.push(p);
+    return () => cancelAnimationFrame(flight.current);
+  }, [target, centres, v]);
+  const bridge = frame.bridge;
+  useEffect(() => draw(ref.current!, v, cam, point, bridge), [draw, cam, v, point, bridge]);
+  function move(from: Position, to: Position, factor = 1) {
+    if (!last.current || !w || !h) return;
+    cancelAnimationFrame(flight.current);
+    const next = gesture(last.current, v, from, to, factor);
+    last.current = next;
+    show(next);
   }
-  function pickRoad(a: number, b: number) {
-    const x = point.x + (a - w / 2) / scale,
-      z = point.z + (b - h / 2) / scale;
-    let best = Infinity,
+  const middle = { x: w * 0.5, z: h * 0.5 };
+  const zoom = (factor: number, at = middle) => move(at, at, factor);
+  const start = (e: PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0 || fingers.current.size >= 2 || (e.target as Element).closest('[data-controls]'))
+      return;
+    const at = cursor(e.currentTarget, e);
+    if (!fingers.current.size) {
+      origin.current = at;
+      pressed.current = (e.target as Element).closest('button');
+      moving.current = false;
+    } else moving.current = true;
+    fingers.current.set(e.pointerId, at);
+    // A pin can leave the viewport during a drag. Keep both touches on the
+    // persistent chart instead of losing capture on a disappearing label.
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+  const drag = (e: PointerEvent<HTMLDivElement>) => {
+    const touches = fingers.current;
+    if (!touches.has(e.pointerId)) return;
+    const prev = pair(touches),
+      at = cursor(e.currentTarget, e);
+    if (!moving.current && origin.current && Math.hypot(at.x - origin.current.x, at.z - origin.current.z) < 5)
+      return;
+    moving.current = true;
+    touches.set(e.pointerId, at);
+    const next = pair(touches);
+    move(prev.center, next.center, next.gap / prev.gap);
+  };
+  const end = (e: PointerEvent<HTMLDivElement>) => {
+    if (!fingers.current.delete(e.pointerId)) return;
+    if (e.type === 'pointerup' && !moving.current) {
+      if (pressed.current) pressed.current.click();
+      else pickRoad(cursor(e.currentTarget, e));
+    }
+    pressed.current = null;
+  };
+  function pickRoad(at: Position) {
+    if (!data) return;
+    const { x, z } = unproject(cam, v, at);
+    if (wide) {
+      const closest = centres.find((p) => Math.hypot(p.x - x, p.z - z) * scale < 34);
+      if (closest) focus(closest);
+      else zoom(2.4, at);
+      return;
+    }
+    if (x < 222) {
+      const close = district
+        .filter((p) => !storesOnly || p.project)
+        .map((p) => ({ p, d: Math.hypot(coordinate(p).x - x, coordinate(p).z - z) * scale }))
+        .sort((a, b) => a.d - b.d)[0];
+      if (close?.d < 22) pick(close.p);
+      return;
+    }
+    let best = Math.max(12 / scale, 8) ** 2,
       chosen: Place | undefined;
     for (const [t, i, , xy] of data.network) {
       if (i < 0) continue;
@@ -248,320 +213,252 @@ function Survey({
     }
     if (chosen) pick(chosen);
   }
-  const line = span <= 400 ? 50 : span <= 1100 ? 100 : span < 3100 ? 500 : 1000;
-  return (
-    <div className={styles.survey}>
-      <canvas
-        ref={ref}
-        aria-label="Toca una calle para seleccionarla. También puedes buscarla por nombre."
-        onClick={(e) => pickRoad(e.nativeEvent.offsetX, e.nativeEvent.offsetY)}
-      />
-      <div className={styles.compass}>↑ N</div>
-      {near.map((p) => (
-        <button
-          className={styles.pin}
-          key={p.id}
-          style={loc(p)}
-          title={p.name}
-          aria-label={p.name + ' en ' + p.zone}
-          data-shop={!!p.project}
-          onClick={() => pick(p)}
-        >
-          {p.project ? <Store size={17} /> : <Landmark size={15} />}
-        </button>
-      ))}
-      <div className={styles.center}>
-        <MapPin size={35} fill="currentColor" />
-        <b>{point.name}</b>
-      </div>
-      {frame.people
-        .filter((p) => p.online)
-        .map((p) => (
-          <i key={p.id} className={styles.friend} style={loc(p.pose)}>
-            {p.seat + 1}
-          </i>
-        ))}
-      <i
-        className={styles.me}
-        style={{ ...loc(player), transform: 'translate(-50%, -50%) rotate(' + -player.yaw + 'rad)' }}
-      />
-      <div className={styles.zooms}>
-        <button aria-label="Acercar plano" onClick={() => zoom(Math.max(144, span * 0.52))}>
-          <Plus />
-        </button>
-        <button aria-label="Alejar plano" onClick={() => zoom(Math.min(18000, span * 1.92))}>
-          <Minus />
-        </button>
-      </div>
-      <div className={styles.measure} style={{ width: line * scale }}>
-        {scaleLabel(line)}
-      </div>
-    </div>
-  );
-}
-function Directory({ data, frame, go, home, choose, town }: Props & { data: Valley }) {
-  const places = useMemo(() => addresses(data), [data]);
-  const [selected, select] = useState<Place | undefined>(() =>
-    frame.pose.x > 222 && frame.place.zone === towns[town] ? frame.place : undefined,
-  );
-  const [term, setTerm] = useState({ town, value: '' });
-  const query = term.town === town ? term.value : '';
-  const search = (value: string) => setTerm({ town, value });
-  const [local, filter] = useState(false);
-  const [credit, credits] = useState(false);
-  const needle = normalized(query);
-  const point =
-    selected?.zone === towns[town] && (!local || selected.project)
-      ? selected
-      : ((local ? places.find((p) => p.zone === towns[town] && p.project) : undefined) ?? places[town]);
-  const street = panorama(point);
-  const list = useMemo(
+
+  const line = scaleBar(scale);
+  const loc = (p: Position) => {
+    const a = project(cam, v, p);
+    return { left: a.x, top: a.z };
+  };
+  const pin = loc(coordinate(point));
+  const wide =
+    centres.length > 1 &&
+    (scale < 0.16 || (target.kind === 'all' && scale <= overview(v, centres).scale * 1.08));
+  const visible = ({ left, top }: ReturnType<typeof loc>, margin = 17) =>
+    left > margin && left < w - margin && top > margin && top < h - margin;
+  const townsInView = centres.filter((p) => visible(loc(p), 3));
+  const near: { p: Place; pos: ReturnType<typeof loc> }[] = [];
+  const pins = useMemo(
     () =>
       places
-        .filter(
-          (p) =>
-            p.zone === towns[town] &&
-            (!local || p.project) &&
-            (!needle || normalized([p.name, p.hint].join(' ')).includes(needle)),
-        )
-        .sort((a, b) => {
-          const rank = (p: Place) =>
-            p.id.includes('plaza-')
-              ? 0
-              : p.project
-                ? 1
-                : p.id.includes('local-') || p.id.includes('parque-')
-                  ? 2
-                  : p.name.startsWith('Plaza ')
-                    ? 3
-                    : 4;
-          return rank(a) - rank(b) || a.name.localeCompare(b.name, 'es');
-        }),
-    [needle, places, town, local],
+        .filter((p) => (!storesOnly || p.project) && !p.id.startsWith('vega-calle-'))
+        .sort((a, b) => Number(!!b.project) - Number(!!a.project)),
+    [places, storesOnly],
   );
-  function pick(p: Place) {
-    select(p);
-    if (!p.project) filter(false);
-    if (p.zone !== towns[town]) {
-      search('');
-      choose(towns.indexOf(p.zone));
-    } else if (needle && !normalized([p.name, p.hint].join(' ')).includes(needle)) search('');
-  }
-  const closest = () => {
-    if (frame.pose.x > 222) {
-      const me = frame.place;
-      const t = towns.indexOf(me.zone);
-      const own = t < 0 || t === 2 ? town : t;
-      pick({ ...me, zone: towns[own], x: frame.pose.x, z: frame.pose.z, yaw: frame.pose.yaw });
-    } else choose(-1);
-  };
+  if (!wide)
+    for (const p of pins) {
+      if (p.id === point.id) continue;
+      const pos = loc(coordinate(p));
+      if (
+        !visible(pos) ||
+        (pos.left > w - 78 && (pos.top > h - 121 || pos.top < 56)) ||
+        (pos.left < 105 && pos.top > h - 65)
+      )
+        continue;
+      if (Math.abs(pos.left - pin.left) < 105 && pos.top > pin.top - 82 && pos.top < pin.top + 21) continue;
+      if (!near.some((q) => Math.hypot(q.pos.left - pos.left, q.pos.top - pos.top) < 32))
+        near.push({ p, pos });
+    }
+  const player = frame.pose;
   return (
-    <div className={css.atlasBody}>
-      <div className={styles.chart}>
-        <Survey data={data} places={places} point={point} frame={frame} pick={pick} storesOnly={local} />
-        <div className={styles.bar}>
-          <button onClick={closest} aria-label="Mi zona" title="Mi zona">
-            <LocateFixed size={17} />
-          </button>
-          <button
-            className={styles.shopToggle}
-            aria-pressed={local}
-            onClick={() => {
-              search('');
-              filter(!local);
-              if (!local && !point.project) {
-                const first =
-                  list.find((p) => p.project) ?? places.find((p) => p.project && p.zone === towns[town]);
-                if (first) select(first);
-              }
-            }}
-          >
-            <Store size={15} />
-            Tiendas Latech
-          </button>
-          <button onClick={() => credits(!credit)} aria-expanded={credit}>
-            Fuentes y escala
-          </button>
-        </div>
-        {credit && (
-          <div className={styles.credit}>
-            <button className={css.close} aria-label="Cerrar fuentes" onClick={() => credits(false)}>
-              <X />
-            </button>
-            <h3>Vegas Bajas</h3>
-            <p>
-              Un metro del plano equivale a un metro de juego. Trazado de las vías y plantas de edificios en
-              ETRS89. Anchuras, alturas, materiales, fachadas e interiores de manzana interpretados. Terreno
-              plano. Conexión con el distrito ficticia. El parque de la Plaza de la Constitución de Montijo
-              representa el proyecto de 2026. La obra terminada y la actividad de cada local no se han
-              podido verificar.
-            </p>
-            <p>
-              Once locales revisados en diciembre de 2026. Para diez fachadas se consultaron fotos de los
-              negocios o vistas de calle de Google Street View. La imagen de Ágora en Puebla es de 2022. La
-              fachada de JDC es una interpretación. Los interiores de los ayuntamientos, las glorietas y la
-              parcela del nuevo Mercadona son aproximados.
-            </p>
-            <p>
-              Recreación sin validez oficial. Dirección General del Catastro (Ministerio de Hacienda),
-              autora y titular de la información original. Edificios de agosto de 2026.
-            </p>
-            <p>
-              Obra derivada de IGR-RT 2026 CC-BY 4.0 scne.es y de BDLJE CC-BY 4.0 ign.es. Referencias
-              visuales de las plazas y ortofotos del PNOA, Instituto Geográfico Nacional. Materiales de
-              suelo y fachada de Poly Haven (CC0).
-            </p>
-            <a
-              target="_blank"
-              rel="noopener noreferrer"
-              href="https://www.catastro.hacienda.gob.es/webinspire/"
+    <div className={styles.chart}>
+      <div
+        className={styles.survey}
+        ref={node}
+        role="group"
+        aria-label="Mapa interactivo"
+        data-wide={wide}
+        onPointerDown={start}
+        onPointerMove={drag}
+        onPointerUp={end}
+        onPointerCancel={end}
+        onLostPointerCapture={end}
+        onClickCapture={(e) => {
+          if (moving.current && e.detail && !(e.target as Element).closest('[data-controls]')) {
+            e.stopPropagation();
+            e.preventDefault();
+          }
+        }}
+        onWheel={(e) =>
+          zoom(
+            Math.exp(-Math.max(-1, Math.min(1, e.deltaY * (e.deltaMode === 1 ? 0.12 : 0.0038)))),
+            cursor(e.currentTarget, e),
+          )
+        }
+      >
+        <canvas
+          ref={ref}
+          aria-label="Arrastra para recorrer el mapa. Amplía con dos dedos o con la rueda. Toca una calle para seleccionarla."
+          tabIndex={0}
+          onKeyDown={(e) => {
+            const direction: Record<string, [number, number]> = {
+              ArrowUp: [0, 1],
+              ArrowDown: [0, -1],
+              ArrowLeft: [1, 0],
+              ArrowRight: [-1, 0],
+            };
+            const d = direction[e.key];
+            if (d) move(middle, { x: middle.x + d[0] * w * 0.18, z: middle.z + d[1] * h * 0.18 });
+            else if (e.key === '+' || e.key === '=') zoom(1.7);
+            else if (e.key === '-') zoom(1 / 1.7);
+            else return;
+            e.preventDefault();
+          }}
+        />
+        <div className={styles.compass}>↑ N</div>
+        {!wide && visible(loc({ x: 0, z: 47 })) && (
+          <div className={styles.bridge}>{bridge ? 'Puente arriba' : 'Puente abajo'}</div>
+        )}
+        {wide
+          ? townsInView.map((p) => {
+              const zone = area(p);
+              const at = loc(p);
+              return (
+                <button
+                  key={p.id}
+                  className={styles.town}
+                  data-zone={zone}
+                  style={at}
+                  aria-label={'Acercar a ' + districts[zone]}
+                  onClick={() => focus(p)}
+                >
+                  <span
+                    style={{
+                      left: Math.max(
+                        (w < 450 ? 40 : 67) - at.left,
+                        Math.min(0, w - (w < 450 ? 73 : 100) - at.left),
+                      ),
+                    }}
+                  >
+                    {zone === 'puebla' && w < 470 ? 'Puebla' : districts[zone]}
+                    <CornerUpRight size={13} />
+                  </span>
+                </button>
+              );
+            })
+          : near.map(({ p, pos }) => {
+              const index = district.indexOf(p);
+              return (
+                <button
+                  className={styles.pin}
+                  key={p.id}
+                  style={pos}
+                  title={label(p)}
+                  aria-label={index >= 0 ? p.name : label(p) + ' en ' + districts[area(p)]}
+                  data-shop={!!p.project}
+                  onClick={() => pick(p)}
+                >
+                  {index >= 0 ? (
+                    String(index + 1).padStart(2, '0')
+                  ) : p.project ? (
+                    <Store size={17} />
+                  ) : (
+                    <Landmark size={15} />
+                  )}
+                </button>
+              );
+            })}
+        {!wide && visible(pin, 0) && (
+          <div className={styles.center} style={pin}>
+            <MapPin size={35} fill="currentColor" />
+            <b
+              style={{
+                position: 'absolute',
+                transform: 'translateX(' + Math.max(110 - pin.left, Math.min(0, w - 110 - pin.left)) + 'px)',
+              }}
             >
-              Catastro
-            </a>{' '}
-            ·{' '}
-            <a
-              target="_blank"
-              rel="noopener noreferrer"
-              href="https://centrodedescargas.cnig.es/CentroDescargas/redes-transporte"
-            >
-              IGN
-            </a>{' '}
-            ·{' '}
-            <a
-              target="_blank"
-              rel="noopener noreferrer"
-              href="https://creativecommons.org/licenses/by/4.0/deed.es"
-            >
-              CC BY 4.0
-            </a>{' '}
-            ·{' '}
-            <a target="_blank" rel="noopener noreferrer" href="https://polyhaven.com/a/asphalt_01">
-              Poly Haven
-            </a>
+              {label(point)}
+            </b>
           </div>
         )}
-      </div>
-      <aside className={styles.index}>
-        <div className={styles.head}>
-          <small>
-            {towns[town]} · {scaleLabel(distance(point, frame))}
-          </small>
-          <h3>{point.name}</h3>
-          <p>{point.hint}</p>
-          {street && (
-            <a
-              href={street}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={styles.panorama}
-              title="La fecha de la panorámica puede ser anterior a la apertura del negocio"
-            >
-              <MapPin size={14} />
-              Ver calle en Google Street View ↗
-            </a>
-          )}
-          <div>
-            <button className={css.gold} onClick={() => go(point)}>
-              Ir aquí <ArrowRight />
-            </button>
-            <button onClick={() => go(home)}>
-              <ArrowLeft size={15} /> Volver al distrito
-            </button>
-          </div>
-        </div>
-        <label className={css.addressSearch}>
-          <Search size={16} />
-          <input
-            aria-label="Buscar en el callejero"
-            type="search"
-            value={query}
-            placeholder={local ? 'Buscar tienda o dirección' : 'Calle, plaza o local'}
-            onChange={(e) => search(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && list[0]) {
-                pick(list[0]);
-                e.currentTarget.blur();
-              }
-            }}
-          />
-        </label>
-        <div className={styles.results} key={town + '-' + needle}>
-          {!list.length && (
-            <p>
-              No hay resultados en {towns[town]}.{' '}
-              {local && <button onClick={() => filter(false)}>Ver todas las ubicaciones</button>}
-            </p>
-          )}
-          {list.map((p) => (
-            <button
+        {frame.people
+          .filter((p) => p.online)
+          .map((p) => (
+            <i
               key={p.id}
-              data-brand={!!p.project}
-              aria-pressed={p.id === point.id}
-              onClick={() => pick(p)}
+              title={'Jugador ' + (p.seat + 1)}
+              className={styles.friend}
+              style={{ ...loc(p.pose), borderColor: glazes[p.avatar.color]?.color }}
             >
-              {p.project ? (
-                <span
-                  aria-hidden
-                  className={styles.logo}
-                  style={{
-                    backgroundColor: finishes[p.project]?.back,
-                    backgroundImage: 'url(/district/brands/' + p.project + '.webp)',
-                  }}
-                />
-              ) : p.id.startsWith('vega-calle') ? (
-                <MapPin size={15} />
-              ) : (
-                <Landmark size={16} />
-              )}
-              <span>{p.name}</span>
-              <ChevronRight size={16} />
-            </button>
+              {p.seat + 1}
+            </i>
           ))}
+        <i
+          className={styles.me}
+          style={{ ...loc(player), transform: 'translate(-50%, -50%) rotate(' + -player.yaw + 'rad)' }}
+        />
+        <div className={styles.zooms} data-controls>
+          <button aria-label="Acercar plano" onClick={() => zoom(1.92)}>
+            <Plus />
+          </button>
+          <button aria-label="Alejar plano" onClick={() => zoom(1 / 1.92)}>
+            <Minus />
+          </button>
         </div>
-      </aside>
-    </div>
-  );
-}
-export function Guide(props: Props) {
-  const [data, setData] = useState<Valley>();
-  const [failed, fail] = useState(false);
-  const [count, retry] = useState(0);
-  useEffect(() => {
-    let active = true;
-    getValley()
-      .then((v) => {
-        if (active) setData(v);
-      })
-      .catch(() => {
-        if (active) fail(true);
-      });
-    return () => {
-      active = false;
-    };
-  }, [count]);
-  return (
-    <section className={css.atlas} aria-label="Mapa de las Vegas Bajas">
-      <header>
-        <h2 className={styles.title}>Vegas Bajas</h2>
-        <Switch town={props.town} choose={props.choose} />
-        <button className={css.close} onClick={props.back} aria-label="Cerrar mapa">
-          <X />
+        <div className={styles.measure} style={{ width: line * scale }}>
+          {scaleLabel(line)}
+        </div>
+      </div>
+      <div className={styles.bar}>
+        <button onClick={here} aria-label="Mi zona" title="Mi zona">
+          <LocateFixed size={17} />
+          <span>Mi zona</span>
         </button>
-      </header>
-      {data ? (
-        <Directory data={data} {...props} />
-      ) : failed ? (
-        <button
-          onClick={() => {
-            fail(false);
-            retry(count + 1);
-          }}
-        >
-          Reintentar la carga del mapa
+        <button className={styles.shopToggle} aria-pressed={storesOnly} onClick={filter}>
+          <Store size={15} />
+          Tiendas Latech
         </button>
-      ) : (
-        <p role="status">Cargando el callejero…</p>
+        <button onClick={() => credits(!credit)} aria-expanded={credit} aria-label="Fuentes y escala">
+          <Paper />
+          <span>Fuentes y escala</span>
+        </button>
+      </div>
+      {credit && (
+        <div className={styles.credit}>
+          <button className={css.close} aria-label="Cerrar fuentes" onClick={() => credits(false)}>
+            <X />
+          </button>
+          <h3>Vegas Bajas</h3>
+          <p>
+            Un metro del plano equivale a un metro de juego. Trazado de las vías y plantas de edificios en
+            ETRS89. Anchuras, alturas, materiales, fachadas e interiores de manzana interpretados. Terreno
+            plano. Conexión con el distrito ficticia. El parque de la Plaza de la Constitución de Montijo
+            representa el proyecto de 2026. La obra terminada y la actividad de cada local no se han podido
+            verificar.
+          </p>
+          <p>
+            Once locales revisados en diciembre de 2026. Para diez fachadas se consultaron fotos de los
+            negocios o vistas de calle de Google Street View. La imagen de Ágora en Puebla es de 2022. La
+            fachada de JDC es una interpretación. Los interiores de los ayuntamientos, las glorietas y la
+            parcela del nuevo Mercadona son aproximados.
+          </p>
+          <p>
+            Recreación sin validez oficial. Dirección General del Catastro (Ministerio de Hacienda), autora y
+            titular de la información original. Edificios de agosto de 2026.
+          </p>
+          <p>
+            Obra derivada de IGR-RT 2026 CC-BY 4.0 scne.es y de BDLJE CC-BY 4.0 ign.es. Referencias visuales
+            de las plazas y ortofotos del PNOA, Instituto Geográfico Nacional. Materiales de suelo y fachada
+            de Poly Haven (CC0).
+          </p>
+          <a
+            target="_blank"
+            rel="noopener noreferrer"
+            href="https://www.catastro.hacienda.gob.es/webinspire/"
+          >
+            Catastro
+          </a>{' '}
+          ·{' '}
+          <a
+            target="_blank"
+            rel="noopener noreferrer"
+            href="https://centrodedescargas.cnig.es/CentroDescargas/redes-transporte"
+          >
+            IGN
+          </a>{' '}
+          ·{' '}
+          <a
+            target="_blank"
+            rel="noopener noreferrer"
+            href="https://creativecommons.org/licenses/by/4.0/deed.es"
+          >
+            CC BY 4.0
+          </a>{' '}
+          ·{' '}
+          <a target="_blank" rel="noopener noreferrer" href="https://polyhaven.com/a/asphalt_01">
+            Poly Haven
+          </a>
+        </div>
       )}
-    </section>
+    </div>
   );
 }

@@ -161,11 +161,16 @@ export default function Experience(){
       if(dead)return;
       setResume(canResumeRoom());setPlaces(places);
       const params=new URL(location.href).searchParams;
-      const town=townKeys.indexOf(params.get('pueblo')??'');
+      const barbano=/^barba[ñn]o$/i.test(params.get('pueblo')??'');
+      const town=barbano?0:townKeys.indexOf(params.get('pueblo')??'');
       if(!project&&town>=0){
        void getValley().then(data=>{
         if(dead||mode.current!=='cover'||location.hash)return;
         const list=addresses(data);
+        if(barbano){
+         const plaza=list.find(p=>p.name==='Plaza de España (Barbaño)');
+         if(plaza){const destination={...plaza,name:'Plaza de España',zone:'Barbaño',yaw:2.49};api.current?.move(destination);setDestination({...destination,name:'Barbaño'});return}
+        }
         const shop=list.find(p=>p.zone===towns[town]&&p.project&&localKey(p)===params.get('local'));
         const hall=params.get('lugar')==='mercadona'&&town===0?list.find(p=>p.id==='vega-local-mercadona'):params.get('lugar')==='ayuntamiento'?list.find(p=>p.zone===towns[town]&&p.name.startsWith('Ayuntamiento de ')):undefined;
         api.current?.move(shop??hall??list[town]);

@@ -1,5 +1,6 @@
 import { activeLayout } from './network/layout';
-import { MAX_PARTS, MAX_VEHICLES } from './network/wire';
+import { FIRST_HOUSE, HOUSE_LIMIT, MAX_PARTS, MAX_VEHICLES, validDamageId } from './network/wire';
+import { eachHouse, houseWords, validHouses } from './network/house-words';
 import { validCar, compactCar } from './network/fleet';
 import { compactPose, validPose } from './network/movement';
 import type { Avatar, Pose, VehiclePose } from './network/types';
@@ -27,7 +28,10 @@ type State = {
 };
 export type Bookmark = State & { version: 1; layout: string; date: number };
 export const slot = 'latech:reflejo:partida:1';
-const validId = (n: number) => Number.isInteger(n) && n >= 0 && n < MAX_PARTS;
+const limit = 500000;
+// Even if every possible 32-cell word is nonempty, 18 characters per pair
+// plus the original district save is enough for the compact representation.
+const compactLimit = limit + 18 * ((HOUSE_LIMIT - FIRST_HOUSE) / 32);
 function valid(b: Bookmark) {
   const f = b?.fleet;
   return (
@@ -51,8 +55,8 @@ function valid(b: Bookmark) {
     b.timer >= 0 &&
     b.timer <= 3600 &&
     Array.isArray(b.broken) &&
-    b.broken.length <= MAX_PARTS &&
-    b.broken.every(validId) &&
+    b.broken.length <= MAX_PARTS + HOUSE_LIMIT - FIRST_HOUSE &&
+    b.broken.every(validDamageId) &&
     !!f &&
     typeof f.special === 'boolean' &&
     typeof f.outside === 'boolean' &&
@@ -70,9 +74,14 @@ function valid(b: Bookmark) {
 export function readBookmark(): Bookmark | undefined {
   try {
     const raw = localStorage.getItem(slot);
-    if (!raw || raw.length > 500000) return;
-    const b: Bookmark = JSON.parse(raw);
-    if (valid(b)) return b;
+    if (!raw || raw.length > compactLimit) return;
+    const b: Bookmark & { houses?: number[] } = JSON.parse(raw);
+    if (!valid(b) || b.broken.length > MAX_PARTS || !b.broken.every(id => id < MAX_PARTS)) return;
+    if (b.houses === undefined) return raw.length <= limit ? b : undefined;
+    if (!validHouses(b.houses) || raw.length > limit + b.houses.length * 9) return;
+    eachHouse(b.houses, (id) => b.broken.push(id));
+    delete b.houses;
+    return b;
   } catch {}
 }
 export function checkpoint(data: State) {
@@ -89,7 +98,17 @@ export function checkpoint(data: State) {
       },
     };
     if (!valid(b)) return false;
-    localStorage.setItem(slot, JSON.stringify(b));
+    const masks: Record<number, number> = {};
+    const broken: number[] = [];
+    for (const id of b.broken) {
+      if (id < FIRST_HOUSE) broken.push(id);
+      else masks[id >>> 5] = (masks[id >>> 5] | (1 << (id & 31))) >>> 0;
+    }
+    if (broken.length > MAX_PARTS) return false;
+    const houses = houseWords(masks);
+    const raw = JSON.stringify({ ...b, broken, houses: houses.length ? houses : undefined });
+    if (raw.length > limit + houses.length * 9) return false;
+    localStorage.setItem(slot, raw);
     return b.date;
   } catch {
     return false;

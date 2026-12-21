@@ -38,6 +38,17 @@ export function kit(c: Casting, door: Casting, l: Layout, t: Tuning, mobile: boo
         };
         const n = mobile ? 15 : 24;
         c.panel(n, 4, flare, kit === 3 ? ink : kit === 2 ? carbon : paint);
+        // The widened arches turn all the way back into the liner.
+        c.panel(
+          n,
+          1,
+          (u, v) => {
+            const p = flare(u, 0);
+            p[0] -= s * v * (lift + 0.016);
+            return p;
+          },
+          rubber,
+        );
         c.line(
           points(n, (u) => flare(u, 0.026)),
           0.009,
@@ -77,7 +88,9 @@ export function kit(c: Casting, door: Casting, l: Layout, t: Tuning, mobile: boo
       skirt === 3 ? paint : trim,
       16,
     );
-    c.panel(13, 1, (u, v) => sill(u, 0, -0.153 * v), dark);
+    c.panel(16, 1, (u, v) => sill(u, 0, -0.153 * v), dark);
+    for (const u of [0, 1]) c.panel(4, 1, (v, w) => sill(u, v, -0.13 * w), ink);
+    c.panel(16, 1, (u, v) => sill(u, 1, -v * 0.098), skirt === 4 ? carbon : paint);
     if (kit === 4 || kit === 2) {
       for (let j = 0; j < 3; j++)
         c.line(
@@ -96,22 +109,43 @@ export function kit(c: Casting, door: Casting, l: Layout, t: Tuning, mobile: boo
     const w = raceday ? 0.091 : 0.132,
       h = raceday ? 0.047 : 0.069;
     target.line([mount, [s * (W + 0.009), y - 0.037, z], [x, y, z]], raceday ? 0.019 : 0.031, ink, 3);
-    target.ball(
-      [x, y, z],
-      [w, h, 0.078],
-      [trim, ink, chrome, paint, carbon][mirror],
-      [0.092, s * 0.279, -0.027 * s],
-      mobile ? 10 : 16,
+    // A wing mirror has a cut back and a thin lower seam, with a much
+    // broader inboard shoulder than the tapered outer end.
+    const housing = (u: number, v: number): Vec => {
+      const a = 2 * PI * u;
+      const dx = w * cos(a) * (1 - 0.088 * sin(a)) * cos(v * 1.569);
+      const dy = h * sin(a) * (1 - 0.124 * s * cos(a)) * cos(v * 1.569);
+      return [
+        x + dx,
+        y + dy + 0.012 * s * cos(a) * cos(v * 1.569),
+        z - 0.066 + 0.139 * sin(v * 1.569) - dx * 0.289 * s,
+      ];
+    };
+    target.panel(mobile ? 10 : 16, 4, housing, [trim, ink, chrome, paint, carbon][mirror]);
+    target.line(
+      points(16, (u) => housing(u, 0)),
+      0.007,
+      ink,
+      16,
     );
     target.panel(
-      11,
-      7,
+      14,
+      1,
+      (u, v) => {
+        const a = housing(u, 0);
+        return [mix(x, a[0], v), mix(y, a[1], v), mix(z - 0.069, a[2], v)];
+      },
+      ink,
+    );
+    target.panel(
+      mobile ? 5 : 8,
+      mobile ? 4 : 6,
       (u, v) => {
         const a = u * 2 - 1,
           b = v * 2 - 1;
         const xx = 0.798 * w * a * (1 - 0.218 * b ** 4);
         const yy = 0.824 * h * b * (1 - 0.213 * a ** 4);
-        return [x + xx - 0.017 * s, y + yy, z - 0.082 - xx * 0.289 * s + 0.009 * (a * a + b * b)];
+        return [x + xx, y + yy + 0.008 * a * s, z - 0.079 - xx * 0.289 * s + 0.006 * (a * a + b * b)];
       },
       '#00ff55',
     );
@@ -120,11 +154,16 @@ export function kit(c: Casting, door: Casting, l: Layout, t: Tuning, mobile: boo
         [x, y, z + 0.077],
         [x + 0.069 * s, y + 0.002, z + 0.046],
       ],
-      0.005,
+      0.004,
       bright,
       1,
     );
     if (l.suv) {
+      for (const q of [0.057, 0.947]) {
+        const z = mix(C + 0.043, l.D - 0.047, q),
+          p = head(z, s * l.windowW(z) * 0.862);
+        c.block([p[0], p[1] + 0.019, p[2]], [0.071, 0.056, 0.129], ink, 0.014);
+      }
       c.line(
         points(12, (u) => {
           const z = mix(C + 0.043, l.D - 0.047, u),
@@ -205,30 +244,48 @@ export function kit(c: Casting, door: Casting, l: Layout, t: Tuning, mobile: boo
       8,
     );
   }
-  const extent = [0.32, 0.366, 0.504, 0.581, 0.709][diffuser];
+  const extent = [0.465, 0.396, 0.504, 0.581, 0.709][diffuser];
   const h = bottom + [0.111, 0.131, 0.147, 0.162, 0.188][diffuser];
   const d = [0.028, 0.051, 0.056, 0.098, 0.132][diffuser];
   const lip = (u: number, v: number) =>
-    l.ends(-1, extent * (2 * u - 1), h - 0.141 * v + 0.013 * (2 * u - 1) ** 2, 0.039 + d * v);
-  c.panel(18, 2, lip, diffuser > 2 ? carbon : rubber);
-  const n = [0, 3, 5, 7, 9][diffuser];
+    l.ends(
+      -1,
+      extent * (2 * u - 1) * (1 - 0.166 * v),
+      h - 0.095 * v + 0.031 * (2 * u - 1) ** 2,
+      0.027 + d * v,
+    );
+  c.panel(18, 3, lip, diffuser > 2 ? carbon : rubber);
+  c.line(
+    points(18, (u) => lip(u, 1)),
+    0.007,
+    diffuser === 4 ? trim : ink,
+    18,
+  );
+  const n = [4, 3, 5, 7, 9][diffuser];
   for (let j = 0; j < n; j++) {
     const p = lip(0.086 + (0.828 * j) / (n - 1), 0.749);
-    c.block(p, [0.021, 0.151, 0.277], diffuser === 4 && j % 2 ? trim : ink, 0.009, [-0.271, 0, 0]);
+    c.block(p, [0.017, 0.117, 0.114], diffuser === 4 && j % 2 ? trim : ink, 0, [-0.271, 0, 0]);
   }
-  for (const s of exhaust === 0 ? [1] : sides) {
+  for (const s of exhaust === 0 && !l.coupe ? [1] : sides) {
     for (let i = 0; i < (exhaust === 3 ? 2 : 1); i++) {
       const r = [0.048, 0.058, 0.061, 0.043, 0.076][exhaust];
       const p = l.ends(
         -1,
         s * (exhaust === 2 ? 0.091 : 0.608 - 0.115 * i),
         bottom + 0.119,
-        0.089 + d * 0.451,
+        0.032 + d * 0.206,
       );
-      c.pipe(p, r, 0.218, exhaust === 4 ? '#466ba1' : chrome, [Q, 0, 0], mobile ? 11 : 21);
-      p[2] -= 0.111;
-      c.pipe(p, r * 0.827, 0.009, dark, [Q, 0, 0], mobile ? 11 : 21);
-      if (exhaust === 4) c.ring(p, r * 0.931, 0.007, '#806682', [0, 0, 0], 18);
+      const count = mobile ? 12 : 19;
+      const col = exhaust === 4 ? '#466ba1' : chrome;
+      const rim = (u: number, k: number, z: number): Vec => [
+        p[0] + cos(u * 2 * PI) * k * r * 1.14,
+        p[1] + sin(u * 2 * PI) * r * k,
+        p[2] - z - 0.009 * sin(u * 2 * PI),
+      ];
+      c.panel(count, 1, (u, v) => rim(u, 1, -0.059 + 0.106 * v), col);
+      c.panel(count, 1, (u, v) => rim(u, 1 - 0.133 * v, 0.047), exhaust === 4 ? '#806682' : chrome);
+      c.panel(count, 1, (u, v) => rim(u, 0.867, 0.047 - 0.042 * v), dark);
+      c.panel(count, 1, (u, v) => rim(u, 0.867 * v, 0.014), dark);
     }
   }
 }

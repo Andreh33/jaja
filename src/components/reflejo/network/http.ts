@@ -1,4 +1,4 @@
-import { activeLayout } from './layout';
+import { roomLayout } from './layout';
 import { validSnapshot } from './changes';
 import { ROOM_VERSION, type RequestData, type RoomReply } from './wire';
 
@@ -15,7 +15,7 @@ export function randomHex(bytes: number) {
 }
 
 export async function exchange(body: RequestData, token: string, signal?: AbortSignal): Promise<RoomReply> {
-  const layout = activeLayout();
+  const layout = roomLayout();
   if (layout === 'oversize') throw new RoomFailure(409, 'El tamaño de este mapa supera el límite de la sala.');
   const closing = body.action === 'leave' || body.action === 'pause';
   const request = new AbortController();
@@ -45,7 +45,7 @@ export async function exchange(body: RequestData, token: string, signal?: AbortS
       throw new RoomFailure(response.status, typeof data?.error === 'string'
         ? data.error : 'La sala no responde. Vuelve a intentarlo en unos segundos.');
     }
-    if (!closing && data?.version && (data.version !== ROOM_VERSION || (data.layout ?? '') !== layout || layout !== activeLayout())) {
+    if (!closing && data?.version && (data.version !== ROOM_VERSION || (data.layout ?? '') !== layout || layout !== roomLayout())) {
       throw new RoomFailure(409, 'El mapa ha cambiado. Actualiza la página para entrar en una sala nueva.');
     }
     const full = !closing && (!('revision' in body) || body.revision !== data?.revision);

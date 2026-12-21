@@ -1,3 +1,9 @@
+import { barbano, plazaBarbano } from './barbano';
+import { isBarbano } from './atlas';
+import { masking } from './masking';
+import { demolition } from './demolition';
+import { ruins, type Dust } from './remains';
+import { FIRST_HOUSE, HOUSE_LIMIT } from '../network/wire';
 import { windowPrints } from './window-prints';
 import { showWindows } from './dealership';
 import { paving } from './paving';
@@ -48,12 +54,20 @@ function district(scene: T.Scene, ground: Ground, mobile: boolean, textures: Tex
   const fixtures = foundations(data, ground);
   const props = furniture(scene, ground, data, mobile);
   const pavingMaps = paving();
-  textures = { ...textures, paving: pavingMaps };
+  const clock = { value: 0 };
+  textures = { ...textures, paving: pavingMaps, clock };
   const main = finish(textures);
-  const rain = afterRain(data, mobile, textures, props);
+  const masks = masking();
+  const rain = afterRain(data, mobile, textures, props, masks);
   rain?.bind(main, true);
   const root = new T.Group();
   root.name = 'Vegas Bajas';
+  const houses = demolition(
+    data,
+    fixtures,
+    masks,
+    ruins(root, main, data, textures, mobile, rain?.skyline, release),
+  );
   const port = pass(main);
   root.add(port.ground);
   scene.add(root);
@@ -82,8 +96,8 @@ function district(scene: T.Scene, ground: Ground, mobile: boolean, textures: Tex
     return { place, inside: !!room, destination: threshold(hall, place, !room) };
   }
   const church = list.find((p) => p.name === 'San Pedro Apóstol')!;
-  const places = [montijo, puebla, sanPedro, mercadona].map((fn, i) => {
-    const [x, z] = i === 3 ? marketPlot.at : data.plazas[i].at;
+  const places = [montijo, puebla, sanPedro, mercadona, barbano].map((fn, i) => {
+    const [x, z] = i === 4 ? plazaBarbano.at : i === 3 ? marketPlot.at : data.plazas[i].at;
     return {
       x,
       z,
@@ -129,6 +143,8 @@ function district(scene: T.Scene, ground: Ground, mobile: boolean, textures: Tex
   function update(x: number, z: number, elapsed: number, y = 0) {
     focus(x, z, y);
     props.update(x, z, elapsed, textures.sunset.value);
+    clock.value = elapsed;
+    houses.update(elapsed);
     const inside = insideHall(x, z, y);
     for (const [h, item] of chambers) item.group.visible = inside === h;
     root.visible = x > 0 && !inside;
@@ -176,6 +192,7 @@ function district(scene: T.Scene, ground: Ground, mobile: boolean, textures: Tex
     }
     for (const [id, p] of visible) {
       if (p.dist === Infinity) {
+        houses.unload(id);
         remove(p);
         visible.delete(id);
       } else {
@@ -197,7 +214,7 @@ function district(scene: T.Scene, ground: Ground, mobile: boolean, textures: Tex
       const block = data.tiles[id];
       let patch = visible.get(id);
       if (!patch) {
-        const { body, trees } = fabric(block, main, data.places);
+        const { body, trees } = fabric(block, main, data.places, masks);
         patch = { body, dist };
         body.castShadow = dist < 120;
         root.add(body);
@@ -219,14 +236,17 @@ function district(scene: T.Scene, ground: Ground, mobile: boolean, textures: Tex
           patch.trees = mesh;
         }
         visible.set(id, patch);
+        houses.mount(id);
       }
       if (dist < near && !patch.detail) {
         const fronts = frontage(block[0], data);
-        patch.detail = fronts.length ? facades(fronts, mobile, textures, rain?.skyline) : new T.Group();
+        patch.detail = fronts.length
+          ? facades(fronts, mobile, textures, rain?.skyline, masks)
+          : new T.Group();
         if (fronts.some((f) => f.project === 'autos-rs-montijo'))
-          patch.detail.add(showWindows(fronts, mobile));
+          patch.detail.add(showWindows(fronts, mobile, masks));
         if (fronts.some((f) => f.project)) {
-          const panels = windowPrints(fronts, mobile, textures.sunset);
+          const panels = windowPrints(fronts, mobile, textures.sunset, masks);
           if (panels) patch.detail.add(panels);
         }
         root.add(patch.detail);
@@ -306,10 +326,16 @@ function district(scene: T.Scene, ground: Ground, mobile: boolean, textures: Tex
           }
         }
       }
-    return { x, z, yaw: 0, id: 'vega-aqui', zone, name, hint: 'Montijo y Puebla de la Calzada' };
+    if (isBarbano(x, z)) {
+      zone = 'Barbaño';
+      name = name.replace(/ \(Barbaño\)$/, '');
+    }
+    return { x, z, yaw: 0, id: 'vega-aqui', zone, name, hint: 'Montijo, Puebla de la Calzada y Barbaño' };
   }
   return {
     props,
+    houses,
+    headlights: rain?.lights,
     access,
     focus,
     street,
@@ -321,6 +347,8 @@ function district(scene: T.Scene, ground: Ground, mobile: boolean, textures: Tex
         release(group);
       }
       chambers.clear();
+      houses.dispose();
+      masks.clear();
       props.dispose();
       pavingMaps.dispose();
       fixtures.dispose();
@@ -343,10 +371,13 @@ export function extension(scene: T.Scene, ground: Ground, mobile: boolean, textu
     loading = false,
     next = 0;
   let damage = new Set<number>();
+  let effects: Dust | undefined;
   const load = (data: Valley) => {
     if (disposed || local) return;
     local = district(scene, ground, mobile, textures, data);
     local.props.sync(damage);
+    local.houses.sync(damage, true);
+    if (effects) local.houses.listen(effects);
   };
   function request() {
     if (loading || disposed || local || performance.now() < next) return;
@@ -364,17 +395,46 @@ export function extension(scene: T.Scene, ground: Ground, mobile: boolean, textu
   }
   request();
   return {
+    headlights(
+      cars: Iterable<{ car: import('../network/types').VehiclePose; half: number }>,
+      x: number,
+      z: number,
+    ) {
+      local?.headlights?.(cars, x, z);
+    },
+    listen(fn: Dust) {
+      effects = fn;
+      local?.houses.listen(fn);
+    },
+    impact(point: T.Vector3, radius: number, energy: number, collision = false) {
+      const ids = local?.houses.damage(point, radius, energy, collision) ?? [];
+      for (const id of ids) damage.add(id);
+      return ids;
+    },
+    mend(from: T.Vector3, dir: T.Vector3, limit?: number, radius?: number) {
+      const ids = local?.houses.restore(from, dir, limit, radius) ?? [];
+      for (const id of ids) damage.delete(id);
+      return ids;
+    },
     crash(part: Part, point: T.Vector3, radius: number, energy: number) {
-      const ids = local?.props.crash(part, point, radius, energy) ?? [];
+      const ids =
+        part.group === 'vega-casa'
+          ? (local?.houses.damage(point, radius, energy, true) ?? [])
+          : (local?.props.crash(part, point, radius, energy) ?? []);
       for (const id of ids) damage.add(id);
       return ids;
     },
     get damage() {
       return damage;
     },
-    sync(ids: Iterable<number>) {
-      damage = new Set(Array.from(ids).filter((id) => id >= 25000 && id < 32768));
+    sync(ids: Iterable<number>, quiet = true) {
+      damage = new Set(
+        Array.from(ids).filter(
+          (id) => (id >= 25000 && id < 32768) || (id >= FIRST_HOUSE && id < HOUSE_LIMIT),
+        ),
+      );
       local?.props.sync(damage);
+      local?.houses.sync(damage, quiet);
     },
     facing(at: { x: number; y: number; z: number }, yaw: number) {
       return local?.facing(at, yaw);

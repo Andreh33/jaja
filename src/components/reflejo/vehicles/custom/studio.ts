@@ -209,7 +209,7 @@ const hallFS = `
   vec2 line=abs(fract(p*.737+.5)-.5);
   vec2 tile=1.-smoothstep(vec2(.0013),vec2(.0013)+fwidth(p)*.95,line);
   float mortar=max(tile.x,tile.y)*(1.-glide);
-  vec3 base=mix(vec3(.037,.049,.062),vec3(.092,.115,.126),glide);
+  vec3 base=mix(vec3(.037,.049,.062),vec3(.073,.092,.103),glide);
   base+=stain;
   base*=1.-.43*mortar;
   base=mix(base,vec3(.38,.424,.45),metal);
@@ -240,7 +240,7 @@ const hallFS = `
 
   vec2 trail=max(abs(q)-chassis.xy*vec2(.96,.877),vec2(.0));
   float spill=exp(-dot(trail,trail)*3.15)*(1.-.86*body);
-  vec3 colour=(base+neonTone*.146*spill)*occlusion+reflection*clip*(.043+.167*fresnel+.157*glide)*(.37+.63*occlusion);
+  vec3 colour=(base+neonTone*.146*spill)*occlusion+reflection*clip*(.038+.152*fresnel+.102*glide)*(.29+.71*occlusion);
   float daylight=smoothstep(-5.41,-1.7,p.y);
   float corners=1.-smoothstep(3.21,6.8,abs(p.x))*.685;
   colour*=corners*(.533+.467*daylight);
@@ -321,10 +321,10 @@ function showroom(mobile: boolean, probe: T.CubeTexture) {
     scene = new T.Scene();
   const camera = new T.PerspectiveCamera(33, 1, 0.05, 60),
     beneath = camera.clone();
-  const fill = new T.HemisphereLight(0xd2e6ff, 0xeccfad, 1.52);
-  const key = new T.DirectionalLight(0xfff0db, 2.77),
-    rim = new T.DirectionalLight(0xb5dcff, 2.342);
-  const bounce = new T.DirectionalLight(0xe4f6ff, 0.939);
+  const fill = new T.HemisphereLight(0xcce2ff, 0xa5847e, 0.933);
+  const key = new T.DirectionalLight(0xffedda, 2.64),
+    rim = new T.DirectionalLight(0x97cfff, 2.6);
+  const bounce = new T.DirectionalLight(0xe4f6ff, 0.683);
   key.position.set(3.43, 5.29, 3.319);
   rim.position.set(-4.83, 3.016, -3.767);
   bounce.position.set(-2.51, 1.799, 3.811);

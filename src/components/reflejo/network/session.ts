@@ -1,5 +1,5 @@
 import { ROOM_GRACE_MS, ROOM_VERSION } from './wire';
-import { activeLayout } from './layout';
+import { roomLayout } from './layout';
 import type { PendingChanges } from './changes';
 
 export type SavedRoom = {
@@ -20,7 +20,7 @@ export function savedRoom(): SavedRoom | null {
     if (!raw) return null;
     const saved: SavedRoom = JSON.parse(raw);
     const now = Date.now();
-    if (activeLayout() && saved?.layout !== activeLayout()) return null;
+    if (roomLayout() && saved?.layout !== roomLayout()) return null;
     if (typeof saved?.id === 'string' && /^[a-f0-9]{64}$/.test(saved.id) &&
         typeof saved.connection === 'string' && /^[a-f0-9]{24}$/.test(saved.connection) &&
         typeof saved.token === 'string' && /^[a-f0-9]{64}$/.test(saved.token) &&
@@ -36,7 +36,7 @@ export function canResumeRoom(): boolean {
 }
 
 export function rememberRoom(room: SavedRoom) {
-  try { sessionStorage.setItem(key, JSON.stringify({ ...room, layout: room.layout || activeLayout() || undefined })); } catch { /* Optional recovery. */ }
+  try { sessionStorage.setItem(key, JSON.stringify({ ...room, layout: room.layout || roomLayout() || undefined })); } catch { /* Optional recovery. */ }
 }
 
 export function forgetRoom(token: string) {

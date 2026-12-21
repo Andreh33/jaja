@@ -38,12 +38,18 @@ export function saloon(c: Casting, l: Layout, mobile: boolean) {
     ink,
   );
   c.block([dx, raised + 0.015, front + 0.082], [0.454, 0.083, 0.237], ink, 0.036);
-  for (const side of sides) {
-    const start = dx + side * 0.257,
-      end = side < 0 ? -0.47 : dx + 0.314;
-    for (let j = 0; j < 13; j++)
-      c.block([mix(start, end, (j + 0.5) / 13), raised + 0.053, B - 0.101], [0.009, 0.008, 0.067], rubber, 0);
-  }
+  if (!mobile)
+    for (const side of sides) {
+      const start = dx + side * 0.257,
+        end = side < 0 ? -0.47 : dx + 0.314;
+      for (let j = 0; j < 13; j++)
+        c.block(
+          [mix(start, end, (j + 0.5) / 13), raised + 0.053, B - 0.101],
+          [0.009, 0.008, 0.067],
+          rubber,
+          0,
+        );
+    }
   c.line(
     points(15, (u) => [1.46 * (u - 0.5), raised + 0.021, B - 0.116 + sin(u * PI) * 0.012]),
     0.003,
@@ -56,8 +62,9 @@ export function saloon(c: Casting, l: Layout, mobile: boolean) {
     trim,
     15,
   );
-  for (let j = -5; j <= 5; j++)
-    c.block([dx + j * 0.03, raised + 0.06, front + 0.112], [0.013, 0.003, 0.035], rubber, 0);
+  if (!mobile)
+    for (let j = -5; j <= 5; j++)
+      c.block([dx + j * 0.03, raised + 0.06, front + 0.112], [0.013, 0.003, 0.035], rubber, 0);
   c.block([dx, raised - 0.034, front - 0.044], [0.416, 0.116, 0.018], rubber, 0.008);
   const wheelZ = dz + 0.361;
   const steering = (x: number, y: number, z: number): Vec => [dx + x, eye - 0.338 + y, wheelZ + z];
@@ -87,22 +94,23 @@ export function saloon(c: Casting, l: Layout, mobile: boolean) {
       '#ff7461',
       1,
     );
-    for (let i = 0; i < 11; i++) {
-      const a = PI * (i / 8 - 0.12);
-      c.line(
-        [
-          [dx + s * 0.111 + 0.034 * cos(a), raised - 0.026 + 0.034 * sin(a), front - 0.062],
-          [dx + s * 0.111 + 0.03 * cos(a), raised - 0.026 + 0.03 * sin(a), front - 0.062],
-        ],
-        0.001,
-        dial,
-        1,
-      );
-    }
+    if (!mobile)
+      for (let i = 0; i < 11; i++) {
+        const a = PI * (i / 8 - 0.12);
+        c.line(
+          [
+            [dx + s * 0.111 + 0.034 * cos(a), raised - 0.026 + 0.034 * sin(a), front - 0.062],
+            [dx + s * 0.111 + 0.03 * cos(a), raised - 0.026 + 0.03 * sin(a), front - 0.062],
+          ],
+          0.001,
+          dial,
+          1,
+        );
+      }
     for (const z of l.coupe ? [dz - 0.334] : [dz - 0.334, Math.max(dz - 1.304, A + 0.243)]) {
       const x = s * dx;
       c.block([x, eye - 0.432, z], [0.458, 0.642, 0.186], seat, 0.078, [-0.134, 0, 0]);
-      c.block([x, eye - 0.043, z - 0.069], [0.254, 0.223, 0.126], seat, 0.051, [-0.109, 0, 0]);
+      c.block([x, eye - 0.05, z - 0.069], [0.252, 0.203, 0.128], seat, 0.061, [-0.109, 0, 0]);
       if (!mobile)
         for (const side of sides) {
           c.block(

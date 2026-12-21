@@ -1,3 +1,4 @@
+import { plazaBarbano } from './barbano';
 import * as T from 'three';
 import type { Furniture } from './furniture';
 const lampCount = 12;
@@ -5,13 +6,14 @@ import { poolSource } from '../pools';
 import { period, side } from '../rainfall';
 import { marketPlot, field, sector, type Valley, type Shell } from './data';
 import type { RainInputs, Textures } from './geometry';
+import type { Masking } from './masking';
 
 // A small window over the static map, aligned to half-metre cells. The window
 // moves only after 32 m, never with head rotation. No scene capture or mirror pass.
 const size = 256;
 const width = size / 2;
 const colours = [0xe7dcca, 0xe3dbc7, 0xf4eadc, 0xe2cbae, 0xebe4d4, 0xe1d1b3, 0xe5ded6, 0xcda997, 0xe2cb9c];
-export function streetscape(data: Valley, props?: Furniture) {
+export function streetscape(data: Valley, props?: Furniture, masks?: Masking) {
   const bytes = new Uint8Array(size * size * 4);
   const profile = new T.DataTexture(bytes, size, size);
   profile.name = 'Alzados de Vegas Bajas';
@@ -20,7 +22,7 @@ export function streetscape(data: Valley, props?: Furniture) {
   const lamps = Array.from({ length: lampCount }, () => new T.Vector3(0, -1, 0));
   const strength = new Float32Array(lampCount);
   const active: number[] = [];
-  const plazas = [...data.plazas, marketPlot];
+  const plazas = [...data.plazas, marketPlot, plazaBarbano];
   const lanterns = plazas.flatMap((p) =>
     p.solids
       .filter(([, , r, h]) => r <= 0.23 && h >= 3.3 && !(p === marketPlot && r === 0.16))
@@ -28,7 +30,8 @@ export function streetscape(data: Valley, props?: Furniture) {
   );
   let activeX = Infinity,
     activeZ = Infinity,
-    version = -1;
+    version = -1,
+    silhouetteVersion = -1;
   function mark(i: number, h: number, tint: number) {
     if (bytes[i + 3] >= h) return;
     bytes[i] = tint >> 16;
@@ -103,13 +106,15 @@ export function streetscape(data: Valley, props?: Furniture) {
     }
     const left = Math.round(x / 32) * 32 - width / 2,
       top = Math.round(z / 32) * 32 - width / 2;
-    if (origin.x === left && origin.y === top) return;
+    const revision = masks?.version ?? 0;
+    if (origin.x === left && origin.y === top && revision === silhouetteVersion) return;
+    silhouetteVersion = revision;
     origin.set(left, top);
     bytes.fill(0);
     for (let a = field(left) - 1; a <= field(left + width) + 1; a++)
       for (let b = field(top) - 1; b <= field(top + width) + 1; b++) {
         const rows = data.tiles[sector(a, b)]?.[0];
-        if (rows) for (const row of rows) building(row);
+        if (rows) for (const row of rows) if (!masks?.has(row[4])) building(row);
       }
     const [mx, mz, w, d, h] = marketPlot.walls[0];
     const sx = 2 * (mx - left),
@@ -137,6 +142,9 @@ export function streetscape(data: Valley, props?: Furniture) {
 const header = `
  varying vec4 vRainSite;
  uniform vec2 valleyLower;
+ uniform vec4 carsNear[4];
+ uniform vec3 carsLamp[4];
+ uniform int carsVisible;
  uniform vec3 valleyLights[${lampCount}];
  uniform float valleyGate[${lampCount}];
  uniform sampler2D uNoise;
@@ -311,6 +319,30 @@ const shine = `
   vec3 albedo=totalDiffuse*.6+totalSpecular*.42+totalEmissiveRadiance;
   outgoingLight=mix(outgoingLight,mix(albedo,mirrored*vec3(.92,.97,1.),weight),valleyBasin);
  }
+ if(carsVisible>0&&valleyDepth<54.&&vRainSite.y<3.8){
+  // Headlight spill, two dipped beams, and much shorter red stop lights.
+  // The paint is computed on the original paving and walls without captures.
+  vec3 reflectedTraffic=vec3(0.);
+  for(int j=0;j<4;j++){
+   if(j>=carsVisible)break;
+   vec2 axis=carsNear[j].zw;
+   vec2 d=vRainSite.xz-carsNear[j].xy;
+   float u=dot(axis,d);
+   float lateral=abs(dot(vec2(axis.y,-axis.x),d));
+   float dist=abs(u)-carsLamp[j].x;
+   if(dist<-.1||dist>19.)continue;
+   float front=step(0.,u);
+   float width=mix(.32+dist*.23,.47+dist*.215,front);
+   float across=abs(lateral-.675)/width;
+   float beam=exp(-across*across*1.53);
+   float fade=mix(1.-smoothstep(.0,4.2,dist),1.-smoothstep(3.,18.,dist),front);
+   float fall=1.-smoothstep(1.05,2.1-.029*dist,vRainSite.y);
+   vec3 tint=mix(vec3(1.,.026,.006)*carsLamp[j].z,vec3(.85,.91,1.)*carsLamp[j].y,front);
+   float track=beam*fade*fall*smoothstep(-.1,.58,dist);
+   reflectedTraffic+=tint*track*(.19+1.23*diffuseColor.rgb+.57*valleyBasin);
+  }
+  outgoingLight+=reflectedTraffic*(1.-smoothstep(33.,54.,valleyDepth));
+ }
  #include <opaque_fragment>
 `;
 
@@ -319,11 +351,48 @@ export function afterRain(
   mobile: boolean,
   textures: Textures & { rainSurface?: RainInputs },
   props?: Furniture,
+  masks?: Masking,
 ) {
   const inputs = textures.rainSurface;
   if (!inputs) return;
-  const skyline = streetscape(data, props);
+  const skyline = streetscape(data, props, masks);
+  const carsNear = Array.from({ length: 4 }, () => new T.Vector4());
+  const carsLamp = Array.from({ length: 4 }, () => new T.Vector3());
+  const count = { value: 0 };
+  const nearest = new Float32Array(4);
+  function lights(
+    cars: Iterable<{ car: import('../network/types').VehiclePose; half: number }>,
+    x: number,
+    z: number,
+  ) {
+    count.value = 0;
+    nearest.fill(46 * 46);
+    const night = textures.sunset.value;
+    for (const { car, half } of cars) {
+      if (!car.lights && night < 0.08) continue;
+      const dist = (x - car.x) ** 2 + (z - car.z) ** 2;
+      if (dist >= nearest[3]) continue;
+      let i = 3;
+      while (i && dist < nearest[i - 1]) {
+        nearest[i] = nearest[i - 1];
+        carsNear[i].copy(carsNear[i - 1]);
+        carsLamp[i].copy(carsLamp[i - 1]);
+        i--;
+      }
+      nearest[i] = dist;
+      count.value = Math.min(4, count.value + 1);
+      carsNear[i].set(car.x, car.z, Math.sin(car.yaw), Math.cos(car.yaw));
+      carsLamp[i].set(
+        half,
+        (car.lights & 1 ? 1 : night) * (0.24 + 0.87 * night),
+        car.lights & 10 ? 0.32 + 0.83 * night : 0.22 * night,
+      );
+    }
+  }
   const common = {
+    carsNear: { value: carsNear },
+    carsLamp: { value: carsLamp },
+    carsVisible: count,
     ...inputs.uniforms,
     uNoise: { value: inputs.noise },
     streetProfile: { value: skyline.profile },
@@ -423,5 +492,5 @@ export function afterRain(
         );
     };
   }
-  return { skyline, bind, group, grove, update: skyline.update, dispose: skyline.dispose };
+  return { skyline, lights, bind, group, grove, update: skyline.update, dispose: skyline.dispose };
 }

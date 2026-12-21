@@ -1,0 +1,200 @@
+import type { Ground } from '../ground';
+import type { Person } from '../paseantes/rig';
+import type { Car } from '../paseantes/traffic';
+import { field, sector, marketPlot, onMarket, type Lane, type Valley } from './data';
+import { enGlorieta } from './glorietas';
+import { isBarbano } from './atlas';
+
+const { abs, sin, cos, hypot, min, max, PI, atan2 } = Math;
+type Point = { x: number; z: number };
+export type Stroll = Point & {
+  key: string; dx: number; dz: number; length: number; yaw: number; side: number;
+  phase: number; speed: number; pause: number; bag: boolean; y: number; rank: number;
+};
+type Range = [number, number];
+const wide = /Avenida|Ronda|Paseo|Bulevar/;
+const square = /Plaza de España|Calle Mayor/;
+const smooth = (t: number) => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
+
+// Clip a straight path against an oriented rectangle dilated by the width of
+// the pedestrian. Work in metres on the path rather than sampling footfalls.
+// Short columns and narrow walls therefore cannot fall between two probes.
+function clip(
+  spans: Range[], x: number, z: number, dx: number, dz: number,
+  u: number, v: number, a: number, b: number, w: number, d: number,
+) {
+  const rx = x - u, rz = z - v;
+  const t = rx * a + rz * b, s = rz * a - rx * b;
+  const across = a * dx + b * dz || 1e-12, along = a * dz - b * dx || 1e-12;
+  const p = (-w - t) / across, q = (w - t) / across;
+  const m = (-d - s) / along, n = (d - s) / along;
+  const start = max(min(p, q), min(m, n)), stop = min(max(p, q), max(m, n));
+  if (start >= stop || stop < 0) return;
+  for (let i = spans.length - 1; i >= 0; i--) {
+    const [l, r] = spans[i];
+    if (r <= start || l >= stop) continue;
+    spans.splice(i, 1);
+    if (start - l > 3.8) spans.push([l, start]);
+    if (r - stop > 3.8) spans.push([stop, r]);
+  }
+}
+
+function path(
+  ground: Ground, roads: Lane[], key: string, seed: number, row: Lane | undefined, side: number,
+  x: number, z: number, dx: number, dz: number, length: number, pavement: number,
+  busy: boolean, shopper: boolean,
+): Stroll | undefined {
+  const spans: Range[] = [[0.81, length - 0.81]];
+  const mx = x + dx * length * .5, mz = z + dz * length * .5;
+  for (const other of roads) {
+    if (other === row || other[5] > 1) continue;
+    const [a, b, u, v, w] = other;
+    const m = (a + u) * .005, n = (b + v) * .005;
+    if (abs(mx - m) > 52 || abs(mz - n) > 52) continue;
+    const size = hypot(u - a, v - b);
+    if (!size) continue;
+    clip(spans, x, z, dx, dz, m, n, (u - a) / size, (v - b) / size,
+      size * .005 + min(1.65, w * .0031) + .36, w * .005 + .41);
+    if (!spans.length) return;
+  }
+  // The workshop attendant stands beside the left garage door.
+  clip(spans, x, z, dx, dz, 3043.8, -706.57, 1, 0, .97, .97);
+  for (const item of ground.local(mx, mz, length * .5 + 1.35)) {
+    if (item.dead || item.part.solid === false || item.part.automobile ||
+        item.box.max.y < .136 || item.box.min.y > 1.97) continue;
+    const h = item.hull;
+    const gap = item.part.group === 'vega-casa' ? .42 : .44;
+    clip(spans, x, z, dx, dz, h.centerX, h.centerZ, h.u, h.v, h.across + gap, h.along + gap);
+    if (!spans.length) return;
+  }
+  let a = 0, size = 0;
+  for (const [left, right] of spans) {
+    if (right - left <= size || right - left < (busy ? 4.65 : 7.3)) continue;
+    const m = (left + right) * .5;
+    if (ground.extension?.blocked(x + dx * m, z + dz * m, pavement)) continue;
+    if (enGlorieta(x + dx * m, z + dz * m) || enGlorieta(x + dx * left, z + dz * left) ||
+        enGlorieta(x + dx * right, z + dz * right)) continue;
+    size = right - left;
+    a = left;
+  }
+  if (!size) return;
+  const jogger = !shopper && size > 19 && seed % 13 === 6;
+  return {
+    key, x: x + a * dx, z: z + a * dz, dx, dz, length: size, y: pavement,
+    yaw: atan2(-dx, -dz), side, phase: (seed % 14753) / 14753,
+    speed: jogger ? 2.67 : .91 + .067 * ((seed >>> 6) % 10),
+    pause: (jogger ? .91 : shopper ? 4.61 : 1.75) + (seed % 27) * .093,
+    bag: shopper && seed % 3 !== 2, rank: shopper ? 10 : busy ? 5 : 0,
+  };
+}
+
+// Paths only exist in the viewer's streamed area. Their phase and look
+// directions come from the source lane, independent of tile loading order.
+export function walksNear(data: Valley, ground: Ground, at: Point, radius: number) {
+  const result: Stroll[] = [];
+  if (at.x < 350) return result;
+  const roads: Lane[] = [];
+  const pad = radius + 58;
+  for (let i = field(at.x - pad); i <= field(at.x + pad); i++)
+    for (let j = field(at.z - pad); j <= field(at.z + pad); j++) {
+      const tile = data.tiles[sector(i, j)];
+      if (tile) for (const lane of tile[1]) if (lane[5] !== 3) roads.push(lane);
+    }
+  for (const road of roads) {
+    const [a, b, u, v, w, kind, i, town, quiet] = road;
+    if (town > 1 || quiet || i < 0 || kind === 1) continue;
+    const mx = (a + u) * .005, mz = (b + v) * .005;
+    if ((mx - at.x) ** 2 + (mz - at.z) ** 2 > (radius + 18) ** 2 || onMarket(mx, mz)) continue;
+    const length = hypot(u - a, v - b) * .01;
+    if (length < 8 || enGlorieta(mx, mz) ||
+        data.plazas.some(({ at: [x,z] }) => (x - mx) ** 2 + (z - mz) ** 2 < 38 * 38)) continue;
+    const seed = (Math.imul(a ^ v, 723717) ^ Math.imul(b ^ u, 139073)) >>> 0;
+    const name = data.names[i] ?? '';
+    const avenue = wide.test(name);
+    const shop = data.places.some(([, , x, z, , , branch]) => branch && (mx - x) ** 2 + (mz - z) ** 2 < 28 ** 2);
+    const busy = shop || avenue || (isBarbano(mx, mz) && square.test(name));
+    if (!busy && seed % 5 > 1) continue;
+    const dx = (u - a) * .01 / length, dz = (v - b) * .01 / length;
+    for (const side of [-1, 1]) {
+      // Stay between the line of avenue trees and the kerb, or just outside
+      // the line of the lamp standards on narrow streets.
+      const key = [a,b,u,v,side].join('/');
+      let route: Stroll | undefined;
+      for (const gap of kind === 2 ? [.54] : avenue ? [.71] : busy ? [1.09, .53, .28] : [.88]) {
+        const offset = side * (kind === 2 ? gap : w * .005 + gap);
+        route = path(ground, roads, key, (seed + 202349 * (1 + side)) >>> 0, road, side,
+          a * .01 - offset * dz, b * .01 + offset * dx, dx, dz, length,
+          kind === 2 ? .029 : .075, busy, shop);
+        if (route) break;
+      }
+      if (route) {
+        result.push(route);
+        if (!busy || kind === 2) break;
+      }
+    }
+  }
+  const [x,z] = marketPlot.at;
+  if (abs(at.x - x) < radius + 58 && abs(at.z - z) < radius + 38) {
+    // The accessible zebra runs between the parking rows, with a second
+    // raised arcade along the glazed entrance.
+    for (const side of [-1, 1]) {
+      const across = path(ground, [], 'market/' + side, side > 0 ? 12004 : 8247, undefined, side,
+        x - 53, z + .68 * side, 1, 0, 60.2, .083, true, true);
+      const front = path(ground, [], 'arcade/' + side, side > 0 ? 15331 : 27101, undefined, side,
+        x + 8.86 + .61 * side, z - 12, 0, 1, 23.8, .109, true, true);
+      if (across) result.push(across);
+      if (front) result.push(front);
+    }
+  }
+  const distance = (p: Stroll) => {
+    const rx = at.x - p.x, rz = at.z - p.z, t = max(0, min(p.length, rx * p.dx + rz * p.dz));
+    return hypot(rx - p.dx * t, rz - p.dz * t) - p.rank;
+  };
+  result.sort((a, b) => distance(a) - distance(b));
+  return result;
+}
+
+// Ease feet to a stop before turning to inspect a window. Start from different
+// points in the cycle so a whole block never turns or stops at once.
+export function stroll(p: Stroll, seconds: number, person: Person) {
+  const ramp = .55;
+  const span = p.length / p.speed + ramp;
+  const half = span + p.pause;
+  const elapsed = (seconds + 2 * half * p.phase) % (2 * half);
+  const back = elapsed >= half;
+  const t = back ? elapsed - half : elapsed;
+  const u = min(t, span);
+  const distance = p.speed * (u < ramp ? .5 * u * u / ramp :
+    u > span - ramp ? span - ramp - .5 * (span - u) ** 2 / ramp : u - .5 * ramp);
+  const along = back ? p.length - distance : distance;
+  const turn = smooth((t - span - .12) / .77) * .5 +
+    smooth((t - half + .92) / .78) * .5;
+  person.body.x = p.x + p.dx * along;
+  person.body.z = p.z + p.dz * along;
+  person.body.y = p.y;
+  person.speed = p.speed * max(0, min(1, u / ramp, (span - u) / ramp));
+  person.yaw = p.yaw + (back ? PI : 0) + (back ? p.side : -p.side) * PI * turn;
+  person.look = .157 * sin(seconds * .8 + p.phase * 42) + .063 * sin(seconds * 1.31) +
+    .38 * sin(turn * PI * 2) * (back ? p.side : -p.side);
+  person.talk = 0;
+}
+
+// Predict the nearest approach of a moving car in its own frame. Keep the
+// walker clear of the swept flank instead of stepping through parked cars.
+export function avoidCars(p: Point, cars: readonly Car[], yaw: number, pace: number) {
+  let shift = 0;
+  for (const car of cars) {
+    if (!car.active || abs(car.y) > 2) continue;
+    const x = p.x - car.x, z = p.z - car.z;
+    if (x*x + z*z > 42*42) continue;
+    const a = sin(car.yaw), b = cos(car.yaw);
+    const vx = car.vx + sin(yaw) * pace, vz = car.vz + cos(yaw) * pace;
+    const t = max(0, min(.82, (x * vx + z * vz) / (vx * vx + vz * vz || 1)));
+    const rx = x - vx*t, rz = z - vz*t;
+    const across = rx*b - rz*a;
+    if (abs(across) > car.width * .5 + .81 || abs(rx*a + rz*b) > car.length * .5 + .92) continue;
+    const side = (cos(yaw - car.yaw) * across >= 0 ? 1 : -1);
+    shift = side * max(abs(shift), min(1.52, car.width * .5 + .8 - abs(across)));
+  }
+  return shift;
+}

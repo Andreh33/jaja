@@ -43,18 +43,28 @@ export function distant(l: Layout) {
     D,
     ends,
   } = l;
-  const stations = [-L, J - 0.325, J, J + 0.369, 0, F - 0.355, F, F + 0.334, L];
+  // Sample the exact same longitudinal stations for the side wall, deck,
+  // bonnet and canopy to seal the silhouette even on the short tail.
+  const steps = 4;
+  const panels = 7;
+  const stations = [
+    ...Array.from({ length: steps }, (_, i) => mix(-L, A, i / steps)),
+    ...Array.from({ length: panels }, (_, i) => mix(A, B, i / panels)),
+    ...Array.from({ length: steps + 1 }, (_, i) => mix(B, L, i / steps)),
+  ];
   for (const s of sides) {
     c.panel(
       stations.length - 1,
-      2,
+      3,
       (u, v) => {
         const z = stations[Math.round(u * (stations.length - 1))];
-        return wall(z, mix(bottom, beltline(z), v), s, -0.012);
+        return wall(z, mix(bottom, beltline(z), v), s);
       },
       paint,
     );
-    c.panel(6, 2, (u, v) => canopy(s, u, v), window);
+    c.panel(panels, 3, (u, v) => canopy(s, u, v), window);
+    const mirror = canopy(s, l.end - 0.039, 0.057);
+    c.ball([s * (W + 0.077), mirror[1] + 0.076, mirror[2] - 0.04], [0.145, 0.069, 0.094], trim, undefined, 6);
     for (const k of [0, l.post, 1])
       c.line(
         points(2, (u) => canopy(s, k, u, 0.012)),
@@ -69,37 +79,34 @@ export function distant(l: Layout) {
         paint,
         5,
       );
-    const z = s > 0 ? B : A,
-      t = s > 0 ? D : C;
+    const z = s > 0 ? B : A;
     c.line(
       points(8, (u) => top(z, (2 * u - 1) * baseWidth(z))),
       0.023,
       ink,
       8,
     );
+    c.panel(8, 3, (u, v) => l.screen(s, 2 * u - 1, v), window);
     c.panel(
-      6,
-      3,
+      8,
+      steps,
       (u, v) => {
-        const x = u * 2 - 1,
-          a = top(z, x * baseWidth(z)),
-          b = head(t, x * windowW(t));
-        return [mix(a[0], b[0], v), mix(a[1], b[1], v), mix(z, t, v)];
+        const Z = mix(z, L * s, v);
+        return top(Z, (u * 2 - 1) * baseWidth(Z));
       },
-      window,
+      paint,
     );
     c.panel(
       8,
       3,
       (u, v) => {
-        const Z = mix(z, L * s, v);
-        const p = top(Z, (u * 2 - 1) * (baseWidth(Z) + 0.013));
-        p[1] += 0.011;
-        return p;
+        const Z = L * s;
+        const k = 2 * u - 1;
+        const y = mix(bottom, top(Z, k * baseWidth(Z))[1], v);
+        return ends(s, k * wall(Z, y, 1)[0], y);
       },
       paint,
     );
-    c.panel(8, 3, (u, v) => ends(s, (2 * u - 1) * baseWidth(L * s), mix(bottom, beltline(L * s), v)), paint);
     const y = beltline(L * s) - 0.119;
     c.panel(
       4,
@@ -113,17 +120,6 @@ export function distant(l: Layout) {
         1,
         (u, v) => ends(s, k * (0.354 + u * (W - 0.573)), y - 0.045 + 0.086 * v + 0.038 * u, 0.031),
         s > 0 ? bright : tail,
-      );
-      c.panel(
-        1,
-        2,
-        (u, v) => {
-          const Z = L * s;
-          const a = ends(s, k * baseWidth(Z), mix(bottom, beltline(Z), v)),
-            b = wall(Z, mix(bottom, beltline(Z), v), k);
-          return [mix(a[0], b[0], u), a[1], mix(a[2], b[2], u)];
-        },
-        paint,
       );
     }
     for (const z of [J, F]) {
@@ -141,7 +137,7 @@ export function distant(l: Layout) {
   }
   c.panel(
     8,
-    5,
+    panels,
     (u, v) => {
       const z = mix(C, D, v);
       return head(z, windowW(z) * (u * 2 - 1));

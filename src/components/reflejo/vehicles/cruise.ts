@@ -370,6 +370,12 @@ export function cruise({ground,blocks,body,sound,notify,room,active,changed,scen
   }
  }
  return {
+  *trafficLights(){
+   for(const e of lot.values()){
+    const car=ride?.motion(e.car.id)??e.car;
+    if(car.x>350&&!ground.pieces[car.id].dead)yield {car,half:e.spec.length*.5};
+   }
+  },
   get model(){return model(mine)},
   get selected(){return mine?model(mine):lastModel},
   get speed(){return abs(mine?.car.speed??0)},

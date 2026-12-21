@@ -1,7 +1,7 @@
 import {Arena} from './arena';
 import type { Avatar, Player, RoomClient, RoomHandlers, RoomStatus } from './types';
 import { ROOM_GRACE_MS, type Peer, type RoomReply, type Sync } from './wire';
-import { Changes, readWorld } from './changes';
+import { Changes, readWorld, type DamageBaseline } from './changes';
 import { exchange, RoomFailure } from './http';
 import { Motion, PoseHistory, compactPose, moved, validPose, visiblePlayer } from './movement';
 import { Squad } from './squad';
@@ -62,7 +62,7 @@ export function liveRoom(initial: RoomReply, room: SavedRoom, handlers: RoomHand
   let fresh = false;
   let avatar: Avatar | undefined;
   let status: RoomStatus | undefined;
-  let baseline: { damage: number[]; broken: string[] } | undefined;
+  let baseline: DamageBaseline | undefined;
   let members: Player[] = [];
   let peers: Peer[] = [];
 
@@ -162,7 +162,9 @@ export function liveRoom(initial: RoomReply, room: SavedRoom, handlers: RoomHand
   function apply(reply: RoomReply, latency: number, sent?: Sync['drive']) {
     const now = performance.now();
     const snapshot = readWorld(reply, latency, baseline);
-    if (snapshot && reply.snapshot) baseline = { damage: reply.snapshot.damage, broken: snapshot.broken };
+    if (snapshot && reply.snapshot) {
+      baseline = { damage: reply.snapshot.damage, houses: reply.snapshot.houses, broken: snapshot.broken };
+    }
     const previous = revision;
     revision = reply.revision;
     seq = reply.seq;
