@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { sea } from '../ground';
 import { turn } from './batch';
+import { gulls } from './gulls';
 import { Frame } from './frame';
 import { shoreline, type Scenery } from './land';
 import type { Palette } from './sun';
@@ -26,6 +27,7 @@ export function flotilla(root: T.Group, sun: Palette, context: Scenery) {
     const { a, b, cx, cz, phase }=spec;
     mesh.rotation.order='YXZ';
     return {
+      mesh,
       move(t:number,wind:number) {
         const theta=speed*t+phase;
         const sin=Math.sin(theta),cos=Math.cos(theta);
@@ -43,6 +45,8 @@ export function flotilla(root: T.Group, sun: Palette, context: Scenery) {
       dispose:wake.dispose,
     };
   });
+
+  const birds=gulls(root,sun,context,sailing[0].mesh);
 
   // Independent moorings keep the skiffs out of the shipping lanes and off the same phase.
   const stations = [
@@ -64,7 +68,8 @@ export function flotilla(root: T.Group, sun: Palette, context: Scenery) {
       const wind=1+wet*1.4;
       for(const entry of sailing)entry.move(time,wind);
       for(const move of anchored)move(time,wind);
+      birds.move(time,wet);
     },
-    dispose(){for(const entry of sailing)entry.dispose();},
+    dispose(){birds.dispose();for(const entry of sailing)entry.dispose();},
   };
 }

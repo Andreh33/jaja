@@ -19,7 +19,7 @@ const power=(v:number,n:number)=>Math.sign(v)*Math.pow(Math.abs(v),n)
 function coating(){
   const m=new T.MeshStandardMaterial({vertexColors:true, roughness:1})
   const pulse={value:0}, tint={value:new T.Color(aqua)}
-  m.customProgramCacheKey=()=> 'expedition-v2'
+  m.customProgramCacheKey=()=> 'expedition-v3'
   m.onBeforeCompile=s=>{
     s.uniforms.uPower=pulse
     s.uniforms.uSignal=tint
@@ -37,6 +37,27 @@ function coating(){
         p+=dot(p,p.zyx+31.32);
         return fract((p.x+p.y)*p.z);
       }
+
+      // Local-space value noise fades before the thread falls below a pixel.
+      float pebble(vec3 x){
+        vec3 a=floor(x);
+        vec3 q=fract(x); q=q*q*(3.-2.*q);
+        return mix(
+          mix(mix(grain(a),grain(a+vec3(1.,0.,0.)),q.x),
+              mix(grain(a+vec3(0.,1.,0.)),grain(a+vec3(1.,1.,0.)),q.x),q.y),
+          mix(mix(grain(a+vec3(0.,0.,1.)),grain(a+vec3(1.,0.,1.)),q.x),
+              mix(grain(a+vec3(0.,1.,1.)),grain(a+vec3(1.)),q.x),q.y),q.z)-.5;
+      }
+
+      // Surface-gradient bump mapping. Tangents are recovered from position
+      // derivatives so the grain remains continuous around elbows and fingers.
+      vec3 textureNormal(vec3 N,vec3 p,float height){
+        vec3 a=dFdx(p),b=dFdy(p);
+        vec3 s=cross(b,N),t=cross(N,a);
+        float det=dot(a,s);
+        vec3 gradient=dFdx(height)*s+dFdy(height)*t;
+        return normalize(N-clamp(sign(det)*gradient/max(abs(det),1.e-10),vec3(-.25),vec3(.25)));
+      }
     `+s.fragmentShader.replace(
       '#include <metalnessmap_fragment>',
       `#include <metalnessmap_fragment>
@@ -46,7 +67,8 @@ function coating(){
       float cloth=step(.803,roughnessFactor);
       float strap=1.-step(.012,abs(metalnessFactor-.18));
       float carbon=1.-step(.012,abs(metalnessFactor-.37));
-      float leather=1.-step(.012,abs(metalnessFactor-.06));
+      float leather=1.-step(.006,abs(metalnessFactor-.06));
+      float chrome=step(.657,metalnessFactor);
       float visor=1.-step(.012,abs(roughnessFactor-.14));
       float paint=1.-step(.012,abs(metalnessFactor-.09));
       vec3 uvw=vClay*320.;
@@ -56,8 +78,17 @@ function coating(){
       float detail=1.-smoothstep(.83,2.96,pixel);
       float ribs=sin(uvw.y*3.1+sin(uvw.x+uvw.z)*.36);
       float weave=cos((uvw.x-uvw.z)*3.1)*ribs;
-      float grainAmp=(.18*leather+.078*cloth+.042*paint+.11*carbon+.041*metalnessFactor)*noise;
-      float relief=(.066*cloth+.22*carbon)*weave+.18*strap*ribs;
+      float hide=pebble(vClay*515.7);
+      float stain=pebble(vClay*81.);
+      float fibre=sin((uvw.z+uvw.x)*4.6-.41*ribs)*cos(uvw.y*5.7);
+      float grainAmp=(.082*cloth+.048*paint+.057*carbon+.072*metalnessFactor)*noise+
+        leather*(hide*.48+noise*.1)+stain*(leather*.174+carbon*.116+cloth*.119+strap*.142);
+      float relief=.082*cloth*weave+.195*carbon*fibre+.163*strap*ribs+.021*chrome*weave;
+      float spacing=1.-smoothstep(.75,2.1,pixel);
+      float worn=pebble(vClay*21.)*(leather+carbon+cloth);
+      float height=detail*(.00021*leather*hide+.000033*paint*noise+.000019*chrome*ribs+
+             .000046*strap*ribs+.000046*cloth*weave+.000064*carbon*fibre)
+             +.00024*stain*max(leather,cloth)+.00013*worn;
       vec3 p=abs(vClay);
       // Local contact occlusion on the base layers under the harness, collar and load belt.
       float textile=max(cloth,leather);
@@ -76,17 +107,35 @@ function coating(){
                   +textile*(belt*.37+insideLegs*.49+limb*.29);
       float weaveGrid=step(.93,fract(uvw.x*.19+uvw.z*.21))+step(.935,fract(uvw.y*.194));
       float stitch=1.-smoothstep(.004,.021,abs(p.x-.082));
+      #ifdef FIELD_GAUNTLET
+        // The wrist closure, clock and webbing occlude the glover's hide.
+        float throat=1.-smoothstep(.002,.013,abs(vClay.y+.038));
+        float bezel=1.-smoothstep(.024,.035,length(vec2(vClay.x*1.02,vClay.y-.039)));
+        float flex=1.-smoothstep(.0016,.008,abs(vClay.y-.116));
+        float finger=1.-smoothstep(.0008,.0038,abs(mod(vClay.x+.044,.022)-.011));
+        darken=(leather+strap*.37)*(.47*throat+bezel*.61*smoothstep(.011,.029,vClay.z)
+                +flex*.29+finger*.21*smoothstep(.069,.085,vClay.y));
+      #endif
       diffuseColor.rgb*=max(.25,1.-darken)+cloth*weaveGrid*.032*(1.-smoothstep(1.,4.,pixel))+strap*stitch*.035;
-      diffuseColor.rgb*=1.+detail*(grainAmp+relief);
-      roughnessFactor+=detail*(grainAmp+relief)*.38;
+      diffuseColor.rgb*=1.+detail*grainAmp+spacing*relief+.082*worn;
+      roughnessFactor=clamp(roughnessFactor+(detail*grainAmp+spacing*relief)*.36+.043*worn,.085,1.);
       `
     ).replace('#include <normal_fragment_maps>',`
       #include <normal_fragment_maps>
+      normal=textureNormal(normal,-vViewPosition,height);
       vec3 eye=normalize(vViewPosition);
       float grazing=1.-clamp(dot(normal,eye),0.,1.);
       float rim=pow(grazing,2.);
       totalEmissiveRadiance+=vec3(.43,.62,.75)*rim*(.009+paint*.041+cloth*.022+strap*.019);
+      totalEmissiveRadiance+=vec3(.081,.091,.102)*pow(rim,2.1)*(leather*.42+cloth*.3+strap*.28);
       diffuseColor.rgb*=1.-paint*.16*rim;
+      #ifdef FIELD_GAUNTLET
+        vec3 cool=vec3(.071,.083,.087);
+        vec3 warm=vec3(.155,.085,.039);
+        float bounce=max(0.,dot(normal,vec3(.32,-.68,.64)));
+        float edgeLight=pow(max(0.,dot(normal,vec3(-.51,.819,.24))),4.);
+        totalEmissiveRadiance+=(cool*edgeLight+warm*bounce*.61)*(.26*leather+.37*carbon+.18*cloth+.69*chrome);
+      #endif
       // The mirrored polycarbonate picks up the sun strip, sky and warm paving below.
       if(visor>.5){
         vec3 ray=inverseTransformDirection(reflect(-eye,normal),viewMatrix);
@@ -314,6 +363,23 @@ export function workshop(compact=false){
    lathe(b,paint,f,at,[[-length/2,0,0],[-length/2,width,depth],[length/2,width,depth],[length/2,0,0]],turn,8,flat?.31:1)
  }
 
+ /** Stitch the two tones of a shell directly into its vertex colours.
+  * The inset shares the parent's draw, normals and skin weights. */
+ function inset(bone:T.Bone,build:()=>void,dye:string,pattern:(x:number,y:number,z:number)=>number){
+   const first=positions.length/3
+   build()
+   bone.getWorldPosition(offset)
+   c.set(dye)
+   for(let i=first;i<positions.length/3;i++){
+     const j=i*3
+     const f=T.MathUtils.clamp(pattern(positions[j]-offset.x,positions[j+1]-offset.y,positions[j+2]-offset.z),0,1)
+     if(!f)continue
+     colors[j]=Math.round(T.MathUtils.lerp(colors[j],65535*c.r,f))
+     colors[j+1]=Math.round(T.MathUtils.lerp(colors[j+1],65535*c.g,f))
+     colors[j+2]=Math.round(T.MathUtils.lerp(colors[j+2],65535*c.b,f))
+   }
+ }
+
  /** Skin a continuous fabric shell around an articulated chain. The
   * callback assigns a second joint only in the area that actually bends. */
  function sleeve(b:T.Bone,build:()=>void,joint:(x:number,y:number,z:number)=>[T.Bone,T.Bone,number]){
@@ -354,6 +420,6 @@ export function workshop(compact=false){
     rig.clear()
   }}
  }
- return {bone,rig,lathe,oval,puck,hoop,fire,compact,sheet,panel,bar,sleeve}
+ return {bone,rig,lathe,oval,puck,hoop,fire,compact,sheet,panel,bar,sleeve,inset}
 }
 export type Kiln=ReturnType<typeof workshop>

@@ -24,8 +24,9 @@ function landing(f:Frame){
   for(let j=0;j<5;j++)lines.pave(0,.224+j*.543,15.367,.012,p.slate,.081);
   const c=f.at(1.666,0,0);
   c.pave(0,0,4.272,1.977,granite,.123).map='granito';
-  const trim=c.box(0,.147,.893,4.323,.079,.173,granite,{map:'granito'});
-  c.trimOn(trim).box(0,.193,.907,4.315,.026,.097,p.lead);
+  const sill=c.pave(0,.893,4.323,.276,granite,.143);
+  sill.map='granito';
+  c.trimOn(sill).box(0,.147,.907,4.315,.019,.097,p.lead);
   for(const s of sides){
     const glass=c.box(2.156*s,1.686,-.652,.078,3.012,1.445,p.mirror);
     const frame=c.trimOn(glass);
@@ -54,16 +55,18 @@ function glass(f:Frame){
     margin.box((w*.5-.024)*s,0,.205,.117,h+.137,.252,steel);
     margin.box(0,h*.5*s,.201,w+.066,.102,.267,steel);
   }
-  const blinds=f.box(0,h*.5-.079,-.106,w-.119,.118,.181,steel);
+  const group='blinds-'+f.city.parts.length;
+  const blinds=f.box(0,h*.5-.079,-.106,w-.119,.118,.181,steel,{group});
+  const hem=f.box(0,-1.485,-.069,w-.39,.016,.017,p.nickel,{group,solid:false});
+  const chain=f.trimOn(hem,'near');
   const cord=f.trimOn(blinds);
   const slats=37;
   for(let i=0;i<slats;i++){
     const u=(i-(slats-1)*.5)*.139;
     const angle=i<18?-.883:-.297-.055*Math.sin(i*.461);
     cord.box(u,-.033,-.074,.133,2.931,.025,p.linen,{ry:angle});
-    if(i%4===0)cord.box(u,-1.479,-.074,.109,.066,.037,p.nickel,{ry:angle});
+    if(i%4===0)chain.box(u,-1.479,-.074,.109,.066,.037,p.nickel,{ry:angle});
   }
-  cord.box(0,-1.485,-.069,w-.39,.016,.017,p.nickel);
   cord.box(0,-.076,.042,4.112,.788,.052,p.mirror);
   const vinyl=f.box(0,.021,.252,3.422,.832,.002,steel,{brand:id,text:'ÁGORA',decal:true,solid:false});
   f.trimOn(vinyl).box(0,-.426,.248,3.358,.017,.024,steel);
@@ -101,9 +104,9 @@ function services(f:Frame){
   beacon.box(4.527,4.478,.581,.197,.197,.072,p.coral,{rz:Q*.5});
   beacon.box(4.52,4.263,.568,.246,.049,.048,p.zinc);
   const junction=f.box(-6.421,4.356,.32,.249,.379,.163,p.ivory);
-  const wire=f.trimOn(junction);
-  wire.box(-6.44,4.579,.329,.024,.274,.021,p.nickel);
-  wire.box(-.771,4.686,.326,11.342,.021,.022,p.zinc);
+  f.trimOn(junction).box(-6.44,4.579,.329,.024,.274,.021,p.nickel);
+  const festoon=f.box(-.771,4.686,.326,11.342,.021,.022,p.zinc,{solid:false});
+  const wire=f.trimOn(festoon,'near');
   // A string of miniature bulbs remains visible from the street.
   for(let i=-14;i<=14;i++){
     const length=.089+.156*Math.abs(Math.sin(i*2.293));
@@ -143,11 +146,11 @@ function facade(f:Frame){
 function attic(f:Frame){
   for(const s of sides){
     const side=f.at(s*3.843,0,-6);
-    side.box(0,1.56,0,7.683,3.174,12.171,apricot);
+    const wall=side.box(0,1.56,0,7.683,3.174,12.171,apricot);
     const eave=side.box(0,.149,6.113,7.712,.336,1.646,peach);
     const moulding=side.trimOn(eave);
     moulding.box(0,.293,6.707,7.731,.107,.722,apricot);
-    moulding.box(0,3.13,6.258,7.758,.144,1.097,p.limestone);
+    side.trimOn(wall).box(0,3.13,6.258,7.758,.144,1.097,p.limestone);
     const bay=side.box(0,1.606,6.669,4.716,3.129,.993,peach);
     const rim=side.trimOn(bay);
     rim.box(0,2.979,7.176,4.833,.132,.264,p.cornice);
@@ -160,7 +163,7 @@ function attic(f:Frame){
 }
 
 export function agora(f:Frame){
-  f.business('pedal','Naves','Mira la L de la puerta, el coche de prácticas y las señales del aula.',id);
+  f.business('pedal','Naves','Mira la L de la puerta, el coche de prácticas y las señales del aula.',id,.437);
   facade(f);
   f.pave(0,-6.047,15.361,12.093,p.paving,.092).map='plaza';
   for(const s of sides){
@@ -175,9 +178,9 @@ export function agora(f:Frame){
   portfolio(f,id,12.11,15.4,p.zinc);
   railLight(f.at(0,4.369,-1.947),11.873,5);
   merchandise(f,id);
-  car(f.at(1.88,0,-.081),'school');
+  car(f.at(2.463,0,-.081),'school');
   for(let i=-2;i<=2;i++){
-    const cone=f.at(-1.68-i*.221,0,3.282+i*1.109);
+    const cone=f.at(-2.39-i*.798,0,1.951+i*.302);
     cone.box(0,.107,0,.499,.077,.494,p.iron);
     const base=cone.box(0,.487,0,.432,.709,.436,p.coral,{shape:'cone'});
     const ring=cone.trimOn(base);

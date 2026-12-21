@@ -96,11 +96,9 @@
 .reticle:after{width:24px;height:24px;border:1.7px solid #fff}
 .reticle[data-hold=true]:after{background:#ffff0022;border-color:var(--sun);width:32px;height:32px}
 .reticle svg{fill:none;stroke-width:3;stroke:var(--sun);transform:rotate(-90deg)}
-.guide,.toast,.game .lever{display:flex;align-items:center;justify-content:center;gap:24px;position:absolute;left:50%;bottom:max(28px,var(--safe-b));transform:translateX(-50%);width:max-content;max-width:94%;background:#10272beb;color:var(--paper);padding:16px 21px;border-radius:60px;pointer-events:none;font-size:14px;font-weight:560}
+.guide,.toast{display:flex;align-items:center;justify-content:center;gap:24px;position:absolute;left:50%;bottom:max(28px,var(--safe-b));transform:translateX(-50%);width:max-content;max-width:94%;background:#10272beb;color:var(--paper);padding:16px 21px;border-radius:60px;pointer-events:none;font-size:14px;font-weight:560}
 .guide kbd{margin-right:5px}
 .toast{z-index:12;top:max(86px,calc(var(--safe-t) + 60px));bottom:auto;font-size:14px;text-align:center;border-radius:10px;padding:12px 20px}
-.game .lever{pointer-events:auto;bottom:27%;padding:12px 20px;gap:10px;border:1px solid var(--sun)}
-.game .lever:not(:disabled):active{transform:translateX(-50%)}
 .sheet{display:flex;justify-content:flex-end;background:linear-gradient(90deg,#0d252b1c,#091d24bf);animation:enter .26s both}
 .pane{display:flex;flex-direction:column;width:min(100%,480px);gap:22px;padding:max(27px,var(--safe-t)) clamp(24px,3cqw,48px) max(30px,var(--safe-b));background:#0d252bf7;overflow-y:auto;overscroll-behavior:contain;animation:unroll .43s cubic-bezier(.16,.83,.3,1)}
 .pane>*{flex-shrink:0}
@@ -183,8 +181,30 @@
 
 .pad{position:absolute;inset:0;pointer-events:none;touch-action:none;--base:max(36px,var(--safe-b));--margin:max(17px,var(--safe-l),var(--safe-r))}
 .pad button{touch-action:none;pointer-events:all;border-radius:100%;position:absolute;background:rgba(10,31,38,.78);border:1px solid #fff5;-webkit-touch-callout:none}
-.pad .stick{height:124px;width:124px;bottom:var(--base);left:var(--margin);background:#071d2b63;box-shadow:inset 0 0 0 7px #ffffff0f;border:2px solid #fff9}
-.stick span{height:50px;width:50px;border-radius:100%;background:#fffc;box-shadow:0 3px 4px #0e222a56}
+.game .pad .stick,.game .pad .stick:not(:disabled):active{height:124px;width:124px;bottom:var(--base);left:var(--margin);background:transparent;transform:none;border:0;outline-offset:-6px;padding:0;isolation:isolate}
+.stick .compass{
+ display:grid;place-items:center;position:absolute;inset:1px;pointer-events:none;border-radius:50%;
+ border:1px solid #fff9;box-shadow:0 2px 6px #041e2a36,inset 0 0 0 5px #ffffff12;
+ background:radial-gradient(circle,#09202d16 36%,#09202d40 94%);
+ opacity:.68;transform:translate3d(var(--dx,0px),var(--dy,0px),0);
+ transition:opacity .16s,transform .28s cubic-bezier(.15,.83,.26,1);
+}
+.stick .compass:before,.stick .compass:after{content:'';position:absolute;inset:8px;border-radius:50%;pointer-events:none}
+.stick .compass:before{
+ background:repeating-conic-gradient(from -.65deg,#ffffffda 0deg 1.3deg,transparent 1.3deg 30deg);
+ mask:radial-gradient(closest-side, transparent 87%, #000 89%);
+}
+.stick .compass:after{
+ inset:2px;opacity:var(--effort,0);background:conic-gradient(from -56deg,#ffe5a7,#ffcb58 57deg,#ffe5a7 111deg,transparent 112deg);mask:radial-gradient(closest-side, transparent 95%, #000 96%);
+}
+.stick[data-gripped] .compass{opacity:1;transition:opacity .12s}
+.compass>span{
+ position:relative;display:block;width:45px;height:45px;border-radius:50%;
+ border:1.5px solid #fff9;background:linear-gradient(140deg,#ffffff85,#ffffff20);
+ box-shadow:0 3px 6px #06162542,inset 0 2px 2px #fff3;transition:transform .19s cubic-bezier(.16,.88,.34,1);
+}
+.compass>span:after{content:'';position:absolute;inset:40%;background:#fff;border-radius:50%}
+.stick[data-gripped] .compass>span{transition:none;border-color:#fff}
 .actions{position:absolute;bottom:var(--base);right:var(--margin);width:166px;height:176px}
 .actions button{width:58px;height:58px;flex-direction:column;gap:3px;font-size:10px}
 .actions .break{bottom:38px;right:13px;width:79px;height:79px;background:var(--sun);color:var(--ink);font-size:12px}
@@ -195,15 +215,13 @@
 .actions .grip[aria-pressed=true]{color:var(--aqua)}
 .secondary{position:absolute;top:max(86px,calc(var(--safe-t) + 60px));right:var(--margin);display:flex;gap:8px;flex-direction:column}
 .secondary button{position:relative;width:48px;height:48px}
-.game[data-left=true] .stick{left:auto;right:var(--margin)}
+.game[data-left=true] .pad .stick,.game[data-left=true] .pad .stick:not(:disabled):active{left:auto;right:var(--margin)}
 .game[data-left=true] .actions,.game[data-left=true] .secondary{right:auto;left:var(--margin)}
 .game[data-left=true] .actions,.game[data-left=true] .actions button>*{scale:-1 1}
 .teach{position:absolute;bottom:auto;top:max(92px,calc(var(--safe-t) + 56px));left:50%;transform:translateX(-50%);white-space:nowrap;max-width:94%;padding:11px 14px;text-align:center;border-radius:40px;font-size:12px;font-weight:600;background:#0d252be3;white-space:normal;width:max-content;max-width:62%}
-.game[data-touch=true] .lever{bottom:auto;top:25%}
-.game[data-touch=true] .pad:has(+.lever) .teach{display:none}
 @container glass (max-width:362px){
  .pad{--margin:10px}
- .pad .stick{height:112px;width:112px}
+ .game .pad .stick,.game .pad .stick:not(:disabled):active{height:112px;width:112px}
  .actions .break{right:4px}
  .actions .repair{right:88px}
 }
@@ -212,12 +230,12 @@
  .actions{bottom:calc(var(--base) - 20px)}
  .secondary{flex-direction:row;right:calc(var(--margin) + 57px);top:10px}
  .game[data-left=true] .secondary{left:auto;right:calc(var(--margin) + 57px)}
- .teach,.game[data-touch=true] .lever{bottom:max(15px,var(--safe-b));max-width:calc(100% - 365px);white-space:normal;top:auto}
+ .teach{bottom:max(15px,var(--safe-b));max-width:calc(100% - 365px);white-space:normal;top:auto}
  .game[data-touch=true] .toast{top:64px}
 }
 @container glass (max-height:510px) and (max-width:600px) and (orientation:landscape){
  .secondary{top:68px;right:var(--margin)}
- .pad .stick{height:112px;width:112px}
+ .game .pad .stick,.game .pad .stick:not(:disabled):active{height:112px;width:112px}
  .teach{display:none}
 }
 .atlas{position:absolute;inset:0;background:#092730f7;display:flex;flex-direction:column;padding:max(15px,var(--safe-t)) max(22px,var(--safe-r)) max(18px,var(--safe-b)) max(22px,var(--safe-l));animation:enter .29s both;--ocean:#185366}
@@ -446,7 +464,6 @@
  .game .orbitControls button{width:42px}
  .orbitControls{top:auto;bottom:max(21.3cqh,calc(155px + var(--safe-b)));transform:none;right:var(--pad);flex-direction:row}
  .gesture{display:none}
- .game[data-touch=true] .lever{top:62%;min-height:44px;padding:8px 19px}
  .game .location{max-width:calc(100cqw - 153px)}
  .game .shopLinks a:first-child{display:inline-flex;font-size:0;gap:0;min-width:44px}
  .game .boutique .showActions button{padding-inline:13px;font-size:14px}
@@ -571,7 +588,6 @@
  .game[data-touch=true] .pad .secondary{top:max(var(--safe-t),10px);right:calc(var(--margin) + 54px);left:auto}
  .game[data-touch=true] .hud:has(.tools>button:nth-child(2))~.pad .secondary{right:calc(var(--margin) + 118px)}
  .game[data-touch=true] .hud:has(.tools>button:nth-child(2)) .location{max-width:calc(100cqw - 359px)}
- .game[data-touch=true] .lever{bottom:max(13px,var(--safe-b));top:auto;height:44px}
  .game .boutique .visitNext button{min-width:42px}
  .game .boutique .visitNext span{display:none}
  .game .boutique .shopLinks a{width:max-content}
@@ -597,4 +613,15 @@
  .game .legend button{padding:0 5px}
  .game .secondary{gap:4px}
  .game .hud{padding-inline:max(15px,var(--safe-l)) max(15px,var(--safe-r))}
+}
+
+.navigator{display:flex;align-items:stretch;gap:6px;min-width:0}
+.game .contextButton{flex:none;min-width:46px;padding:0 12px;color:#ffefcd;border-radius:12px;background:#0b2228dc}
+.game .contextButton svg{width:21px;height:21px;stroke-width:1.75}
+.game .contextButton:is(:hover,:focus-visible){color:#15252a;background:var(--sun)}
+.reticle[hidden]{display:none}
+@container glass (max-height:430px){
+ .game[data-touch=true] .hud .navigator{max-width:max(83px,calc(100cqw - 318px - var(--safe-l) - var(--safe-r)))}
+ .game[data-touch=true] .hud:has(.tools>button:nth-child(2)) .navigator{max-width:max(83px,calc(100cqw - 385px - var(--safe-l) - var(--safe-r)))}
+ .game[data-touch=true] .hud .contextButton{min-width:44px;padding-inline:8px}
 }

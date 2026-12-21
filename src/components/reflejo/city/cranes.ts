@@ -5,4 +5,8 @@ export const cranes={
 
 export type CraneId=keyof typeof cranes;
 export type CraneInput=Partial<Record<CraneId,{yaw:number;lift:number}>>;
-export const craneTravel={turn:.12,down:1.6,up:1.8,radius:13.71,eye:4.5};
+// Both jibs work over the quay, clear of the ±25 m traffic lanes.
+// Centres at neutral: oeste (-30.11, 4.50, 102.64), este (20.42, 4.50, 76.32).
+// The eye lifts from 2.90 m to 6.30 m and sweeps ±1.72 m along Z.
+// Keep the full moving head within Ground's two-metre broad-phase padding.
+export const craneTravel={turn:.102,down:1.6,up:1.8,radius:16.9,eye:4.5};

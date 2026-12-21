@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import {reflectionLayer} from './shopglass';
+import {skyFragment} from './horizon/sky';
 import { horizon } from './horizon';
 import { bounds,canal, clamp, sea } from './ground';
 
@@ -10,7 +11,6 @@ const skyVertex=`
   vRay=position;
   gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
  }`;
-import {skyFragment} from './horizon/sky';
 
 const waterVertex=`
  uniform mat4 textureMatrix;
@@ -28,23 +28,51 @@ const waterFragment=`
  uniform float seconds;
  uniform float dusk;
  uniform float mirrored;
+ uniform vec3 lightDir;
+ uniform float storm;
+ uniform vec4 wake[12];
+ uniform int wakeCount;
  void main(){
  vec2 p=vP.xz;
  vec3 eye=normalize(cameraPosition-vP);
  float t=seconds;
  vec2 waves=vec2(sin(p.x*.9+t)+.5*sin(p.x*3.7+p.y*1.35+t*1.9),cos(p.y*2.4-t*.83)+.43*sin(p.x*1.6-p.y*4.+t));
  vec2 norm=waves+.31*vec2(sin(p.y*8.3+t*2.1-p.x*3.),sin(p.x*6.4+t*2.2+p.y*4.8));
+ float nearBand=1.-smoothstep(8.,75.,length(cameraPosition-vP));
+ vec2 small=vec2(sin(dot(p,vec2(13.13,-8.51))+t*1.14+norm.x),cos(dot(p,vec2(10.3,17.4))-t*1.72+norm.y));
+ norm+=.134*small*nearBand;
+ norm*=.57+.39*nearBand+.66*storm;
+ float foam=0.;
+ if(nearBand>.0){
+  for(int i=0;i<12;i++){
+   if(i>=wakeCount)break;
+   vec2 offset=p-wake[i].xy;
+   float age=max(0.,seconds-wake[i].z);
+   float square=dot(offset,offset);
+   if(square>12.||age>1.92)continue;
+   float r=sqrt(square+.00001);
+   float front=r-age*1.52;
+   float wave=sin(21.*front+.36*small.x)*exp(-9.*abs(front));
+   float trough=.39*sin(24.*front+1.7)*exp(-11.*abs(front+.227));
+   float gain=wake[i].w*(1.-smoothstep(.0,1.92,age));
+   norm+=gain*(wave+trough)*4.1*(offset/r);
+   float edge=front+.041*small.y;
+   foam+=gain*exp(-28.*abs(edge))*(.62+.37*small.x)*(.77+.21*small.y);
+  }
+ }
  vec3 N=normalize(vec3(norm.x*.067,1.,norm.y*.078));
  float fresnel=pow(1.-clamp(dot(N,eye),0.,1.),3.);
  vec3 sky=mix(vec3(.56,.76,.82),vec3(.065,.092,.204),dusk);
- vec3 sea=mix(vec3(.012,.205,.226),vec3(.004,.028,.052),dusk);
+ vec3 sea=mix(vec3(.029,.123,.136),vec3(.004,.028,.052),dusk);
  vec2 uv=clamp(vUv.xy/max(vUv.w,.001)+norm*vec2(.004,.015),.001,.999);
  vec3 glass=mix(sky,texture2D(tDiffuse,uv).rgb,mirrored);
  float side=max(abs(p.y-47.2)-7.5,abs(p.x)-59.);
  float rim=(1.-smoothstep(.025,.11,abs(side+.164+.093*waves.x)))*step(side,0.);
- vec3 water=mix(sea,glass,.28+.61*fresnel)+rim*vec3(.21,.32,.28);
- float dotSpec=max(0.,dot(normalize(vec3(.65,.49,.59)),reflect(-eye,N)));
- water+=pow(dotSpec,133.)*vec3(2.,1.24,.57);
+ vec3 water=mix(sea,glass,.147+.556*fresnel)+rim*vec3(.21,.32,.28);
+ float dotSpec=max(0.,dot(lightDir,reflect(-eye,N)));
+ water+=(1.-.86*storm)*(1.-.84*dusk)*(.198*pow(dotSpec,42.)+2.92*pow(dotSpec,264.))*vec3(1.62,1.05,.563);
+ water+=vec3(.44,.55,.57)*min(foam*nearBand,1.)*(1.-.88*dusk);
+ water*=1.-.22*storm;
  water=mix(water,sky,smoothstep(83.,255.,length(cameraPosition-vP)));
  gl_FragColor=vec4(water,1.);
  #include <tonemapping_fragment>
@@ -58,12 +86,20 @@ export function coast(scene:T.Scene,renderer:T.WebGLRenderer,mobile:boolean){
   uniforms:{lightDir:{value:lightDir},seconds,clouds,dusk},vertexShader:skyVertex,fragmentShader:skyFragment,
   side:T.BackSide,depthWrite:false,
  }));
- sky.renderOrder=-50;
+ sky.renderOrder=990;
  scene.add(sky);
- const env=new RoomEnvironment();
+ // The prefiltered probe uses the very same sky and glancing sun as the
+ // playable waterfront. Occlude the lower hemisphere with the colour of
+ // the paving to avoid a band of glowing sky beneath horizontal objects.
+ const probe=new T.Scene();
  const baker=new T.PMREMGenerator(renderer);
- const reflection=baker.fromScene(env,.02);
- env.dispose();baker.dispose();
+ const dome=sky.clone();dome.material=sky.material.clone();
+ dome.material.toneMapped=false;
+ const lower=new T.Mesh(new T.PlaneGeometry(593,593),new T.MeshBasicMaterial({color:'#81654e',toneMapped:false}));
+ lower.position.y=-1.42;lower.rotation.x=-Math.PI*.5;
+ probe.add(dome,lower);
+ const reflection=baker.fromScene(probe,0,.1,500,{size:mobile?96:192});
+ dome.material.dispose();probe.clear();lower.geometry.dispose();lower.material.dispose();baker.dispose();
  scene.environment=reflection.texture;
  const fog=new T.FogExp2('#f6dfc7',.0084);
  scene.fog=fog;
@@ -72,22 +108,31 @@ export function coast(scene:T.Scene,renderer:T.WebGLRenderer,mobile:boolean){
  const rim=new T.DirectionalLight('#b7e5ff',.91);
  rim.position.set(-5,7,-6);
  sun.castShadow=true;
- const size=mobile?1024:2048;
+ const size=Math.min(renderer.capabilities.maxTextureSize,mobile?1536:3072);
  sun.shadow.mapSize.set(size,size);
- sun.shadow.normalBias=.026;
- sun.shadow.bias=-.00017;
+ sun.shadow.normalBias=.015;
+ sun.shadow.bias=-.000086;
  Object.assign(sun.shadow.camera,{left:-37,right:37,top:37,bottom:-37,near:.25,far:207});
  sun.shadow.camera.updateProjectionMatrix();
- sun.shadow.radius=1.5;
+ sun.shadow.radius=1.71;
  scene.add(hemi,sun,sun.target,rim);
  const water=new Reflector(new T.PlaneGeometry(890,890),{
   textureWidth:mobile?384:768,textureHeight:mobile?256:512,clipBias:.001,multisample:0,
-  shader:{name:'La dársena',uniforms:{textureMatrix:{value:null},tDiffuse:{value:null},color:{value:null},seconds,dusk,mirrored:{value:0}},vertexShader:waterVertex,fragmentShader:waterFragment}
+  shader:{name:'La dársena',uniforms:{textureMatrix:{value:null},tDiffuse:{value:null},color:{value:null},seconds,dusk,lightDir:{value:lightDir},storm:clouds,mirrored:{value:0}},vertexShader:waterVertex,fragmentShader:waterFragment}
  });
  water.position.y=sea;
  water.rotation.x=-Math.PI*.5;
  scene.add(water);
  const uniforms=(water.material as T.ShaderMaterial).uniforms;
+ const ripples=Array.from({length:12},()=>new T.Vector4());
+ uniforms.wake={value:ripples};
+ uniforms.wakeCount={value:0};
+ let index=0,disturbance=-10;
+ function splash(x:number,z:number,weight:number){
+  disturbance=seconds.value;
+  ripples[index++%12].set(x,z,disturbance,weight);
+  uniforms.wakeCount.value=Math.min(index,12);
+ }
  const reflect=water.onBeforeRender;
  const gaze=new T.Vector3();
  let mirror=true;
@@ -116,29 +161,40 @@ export function coast(scene:T.Scene,renderer:T.WebGLRenderer,mobile:boolean){
  }
  strip(0,-118,-70.8,118,canal.near);strip(1,-118,canal.far,118,118);
  strip(2,-118,canal.near,-59,canal.far);strip(3,59,canal.near,118,canal.far);
+ for(const node of [hemi,sun,rim,sky,land])node.layers.enable(reflectionLayer);
  land.receiveShadow=true;scene.add(land);
 
  const background=horizon(scene,mobile,renderer,lightDir);
+ // Snap within the light basis. Rounding world x/z moves the silhouette
+ // by an arbitrary fraction of a texel at each step.
+ const lightU=new T.Vector3(lightDir.z,0,-lightDir.x).normalize();
+ const lightV=new T.Vector3().crossVectors(lightDir,lightU);
+ const anchor=new T.Vector3();
+ const unit=74/size;
  const evening=new T.Color('#ffdbaf'),moon=new T.Color('#a7d6ff');
  const landDay=new T.Color('#f6dfc7'),landDark=new T.Color('#21304c');
- const tintDay=new T.Color('#d1e4ff'),tintNight=new T.Color('#7098da');
+ const tintDay=new T.Color('#c1dcff'),tintNight=new T.Color('#7098da');
  return {
-  atlas:background.atlas,
+  splash,atlas:background.atlas,waterLens:(cam:T.Camera)=>water.getReflectionCamera(cam),
   quality(expensive:boolean){mirror=expensive},
   update(dt:number,time:number,cam:T.Camera,focus:T.Vector3,night:boolean,wet:number){
    seconds.value=time;clouds.value=wet;
+   if(time-disturbance>1.93)uniforms.wakeCount.value=index=0;
    dusk.value=time<.03&&night?1:clamp(dusk.value+dt*(night?.6:-.6),0,1);
    const u=dusk.value;
    sky.position.copy(cam.position);
-   scene.environmentIntensity=.145-.049*u;
+   scene.environmentIntensity=(.387-.308*u)*(1.-.36*wet);
    sun.intensity=(4.1-3.13*u)*(1-.55*wet);sun.color.copy(evening).lerp(moon,u);
-   rim.intensity=.27-.09*u;
-   hemi.color.copy(tintDay).lerp(tintNight,u);hemi.intensity=.74-.36*u;
+   rim.intensity=.19-.076*u;
+   hemi.color.copy(tintDay).lerp(tintNight,u);hemi.intensity=.834-.448*u;
    fog.density=.0084+.0043*wet;
    fog.color.copy(landDay).lerp(landDark,u);
    background.update(dt,time,cam,u,wet);
    uniforms.seconds.value=time;uniforms.dusk.value=u;
-   sun.target.position.set(Math.round(focus.x*2)*.5,Math.round(focus.y),Math.round(focus.z*2)*.5);
+   cam.getWorldDirection(gaze);
+   anchor.copy(focus).addScaledVector(gaze,5.25);
+   const u0=anchor.dot(lightU),v0=anchor.dot(lightV);
+   sun.target.position.copy(anchor).addScaledVector(lightU,Math.round(u0/unit)*unit-u0).addScaledVector(lightV,Math.round(v0/unit)*unit-v0);
    sun.position.copy(sun.target.position).addScaledVector(lightDir,94);
   },
   dispose(){

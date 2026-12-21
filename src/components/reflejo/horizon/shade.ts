@@ -23,8 +23,34 @@ export function shade(renderer: T.WebGLRenderer, source: T.Group, sun: Palette, 
   });
   const scene = new T.Scene();
   const depth = new T.MeshDepthMaterial({ side: T.DoubleSide, colorWrite: false });
+  const canopy = new T.ShaderMaterial({
+    side:T.DoubleSide,colorWrite:false,
+    vertexShader:`
+    varying vec2 vUV;
+    void main(){
+      vUV=uv;
+      gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
+    }`,
+    fragmentShader:`
+    varying vec2 vUV;
+    void main(){
+      vec2 blade=fract(2.*vUV)-.5;
+      float radius=dot(blade,blade);
+      if(radius>.144 || fract(dot(gl_FragCoord.xy,vec2(.71,.369)))<.186)discard;
+      gl_FragColor=vec4(0.);
+    }`,
+  });
+  const forest:T.InstancedMesh[]=[];
   source.updateMatrixWorld(true);
   source.traverse(item => {
+    if(item instanceof T.InstancedMesh&&item.name.startsWith('Copas de ')){
+      const shadow=new T.InstancedMesh(item.geometry,canopy,item.count);
+      shadow.instanceMatrix=item.instanceMatrix;
+      shadow.frustumCulled=false;
+      scene.add(shadow);
+      forest.push(shadow);
+      return;
+    }
     if (!(item instanceof T.Mesh) || item.material !== sun.paint || item.name.startsWith('Sierra')) return;
     const mesh = new T.Mesh(item.geometry, depth);
     mesh.matrixAutoUpdate = false;
@@ -40,6 +66,8 @@ export function shade(renderer: T.WebGLRenderer, source: T.Group, sun: Palette, 
     renderer.setRenderTarget(previous);
     scene.clear();
     depth.dispose();
+    for(const tree of forest)tree.dispose();
+    canopy.dispose();
   }
   sun.paint.defines = { ...sun.paint.defines, BAKE_HARBOR: 1 };
   sun.paint.uniforms.uSunMap = { value: texture };

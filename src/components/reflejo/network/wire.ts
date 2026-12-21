@@ -1,21 +1,32 @@
-import type { Avatar, Change, Player, Pose } from './types';
+import type { Avatar, Change, Cranes, Player, Pose, Vehicle, VehiclePose } from './types';
 
-export const ROOM_VERSION = 'reflejo2' as const;
+export const ROOM_VERSION = 'reflejo3' as const;
+export const DRIVE_GRACE_MS = 7000;
+export const MAX_VEHICLES = 32;
 export const ROOM_GRACE_MS = 45_000;
+export const BRIDGE_PER_MS = 0.00062;
 export const MAX_PARTS = 32768;
 export const HORIZONTAL_LIMIT = 600;
 export const VERTICAL_LIMIT = 180;
 export const MAX_PATCH = 256;
 export const MAX_SEATS = 5;
 
+/** Player-local milliseconds. These timestamps never depend on synchronised device clocks. */
+export type PoseKey = [number, number, number, number, number, number, number];
+export type Trace = { at: number; frames: PoseKey[] };
+export const MAX_TRACE = 10;
 export type Signal = { type: 'offer' | 'answer'; call: string; to: string; sdp: string };
-export type Peer = Player & { connection: string; rtc: boolean; frame: number; signal?: Signal };
+export type Peer = Player & { connection: string; rtc: boolean; frame: number; trace?: Trace; signal?: Signal };
+export type Drive = { kind: 'take' | 'drive' | 'park'; car: VehiclePose; tick: number };
+export type FleetState = Vehicle & { tick: number; lease: number };
 export type Credentials = { id: string; connection: string };
 export type Sync = Credentials & {
   action: 'sync';
   revision: number;
   frame: number;
   pose?: Pose;
+  trace?: Trace;
+  drive?: Drive;
   avatar?: Avatar;
   command?: { seq: number; changes: Change[] };
   signals?: Record<string, Signal>;
@@ -26,18 +37,20 @@ export type RequestData =
   | (Credentials & { action: 'resume'; previous: string; rtc: boolean })
   | (Credentials & { action: 'peek'; revision: number })
   | Sync
-  | (Credentials & { action: 'leave'; command?: Sync['command']; frame?: number })
-  | (Pick<Sync, 'id' | 'connection' | 'frame' | 'pose' | 'avatar' | 'command'> & { action: 'pause' });
+  | (Credentials & { action: 'leave'; command?: Sync['command']; frame?: number; drive?: Drive })
+  | (Pick<Sync, 'id' | 'connection' | 'frame' | 'pose' | 'avatar' | 'command' | 'drive'> & { action: 'pause' });
 
 export type RoomReply = {
   id: string;
   playerId: string;
   version: typeof ROOM_VERSION;
+  layout?: string;
   now: number;
   expires: number;
   heldUntil: number;
   revision: number;
   seq: number;
   peers: Peer[];
-  snapshot?: { damage: number[]; bridge: number; author?: string };
+  vehicles?: FleetState[];
+  snapshot?: { damage: number[]; bridge: number; bridgePosition?: number; cranes?: Cranes; author?: string };
 };

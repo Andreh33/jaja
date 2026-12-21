@@ -1,4 +1,4 @@
-import type { Change } from '../../components/reflejo/network/types';
+import type { Change, Cranes } from '../../components/reflejo/network/types';
 import { MAX_PARTS } from '../../components/reflejo/network/wire';
 
 export const intact = JSON.stringify(new Array(MAX_PARTS / 32).fill(0));
@@ -11,7 +11,12 @@ export const intact = JSON.stringify(new Array(MAX_PARTS / 32).fill(0));
 export function damagePatch(changes: Change[]) {
   const words = new Map<number, { set: number; clear: number }>();
   let bridge: number | null = null;
+  let cranes: Cranes | undefined;
   for (const change of changes) {
+    if (change.kind === 'crane') {
+      (cranes ??= {})[change.id] = { turn: change.turn, hoist: change.hoist };
+      continue;
+    }
     if (change.kind === 'bridge') {
       bridge = change.value;
       continue;
@@ -35,5 +40,5 @@ export function damagePatch(changes: Change[]) {
   for (let i = 0; i < paths.length; i += 24) {
     expression = 'json_set(' + expression + ', ' + paths.slice(i, i + 24).join(',') + ')';
   }
-  return { expression, bridge };
+  return { expression, bridge, cranes };
 }

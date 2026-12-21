@@ -59,7 +59,7 @@ function breakwater(f:Frame){
     shutter(hut.trimOn(vent).at(0,3.59,3.741),1.221,.362,p.verdigris,3);
     bench(hut.at(0,0,5.56));
   }
-  boat(f.at(0,0,.37,1),p.coral);
+  boat(f.at(0,0,-1.91,1),p.coral);
   for (const x of [-19.2,-11.2,11.2,19.2])lamp(f.at(x,0,-4.58));
 }
 
@@ -89,10 +89,11 @@ function silos(f:Frame){
     ribs.box(0,4.771,6.898,3.664,.199,1.672,p.ironBlue,{rx:.122});
     ribs.box(0,4.611,7.357,.981,.085,.131,p.light);
     for(const i of sides){
-      tower.pole(6.063*x,9.634,.452*i,.085,18.967,p.lead);
-      for(let j=0;j<7;j++)ribs.box(6.061*x,1.792+2.759*j,.181*i,.547,.077,.799,p.zinc);
+      const ladder=tower.pole(6.063*x,9.634,.452*i,.085,18.967,p.lead);
+      const rail=tower.trimOn(ladder,'medium');
+      for(let j=0;j<7;j++)rail.box(6.061*x,1.792+2.759*j,.181*i,.547,.077,.799,p.zinc);
+      if(i===1)for(let k=0;k<8;k++)rail.box(6.161*x,1.487+k*2.39,0,2.126,.063,.95,p.ironBlue,{shape:'pickets',rz:Q});
     }
-    for(let i=0;i<8;i++)ribs.box(6.161*x,1.487+i*2.39,0,2.126,.063,.95,p.ironBlue,{shape:'pickets',rz:Q});
 
     for(const y of [2.83,6.34,10.29,13.94]){
       tower.box(5.71*x,y,0,1.31,.17,3.24,p.steel);
@@ -110,14 +111,16 @@ function silos(f:Frame){
 function slipway(f:Frame){
   f.visit('varadero','Varadero del Sur',zone,'La escalera del varadero sube hasta la cubierta del velero.',undefined,0,7.4);
   boat(f.at(0,0,-8.43),p.teal,true);
+  const start=f.city.parts.length;
   stairs(f.at(4.21,0,-.43),2.72,3.17,11,5.61,p.salt);
-  const landing=f.box(3.97,3.1,-7.46,3.19,.3,2.87,p.salt);
+  const landing=f.box(3.97,3.016,-7.46,3.19,.3,2.87,p.salt);
   const a=f.trimOn(landing);
-  railing(a.at(5.518,3.238,-7.495,1),2.73,.904,8);
-  a.box(5.501,2.543,-3.228,.086,.093,6.444,p.ironBlue,{rx:.511});
+  railing(a.at(5.518,3.154,-7.495,1),2.73,.904,8);
+  f.box(5.501,2.543,-3.228,.086,.093,6.444,p.ironBlue,{rx:.511,solid:false});
   for(let i=0;i<11;i++){
-    a.box(4.21,.214+i*.288,-.496-i*.509,2.736,.073,.11,p.curb);
-    if(i%2===0)a.box(5.501,.758+i*.288,-.538-i*.509,.064,.911,.073,p.iron);
+    const step=f.trimOn(f.city.parts[start+i]);
+    step.box(4.21,.214+i*.288,-.496-i*.509,2.736,.073,.11,p.curb);
+    if(i%2===0)f.box(5.501,.758+i*.288,-.538-i*.509,.064,.911,.073,p.iron);
   }
   for(const i of [-1,0,1])crate(f.at(-6,0,-4.33+i*1.41),1.31);
 }

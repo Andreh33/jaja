@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createClient } from '@libsql/client';
 import { generateSQLiteDrizzleJson, generateSQLiteMigration } from 'drizzle-kit/api';
-import { reflejoRooms, reflejoSeats } from '../drizzle/schema';
+import { reflejoRooms, reflejoSeats, reflejoMotion } from '../drizzle/schema';
 import { createRoomService } from '../src/lib/reflejo-red/service';
 import { createRoomHandler } from '../src/lib/reflejo-red/handler';
 import { RoomError } from '../src/lib/reflejo-red/validation';
@@ -78,7 +78,7 @@ test('Reflejo · merges changes concurrently, deduplicates retries after repair,
   await sync(id, 2, 2, { command: { seq: 2, changes: [{ kind: 'repair', ids: ['31','32'] }] } });
   assert.equal((await sync(id, 1, 3, first)).revision, 3);
   assert.deepEqual(readWorld(await connect(3)), {
-    version: ROOM_VERSION, revision: 3, broken: ['0','24','33','63','8191','8192','32767'], bridge: 0.75,
+    version: ROOM_VERSION, revision: 3, broken: ['0','24','33','63','8191','8192','32767'], bridge: 0.75, bridgePosition: 0,
   });
   const clean = await sync(id, 1, 4, { revision: 3 });
   assert.equal(clean.snapshot, undefined);
@@ -134,19 +134,19 @@ test('Reflejo · departing connections cannot reclaim a resumed seat and its 45-
   await fails(connect(3), 410);
 });
 
-test('Reflejo · schema creation is repeatable and clean-up is confined to the two room tables', async t => {
+test('Reflejo · schema creation is repeatable and clean-up is confined to the room tables', async t => {
   const { connect, wait, client } = fixture(t);
-  const file = readFileSync('scripts/sql/reflejo.sql', 'utf8');
+  const file = readFileSync('scripts/sql/reflejo.sql', 'utf8').replace(/\r\n?/g, '\n');
   assert.deepEqual(file.split(';').map(s => s.trim()).filter(Boolean), roomTables);
   await client.executeMultiple(file);
   await client.executeMultiple(file);
   const generated = await generateSQLiteMigration(
-    await generateSQLiteDrizzleJson({}), await generateSQLiteDrizzleJson({ reflejoRooms, reflejoSeats }),
+    await generateSQLiteDrizzleJson({}), await generateSQLiteDrizzleJson({ reflejoRooms, reflejoSeats, reflejoMotion }),
   );
   const reference = createClient({ url: ':memory:' });
   t.after(() => reference.close());
   for (const statement of generated) await reference.execute(statement);
-  for (const table of ['reflejo_rooms', 'reflejo_seats']) {
+  for (const table of ['reflejo_rooms', 'reflejo_seats', 'reflejo_motion']) {
     const query = 'PRAGMA table_info(' + table + ')';
     const columns = (await client.execute(query)).rows;
     assert.deepEqual(columns, (await reference.execute(query)).rows);
@@ -230,4 +230,162 @@ test('Reflejo · HTTP guards enforce same origin, version, body size, finite pos
   assert.equal((await request({ ...check, signals: { [guest(10).connection]: {
     type: 'offer', call: guest(11).connection, to: guest(12).connection, sdp: 'v=0\r\nm=audio 9\r\n',
   } } })).status, 400);
+});
+
+test('Reflejo · deployments with incompatible layouts cannot enter, apply changes, revive or remove a seat', async t => {
+  const { client, service, connect } = fixture(t);
+  const old = 'reflejo2';
+  assert.notEqual(ROOM_VERSION, old);
+  const layout = 'fb4e6f760da2de3e';
+  const user = { ...guest(1), layout };
+  const stranger = { ...user, layout: 'f0123456789abcde' };
+  const room = await service(entrance(1, 'create'), user) as RoomReply;
+  assert.equal(room.layout, layout);
+  const auth = { id: room.id, connection: user.connection };
+  const command = { seq: 1, changes: [{ kind: 'bridge', value: 1 }, { kind: 'break', ids: ['1'] }] };
+  const peek = { action: 'peek', ...auth, revision: 0 };
+  const sync = { ...peek, action: 'sync', frame: 1, command };
+  const resume = { action: 'resume', id: room.id, connection: guest(99).connection, previous: auth.connection, rtc: true };
+  for (const invalid of ['', 'abcdef0123456789']) {
+    await fails(service(entrance(2), { ...guest(2), layout: invalid }), 409);
+  }
+  await fails(service(entrance(2), { ...guest(2), layout: 'not a signature' }), 400);
+  for (const request of [sync, peek, resume]) await fails(service(request, stranger), 409);
+  for (const action of ['pause', 'leave']) await service({ ...auth, action, frame: 2, command }, stranger);
+  const valid = await service(peek, user) as RoomReply;
+  assert.equal(valid.peers.length, 1);
+  assert.ok(valid.peers[0].online);
+  assert.equal(valid.revision, 0);
+  await client.execute({ sql: 'UPDATE reflejo_rooms SET version=? WHERE id=?', args: [old, room.id] });
+  await fails(connect(2), 409);
+  for (const request of [sync, peek, resume]) await fails(service(request, guest(1)), 409);
+  assert.equal(readWorld({ ...room, version: old as typeof ROOM_VERSION }), undefined);
+  for (const damage of [[1], Array(1024).fill(-1), Array(1024).fill(2 ** 32), Array(1024).fill(null)]) {
+    assert.equal(readWorld({ ...room, snapshot: { bridge: 0, damage } }), undefined);
+  }
+});
+
+test('Reflejo · timeline is limited and ordered, hidden from the sender and restarted on a new connection', async t => {
+  const { service, connect, sync } = fixture(t);
+  const { id } = await connect(1, 'create');
+  await connect(2);
+  const sample = [1450, 3, 0, 8, 0, .1, 8];
+  const trace = { at: 1600, frames: [sample] };
+  const move = { pose: { ...pose, x: 4 }, trace };
+  const owner = await sync(id, 1, 1, move);
+  assert.equal(owner.peers[0].trace, undefined);
+  const seen = await sync(id, 2, 1);
+  assert.deepEqual(seen.peers[0].trace, trace);
+  assert.deepEqual(seen.peers[0].pose, move.pose);
+  await sync(id, 1, 2, { pose, trace: { at: 1900, frames: [] } });
+  await sync(id, 1, 1, move);
+  assert.equal((await sync(id, 2, 2)).peers[0].trace?.at, 1900);
+  for (const frames of [[sample, sample], [[1600, ...sample.slice(1)]], [[1, ...sample.slice(1)]],
+    [[1450, -601, ...sample.slice(2)]], [[...sample.slice(0, 6), 256]],
+    Array.from({ length: 11 }, (_, i) => [1200 + i, ...sample.slice(1)])]) {
+    await fails(sync(id, 1, 3, { pose, trace: { ...trace, frames } }), 400);
+  }
+  await service({ action: 'resume', id, connection: guest(19).connection, previous: guest(1).connection, rtc: true }, guest(1));
+  assert.equal((await sync(id, 2, 3)).peers[0].trace, undefined);
+});
+
+
+test('Reflejo · bridge keeps its trajectory on late join, quick reversal, retry and departure', async t => {
+  const { connect, sync, service, client, wait } = fixture(t);
+  const { id } = await connect(1, 'create');
+  const move = (value: number, seq: number) => ({ command: { seq, changes: [{ kind: 'bridge', value }] } });
+  const first = await sync(id, 1, 1, move(1, 1));
+  assert.equal(readWorld(first)?.bridgePosition, 0);
+  assert.equal(readWorld(first, 100)?.bridgePosition, .062);
+  await sync(id, 1, 2, move(1, 1));
+  wait(500);
+  assert.equal(readWorld(await connect(2))?.bridgePosition, .31);
+  await sync(id, 1, 3, move(1, 2));
+  wait(500);
+  const reversed = await sync(id, 2, 1, move(0, 1));
+  assert.equal(readWorld(reversed)?.bridgePosition, .62);
+  assert.equal(readWorld(reversed)?.bridge, 0);
+  wait(500);
+  await sync(id, 1, 4, move(1, 2));
+  const midway = await connect(3);
+  assert.equal(readWorld(midway)?.bridgePosition, .31);
+  assert.equal(readWorld(midway, 510)?.bridgePosition, undefined);
+  wait(500);
+  assert.equal(readWorld(await connect(4))?.bridgePosition, undefined);
+  for (const i of [1,2,3,4]) {
+    await service({ action: 'leave', id, connection: guest(i).connection }, guest(i));
+  }
+  assert.equal((await client.execute('SELECT COUNT(*) AS n FROM reflejo_motion')).rows[0].n, 0);
+});
+
+test('Reflejo · opposite cranes commute with bridge and breakage, retries leave other arms untouched', async t => {
+  const { connect, sync, service } = fixture(t);
+  const { id } = await connect(1, 'create');
+  await connect(2);
+  const a = { kind: 'crane', id: 'oeste', turn: -1, hoist: .73 };
+  const b = { kind: 'crane', id: 'este', turn: .23, hoist: -1 };
+  const first = { command: { seq: 1, changes: [a, { kind: 'break', ids: ['0','31'] }] } };
+  const second = { command: { seq: 1, changes: [b, { kind: 'bridge', value: 1 }] } };
+  await Promise.all([sync(id, 1, 1, first), sync(id, 2, 1, second)]);
+  const world = readWorld(await connect(3));
+  assert.deepEqual(world?.cranes, { oeste: { turn: -1, hoist: .73 }, este: { turn: .23, hoist: -1 } });
+  assert.deepEqual(world?.broken, ['0','31']);
+  assert.equal(world?.bridge, 1);
+  const third = { command: { seq: 2, changes: [{ ...a, turn: 0, hoist: 0 }] } };
+  await sync(id, 2, 2, third);
+  await sync(id, 1, 3, first);
+  const after = readWorld(await connect(4));
+  assert.deepEqual(after?.cranes, { oeste: { turn: 0, hoist: 0 }, este: { turn: .23, hoist: -1 } });
+  assert.equal(after?.revision, 3);
+  const both = [{ ...a, turn: .55 }, { ...b, hoist: .45 }];
+  await service({ action: 'leave', id, frame: 4, connection: guest(1).connection, command: {
+    seq: 2, changes: [...both, { kind: 'break', ids: ['32'] }, { kind: 'repair', ids: ['31'] }, { kind: 'bridge', value: 0 }],
+  } }, guest(1));
+  const final = readWorld(await connect(5));
+  assert.deepEqual(final?.cranes, { oeste: { turn: .55, hoist: .73 }, este: { turn: .23, hoist: .45 } });
+  assert.equal(final?.bridge, 0);
+  assert.deepEqual(final?.broken, ['0','32']);
+  for (const invalid of [{ turn: -1.01 }, { hoist: 1.01 }, { id: 'west' }, { turn: null }]) {
+    await fails(sync(id, 2, 3, { command: { seq: 3, changes: [{ ...a, ...invalid }] } }), 400);
+  }
+});
+
+test('Reflejo · one driver per car and one car per driver, stolen state and expired leases rejected', async t => {
+  const { connect, sync, service, wait } = fixture(t);
+  const a = await connect(1, 'create');
+  const { id } = a;
+  const b = await connect(2);
+  const car = { id: 21, x: 7, y: 1.1, z: 8, yaw: .1, speed: 0, steer: 0, lights: 0 };
+  const action = (kind: string, tick: number, patch = {}) => ({ drive: { car: { ...car, ...patch }, kind, tick } });
+  const take = action('take', 1);
+  const [first, second] = await Promise.all([sync(id, 1, 1, take), sync(id, 2, 1, take)]);
+  const driver = first.vehicles![0].driver;
+  assert.equal(second.vehicles![0].driver, driver);
+  const i = driver === a.playerId ? 1 : 2;
+  const j = i === 1 ? 2 : 1;
+  assert.equal((await sync(id, i, 2, action('take', 2, { id: 110 }))).vehicles?.length, 1);
+  const stolen = await sync(id, j, 2, action('drive', 2, { x: 501 }));
+  assert.equal(stolen.vehicles![0].x, 7);
+  await sync(id, i, 5, action('drive', 50, { x: 101, speed: -13.6, lights: 7 }));
+  await sync(id, i, 4, action('park', 40, { x: 301 }));
+  const late = await connect(3);
+  assert.equal(late.vehicles![0].x, 101);
+  assert.equal(late.vehicles![0].speed, -13.6);
+  wait(6999);
+  assert.equal((await sync(id, j, 3, take)).vehicles![0].driver, driver);
+  wait(1);
+  const expired = await sync(id, i, 6, action('drive', 51, { x: 61 }));
+  assert.equal(expired.vehicles![0].driver, null);
+  assert.equal(expired.vehicles![0].speed, 0);
+  assert.equal(expired.vehicles![0].lights, 1);
+  const acquired = await sync(id, j, 4, take);
+  assert.equal(acquired.vehicles![0].driver, i === 1 ? b.playerId : a.playerId);
+  assert.equal(acquired.vehicles![0].x, 101);
+  await service({ action: 'leave', connection: guest(j).connection, id }, guest(j));
+  const parked = (await sync(id, i, 7)).vehicles![0];
+  assert.equal(parked.driver, null);
+  assert.equal(parked.x, 101);
+  for (const bad of [{ id: 32768 }, { speed: -23 }, { lights: 16 }, { steer: -1.1 }]) {
+    await fails(sync(id, i, 8, action('take', 70, bad)), 400);
+  }
 });

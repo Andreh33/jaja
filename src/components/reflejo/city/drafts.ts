@@ -253,7 +253,7 @@ export function roofStairs(f:Frame){
   for(let i=0;i<25;i++){
     const h=(i+1)*rise/25;
     const z=-(i+.5)*run/25;
-    const step=t.box(0,h/2,z,3.14,h,run/25,p.limestone);
+    const step=t.box(0,h/2,z,3.14,h,run/25,p.limestone,{tread:rise/25});
     const coping=t.trimOn(step);
     coping.box(0,h-.049,z+.205,3.167,.098,.112,p.curb);
     coping.box(1.515,h+.133,z,.155,.249,run/25,p.dust);
@@ -268,8 +268,8 @@ export function roofStairs(f:Frame){
   const down=t.at(0,0,-15.344,2);
   down.sign(0,3.095,0,2.22,.622,'TERRAZA',p.ivory,p.cobalt).serif=true;
   const front=t.at(-1.387,0,-.224);
-  const plate=front.sign(0,1.233,.101,1.654,.517,'AZOTEA  ↑',p.iron,p.brass);
-  const post=front.box(0,.761,.009,.092,1.507,.104,p.iron);
-  front.trimOn(plate).box(0,1.231,.04,1.705,.567,.076,p.bronzeDark);
+  const plate=front.sign(0,2.481,.101,1.654,.517,'AZOTEA  ↑',p.iron,p.brass);
+  const post=front.box(0,1.244,.009,.092,2.488,.104,p.iron);
+  front.trimOn(plate).box(0,2.481,.04,1.705,.567,.076,p.bronzeDark);
   front.trimOn(post).box(0,.172,.022,.251,.274,.261,p.curb);
 }

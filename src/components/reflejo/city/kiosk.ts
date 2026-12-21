@@ -1,12 +1,17 @@
+import { crownRibs, radialStalls, crockery } from './alcove';
 import { Frame, Q, p, sides, type Paint } from './kit';
 
 // Cast iron street kiosks sit on three traversable stone steps. An octagonal
 // counter has a different set of products in each open serving window.
 export function kiosk(f:Frame,kind:0|1){
-  const tone=kind===1?p.verdigris:p.red;
+  const tone:Paint=kind===1?['steel','#314d43']:['steel','#823c35'];
+  crownRibs(f,kind,kind===1?p.bronzeDark:p.bronze);
+  radialStalls(f,tone);
+  crockery(f,kind===1);
   const enamel={map:'esmalte'} as const;
   const round={shape:'disc'} as const;
-  for(let i=0;i<3;i++)f.pole(0,.141+i*.201,0,8.483-i*.468,.217,p.limestone,round);
+  for(let i=0;i<3;i++)f.pole(0,.141+i*.201,0,8.719-i*.586,.217,p.limestone,
+    {...round,annulus:.293,tread:i===0?.2315:.201});
   const skirt=f.pole(0,.998,0,5.217,.759,tone,round);
   const base=f.trimOn(skirt);
   base.pole(0,.721,0,5.396,.199,p.ironBlue,round);
@@ -38,31 +43,45 @@ export function kiosk(f:Frame,kind:0|1){
     const frame=t.trimOn(sign);
     frame.box(0,3.393,1.37,3.877,.774,.267,p.bronzeDark);
     frame.box(0,3.791,1.392,3.988,.091,.337,p.ironBlue);
-    t.box(0,2.53,-.699,1.199,.443,.306,p.chalk);
+
+    const light=t.box(0,2.362,.22,1.813,.047,.149,p.light);
+    const hood=t.trimOn(light,'near');
+    hood.box(0,2.39,.253,1.927,.042,.212,p.nickel);
     const casework=t.box(0,1.693,.084,2.336,.417,.712,tone,enamel);
-    const trim=t.trimOn(casework);
+    const trim=t.trimOn(casework,'near');
     trim.box(0,1.917,.093,2.422,.089,.784,p.lead);
-    trim.box(0,2.163,.438,2.418,.476,.084,p.mirror);
+    trim.box(0,2.163,.463,2.418,.512,.061,p.mirror,{rx:-.141});
+    for(let i=-1;i<=1;i++)trim.box(1.184*i,2.176,.473,.027,.529,.068,p.nickel,{rx:-.141});
     trim.box(0,2.429,.163,2.478,.073,.737,p.verdigris);
     for(const i of [-1,0,1]){
       const shelf=trim.at(i*.693,0,.172);
       shelf.box(0,2.056,0,.573,.119,.496,p.nickel);
       for(const j of sides){
         const color:Paint=i<0?p.paper:i===1?p.terracotta:p.pinkTile;
-        if(kind===1)shelf.orb(j*.138,2.149,0,.241,.146,.352,color);
+        if(kind===1){
+          shelf.orb(j*.138,2.149,0,.241,.146,.352,color);
+          shelf.orb(j*.147,2.177,.089,.222,.112,.227,i===1?p.walnut:p.linen);
+          shelf.pole(j*.063,2.252,-.033,.024,.281,p.ivory,{rz:-.388*j});
+        }
         else{
-          shelf.pole(j*.122,2.183,0,.161,.243,color);
+          shelf.pole(j*.122,2.183,0,.161,.243,color,{shape:'steppedPot'});
+          shelf.pole(j*.122,2.173,0,.167,.057,p.paper);
           shelf.pole(j*.122,2.302,0,.172,.046,p.bronze);
         }
       }
+    }
+    for(const j of sides){
+      trim.box(1.139*j,1.708,.43,.037,.396,.077,p.bronzeDark);
+      trim.box(.858*j,1.698,.452,.451,.201,.081,p.ivory,{shape:'pod'});
+      trim.pole(.858*j,1.708,.493,.126,.041,j<0?p.bronze:p.gold,{rx:Q});
     }
     const bar=f.at(2.089*s,0,0,s);
     bar.box(0,1.894,-.432,2.12,.748,.392,p.oak);
     const rack=bar.box(0,2.303,-.393,2.23,.126,.461,p.walnut);
     const jars=bar.trimOn(rack);
     for(let i=-3;i<=3;i++){
-      jars.pole(.286*i,2.538,-.308,.178,.349,i%2?p.cobalt:p.terracotta);
-      jars.pole(.286*i,2.718,-.308,.194,.079,p.ivory);
+      jars.pole(.286*i,2.538,-.308,.178,.349,i%2?p.cobalt:p.terracotta,{shape:'vessel'});
+      jars.pole(.286*i,2.718,-.308,.123,.079,p.ivory,{shape:'cloche'});
     }
   }
   const cap=f.box(0,3.531,0,7.086,4.084,7.086,tone,{shape:'dome'});

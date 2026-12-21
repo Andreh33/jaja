@@ -3,7 +3,7 @@ import type { City, Part, Place, Surface } from './types';
 
 const businessNames=new Map(projects.map(({id,name})=>[id,name]));
 export type Paint = readonly [Surface, string];
-export type Detail = Partial<Pick<Part, 'automobile'|'carrier'|'detail'|'shape'|'solid'|'fixed'|'rx'|'ry'|'rz'|'group'|'text'|'ink'|'brand'|'entrance'|'showroom'|'decal'|'opaque'|'foliage'|'map'|'serif'>>;
+export type Detail = Partial<Pick<Part, 'automobile'|'carrier'|'detail'|'shape'|'tread'|'roof'|'annulus'|'solid'|'fixed'|'rx'|'ry'|'rz'|'group'|'text'|'ink'|'brand'|'entrance'|'showroom'|'decal'|'opaque'|'foliage'|'map'|'serif'>>;
 export const Q = Math.PI / 2;
 export const sides = [-1, 1] as const;
 export const trim = {solid:false} as const;
@@ -74,6 +74,9 @@ export class Frame {
       ...this.locate(x,z), y:this.y+y,w,h,d,
       surface:paint[0],color:paint[1],...detail,
     };
+    // Flexible leaves move aside. Their trunk, planter and supporting rails
+    // keep their own full collision, even after the canopy has been removed.
+    if(part.foliage)part.solid=false;
     if(this.detail&&!part.detail)part.detail=this.detail;
     // XYZ Euler: a quarter turn maps local pitch onto the opposite roll axis.
     if(this.yaw){
@@ -99,10 +102,12 @@ export class Frame {
     part.motion={pivot:[t.x,this.y+y,t.z],axis,rate,swing,phase};
   }
   pole(x:number,y:number,z:number,w:number,h:number,paint:Paint,detail:Detail={}){
-    return this.box(x,y,z,w,h,w,paint,{shape:'cylinder',...detail});
+    const shape=w<.129?'dowel':'cylinder';
+    return this.box(x,y,z,w,h,w,paint,{shape,...detail});
   }
   orb(x:number,y:number,z:number,w:number,h:number,d:number,paint:Paint,detail:Detail={}){
-    return this.box(x,y,z,w,h,d,paint,{shape:'sphere',...detail});
+    const shape=Math.max(w,h,d)<.199?'bead':'sphere';
+    return this.box(x,y,z,w,h,d,paint,{shape,...detail});
   }
   sign(x:number,y:number,z:number,w:number,h:number,text:string,bg:Paint=p.petrol,ink:Paint=p.ivory){
     return this.box(x,y,z,w,h,.14,bg,{...trim,text,ink:ink[1]});
@@ -116,7 +121,7 @@ export class Frame {
 export function stairs(f:Frame,width:number,rise:number,count:number,run:number,paint:Paint=p.sand){
   for(let i=0;i<count;i++){
     const h=(i+1)*rise/count;
-    f.box(0,h/2,-(i+.5)*run/count,width,h,run/count, paint);
+    f.box(0,h/2,-(i+.5)*run/count,width,h,run/count,paint,{tread:rise/count});
   }
 }
 

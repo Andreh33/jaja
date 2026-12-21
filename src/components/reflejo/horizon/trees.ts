@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { random, turn } from './batch';
+import { atmosphere } from './atmosphere';
 import { avenue } from './avenue';
 import type { Palette } from './sun';
 
@@ -34,7 +35,7 @@ function canopy() {
     const bark = '#352f28';
     const conifer = tile === 0 || tile === 3;
     const cypress = tile === 2 || tile === 5;
-    const y0 = conifer ? 15 : cypress ? 19 : 62;
+    const y0 = conifer ? 23 : cypress ? 59 : 71;
     const x0 = x - 9 + rng() * 18;
     stroke(x, 319, x0, y0, 7, bark);
     stroke(x + 2.4, 319, x0, y0, 2.4, '#715948');
@@ -43,13 +44,13 @@ function canopy() {
     for (let k = 0; k < count; k++) {
       const t = k / count;
       const side = k % 2 ? 1 : -1;
-      const span = (conifer ? (9 + 99 * t) : cypress ? 22 + Math.sin(t * Math.PI) * 55 : 78);
+      const span = (conifer ? (7 + 82 * t) : cypress ? 12 + Math.sin(t * Math.PI) * 57 : 68);
       const left = x0 + (x - x0) * t;
       const tx = left + span * (.23 + .66 * rng()) * side;
-      const y = conifer ? y0 + t * 229 : cypress ? y0 + t * 262 : 46 + t * 84;
+      const y = conifer ? y0 + t * 229 : cypress ? y0 + t * 228 : 68 + t * 89;
       const ty = y + (conifer ? 20 * t : -15) + 22 * (rng() - .5);
       const ty0 = cypress ? y + 34 : conifer ? y + 7 : y + 67;
-      const size = cypress ? 29 : conifer ? 10 + 12 * t : 31 + 9 * rng();
+      const size = cypress ? 12+Math.sin(t*Math.PI)*18 : conifer ? 8 + 14 * t : 28 + 9 * rng();
       stroke(left, ty0, (left + tx) * .5, (ty0 + ty) * .5, conifer ? 2.5 : 4.7, bark);
       stroke((left + tx) * .5, (ty0 + ty) * .5, tx, ty, 2.2, bark);
       twigs.push([tx, ty, size], [left * .38 + tx * .62, ty + 9 * rng(), size * .85]);
@@ -65,7 +66,7 @@ function canopy() {
         const y1 = Math.sin(a) * r * (cypress ? 1.0 : .68);
         const light = (.65 * x1 - 1.21 * y1) / size + .64 * rng();
         const value = Math.min(5, Math.max(0, Math.floor(light * 2.3 + .94)));
-        const d = 2 + 5.7 * rng();
+        const d = 1.8 + 4.77 * rng();
         g.fillStyle = ramp[value];
         g.beginPath();
         g.ellipse(tx + x1, ty + y1, d, d * .72, 1.35 * a, 0, turn);
@@ -106,6 +107,7 @@ uniform float uDusk;
 uniform float uWet;
 uniform sampler2D uCanopy;
 uniform vec3 uSun;
+${atmosphere}
 varying vec2 vMap;
 varying vec3 vWorld;
 varying float vLight;
@@ -115,14 +117,12 @@ void main(){
   float dist = length(vWorld-cameraPosition);
   float facing = max(dot(normalize(vWorld-cameraPosition),uSun),0.);
   float backlight = facing*facing;
-  vec3 radiance = leaf.rgb * vLight * (.74+vMap.y*.44);
+  vec3 radiance = mix(leaf.rgb,vec3(dot(leaf.rgb,vec3(.29,.57,.14))),.28) * vLight;
+  radiance *= (.43+vMap.y*.64)*(1.-backlight*.41);
   radiance *= mix(vec3(1.,.92,.865), vec3(.105,.18,.29), uDusk);
   radiance *= 1.-uWet*.23;
-  vec3 fog = mix(vec3(.58,.615,.612), vec3(.044,.075,.132), uDusk);
-  fog += (1.-uDusk)*backlight*vec3(.225,.151,.067);
-  float depth = max(dist-8.,0.)*(.0035+uWet*.0041)*(1.-smoothstep(-3.,80.,vWorld.y)*.26);
-  float transmission = exp(-depth*(.24+depth*.64));
-  gl_FragColor = vec4(mix(fog,radiance,transmission),1.);
+  vec4 fog = airLayer(vWorld,normalize(cameraPosition-vWorld),dist);
+  gl_FragColor = vec4(mix(fog.rgb,radiance,fog.a),1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;

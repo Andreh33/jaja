@@ -18,7 +18,7 @@ const spin=new T.Quaternion(),flat=new T.Quaternion()
 /** Fixed-size pools retain no references to live player state. Fragment motion is purely local. */
 function particle(){
  return {
-   age:0,life:0,owner:-1,watchesRepair:false,rebuild:0,impact:0,sleep:0,wet:false,revision:0,
+   age:0,life:0,owner:-1,watchesRepair:false,rebuild:0,impact:0,sleep:0,wet:false,revision:0,carrier:false,
    pos:new T.Vector3(),v:new T.Vector3(),spin:new T.Vector3(),q:new T.Quaternion(),
    home:new T.Vector3(),rest:new T.Quaternion(),target:new T.Quaternion(),color:new T.Color(),
    recipe:recipes.lime,size:1,radius:.1,half:.1,area:0,seed:0,count:0,extent:.1,inverseMass:1,
@@ -57,7 +57,7 @@ function layer(scene:T.Scene,capacity:number,glass:boolean,tiles?:ReturnType<typ
    p.owner=piece.id
    p.watchesRepair=piece.dead
    p.rebuild=p.age=p.impact=p.sleep=p.revision=0
-   p.wet=false
+   p.wet=false;p.carrier=false
    p.color.set(color)
    p.life=3.35+1.66*p.seed+min(2,sqrt(volume)*1.48)
    p.home.set(shape.center.x,shape.center.y,0).applyQuaternion(rest).add(home)
@@ -165,6 +165,8 @@ export function shards(scene:T.Scene,ground:Ground,plop:(p:T.Vector3)=>void,tile
         if(p.sleep>.22){
           q.copy(p.target)
           pos.y=bottom+p.half
+          const part=ground.pieces[trace.support]?.part
+          p.carrier=!!(part&&(part.automobile||part.motion||part.lift||part.hook||part.carrier!==undefined))
           p.revision=ground.revision
           p.deck=ground.opening
           p.v.setScalar(0);p.spin.setScalar(0)
@@ -176,6 +178,7 @@ export function shards(scene:T.Scene,ground:Ground,plop:(p:T.Vector3)=>void,tile
 
  function update(dt:number,time:number){
   clock=time
+  trace.refresh()
   const steps=clamp(Math.ceil(dt*65),1,7)
   const h=min(dt,.11)/steps
   for(let j=0;j<steps;j++){
@@ -193,7 +196,7 @@ export function shards(scene:T.Scene,ground:Ground,plop:(p:T.Vector3)=>void,tile
         }
       }
       if(p.rebuild>0)continue
-      if(p.sleep<=.22||p.revision!==ground.revision||p.deck!==ground.opening){
+      if(p.sleep<=.22||p.carrier||p.revision!==ground.revision||p.deck!==ground.opening){
         if(p.sleep>.22)p.sleep=0
         advance(p,h)
       }

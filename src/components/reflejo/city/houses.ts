@@ -38,9 +38,7 @@ export function casement(f:Frame,w:number,h:number,paint:Paint,seed:number,fine=
   const open=.153+.613*Math.abs(Math.sin(seed*35.163));
   const fabric=w*open;
   joinery.box((w-fabric)*.5-.097,.003,.218,fabric-.079,h-.146,.034,lining);
-  if(fine&&open>.27)for(let i=0;i<5;i++){
-    joinery.box(w*.5-fabric*(.16+.174*i),0,.237,.027,h-.163,.023,p.dressed);
-  }
+  if(fine&&open>.27)joinery.box(w*.5-fabric*.497,0,.237,fabric*.739,h-.163,.023,p.dressed,{shape:'pickets',detail:'near'});
   const glass=f.box(0,.02,.254,w-.069,h-.102,.039,p.sea);
   const muntin=f.trimOn(glass);
   muntin.box(0,.039,.276,.074,h-.078,.129,paint);
@@ -49,10 +47,8 @@ export function casement(f:Frame,w:number,h:number,paint:Paint,seed:number,fine=
     muntin.box(0,(h*.5-.054)*s+.018,.283,w,.086,.093,paint);
     muntin.box(0,h*.188*s,.283,w,.047,.052,paint);
   }
-  const cap=f.box(0,h*.5+.137,.186,w+.479,.124,.517,p.limestone);
+  const cap=f.box(0,h*.5+.137,.186,w+.479,.217,.522,p.limestone,{shape:'moulding'});
   const drip=f.trimOn(cap);
-  drip.box(0,h*.5+.081,.205,w+.356,.079,.404,p.dust);
-  drip.box(0,h*.5+.202,.184,w+.537,.044,.567,p.cornice);
   drip.box(0,h*.5+.237,.171,w+.571,.028,.642,p.lead);
   joinery.box(0,-h*.5-.066,.205,w+.397,.116,.536,p.cornice);
   for(const s of sides){

@@ -6,7 +6,8 @@ import { liveRoom } from './live';
 import { directAvailable } from './local-links';
 import type { RequestData } from './wire';
 import type { PendingChanges } from './changes';
-export type { Avatar, Pose, RoomClient, RoomHandlers, Player, Change, World, RoomStatus } from './types';
+export type { Avatar, Pose, Vehicle, VehiclePose, CraneId, CranePosition, Cranes, RoomClient, RoomHandlers, Player, Change, World, RoomStatus } from './types';
+export { registerLayout } from './layout';
 export { canResumeRoom } from './session';
 
 export function inviteFromHash(hash: string): string | null {
@@ -14,17 +15,18 @@ export function inviteFromHash(hash: string): string | null {
 }
 
 async function enter(input: RequestData, token: string, invite: string, handlers: RoomHandlers, pending?: PendingChanges): Promise<RoomClient> {
-  const start = Date.now();
+  let start = Date.now();
   const reply = await exchange(input, token).catch(async error => {
     // Repeat the same admission request once when the server could have already reserved the seat.
     if (!(error instanceof RoomFailure) || error.permanent || error.status === 429) throw error;
     await new Promise(resolve => setTimeout(resolve, 350));
+    start = Date.now();
     return exchange(input, token);
   });
   return liveRoom(reply, {
-    id: reply.id, invite, token, connection: input.connection,
+    id: reply.id, layout: reply.layout, invite, token, connection: input.connection,
     until: start + reply.heldUntil - reply.now, pending,
-  }, handlers);
+  }, handlers, (Date.now() - start) * .5);
 }
 
 export async function createRoom(avatar: Avatar, pose: Pose, handlers: RoomHandlers): Promise<RoomClient> {

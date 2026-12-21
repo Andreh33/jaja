@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { onlyLocal } from '../../components/reflejo/network/local-sdp';
 import { validPiece } from '../../components/reflejo/network/changes';
-import { HORIZONTAL_LIMIT, MAX_PATCH, MAX_SEATS, ROOM_VERSION, VERTICAL_LIMIT } from '../../components/reflejo/network/wire';
+import { HORIZONTAL_LIMIT, MAX_PARTS, MAX_PATCH, MAX_SEATS, MAX_TRACE, ROOM_VERSION, VERTICAL_LIMIT } from '../../components/reflejo/network/wire';
 
 const token = z.string().regex(/^[0-9a-f]{24}$/);
 const hex64 = z.string().regex(/^[0-9a-f]{64}$/);
@@ -18,11 +18,27 @@ const pose = z.strictObject({
   action: z.int().min(0).max(255),
 });
 
+const trace = z.strictObject({
+  at: counter,
+  frames: z.array(z.tuple([counter, position, altitude, position, angle, angle, z.int().min(0).max(255)])).max(MAX_TRACE),
+}).refine(({ at, frames }) => frames.every(([tick], i) =>
+  tick < at && at - tick <= 900 && (!i || tick > frames[i - 1][0])));
 const piece = z.string().refine(validPiece);
+const travel = z.number().min(-1).max(1);
+const drive = z.strictObject({
+  kind: z.enum(['take', 'drive', 'park']),
+  tick: counter,
+  car: z.strictObject({
+    id: z.int().min(0).max(MAX_PARTS - 1),
+    x: position, y: altitude, z: position, yaw: angle,
+    speed: z.number().min(-22).max(72), steer: travel, lights: z.int().min(0).max(15),
+  }),
+});
 const changes = z.array(z.union([
   z.strictObject({ kind: z.enum(['break', 'repair']), ids: z.array(piece).min(1).max(MAX_PATCH) }),
   z.strictObject({ kind: z.literal('bridge'), value: z.number().min(0).max(1) }),
-])).min(1).max(3).refine(list => list.reduce((n, c) => n + (c.kind === 'bridge' ? 0 : c.ids.length), 0) <= MAX_PATCH);
+  z.strictObject({ kind: z.literal('crane'), id: z.enum(['oeste', 'este']), turn: travel, hoist: travel }),
+])).min(1).max(5).refine(list => list.reduce((n, c) => n + ('ids' in c ? c.ids.length : 0), 0) <= MAX_PATCH);
 
 // A data-only session description. No trickle ICE, audio or video tracks.
 const signal = z.strictObject({
@@ -36,7 +52,7 @@ const enter = {
 };
 const seat = { id: hex64, connection: token };
 const frame = {
-  ...seat, frame: counter.min(1), pose: pose.optional(), avatar: avatar.optional(),
+  ...seat, frame: counter.min(1), drive: drive.optional(), pose: pose.optional(), avatar: avatar.optional(),
   command: z.strictObject({ seq: counter.min(1), changes }).optional(),
 };
 export const roomRequest = z.discriminatedUnion('action', [
@@ -44,10 +60,10 @@ export const roomRequest = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('join'), ...enter }),
   z.strictObject({ action: z.literal('resume'), ...seat, previous: token, rtc: z.boolean() }),
   z.strictObject({ action: z.literal('peek'), ...seat, revision: counter }),
-  z.strictObject({ action: z.literal('leave'), ...seat, frame: counter.min(1).optional(), command: frame.command }),
+  z.strictObject({ action: z.literal('leave'), ...seat, drive: drive.optional(), frame: counter.min(1).optional(), command: frame.command }),
   z.strictObject({ action: z.literal('pause'), ...frame }),
   z.strictObject({
-    action: z.literal('sync'), ...frame, revision: counter,
+    action: z.literal('sync'), ...frame, revision: counter, trace: trace.optional(),
     signals: z.record(token, signal).refine(map => Object.keys(map).length < MAX_SEATS).optional(),
   }),
 ]);

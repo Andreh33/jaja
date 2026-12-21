@@ -67,9 +67,10 @@ export function warehouseRoof(f:Frame,kind:'storage'|'bar'|'school'|'garage'){
     const m=parapet.trimOn(coping);
     m.box(0,.296,0,d-.44,.071,.328,p.lead);
     for(const j of [-1,0,1]){
-      const stem=parapet.box(j*(d*.5-.337),.661,0,.068,.984,.067,p.ironBlue);
-      if(j===0)railing(parapet.trimOn(stem).at(0,.296,0),d-.682,.889,Math.ceil(d*2.7));
+      parapet.box(j*(d*.5-.337),.661,0,.068,.984,.067,p.ironBlue);
     }
+    const bar=parapet.box(0,1.133,0,d-.659,.077,.081,p.ironBlue);
+    railing(parapet.trimOn(bar).at(0,.296,0),d-.682,.889,Math.ceil(d*2.7));
   }
   if(kind==='bar'){
     exhaust(f,-5.7,-3.246);

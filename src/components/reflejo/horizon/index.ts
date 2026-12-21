@@ -10,6 +10,7 @@ import { harbourTown } from './quarters';
 import { shade } from './shade';
 import { revetment, shoals } from './rocks';
 import { orchard } from './trees';
+import { wash } from './wash';
 import { whitecaps } from './surf';
 
 /** The outer ports and ridges are exclusively scenery, independent of the playable city. */
@@ -20,6 +21,8 @@ export function horizon(scene: T.Scene, mobile: boolean, renderer?: T.WebGLRende
   if (direction) sun.uniforms.uSun.value.copy(direction).normalize();
   const trees = orchard(root, sun);
   const lights = navigationLights(root, sun);
+  const detailSets:T.BufferGeometry[] = [];
+  const at=new T.Vector3();
   const context: Scenery = {
     compact: mobile, edges: bounds, trees,
     build(name, draw) {
@@ -27,6 +30,7 @@ export function horizon(scene: T.Scene, mobile: boolean, renderer?: T.WebGLRende
       draw(batch);
       const mesh = batch.mesh(sun.paint, name);
       lights.add(name, batch.lamps, mesh);
+      if(mesh.geometry.userData.basicCount) detailSets.push(mesh.geometry);
       root.add(mesh);
       return mesh;
     },
@@ -34,7 +38,8 @@ export function horizon(scene: T.Scene, mobile: boolean, renderer?: T.WebGLRende
   foothills(context);
   harbourTown(context);
   harbour(context);
-  revetment(context);
+  const edge = wash(root, sun);
+  revetment(context,edge);
   shoals(context);
   trees.finish();
   const shadow = renderer && shade(renderer, root, sun, context);
@@ -47,8 +52,14 @@ export function horizon(scene: T.Scene, mobile: boolean, renderer?: T.WebGLRende
       sun.atlas(sheet);
       if (leaf) trees.atlas(leaf);
     },
-    update(_dt: number, time: number, _cam: T.Camera, dusk: number, wet: number) {
+    update(_dt: number, time: number, cam: T.Camera, dusk: number, wet: number) {
       sun.update(time, dusk, wet);
+      at.copy(cam.position);
+      for(const set of detailSets) {
+        const far = set.boundingBox!.distanceToPoint(at) > (mobile ? 64 : 105);
+        set.setDrawRange(0,far ? set.userData.basicCount : Infinity);
+      }
+      edge.update(cam);
       fleet.move(time, wet);
       lights.update(dusk);
     },
@@ -57,6 +68,7 @@ export function horizon(scene: T.Scene, mobile: boolean, renderer?: T.WebGLRende
       root.traverse(node => { if (node instanceof T.Mesh) node.geometry.dispose(); });
       trees.dispose();
       lights.dispose();
+      edge.dispose();
       foam.dispose();
       fleet.dispose();
       shadow?.dispose();

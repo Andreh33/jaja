@@ -36,9 +36,11 @@ vec3 behindGlass(vec2 uv, float tag, vec3 eye, vec3 N, float lit, float range, o
   float led=.57+.48*dim;
   vec3 lamp=vec3(1.,.51,.22)*(1.-smoothstep(.021,.12,length(point.xy-vec2(.18,.59))));
   glow=(tint*light+lamp*(1.-drape)*fine)*led*skylight*frameShade;
-  vec3 behind=vec3(.046,.036,.035)*light;
+  vec3 cloth=mix(vec3(.29,.187,.134),vec3(.619,.511,.373),level);
+  vec3 behind=mix(vec3(.026,.023,.026),cloth,drape*(.41+.48*warm))*light;
+  behind*=1.-.77*uDusk;
   vec3 sky=mix(vec3(.029,.05,.058),vec3(.16,.29,.39),smoothstep(-.04,.23,reflect(-eye,N).y));
-  float shine=.33+.73*pow(max(0.,1.-dot(eye,N)),3.);
+  float shine=.23+.71*pow(max(0.,1.-dot(eye,N)),3.);
   vec3 result=mix(behind,sky,shine)*frameShade;
   float band=uv.x+.37*uv.y-.24-.86*level-.46*ray.x;
   float gleam=1.-smoothstep(.06,.22,abs(band));

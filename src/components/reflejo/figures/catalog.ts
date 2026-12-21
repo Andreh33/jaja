@@ -1,3 +1,4 @@
+import type {Placement} from './performance'
 export const figurines = [
   {name:'Duna', detail:'Rally · visera y cuero curtido.'},
   {name:'Marea', detail:'Inmersión · doble botella.'},
@@ -23,6 +24,7 @@ export type Motion={
   strafe?: number
   swimming?: boolean
   bank?: number
+  placement?: Placement
   grounded:boolean
   vy:number
   aim:number

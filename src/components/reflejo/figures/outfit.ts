@@ -2,6 +2,27 @@ import type {Bone} from 'three'
 import {type Kiln,H,ivory,enamel,metal,rubber,charge,cloth,leather,carbon,reflector,webbing,chrome} from './kiln'
 import {face,right,sides,graphite,pitch,nickel,copper,ore,type Chassis} from './chassis'
 import type {Avatar} from '../network/client'
+import {profile} from '../../district/vehicles-kit'
+
+const binding=profile([[-.118,-.121],[-.086,-.111],[-.052,-.116],[.021,-.121],[.106,-.129],[.171,-.133],[.213,-.114],[.252,-.098],[.284,-.074],[.305,-.038],[.316,-.009]])
+const centre=profile([[-.118,.086],[-.073,.089],[.021,.096],[.119,.104],[.187,.107],[.248,.114],[.304,.111],[.316,.109]])
+function shoulderHarness(w:Kiln,chest:Bone,s:number,width:number,trim:string,tone:string){
+  const front=(y:number,x:number,h:number):[number,number,number]=>{
+    const radial=Math.max(0,y-.203)
+    return [s*centre(y)+x,y,binding(y)+s*x*(.343+radial*.875)+h]
+  }
+  const layer=(paint:string,span:number,depth:number,shift=0,end=.315)=>{
+    w.panel(chest,paint,webbing,[0,0,0],4,15,(t,u)=>front(-.112+(end+.112)*u,t*span+shift,depth))
+  }
+  layer(pitch,width+.004,.002)
+  layer(trim,width,0)
+  layer(tone,width*.755,-.0017,0,.189)
+  for(const d of sides){
+    layer(nickel,.00062,-.0021,d*(width-.003))
+    w.panel(chest,pitch,leather,[0,0,0],1,13,(t,u)=>front(-.112+.427*u,d*(width+.004),d*t*.006+.004))
+  }
+}
+
 
 function insignia(w:Kiln,anchor:Bone,seat:number,x:number,y:number,z:number){
   const {puck}=w
@@ -41,14 +62,17 @@ export function outfit(w:Kiln,c:Chassis,seat:number,kind:Avatar['kind']):void{
  for(const s of sides){
     const x=s*.112
     const stripe=kind===2?p.paint:racer?p.tone:graphite
+    if(!compact)shoulderHarness(w,chest,s,width,harness,stripe)
+    else{
     bar(chest,harness,webbing,[s*.113,.279,-.067],[s*.105,.171,-.121],width+.003,.014,true)
     bar(chest,harness,webbing,[s*.105,.17,-.121],[s*.084,-.086,-.103],width,.013,true)
     bar(chest,stripe,webbing,[s*.105,.17,-.134],[s*.084,-.086,-.116],width*.76,.003,true)
     bar(chest,harness,webbing,[x,.279,-.069],[x,.312,0],width,.015,true)
+    }
     bar(chest,harness,webbing,[x,.312,0],[x,.266,.099],width,.017,true)
-    puck(chest,fastener,metal,[s*.101,.12,-.136],[width+.008,.008,.022],face,12,.45)
-    puck(chest,pitch,rubber,[s*.101,.12,-.144],[width,.003,.015],face,8,.37)
-    puck(chest,harness,webbing,[s*.101,.12,-.147],[width*.77,.002,.01],face,8,.37)
+    puck(chest,fastener,metal,[s*.101,.12,-.14],[width+.008,.008,.022],face,12,.45)
+    puck(chest,pitch,rubber,[s*.101,.12,-.147],[width,.003,.015],face,8,.37)
+    puck(chest,harness,webbing,[s*.101,.12,-.15],[width*.77,.002,.01],face,8,.37)
     if(!compact){
       for(const i of [0,1,2])puck(chest,harness,webbing,[s*(.093-i*.002),.072-i*.019,-.132+i*.002],[width,.006,.005],face,8,.39)
     }
@@ -80,9 +104,9 @@ export function outfit(w:Kiln,c:Chassis,seat:number,kind:Avatar['kind']):void{
  // Structural collar, textile zip and chest strap.
  bar(chest,ore,webbing,[0,-.125,-.121],[0,.123,-.134],.006,.005,true)
  bar(chest,ore,webbing,[0,.123,-.134],[0,.299,-.074],.006,.006,true)
- puck(chest,pitch,webbing,[0,.163,-.142],[.106,.009,.014],face,12,.37)
- puck(chest,nickel,metal,[.041,.163,-.152],[.021,.006,.017],face,8,.32)
- puck(chest,graphite,leather,[.041,.163,-.159],[.011,.004,.013],face,8,.37)
+ puck(chest,pitch,webbing,[0,.163,-.153],[.106,.009,.014],face,12,.37)
+ puck(chest,nickel,metal,[.041,.163,-.163],[.021,.006,.017],face,8,.32)
+ puck(chest,graphite,leather,[.041,.163,-.17],[.011,.004,.013],face,8,.37)
  if(!racer&&kind!==1){
     const x=survey?.036:0
     puck(chest,harness,cloth,[x,.018,-.133],[survey?.085:.068,.022,.064],face,12,.42)

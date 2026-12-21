@@ -17,7 +17,7 @@ function flight(wall:Frame,i:number){
   }
   for(let j=0;j<steps;j++){
     const step=wall.at(side,(j+.5)*rise/steps,run*(.5-(j+.5)/steps));
-    const slab=step.box(0,0,0,width,rise/steps,run/steps,p.salt);
+    const slab=step.box(0,0,0,width,rise/steps,run/steps,p.salt,{tread:rise/steps});
     step.trimOn(slab).box(0,.113,.205,width,.071,.091,p.curb);
   }
   wall.box(side,rise-.16,-side,width,.32,width,p.dressed);
@@ -94,10 +94,11 @@ function returns(f:Frame,index:number){
   const inset=(beacon.levels-index)*.063;
   const pier=f.box(4.683,1.6,5.316,1.848,3.2,.563,paint);
   f.box(5.31,1.6,4.525,.577,3.2,1.311,paint);
-  const a=f.trimOn(pier);
+  const host=index===0?f.box(4.703,1.601,5.793,.899,3.193,.383+inset,p.limestone):pier;
+  const a=f.trimOn(host);
   const corner=a.at(4.703,0,5.537);
   const upright=index===3||index===4?p.brickDark:p.limestone;
-  corner.box(0,1.601,inset*.5,.899,3.193,.383+inset,upright);
+  if(index)corner.box(0,1.601,inset*.5,.899,3.193,.383+inset,upright);
   corner.box(0,1.601,inset+.197,.658,3.184,.086,paint);
   corner.box(0,1.604,inset+.277,.097,3.166,.109,upright);
   corner.box(0,.105,inset*.5,1.082,.207,.548+inset,p.dust);

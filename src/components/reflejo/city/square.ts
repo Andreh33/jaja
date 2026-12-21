@@ -1,3 +1,4 @@
+import { drainage, fissure, seasonal, utilityCover, wetjoint } from './weathering';
 import { Frame, Q, ground, p, sides, type Paint } from './kit';
 
 // A rose of the winds in pink granite, dark slate and pale marble. A pair
@@ -29,31 +30,12 @@ export function compass(f:Frame,r:number){
   }
 }
 
-function pavingDrain(f:Frame){
-  f.box(0,.063,0,.437,.056,.727,p.iron);
-  for (let j=-4;j<=4;j++)f.box(0,.078,j*.071,.339,.035,.038,p.slate);
-}
-
-function valveCover(f:Frame,r:number){
-  f.pole(0,.049,0,r*2,.07,p.slate);
-  f.pole(0,.065,0,r*1.912,.053,p.iron);
-  f.pole(0,.084,0,r*1.763,.026,p.lead);
-  for(let j=-4;j<=4;j+=2){
-    f.box(j*r*.156,.096,0,.022,.021,r*(1.585-.113*Math.abs(j)),p.iron);
-    f.box(0,.096,j*r*.156,r*(1.585-.113*Math.abs(j)),.021,.025,p.iron);
-  }
-  f.pole(0,.113,0,r*.579,.025,p.bronzeDark);
-  for(const i of sides)f.box(i*r*.173,.122,0,.059,.02,.034,p.bronze);
-}
-
 function bollard(f:Frame){
-  const post=f.pole(0,.471,0,.145,.847,p.iron);
-  const a=f.trimOn(post);
-  for(const [h,w,d,paint] of [
-    [.14,.244,.166,p.iron],[.237,.213,.043,p.lead],[.283,.182,.073,p.iron],
-    [.759,.159,.039,p.bronze],[.833,.191,.076,p.iron],[.896,.174,.059,p.iron],
-  ] as const)a.pole(0,h,0,w,d,paint);
-  a.orb(0,.935,0,.175,.131,.175,p.iron);
+  const post=f.pole(0,.513,0,.276,.903,p.iron,{shape:'turning'});
+  const a=f.trimOn(post,'near');
+  a.pole(0,.763,0,.158,.037,p.bronze);
+  a.pole(0,.881,0,.151,.033,p.ironBlue);
+  a.pole(0,.121,0,.292,.061,p.ironBlue);
 }
 
 // The two shallow steps and the cobbled gutter meet the carriageway just
@@ -76,9 +58,15 @@ export function square(f:Frame){
       if(i%4===0)top(x,3.093,.146,9.78,p.curb);
     }
     for (const z of [.922,4.538,7.357])top(0,z,15.283,.116,p.curb);
-    for (const z of [.274,7.29])pavingDrain(a.at(s*7.153,0,z));
-    valveCover(a.at(s*2.275,0,2.833),.376);
-    valveCover(a.at(-s*5.96,0,3.013),.257);
+    for (const z of [.274,7.29])drainage(a.at(s*7.153,0,z),.081,.429,.716);
+    utilityCover(a.at(s*2.275,0,2.833),.079,.376);
+    utilityCover(a.at(-s*5.96,0,3.013),.081,.257);
+    for(const [x,z,r] of [[-2.477,-.67,.981],[-3.869,.044,1.034],[-4.016,6.771,.728],[5.811,1.127,.661]]){
+      seasonal(a,s*x,.082,z,r);
+      fissure(a,s*x+s*.413,.081,z+.571,x+z,1.141);
+    }
+    wetjoint(a,s*3.614,.082,.863);
+    wetjoint(a,s*4.238,.082,7.38);
     for(const x of [6.369,11.284,16.217,20.23])bollard(f.at(s*x,0,7.985));
     for(const z of [-1.776,2.944])bollard(f.at(s*20.827,0,z));
     const steps=f.at(s*1.236,0,-2.277);

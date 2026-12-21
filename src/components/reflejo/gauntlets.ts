@@ -1,109 +1,17 @@
-import * as T from "three";
-import {workshop,type Kiln,carbon,leather,rubber,webbing,metal,enamel,energy,charge,cloth,glass,lamp,ivory,H} from "./figures/kiln";
-import {glazes} from "./figures";
-import type {Avatar} from "./controls";
-
-const palm='#24282b',nubuck='#454747',crease='#0f1114',slate='#343c42',buckle='#b27443', baffle='#7f715a';
-type XYZ=[number,number,number];
-
-function finger(w:Kiln,hand:T.Bone,i:number,sign:number){
- const isThumb=i===0;
- const length=[.076,.084,.093,.088,.073][i];
- const r=[.014,.0118,.0116,.0113,.0108][i];
- const x=[-.039,-.035,-.011,.012,.035][i]*sign;
- const y=[.046,.102,.107,.099,.085][i];
- const z=[-.011,.001,.002,.001,-.004][i];
- const segments:T.Bone[]=[];
- let root=hand,offset=y;
- for(let j=0;j<3;j++){
-  const bend=w.bone(root,"flexor "+i+"."+j,j?0:x,offset,j?0:z);
-  const a=length*[.425,.318,.257][j],d=r*(1-j*.064);
-  w.lathe(bend,j===0?palm:nubuck,leather,[0,0,0],[
-   [-d*.78,0,0],[-d*.58,d*.78,d*.74],[.001,d,d*1.03],[a*.31,d*1.02,d],
-   [a*.67,d*.99,d*.95],[a,d*.97,d*.89],[a+.006,d*.61,d*.63],[a+.0082,0,0]
-  ],[0,0,0],14,.79);
-  w.puck(bend,crease,rubber,[0,a*.6,-.0048],[d*.84,a*.333,d*.65],[0,0,0],12,.75);
-  if(j<2){
-   w.puck(bend,j?palm:slate,carbon,[0,a*.29,.0072],[d*.88,a*.346,d*.55],[0,0,0],16,.58);
-   for(const v of [.64,.77,.9]){
-    w.puck(bend,crease,webbing,[0,a*v,.0081],[d*.86,.0012,.00245],[0,0,0],12,.72);
-   }
-  }else if(i===1||isThumb)w.puck(bend,baffle,leather,[0,a*.64,.008],[d*.7,.005,.002],[0,0,0],10,.54);
-  segments.push(bend);root=bend;offset=a;
- }
- return (close:number,spread:number,point:number)=>{
-  const t=close*(i===1?1-point:1);
-  const [a,b,c]=segments;
-  if(isThumb){
-   a.rotation.set(-.31-t*.69,sign*-.8,sign*(.79+.41*spread-.55*t),'ZXY');
-   b.rotation.set(-.14-t*.55,-.15*sign,-.36*sign);
-   c.rotation.x=-.24-t*.52;
-  }else{
-   a.rotation.set(-.073-t*(.65+i*.096),sign*(i-2)*.066,sign*(2.14-i)*(.064+.099*spread),'ZXY');
-   b.rotation.x=-.08-t*1.46;
-   c.rotation.x=-.08-t*.86;
-  }
- }
-}
-
-function mitt(w:Kiln,paint:string,sign:number,kind:number){
- const arm=w.bone(w.rig,sign>0?"Pulso":"Restauración");
- const hand=w.bone(arm,'Muñeca');
- w.lathe(arm,paint,cloth,[0,0,0],[
-  [-.426,.078,.073,.02*sign,0],[-.238,.068,.071],[-.166,.066,.059,.006,-.007,.014],
-  [-.148,.067,.068,.004,0,.011],[-.125,.063,.057,.003,0,-.013],[-.114,.061,.061,.004,0,-.012],
-  [-.074,.052,.054,.001,0,.011],[-.062,.056,.055,.001,0,.006],[-.042,.045,.045],[-.037,0,0]
- ],[0,0,0],24,.91);
- w.lathe(arm,crease,webbing,[0,0,0],[
-  [-.105,.063,.063],[-.101,.065,.065],[-.077,.059,.059],[-.073,.057,.057]
- ],[0,0,0],24);
- w.lathe(arm,nubuck,leather,[0,0,0],[
-  [-.068,0,0],[-.059,.052,.053],[-.051,.053,.054],[-.035,.051,.046],[-.024,.047,.045],[-.02,.04,.038],[.008,.037,.031],[.02,0,0]
- ],[0,0,0],28);
- w.puck(arm,palm,rubber,[0,-.036,0],[.054,.015,.05],[0,0,0],32);
- w.puck(arm,buckle,metal,[0,-.045,0],[.055,.0022,.051],[0,0,0],32);
- w.puck(arm,paint,enamel,[0,-.026,0],[.0545,.0031,.051],[0,0,0],32);
- w.puck(arm,crease,rubber,[0,-.086,.059],[.028,.018,.009],[0,0,0],20,.39);
- for(let i=0;i<5;i++){
-  w.puck(arm,i===kind?ivory:baffle,i===kind?lamp:metal,[(i-2)*.008,-.086,.069],[.0024,.008,.0013],[0,0,-.21],8,.46);
- }
- w.lathe(hand,palm,leather,[0,0,0],[
-  [-.021,0,0],[-.015,.034,.028],[.003,.036,.031],[.027,.043,.033],
-  [.05,.048,.03,-.002*sign,0],[.077,.048,.026,0,0,.004],[.095,.045,.02,-.003*sign,0,.003],[.106,.037,.014,-.006*sign,0],[.113,0,0]
- ],[0,0,0],26,.81);
- w.oval(hand,nubuck,leather,[-.031*sign,.039,-.014],[.022,.035,.02],[-.22,0,.3*sign]);
- w.oval(hand,crease,rubber,[.004*sign,.058,-.017],[.038,.036,.016]);
- w.puck(hand,nubuck,leather,[.002*sign,.052,.022],[.036,.039,.009],[0,0,.06*sign],22,.63);
- for(let i=-1;i<=1;i++)w.bar(hand,baffle,webbing,[i*.016,.03,.032],[i*.022,.088,.026],.00081);
- const face:XYZ=[H-.112,0,.035*sign];
- const disk=(r:number,z:number,shade:string,coat:number,h=.002)=>w.puck(hand,shade,coat,[0,.047,z],[r,h,r],face,44);
- disk(.029,.032,crease,rubber,.005);
- disk(.0262,.036,buckle,metal);
- disk(.0241,.038,slate,carbon);
- disk(.0207,.0385,crease,glass);
- w.hoop(hand,paint,energy,[0,.047,.0405],.0188,.00165,face,44);
- w.hoop(hand,baffle,metal,[0,.047,.0412],.013,.00067,face,32);
- for(let j=0;j<18;j++){
-  const a=j*Math.PI/9;
-  w.puck(hand,j%3===0?ivory:slate,j%3===0?lamp:metal,[Math.cos(a)*.0155,.047+Math.sin(a)*.0155,.0415],[.0016,.00051,.00065],[.014,0,a],8,.46)
- }
- w.puck(hand,ivory,charge,[0,.047,.042],[.004,.00075,.004],face,8,.35);
- for(let i=0;i<4;i++){
-  const x=(i-1.5)*sign;
-  w.oval(hand,crease,carbon,[x*.0226,.092-Math.max(0,i-1)*.006,.018],[.012,.013,.008],[-.32,0,-.06*x],16);
-  w.puck(hand,slate,metal,[x*.0226,.094-Math.max(0,i-1)*.006,.025],[.006,.0053,.00195],[0,0,0],10,.61);
- }
- for(const s of [-1,1])w.puck(hand,nubuck,leather,[.038*s,.056,.012],[.009,.028,.012],[.02,.43*s,0],12,.62);
- const digits=Array.from({length:5},(_,i)=>finger(w,hand,i,sign));
- return {arm,hand,digits};
-}
+import * as T from 'three'
+import {workshop} from './figures/kiln'
+import {glove} from './figures/hand'
+import {glazes} from './figures/catalog'
+import type {Gait} from './figures/performance'
+import {envelope} from './figures/swim'
+import type {Avatar} from './controls'
 
 /** First-person rig. Actual joints are rendered by the main scene, but occupy
  * the last opaque pass so a wall within arm's reach cannot clip the glove. */
 export function gauntlets(camera:T.PerspectiveCamera,avatar:Avatar,mobile:boolean){
  const paint=glazes[avatar.color].color;
  const w=workshop(mobile);
- const arms=[mitt(w,paint,-1,avatar.kind),mitt(w,paint,1,avatar.kind)];
+ const arms=[glove(w,paint,-1,avatar.kind),glove(w,paint,1,avatar.kind)];
  const cast=w.fire(2.42);
  cast.root.name='Guantes de campo';
  cast.root.traverse(node=>{
@@ -111,66 +19,164 @@ export function gauntlets(camera:T.PerspectiveCamera,avatar:Avatar,mobile:boolea
    node.layers.set(2);node.castShadow=false;node.receiveShadow=true;node.frustumCulled=false;
    // Compress clip depth, preserving per-finger hidden surface removal.
    const m=node.material as T.MeshStandardMaterial;
+   m.defines={...m.defines,FIELD_GAUNTLET:1};
    m.onBeforeCompile=((prev)=>function(shader,renderer){
     prev.call(m,shader,renderer);
     shader.vertexShader=shader.vertexShader.replace('#include <project_vertex>',
      '#include <project_vertex>\n gl_Position.z=mix(-gl_Position.w,gl_Position.z,.024);');
    })(m.onBeforeCompile);
-   m.customProgramCacheKey=()=> 'first-view-01';
+   m.customProgramCacheKey=()=> 'first-view-03';
   }
  });
  cast.root.renderOrder=20;
  cast.tint.value.set(paint);
  camera.layers.enable(2);camera.parent!.add(cast.root);
- let pressing=0,lift=0,flight=0,returning=0,held=0,raised=0,greet=0;
- let gait=0,walk=0;
- const {max,sin,min,tan}=Math,damp=T.MathUtils.damp;
+ const {max,sin,cos,min,tan,PI}=Math,damp=T.MathUtils.damp
+ let pressing=0,lift=0,flight=0,returning=0,held=0,raised=0,greet=0
+ let examine=0,reading=0
+ const timepiece=new Date(),check=new T.Vector3(),pose=new T.Quaternion(),attitude=new T.Euler()
+ let gait=0,walk=0,submerged=0,recoil=0,balance=0
+ const local=new T.Vector3(),desired=new T.Vector3(),inv=new T.Quaternion(),rate=new T.Vector3()
+ const previous=new T.Quaternion().copy(camera.quaternion)
+ const tint=new T.Color(paint),aqua=new T.Color('#86ffdb')
  return {
-  update(dt:number,time:number,visible:boolean,load:number,shot:number,repair:number,carry:boolean,wave:number,flying:boolean,swimming:boolean,speed:number,air:boolean){
-   cast.root.visible=visible;cast.root.position.copy(camera.position);cast.root.quaternion.copy(camera.quaternion);
-   if(!visible){raised=0;return}
-   const active=max(shot>0?.9:0,carry?1:0,load>=0?.58+.42*load:0);
-   pressing=damp(pressing,active,active?16:9,dt);
-   held=damp(held,carry?1:0,11,dt);
-   returning=damp(returning,repair>0?1:0,14,dt);
-   lift=damp(lift,air?.95:0,7,dt);
-   flight=damp(flight,flying?1:0,7,dt);
-   walk=damp(walk,min(speed/5,1.35)*(air?0:1),7,dt);
-   raised=damp(raised,1,6,dt);
-   greet=damp(greet,wave>0?1:0,13,dt);
-   gait+=min(speed*2.15,13)*dt;
-   const blast=shot>0?sin(Math.PI*max(0,1-shot/.28)):0;
-   const mend=repair>0?sin((1-repair/.51)*Math.PI):0;
-   const power=max(load,blast,mend,held*.59);
-   cast.pulse.value=.075+.82*power;
-   if(returning>.26)cast.tint.value.set('#86ffdb');else cast.tint.value.set(paint);
-   const portrait=camera.aspect<.94;
-   const depth=portrait?.46:.448;
-   const fieldY=depth*tan(camera.fov*Math.PI/360);
-   const fieldX=fieldY*Math.min(1.65,camera.aspect);
-   const size=Math.min(1.08,fieldX/(portrait?.236:.33));
-   const bob=sin(time*2.26)*.005+walk*.005*sin(gait*2);
+  update(dt:number,time:number,visible:boolean,load:number,shot:number,repair:number,carry:boolean,wave:number,flying:boolean,swimming:boolean,speed:number,air:boolean,inspect=false,stride?:Gait,climb=-1){
+   cast.root.visible=visible
+   cast.root.position.copy(camera.position)
+   cast.root.quaternion.copy(camera.quaternion)
+   if(!visible){raised=0;examine=reading=0;previous.copy(camera.quaternion);return}
+
+   const active=max(shot>0?.94:0,carry?1:0,load>=0?.58+.42*load:0)
+   const studying=inspect&&!flying&&!swimming&&!air&&wave<=0&&repair<=0&&active===0&&speed<.375
+   examine=damp(examine,studying?1:0,studying?7.2:14,dt)
+   reading=studying?reading+dt:0
+   timepiece.setTime(Date.now())
+   const tick=timepiece.getSeconds()+timepiece.getMilliseconds()*.001
+   const minute=timepiece.getMinutes()+tick/60
+   const hour=timepiece.getHours()%12+minute/60
+   pressing=damp(pressing,active,active?16:9,dt)
+   held=damp(held,carry?1:0,11,dt)
+   returning=damp(returning,repair>0?1:0,14,dt)
+   lift=damp(lift,air?.95:0,7,dt)
+   flight=damp(flight,flying?1:0,7,dt)
+   submerged=damp(submerged,swimming?1:0,12,dt)
+   const roll=stride?.run??min(speed/6.68,1)
+   const pace=stride?stride.pace*(.621+.479*roll):min(speed/5,1.35)
+   walk=damp(walk,air||swimming||flying?0:pace,11.3,dt)
+   raised=damp(raised,1,6,dt)
+   greet=damp(greet,wave>0?1:0,13,dt)
+   gait=stride?.phase??(gait+min(speed*2.15,13)*dt)
+   const blast=shot>0?sin(PI*max(0,1-shot/.28)):0
+   const mend=repair>0?sin((1-repair/.51)*PI):0
+   const power=max(load,blast,mend,held*.59)
+   recoil=damp(recoil,blast,21,dt)
+   cast.pulse.value=.041+.95*power
+   cast.tint.value.lerpColors(tint,aqua,returning)
+   const portrait=camera.aspect<.94
+   const depth=portrait?.476:.454
+   const fieldY=depth*tan(camera.fov*PI/360)
+   const fieldX=fieldY*Math.min(1.71,camera.aspect)
+   const size=Math.min(1.035,fieldX/(portrait?.244:.329))
+   const phase=stride?.stroke??(time*.673)%1
+   const glide=stride?.travel??min(1,speed*.5)
+   const waterCatch=envelope(phase,.022,.265,.321,.578)
+   const waterPull=envelope(phase,.177,.434,.486,.744)
+   const waterReach=1-waterPull
+   const follow=stride?.drive??1
+   const mass=stride?.weight??sin(gait)*walk
+   const dip=stride?min(.038,max(-.041,stride.rise+walk*(.076+.008*roll))):.024*sin(gait*2)
+   const bob=sin(time*2.26)*.0039+walk*dip*.158
+   // Hand lag follows camera angular velocity. Work relative to the camera,
+   // so crossing the seam at +/-PI or a slow frame cannot kick the wrist.
+   inv.copy(camera.quaternion).invert().multiply(previous)
+   previous.copy(camera.quaternion)
+   local.set(0,0,-1).applyQuaternion(inv)
+   desired.copy(local).multiplyScalar(.024/max(.012,dt)).clampLength(0,.044)
+   rate.lerp(desired,1-Math.exp(-11*dt))
+   balance=damp(balance,min(1,max(-1,rate.x*18)),7,dt)
    for(let i=0;i<arms.length;i++){
-    const {arm,hand,digits}=arms[i],s=i?1:-1;
-    const pulse=i?pressing:Math.max(returning,.48*pressing*held);
-    const signal=i?0:greet;
-    const salute=signal*sin(time*11);
-    const act=max(pulse,signal);
-    const running=sin(gait)*walk*s;
-    const paddle=swimming?sin(time*4.6+s*1.6):0;
-    const a=act*(portrait?.59:.39)+flight*.165+lift*.07;
-    const y=-((portrait?1.18:1.174)-a)-(i?0:portrait?.026:.09)+running*.087+paddle*.19+signal*(portrait?.25:.36)+.184*flight+max(blast,mend)*.085;
+    const {arm,hand,digits,dial,rotor,crest,hours,minutes,seconds}=arms[i],s=i?1:-1
+    const pulse=i?pressing:Math.max(returning,.48*pressing*held)
+    const signal=i?0:greet
+    const salute=signal*sin(time*10.88)
+    const act=max(pulse,signal)
+    const idle=sin(time*1.715+s*1.32)*.65+sin(time*2.41-s*.82)*.35
+    // A heel strike puts the opposite wrist forward. Both animation rigs
+    // use the same phase even between network packets or at very low speed.
+    const travel=walk*s*follow*(1-.82*act)
+    const running=-cos(gait-.147)*travel
+    const step=-cos(gait-.265)*travel
+    const paddle=submerged*(1-glide)*sin(phase*2*PI+s*1.6)
+    const a=act*(portrait?.57:.44)+flight*.174+lift*.07
+    const y=-((i?1.063:1.162)-a)-(i?0:portrait?.032:.047)+walk*(i?.039:.102)+running*.074+paddle*.193+signal*(portrait?.257:.351)+.167*flight+max(blast,mend)*.072
+    const stepIn=walk*.036+flight*-.086+act*.196
     arm.position.set(
-     s*fieldX*((portrait?.665:.72)-act*.198+flight*.15+salute*.108+running*.034),
-     fieldY*(y-.66*(1-raised))+bob,
-     -depth+size*(.077*running-.085*pulse-.143*blast-.05*mend-.069*flight+.121*paddle));
-    arm.scale.setScalar(size);
-    arm.rotation.set(-.83+.28*signal-.29*flight,-s*(.22+.26*pulse),s*(.51-.22*signal+.18*salute),'YXZ');
-    hand.rotation.set(.22-.34*flight-.2*pulse+.26*signal+.06*paddle,-s*(.25+.32*act-.44*signal),s*(.06*running+.22*salute),'ZXY');
-    const curl=max(.015,min(1,.57+.17*walk-.41*pulse-.55*signal-.39*flight-.19*lift+.23*held));
-    for(const f of digits)f(curl,Math.min(1,act+.63*flight),i?pressing*.66:0);
+     s*fieldX*((portrait?.689:.734)-stepIn+salute*.118-running*.004+idle*.012)+rate.x*size*.61-.006*mass*size,
+     fieldY*(y-.66*(1-raised))+bob+rate.y*size*.64,
+     -depth+size*(-.026*running-.085*pulse-.081*blast+.037*recoil-.05*mend-.069*flight+.118*paddle+.034*(1-act)))
+    arm.scale.setScalar(size)
+    const aim=.083+.041*idle+ .329*pulse+.094*step+.111*paddle
+    arm.rotation.set(-.913+.368*signal+.082*pulse-.198*flight+.062*running-.096*paddle,
+     s*(aim-.111*flight)+balance*.055,s*(.469-.142*pulse-.188*signal+.246*salute+.102*step),'YXZ')
+    hand.rotation.set(.179-.218*flight-.021*pulse+.26*signal+.087*paddle+.041*idle+.142*recoil,
+     s*(-.149-.164*act+.186*signal+.112*step-.104*flight),
+     s*(.091*running+.289*salute-.059*idle+.119*pulse+.079*signal),'ZXY')
+    if(submerged>.0001){
+     const u=submerged*(1-act)
+     const spread=(portrait?.512:.248)+waterCatch*(portrait?.781:.923)+waterPull*.187
+     const offset=(1-glide)*(.804+.181*paddle)+glide*spread
+     const level=(1-glide)*(.931+.125*paddle)+glide*(.671+.199*waterCatch+.479*waterPull)
+     const drift=.049*paddle+.187*glide*(waterPull-.34)
+     check.set(s*fieldX*offset,-fieldY*level,-depth+size*drift)
+     arm.position.lerp(check,u)
+     arm.quaternion.slerp(pose.setFromEuler(attitude.set(-1.436-.114*waterCatch,s*(.184+.381*waterPull-.272*waterCatch),s*(.14+.179*waterPull),'YXZ')),u)
+     hand.quaternion.slerp(pose.setFromEuler(attitude.set(.124-.32*waterCatch,s*(-.132-(portrait?.092:.179)*waterReach),s*(.127+.471*waterCatch),'ZXY')),u)
+    }
+    // Reach in sequence. Both palms flatten at the lip, then slide out
+    // of view as the shoulders rise above the edge of the quay.
+    const start=i?.038:0
+    const support=climb>=0?envelope(climb,start,.188+start,.662+start,.981+start*.5)*(1-act):0
+    const push=T.MathUtils.smoothstep(climb,.253+start,.753+start)
+    if(support>0){
+     const settle=envelope(climb,.062+start,.254+start,.438,.687)
+     const distance=.462+.035*s+.026*push
+     const edge=.55-.075*settle+.862*push
+     check.set(s*fieldX*distance,-fieldY*edge,-depth+size*(-.054+.217*push))
+     arm.position.lerp(check,support)
+     arm.quaternion.slerp(pose.setFromEuler(attitude.set(-1.154-.568*push,s*(.168+.048*push),s*.285,'YXZ')),support)
+     hand.quaternion.slerp(pose.setFromEuler(attitude.set(-.227+.417*push-.207*settle,-s*.137,-s*.173,'ZXY')),support)
+    }
+    if(examine>.0001){
+     const u=examine*examine*(3-2*examine)
+     if(i){
+      // Rotate the forearm first, then roll the dial into the available
+      // light. The hand uses the same dimensions and rig as the free pose.
+      const lean=sin(reading*2.85)*.136+sin(reading*1.72)*.092
+      const pitch=sin(reading*2.08)*.066
+      check.set((portrait?.033:.043)+lean*.009,-.038+idle*.005,portrait?-.217:-.203)
+      arm.position.lerp(check,u)
+      arm.quaternion.slerp(pose.setFromEuler(attitude.set(-.463+pitch,.194+lean,.826+.033*idle,'ZXY')),u)
+      hand.quaternion.slerp(pose.setFromEuler(attitude.set(.29+.056*idle,-.227+lean,-.234,'ZXY')),u)
+      arm.scale.lerp(check.setScalar(portrait?min(1.038,size*1.05):1.038),u)
+     }else{
+      arm.position.x-=fieldX*.512*u
+      arm.position.y-=fieldY*.257*u
+     }
+    }
+    const curl=max(.015,min(1,.755+.116*walk-.606*pulse-.735*signal-.587*flight-.334*lift+.213*held+.049*idle-.616*submerged-.369*examine))
+    const press=T.MathUtils.lerp(curl,.015+.186*push,support)
+    for(const f of digits)f.flex(press,min(1,act+.63*flight+.774*support),i?pressing*.66:0,idle*.29+step*.13,held)
+    dial.rotation.x=.065
+    dial.rotation.z=i?-.566*examine:0
+    crest.scale.set(.61,.61,1)
+    crest.position.y=-.0073
+    hours.rotation.z=-hour*PI/6
+    minutes.rotation.z=-minute*PI/30
+    seconds.rotation.z=-tick*PI/30
+    rotor.rotation.z=s*(1.567+(.028*time)%(2*PI)+.061*idle+3.921*pulse+1.123*flight)
+    crest.position.z=.0004*power
    }
   },
   dispose:cast.dispose
- };
+ }
 }

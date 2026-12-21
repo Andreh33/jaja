@@ -156,14 +156,14 @@ export function panelFactory(f:Frame){
   f.sign(0,5.237,.866,5.881,.611,'PANEL SÁNDWICH',blue,p.white);
   for(let i=0;i<24;i++){
     const h=(i+1)*.302;
-    const step=f.box(0,h/2,.72-i*.66,4.51,h,.66,i%6===0?orange:p.salt);
+    const step=f.box(0,h/2,.72-i*.66,4.51,h,.66,i%6===0?orange:p.salt,{tread:.302});
     const lip=f.trimOn(step,'near');
     lip.box(0,h-.006,.994-i*.66,4.391,.018,.071,navy);
     for(const s of sides)lip.box(s*2.087,h+.018,.717-i*.66,.14,.054,.657,blue);
   }
   f.box(0,7.107,-16.57,4.54,.278,4.14,p.brass);
   for(const x of sides){
-    f.box(x*2.613,7.26,-16.57,.76,.19,3.65,orange);
+    f.box(x*2.613,7.237,-16.57,.76,.19,3.65,orange,{rz:x*.134,tread:.102});
     f.box(x*4.92,8.48,-18.34,9.64,.115,.131,blue);
     for(const i of [1,4,8])f.box(i*x,7.89,-18.34,.13,1.27,.13,p.iron);
     for(const i of [0,4,8,12,16,20,23])f.box(2.154*x,.826+i*.302,.721-i*.66,.066,1.083,.062,navy);

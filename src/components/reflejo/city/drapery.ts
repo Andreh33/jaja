@@ -20,7 +20,7 @@ function fitted(geo:BufferGeometry){
  * Fabric pleats grow toward a hem, turn by a fraction of a fold at the waist,
  * then fade at the neckline. The profile keeps its silhouette from every angle.
  */
-function lathe(rings:readonly Ring[],segments=24,folds=0){
+function lathe(rings:readonly Ring[],segments=16,folds=0){
   const verts:number[]=[],triangles:number[]=[],uv:number[]=[];
   for(const [j,row] of rings.entries()){
     const [y,rx,rz,a=0,z=0,x=0]=row;
@@ -68,7 +68,7 @@ function skirt(train:boolean){
     [1.511,.226,.139,.004,.015,-.004],
     [1.557,.229,.113,.002,.007,0],
     [1.586,.117,.091,.002,.003,.001],
-  ],36,9);
+  ],27,9);
 }
 
 export function fittings(name:string):BufferGeometry|undefined{
@@ -79,11 +79,11 @@ export function fittings(name:string):BufferGeometry|undefined{
       [0,.241,.15,.021],[.079,.238,.151,.019],[.193,.213,.141,.017],
       [.317,.189,.134,.009],[.431,.194,.154,.009],[.584,.235,.159,.008],
       [.653,.261,.142,.004],[.699,.247,.131,.002],[.735,.195,.103],[.779,.117,.09],
-    ],24,6);
+    ],18,6);
     case 'revers':return lathe([
       [0,.063,.071,.016,-.024],[.228,.066,.074,.013,-.009],[.31,.064,.071,.011,.007],
       [.42,.089,.086,.011,.025],[.622,.095,.089,.004,.012],[.671,.085,.078],[.713,.044,.049],
-    ],16,4);
+    ],12,4);
     case 'bell':return lathe([
       [0,.48,.48],[.011,.499,.499],[.033,.498,.498],[.056,.463,.463],
       [.105,.427,.427],[.243,.334,.334],[.434,.241,.241],[.781,.167,.167],[.858,.132,.132],[.965,.083,.083],[1,.071,.071],
@@ -98,14 +98,14 @@ export function fittings(name:string):BufferGeometry|undefined{
     ]);
     case 'pod':return lathe([
       [0,.346,.347],[.087,.41,.432],[.202,.497,.5],[.746,.481,.485],[.921,.398,.398],[1,.28,.282],
-    ],20);
+    ],12);
     case 'drop':return lathe([
       [0,.066,.066],[.084,.337,.337],[.25,.499,.499],[.397,.45,.45],[.733,.166,.166],[1,.061,.061],
     ],8);
     case 'flute':return lathe([[0,.433,.433,.073],[.041,.439,.439,.073],[.911,.354,.354,.06],[1,.349,.349,.06]],40,10);
     case 'seat':return lathe([
       [0,.258,.28],[.079,.356,.38],[.288,.491,.477],[.697,.496,.483],[.912,.444,.421],[1,.263,.268],
-    ],24);
+    ],12);
     case 'basin':return lathe([
       [0,.241,.229],[.088,.316,.311],[.226,.386,.397],[.457,.461,.422],[.788,.498,.479],
       [.963,.5,.5],[1,.491,.496],[.979,.462,.461],[.787,.457,.441],[.565,.39,.373],[.307,.223,.201],

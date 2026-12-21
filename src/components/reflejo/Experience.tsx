@@ -1,7 +1,7 @@
 'use client';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {useLandscape} from './landscape';
-import { RotateCw, ArrowLeft, ArrowUpRight, CircleHelp, CloudRain, Pause, Sun, Moon, Volume2, VolumeX, UsersRound, ChevronRight, Orbit, Map as Paper, Play, RotateCcw, Camera, Maximize, ChevronLeft, Minimize, ArrowUp, Check, Keyboard, X } from 'lucide-react';
+import { DoorOpen, Hand, RotateCw, ArrowLeft, ArrowUpRight, CircleHelp, CloudRain, Pause, Sun, Moon, Volume2, VolumeX, UsersRound, ChevronRight, Orbit, Map as Paper, Play, RotateCcw, Camera, Maximize, ChevronLeft, Minimize, ArrowUp, Check, Keyboard, X } from 'lucide-react';
 import type {Avatar,Engine,Frame,Place,Player,RoomClient,View} from './controls';
 import { keys } from './controls';
 import {glazes,figurines} from './figures/catalog';
@@ -114,7 +114,7 @@ export default function Experience(){
     api.current=open(surface,avatar,project,{
      paint(f){if(mode.current==='play'||mode.current==='map'||mode.current==='pause'||mode.current==='social'||mode.current==='boutique'||mode.current==='cover'&&f.place.project)setFrame(f)},store,
      panel,notify,switchLight:changeLight,fail:setError,
-     loaded(places){if(dead)return;setPlaces(places);setReady(true);if(new URL(location.href).searchParams.get('visita')==='1')setDestination(places.find(p=>p.project===project)??null)}
+     loaded(places){if(dead)return;setResume(canResumeRoom());setPlaces(places);setReady(true);if(new URL(location.href).searchParams.get('visita')==='1')setDestination(places.find(p=>p.project===project)??null)}
     });
     const args=new URL(location.href).searchParams;
     if(args.get('luz')==='noche')changeLight();
@@ -251,18 +251,20 @@ export default function Experience(){
  </section>}
  {view==='play'&&<>
   <div className={css.hud}>
+   <div className={css.navigator}>
    <button className={css.location} aria-label="Abrir mapa" onClick={()=>panel('map')}>
     {frame?.place.project?<Logo id={frame.place.project}/>:<Paper/>}<span><small>{frame?.place.zone??'Distrito'}</small><strong>{frame?.place.name??'Reflejo'}</strong></span>
    </button>
+   {frame?.station&&<button className={css.contextButton} title={frame.station} aria-label={frame.station} onClick={()=>api.current?.action('lever')}>{frame.station==='Entrar'?<DoorOpen/>:<Hand/>}</button>}
+   </div>
    <div className={css.tools}>
     {inRoom&&<button aria-label="Ver sala" onClick={()=>panel('social')}><UsersRound/>{members.length}</button>}
     <button aria-label="Pausa" onClick={()=>panel('pause')}><Pause fill="currentColor"/></button>
    </div>
   </div>
-  <div aria-hidden className={css.reticle} data-hold={frame?.carrying}><svg viewBox="0 0 40 40"><circle r="16" cx="20" cy="20" pathLength={100} strokeDasharray={Math.max(0,frame?.charge??0)*100+' 100'} /></svg></div>
+  <div aria-hidden hidden={frame?.inspecting} className={css.reticle} data-hold={frame?.carrying}><svg viewBox="0 0 40 40"><circle r="16" cx="20" cy="20" pathLength={100} strokeDasharray={Math.max(0,frame?.charge??0)*100+' 100'} /></svg></div>
   {touch&&!rotate&&<Touch key={landscape.forced?'side':'native'} api={api} holding={frame?.carrying??false} flight={!!((frame?.pose.action??0)&128)} tip={hint&&!event}/>}
   {hint&&!touch&&<div className={css.guide}><span><kbd>WASD</kbd> Moverte</span><span><kbd>Clic</kbd> Pulso</span><span><kbd>R</kbd> Reparar</span><span><kbd>M</kbd> Mapa</span><span><kbd>G</kbd> Volar</span><span><kbd>Esc</kbd> Menú</span></div>}
-  {frame?.station&&<button className={css.lever} onClick={()=>api.current?.action('lever')}>{!touch&&<kbd>E</kbd>}{frame.station}{frame.station==='Entrar'&&!touch&&frame.place.project?' en '+frame.place.name:''}</button>}
  </>}
  {view==='pause'&&<section className={css.sheet}>
   <div className={css.pane}>
@@ -297,7 +299,7 @@ export default function Experience(){
  {view==='help'&&<section className={css.sheet}><div className={css.pane}>
  <header><h2>Controles</h2><button aria-label="Cerrar controles" onClick={resume}><X/></button></header>
  <p>Mantén el pulso para cargarlo. Coge una pieza y usa el pulso para lanzarla. Apunta al hueco para reconstruir.</p>
- {touch?<><p>Muévete con el joystick. Desliza el otro pulgar para mirar. Puedes apuntar mientras cargas. Toca el ala para volar. Avanza y mira arriba para ganar altura.</p>
+ {touch?<><p>Muévete con el joystick. Desliza el otro pulgar para mirar. Puedes apuntar mientras cargas. Toca el ala para volar. Avanza y mira arriba para ganar altura. Usa el icono junto al mapa para entrar en un local o accionar un mecanismo.</p>
  <button className={css.light} onClick={()=>setSouthpaw(v=>!v)}>Joystick a la {southpaw?'izquierda':'derecha'}</button></>:null}
  <dl className={css.instructions}>{keys.map(([label,action])=><div key={label}><dt>{label}</dt><dd>{action}</dd></div>)}</dl>
  <button className={css.gold} onClick={resume}>Entendido <Check/></button>

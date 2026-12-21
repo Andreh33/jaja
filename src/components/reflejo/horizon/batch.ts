@@ -4,7 +4,7 @@ export type Point = [number, number, number];
 export type Pigment = number | T.Color;
 export const finish = {
   plaster: 0, tile: 1, masonry: 2, cement: 3, trees: 4, hill: 5, metal: 6, canvas: 7,
-  shade: 8, glass: 9, room: 10, bulb: 11, buoy: 12, storage: 13, basalt: 14,
+  shade: 8, glass: 9, room: 10, bulb: 11, buoy: 12, storage: 13, basalt: 14, louvers: 15, duck: 16, timber: 17,
 } as const;
 export type Finish = typeof finish[keyof typeof finish];
 const white = new T.Color();
@@ -33,6 +33,7 @@ export class Batch {
   private coords: number[] = [];
   private inks: number[] = [];
   private faces: number[] = [];
+  private detail: number[] = [];
   private normals: number[] = [];
   private panes: number[] = [];
   private axis = new T.Vector3();
@@ -41,6 +42,15 @@ export class Batch {
   private normal = new T.Vector3();
 
   get length() { return this.coords.length / 3; }
+
+  // Keep the near geometry at the end of the same index buffer. On a
+  // distant block we can skip the last indices without a second draw.
+  near(draw: () => void) {
+    if (this.faces===this.detail) return draw();
+    const main=this.faces;
+    this.faces=this.detail;
+    try { draw(); } finally { this.faces=main; }
+  }
 
   private ink(c: Pigment, type: Finish, ao: number) {
     const ink = typeof c === 'number' ? white.setHex(c) : c;
@@ -75,12 +85,13 @@ export class Batch {
     this.vertex(b, n, color, type, lower);
     this.vertex(c, n, color, type, 1);
     this.vertex(d, n, color, type, 1);
-    if ((type === finish.glass || type === finish.room) && Math.abs(n.y) < .14) {
-      // Only a wall carrying windows needs a second set of coordinates.
+    const window = (type === finish.glass || type === finish.room) && Math.abs(n.y) < .14;
+    if (window || type===finish.duck || type===finish.timber || type===finish.louvers) {
+      // UVs are needed only on window, shutter and awning sections.
       while (this.panes.length < i * 2) this.panes.push(0,0);
       this.panes.push(0,0,255,0,255,255,0,255);
       const tag = .022 + .407 * Math.abs(Math.sin(a[0]*73.89 + a[1]*9.46 + a[2]*2.32));
-      for (let j=i;j<i+4;j++) this.inks[4*j+3] += tag;
+      if(window)for (let j=i;j<i+4;j++) this.inks[4*j+3] += tag;
     }
     this.faces.push(i, i + 1, i + 2, i, i + 2, i + 3);
   }
@@ -131,6 +142,34 @@ export class Batch {
     }
   }
 
+  /** An independently chipped shoreline rock. Blend only the shoulder
+   * normals. The steep faces retain the angular planes of quarried granite. */
+  shoulder(bottom: Point[], mid: Point[], lip: Point[], top: Point, ink: Pigment) {
+    const n=bottom.length;
+    const start=this.length;
+    for(let i=0;i<n;i++) {
+      const after=(i+1)%n, before=(i+n-1)%n;
+      const a=bottom[i], b=mid[i], c=lip[i];
+      const ac=this.axis.copy(this.face(bottom[after],bottom[before],b));
+      const x=a[0]-top[0], z=a[2]-top[2];
+      if(ac.x*x+ac.z*z<0) ac.negate();
+      const around=this.face(mid[after],mid[before],c);
+      if(around.x*x+around.z*z<0)around.negate();
+      this.vertex(a,ac,ink,finish.basalt,.27);
+      this.vertex(b,around.lerp(ac,.27).normalize(),ink,finish.basalt,.73);
+      const upper=this.face(lip[after],lip[before],top);
+      if(upper.y<0)upper.negate();
+      upper.y+=.31;
+      upper.normalize();
+      this.vertex(c,upper,ink,finish.basalt,.91+.08*Math.sin(c[1]*31.35));
+      const first=start+i*3, next=start+after*3;
+      this.faces.push(first,next,first+1,first+1,next,next+1);
+      this.faces.push(first+1,next+1,first+2,first+2,next+1,next+2);
+      this.faces.push(first+2,next+2,start+n*3);
+    }
+    this.vertex(top,this.normal.set(0,1,0),ink,finish.basalt,1.);
+  }
+
   /** A smooth patch shares every edge between its adjacent triangles. */
   grid(nx: number, ny: number, point: (i: number, j: number) => [Point, Pigment, number], type: Finish) {
     const start = this.length;
@@ -164,7 +203,11 @@ export class Batch {
       while(this.panes.length < this.length * 2)this.panes.push(0,0);
       geometry.setAttribute('uv',new T.Uint8BufferAttribute(this.panes,2,true));
     }
-    geometry.setIndex(this.faces);
+    if(this.detail.length) {
+      geometry.userData.basicCount = this.faces.length;
+      geometry.computeBoundingBox();
+      geometry.setIndex(this.faces.concat(this.detail));
+    } else geometry.setIndex(this.faces);
     geometry.computeBoundingSphere();
     const mesh = new T.Mesh(geometry, material);
     mesh.name = name;

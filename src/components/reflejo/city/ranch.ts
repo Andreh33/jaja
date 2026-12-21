@@ -92,7 +92,7 @@ function portico(f:Frame){
       bracket.box(x*2.365,3.987,.179,.326,.124,.66,green);
     }
     ironSconce(bay.at(-1.939*s,2.218,.348));
-    const roof=f.box(s*w*.249,5.951,-10.217,7.595,.256,21.98,p.terracotta,{rz:-s*slope,map:'teja'});
+    const roof=f.box(s*w*.249,5.951,-10.217,7.595,.256,21.98,p.terracotta,{rz:-s*slope,map:'teja',roof:true});
     const rafters=f.trimOn(roof);
     rafters.box(7.021*s,4.822,-10.116,.211,.196,22.099,pine);
     rafters.box(7.117*s,4.797,-10.064,.117,.102,22.143,p.lead);
@@ -102,7 +102,7 @@ function portico(f:Frame){
       rafters.box(0,4.624,z,7.211,.266,.212,green);
     }
     for(const z of [-20.252,-15.31,-10.269,-5.284,.421]){
-      const support=f.box(s*w*.248,5.751,z,7.342,.227,.261,pine,{rz:-s*slope});
+      const support=f.box(s*w*.248,5.751,z,7.342,.227,.261,pine,{rz:-s*slope,roof:true});
       const brace=f.trimOn(support);
       brace.box(3.43*s,4.518,z,6.973,.221,.299,p.timber);
       brace.box(3.27*s,5.047,z,.212,1.136,.174,p.oak);

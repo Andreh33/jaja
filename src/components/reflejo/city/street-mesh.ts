@@ -1,6 +1,6 @@
 import { BufferGeometry, Color, Float32BufferAttribute, Vector3 } from 'three';
 
-export type StreetMesh='kerb'|'gully'|'castCover'|'tactile'|'leafLitter'|'fissure'|'wornPaint'|'weatheredPaver';
+export type StreetMesh='kerb'|'cornerStone'|'gully'|'castCover'|'tactile'|'leafLitter'|'fissure'|'wornPaint'|'weatheredPaver';
 type XYZ=[number,number,number];
 const TAU=Math.PI*2;
 const up:XYZ=[0,1,0];
@@ -70,9 +70,11 @@ function slab(mesh:SurfaceMesh,cz:number,width:number,depth:number,thickness:num
   // Split corners by different amounts. A lowered, slightly irregular arris
   // highlights the lipped edge even where the joint runs into shadow.
   const contour=[
-    [-x+n(),-z],[-x,-z+n()],[-x*.98,-z*.41],[-x,-z*.348],[-x,z-n()],[-x+n(),z],
-    [x-n(),z],[x,z-n()],[x,z*.549],[x*.944,z*.446],[x,z*.379],[x,-z+n()],[x-n(),-z],
+    [-x+n(),-z],[-x,-z+n()],[-x,z-n()],[x-n(),z],[x,z-n()],[x,-z+n()],
   ];
+  if(mesh.rng()>.57)contour.splice(4,0,[x,z*.549],[x*.963,z*.446],[x,z*.379]);
+  else contour.splice(2,0,[-x*.969,-z*.41],[-x,-z*.348]);
+
   const top:number[]=[];
   const bottom:number[]=[];
   for(const [a,b] of contour){
@@ -93,6 +95,26 @@ function kerb(paver=false){
   const m=new SurfaceMesh();
   const n=paver?1:7;
   for(let i=0;i<n;i++)slab(m,i,paver?.9:.294,paver?.986:.991,paver?.081:.169,.78+m.rng()*.342,paver?.062:.046);
+  return m.finish();
+}
+
+function radiusKerb(){
+  const m=new SurfaceMesh();
+  const segments=5;
+  for(let i=0;i<segments;i++){
+    const a=TAU*.25*i/segments+.003;
+    const b=TAU*.25*(i+1)/segments-.003;
+    const hue=.71+m.rng()*.329;
+    const ring=(r:number,h:number,tone:number)=>[a,(a+b)*.5,b].map(t=>m.angular(r,h,t,tone));
+    const courses=[ring(1,0,hue*.287),ring(1,.211,hue*.73),ring(.984,.226,hue*.963),
+      ring(.733,.226,hue),ring(.718,.221,hue*.8),ring(.718,.192,hue*.711)];
+    for(let n=0;n<courses.length-1;n++)for(const j of [0,1]){
+      const prev=courses[n],next=courses[n+1];
+      m.face(prev[j],prev[j+1],next[j+1],next[j]);
+    }
+    const p=m.vertex(0,.204,0,1.12);
+    for(const j of [0,1])m.tri(p,courses[5][j],courses[5][j+1]);
+  }
   return m.finish();
 }
 
@@ -122,7 +144,7 @@ function firstFlush(){
 
 function sewerCover(){
   const m=new SurfaceMesh();
-  const n=32;
+  const n=20;
   let previous:number[]=[];
   for(const [r,h,tone] of [[.5,0,.16],[.492,.47,.77],[.467,.56,.81],[.458,.49,.229],
     [.435,.49,.129],[.426,.575,.92],[.387,.601,.72],[.374,.573,.326],[.151,.57,.387],[.144,.642,.86],
@@ -136,8 +158,8 @@ function sewerCover(){
   }
   const boss=m.vertex(0,.801,0,1);
   for(let i=0;i<n;i++)m.tri(boss,previous[i],previous[(i+1)%n]);
-  for(let j=0;j<3;j++){
-    const r=.178+j*.077,count=12+j*4;
+  for(let j=0;j<2;j++){
+    const r=.21+j*.087,count=12+j*4;
     for(let i=0;i<count;i++){
       const a=TAU*(i+j*.5)/count;
       const s=Math.sin(a),c=Math.cos(a);
@@ -174,9 +196,9 @@ function tactile(){
 function fallenLeaves(){
   const m=new SurfaceMesh();
   const colours=[0x84563d,0x806033,0x845b36,0xaea456,0x755836,0x918441];
-  for(let i=0;i<16;i++){
+  for(let i=0;i<11;i++){
     const cx=(m.rng()-.5)*.84,cz=(m.rng()-.5)*.79;
-    const angle=m.rng()*TAU,count=5;
+    const angle=m.rng()*TAU,count=4;
     const length=.074+m.rng()*.108;
     const width=length*(.479+.073*m.rng());
     const s=Math.sin(angle),c=Math.cos(angle);
@@ -218,22 +240,22 @@ function crack(){
 
 function roadMark(){
   const m=new SurfaceMesh();
-  const n=45;
+  const n=23;
   let prev:number[]=[];
   const width=1;
   for(let i=0;i<n;i++){
     const z=i/(n-1);
     const l=m.rng(),r=m.rng();
-    const edge=width*(.488-l*l*l*.048);
+    const edge=width*(.488-l*l*l*.021);
     const white=.883+.147*r;
     const row=[
-      m.vertex(-edge,.082*l,z,.69+.26*l),
-      m.vertex(-edge+r*.051,.083,z,white),
-      m.vertex(.415,.082*l,z,white-.027*r),
-      m.vertex(.487-r*r*r*.053,.081*r,z,.61+.349*r)
+      m.vertex(-edge,.082*l,z,.77+.21*l),
+      m.vertex(-edge+r*.018,.083,z,white),
+      m.vertex(.453,.082*l,z,white-.027*r),
+      m.vertex(.487-r*r*r*.021,.081*r,z,.61+.349*r)
     ];
     if(prev.length)for(let k=0;k<3;k++){
-      if(k===1||m.rng()>.143)m.face(prev[k],row[k],row[k+1],prev[k+1]);
+      if(k===1||m.rng()>.072)m.face(prev[k],row[k],row[k+1],prev[k+1]);
       else m.tri(prev[k],row[k],row[k+1]);
     }
     prev=row;
@@ -244,6 +266,7 @@ function roadMark(){
 export function streetSculpt(name:string):BufferGeometry|undefined{
   switch(name){
     case 'kerb':return kerb();
+    case 'cornerStone':return radiusKerb();
     case 'weatheredPaver':return kerb(true);
     case 'gully':return firstFlush();
     case 'castCover':return sewerCover();

@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { atmosphere } from './atmosphere';
 import { crown } from '../orchard';
 import { Batch, finish, random, turn, type Point } from './batch';
 import type { Palette } from './sun';
@@ -29,6 +30,7 @@ uniform sampler2D uLeaves;
 uniform float uDusk;
 uniform float uWet;
 uniform vec3 uSun;
+${atmosphere}
 varying vec2 vUV;
 varying vec3 vWorld;
 varying vec3 vTint;
@@ -44,10 +46,8 @@ void main(){
   c=mix(vec3(dot(c,vec3(.29,.57,.14))),c,.81);
   vec3 radiance=c*(mix(vec3(.47,.52,.57),vec3(.073,.131,.21),uDusk)+
     mix(vec3(1.34,.93,.53),vec3(.094,.15,.25),uDusk)*(light+.35*backlight)*(1.-uWet*.62));
-  float depth=max(length(cameraPosition-vWorld)-8.,0.)*(.0035+uWet*.0041);
-  float transmission=exp(-depth*(.24+depth*.64));
-  vec3 fog=mix(vec3(.61,.623,.582)+backlight*vec3(.24,.172,.074),vec3(.044,.075,.132),uDusk);
-  gl_FragColor=vec4(mix(fog,radiance,transmission),1.);
+  vec4 fog=airLayer(vWorld,normalize(cameraPosition-vWorld),length(cameraPosition-vWorld));
+  gl_FragColor=vec4(mix(fog.rgb,radiance,fog.a),1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;

@@ -119,6 +119,22 @@ function learnerCrown(f:Frame){
 
 export function showroomCar(bay:Frame,model:Vehicle){
  const f=bay.at(0,model==='school'?.092:.106,0)
+ const parts=f.city.parts
+ const chassisID=parts.length
+ assemble(f,model)
+ // The shell is always the first collider. Keep its exact authoring
+ // origin as the pivot for wheels, steering, decals and the seated rig.
+ const chassis=parts[chassisID]
+ chassis.automobile=model
+ chassis.x=f.x
+ chassis.z=f.z
+ for(let i=chassisID;i<parts.length;i++){
+  const part=parts[i]
+  if(i!==chassisID)part.carrier=chassisID
+  if(part.extra)for(const trim of part.extra)trim.carrier=chassisID
+ }
+}
+function assemble(f:Frame,model:Vehicle){
  const suv=model==='kuga',learner=model==='school'
  if(model==='occasion'){
   const [rear,front]=compactBody(f)

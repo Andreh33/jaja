@@ -1,8 +1,18 @@
 export type Avatar = { kind: 0 | 1 | 2 | 3 | 4; color: number };
 export type Pose = { x: number; y: number; z: number; yaw: number; pitch: number; action: number };
 export type Player = { id: string; seat: number; avatar: Avatar; pose: Pose; online: boolean };
-export type World = { version: typeof import('./wire').ROOM_VERSION; revision: number; broken: string[]; bridge: number };
-export type Change = { kind: 'break' | 'repair'; ids: string[] } | { kind: 'bridge'; value: number };
+export type VehiclePose = {
+  id: number; x: number; y: number; z: number; yaw: number; speed: number; steer: number; lights: number;
+};
+export type Vehicle = VehiclePose & { driver: string | null };
+export type CraneId = 'oeste' | 'este';
+export type CranePosition = { turn: number; hoist: number };
+export type Cranes = Partial<Record<CraneId, CranePosition>>;
+export type World = { version: typeof import('./wire').ROOM_VERSION; revision: number; broken: string[]; bridge: number; bridgePosition?: number; cranes?: Cranes; damageUnchanged?: true };
+export type Change =
+  | { kind: 'break' | 'repair'; ids: string[] }
+  | { kind: 'bridge'; value: number }
+  | ({ kind: 'crane'; id: CraneId } & CranePosition);
 export type RoomStatus = 'live' | 'slow' | 'reconnecting' | 'ended';
 export type RoomHandlers = {
   world(snapshot: World, origin?: string): void;
@@ -13,7 +23,12 @@ export type RoomClient = {
   readonly id: string;
   readonly playerId: string;
   readonly inviteUrl: string;
-  sendPose(pose: Pose): void;
+  readonly driving: number | null;
+  takeVehicle(pose: VehiclePose): Promise<Vehicle | null>;
+  drive(pose: VehiclePose): void;
+  park(pose: VehiclePose): void;
+  vehicles(now: number): Vehicle[];
+  sendPose(pose: Pose, now?: number): void;
   sendAvatar(avatar: Avatar): void;
   change(change: Change): void;
   /** Remote players only. Time comes from performance.now() or requestAnimationFrame. */

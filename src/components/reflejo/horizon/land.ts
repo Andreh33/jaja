@@ -37,14 +37,14 @@ function hash(x: number, y: number) {
 }
 
 const faces = [
-  [0x2a4639, 0x526040, 0x958261, 0x9e8d74],
-  [0x334a43, 0x5b654e, 0x7d7862, 0xa59581],
-  [0x3e5554, 0x55655f, 0x79796e, 0xa29d94],
+  [0x273b2f, 0x5f663a, 0x71664a, 0x9b8665],
+  [0x293d35, 0x45513b, 0x615e51, 0x756951],
+  [0x344348, 0x404a45, 0x535348, 0x70685c],
 ];
 const profiles = [
-  { radius: 61, depth: 86, low: 16, high: 29, from: -2.35, to: 2.15 },
-  { radius: 107, depth: 82, low: 26, high: 52, from: -2.6, to: 2.38 },
-  { radius: 152, depth: 64, low: 40, high: 81, from: -2.29, to: 2.52 },
+  { radius: 62, depth: 83, low: 12, high: 23, from: -2.49, to: 2.18 },
+  { radius: 108, depth: 84, low: 21, high: 38, from: -2.28, to: 2.42 },
+  { radius: 153, depth: 63, low: 36, high: 61, from: -2.67, to: 2.56 },
 ];
 
 /** Fold whole ridges into the bay. Each fold slopes back down to sea level on the
@@ -60,7 +60,7 @@ function makeRange(edges: Edge, layer: number) {
     const run = a * (w + radius) / 44;
     const swell = value(run * .66, 112.6 + layer);
     const bend = 9 * (swell - .5) + 3.7 * Math.sin(run * 2.13) + 1.8 * Math.sin(run * 4.7);
-    const r = radius + depth * t + bend;
+    const r = radius + depth * t + bend + 6.4*Math.cos(a*4.3+layer*2.7);
     // Ease toward a rounded rectangle at the two inland corners. Elliptical
     // bands alone would climb through the waterfront as the map expands.
     const u = Math.sin(a), v = -Math.cos(a);
@@ -68,18 +68,23 @@ function makeRange(edges: Edge, layer: number) {
     const soften = smooth(.07,-.38,v) * smooth(141,67,radius);
     const factor = 1 + (ellipse - 1) * soften * (.76-.29*t);
     const dx = (w + r) * u * factor, dz = (d + r) * v * factor;
-    const across = t * 1.45 + layer * 3;
+    // Cut ravines across the contour and carry them down the whole slope.
+    // The asymmetric backs and transverse ridges keep each ridge distinct.
+    const across = t * .96 + layer * 3;
     const fold = value(run, across);
-    const groove = value(run * 3.2, across * 2.7);
-    const rough = value(run * 10, across * 7.3);
-    const stone = value(run * 24, across * 15);
-    const ridge = .61 + .16 * (fold - .5) + .09 * (groove - .5);
-    const profile = t < ridge ? smooth(-.06, ridge, t) : smooth(1.05, ridge, t);
-    const shoulder = low + (high - low) * (.54 * fold + .46 * swell);
+    const slides = run + .41*fold + .12*Math.sin(a*7.7+layer) + t*(.23-.44*swell);
+    const groove = value(slides * 2.35, across * 1.42);
     const crack = 1 - Math.abs(2 * groove - 1);
-    const coast = smooth(0, .084, s) * smooth(1., .89, s);
-    const height = profile * (shoulder + (crack - .56) * 13 + (rough - .5) * 8 + (stone - .5) * 3);
-    const wave = profile * (layer + 1) * (6 * Math.sin(2.34 * a + layer) + 4 * Math.cos(7.5 * a + layer));
+    const rough = value(slides * 5.85, across * 3.61);
+    const stone = value(slides * 18.33, across * 8.53);
+    const ridge = .61 + .16 * (fold - .5) + .064 * (groove - .5);
+    const front = Math.max(0,Math.min(1,t/ridge));
+    const profile = t < ridge ? front * (.64 + .36 * front) : smooth(1.01, ridge, t);
+    const shoulder = low + (high - low) * (.42 * fold + .58 * swell);
+    const coast = smooth(0, .147, s) * smooth(1., .756, s);
+    const height = profile * shoulder * (.78 + .302*crack + .192*rough) +
+      profile * ((stone - .5)*2.1 + (rough - .5)*3.1);
+    const wave = profile * (layer + 1) * (3.8 * Math.sin(2.34 * a + layer) + 3.4 * Math.cos(7.5 * a + layer));
     return [x + dx, sea - 2.4 + (height + wave) * coast, z + dz];
   }
   function vegetation(p: Point) {
@@ -102,10 +107,13 @@ export function foothills({ compact, edges, trees, build }: Scenery) {
     build('Sierra del Astillero · ' + (k + 1), batch => {
       for (let layer = 2; layer >= 0; layer--) {
         const { sample, paint, vegetation } = makeRange(edges, layer);
-        const cols = compact ? 54 : 86, rows = compact ? 15 : 23;
+        // Most vertices belong to the silhouette. The last two rings are
+        // enough for the back slope, which can only be seen when flying.
+        const cols = compact ? 66 : 111, rows = compact ? 10 : 14;
         batch.grid(cols, rows, (i, j) => {
-          const p = sample((k + i / cols) / sectors, j / rows);
-          const light = .63 + .16 * smooth(-1., 8., p[1]) - .07 * Math.sin(i * 43.11 + j * 3.6);
+          const t = j > rows-2 ? (j===rows?1:.821) : .732 * (j / (rows-2)) ** .71;
+          const p = sample((k + i / cols) / sectors, t);
+          const light = .47 + .24 * smooth(-1., 8., p[1]) - .076 * Math.sin((i+cols*k) * 43.11 + j * 3.6);
           return [p, paint(p), light];
         }, finish.hill);
         if (layer === 2) continue;
@@ -116,9 +124,10 @@ export function foothills({ compact, edges, trees, build }: Scenery) {
           const p = sample(s, t);
           if (p[1] < 2.1 || p[1] > 45 || vegetation(p) > .69 - .31 * limit(p[1] / 49)) continue;
           if (compact && i % 2) continue;
-          if (layer === 0 && p[2] < edges.north && p[2] > edges.north - 101) continue;
-          const h = (2.7 + 4.2 * rng()) * (1.1 - layer * .13);
-          trees.add(p[0], p[1] - .67, p[2], h, rng() > .83 ? 2 : rng() < .49 ? 0 : 1);
+          const byChurch = Math.abs(p[0]+19) < 19 && p[2] < edges.north-62 && p[2] > edges.north-111;
+          if (byChurch) continue;
+          const h = (2.8 + 4.5 * rng()) * (.84 - layer * .15);
+          trees.add(p[0], p[1] - 1.21, p[2], h, rng() > .93 ? 2 : rng() < .52 ? 0 : 1);
         }
       }
     });

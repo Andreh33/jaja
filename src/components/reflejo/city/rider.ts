@@ -21,6 +21,7 @@ function gate(f:Frame,s:number){
     a.box(x*1.52,2.103,.54,.129,3.721,.157,black);
     a.box(x*1.525,2.31,.629,.039,2.91,.039,orange);
   }
+  f.box(0,2.167,.433,2.573,1.589,.242,black);
   exhibit(f.at(0,2.167,.652),id,s===-1?0:1,2.408,1.461,black);
 }
 
@@ -164,7 +165,8 @@ export function ridingPark(f:Frame){
     const side=f.at(11*s,0,-7.47);
     for(let i=0;i<11;i++){
       const h=.186+i*.29;
-      const strip=side.box((2.61+i*.54)*s,h/2,0,.54,h,12.32,i%3?p.stone:p.terracotta);
+      const strip=side.box((2.61+i*.54)*s,h/2,0,12.32,h,.54,i%3?p.stone:p.terracotta,
+        {ry:-s*Q,tread:i===0?.105:.29});
       const paint=side.trimOn(strip);
       paint.box((2.382+i*.54)*s,h-.016,0,.108,.042,12.288,i%3?black:orange);
     }

@@ -48,6 +48,7 @@ export function createRoomHandler(client: Client, clock = Date.now) {
         throw new RoomError(415, 'El formato de solicitud no es válido.');
       }
       checkVersion(request.headers.get('x-reflejo-version'));
+      const layout = request.headers.get('x-reflejo-layout') ?? '';
       const token = request.headers.get('authorization')?.match(/^Bearer ([0-9a-f]{64})$/)?.[1];
       if (!token) throw new RoomError(401, 'Falta la llave del jugador.');
       const ip = getClientIp(request);
@@ -61,7 +62,7 @@ export function createRoomHandler(client: Client, clock = Date.now) {
           throw new RoomError(429, 'Espera un momento antes de volver a entrar.');
         }
       }
-      return response(await execute(input, { token, ip }), input?.action === 'create' ? 201 : 200);
+      return response(await execute(input, { token, ip, layout }), input?.action === 'create' ? 201 : 200);
     } catch (error) {
       if (error instanceof RoomError) return response({ error: error.message }, error.status);
       return response({ error: 'La sala no está disponible en este momento. Puedes seguir por tu cuenta.' }, 503);

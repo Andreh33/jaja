@@ -61,6 +61,33 @@ function bogie(f:Frame,paint:Paint){
   }
 }
 
+// Follow the oblique member instead of blocking a rectangular volume under
+// the whole diagonal. The lowest flange stays within 36 cm of the wheel base.
+// The splice fishplates, flanges and web break together at the same impulse.
+function column(f:Frame,s:number,z:number,paint:Paint){
+  const angle=.218*s;
+  const c=Math.cos(angle),sn=Math.sin(angle);
+  const group='portico-'+f.city.parts.length;
+  let start=-11.67*.5;
+  for(const length of [1.64,2.17,3.64,4.22]){
+    const offset=start+length*.5;
+    const x=s*3.48-sn*offset,y=6.42+c*offset;
+    const web=f.box(x,y,z,.771,length,.644,paint,{rz:angle,group});
+    const frame=f.trimOn(web,'medium');
+    for(const i of sides){
+      frame.box(x,y,z+i*.339,.896,length,.082,paint,{rz:angle});
+      const foot=x+sn*length*.5,level=y-c*length*.5;
+      frame.box(foot,level,z+i*.392,.874,.168,.038,p.lead,{rz:angle});
+      for(const q of sides){
+        const inset=q*.323;
+        frame.pole(foot+inset*c,level+inset*sn,z+i*.426,.059,.046,p.zinc,
+          {rx:Q,detail:'near'});
+      }
+    }
+    start+=length;
+  }
+}
+
 function legs(f:Frame,paint:Paint){
   for(const s of sides){
     const rail=f.box(s*4.68,.125,0,.495,.191,15.71,p.iron);
@@ -68,15 +95,7 @@ function legs(f:Frame,paint:Paint){
     top.box(s*4.68,.227,0,.211,.096,15.73,p.lead);
     for(const z of [-5.62,5.62]){
       bogie(f.at(s*4.68,0,z),paint);
-      const leg=f.box(s*3.48,6.42,z,.771,11.67,.644,paint,{rz:.218*s});
-      const flange=f.trimOn(leg);
-      for(const q of sides){
-        flange.box(s*3.48,6.42,z+q*.339,.896,11.721,.082,paint,{rz:.218*s});
-        for(let i=0;i<5;i++){
-          const y=2.465+2.057*i;
-          flange.box(s*(4.365-.456*i),y,z+q*.369,.845,.087,.119,p.lead,{rz:.218*s});
-        }
-      }
+      column(f,s,z,paint);
       if(s===1){
         const cross=f.box(0,12.181,z,8.514,.653,1.112,p.ironBlue);
         f.trimOn(cross).box(0,11.84,z,8.579,.146,1.221,p.lead);
@@ -118,16 +137,19 @@ function armature(f:Frame,id:CraneId,color:Paint){
   bearings.pole(0,14.526,0,5.704,.157,p.ochre);
   const start=f.city.parts.length;
   f.pole(0,14.861,0,5.551,.261,color);
-  f.box(0,15.314,3.98,2.823,.862,21.08,color);
-  f.box(0,15.764,3.98,2.846,.147,21.483,p.iron);
-  f.box(0,14.923,3.98,2.793,.134,21.294,p.iron);
+  const reach=craneTravel.radius;
+  const length=reach+7.37,mid=reach+.81-length*.5;
+  const run=reach+.126;
+  f.box(0,15.314,mid,2.823,.862,length,color);
+  f.box(0,15.764,mid,2.846,.147,length+.403,p.iron);
+  f.box(0,14.923,mid,2.793,.134,length+.214,p.iron);
   f.box(0,16.674,-5.24,4.039,2.111,4.312,p.zinc);
   f.box(0,17.812,-5.24,4.193,.197,4.441,p.iron);
   for(const i of sides){
     f.box(i*1.937,16.677,-5.247,.097,2.188,4.321,p.steel);
     f.box(0,16.677,-5.247+i*1.837,4.144,2.209,.151,p.steel);
     f.box(.998*i,19.36,-.61,.271,7.44,.317,color,{rz:.139*i});
-    f.box(0,19.512,6.34+.121*i,.091,.119,15.573,p.iron,{rx:.477});
+    f.box(0,19.512,run*.5-.578+.121*i,.091,.119,Math.hypot(run,7.151),p.iron,{rx:Math.atan2(7.151,run)});
     f.box(0,19.816,-3.45+.127*i,.126,.159,8.45,p.ironBlue,{rx:-.832});
   }
   f.box(0,23.064,-.616,1.471,.317,.662,p.steel);
@@ -160,7 +182,7 @@ function armature(f:Frame,id:CraneId,color:Paint){
 
 function cargo(f:Frame){
   for(const x of sides){
-    const load=f.at(x*.719,0,13.68);
+    const load=f.at(x*.719,0,craneTravel.radius-.031);
     const pallet=load.box(0,.194,0,1.398,.19,1.918,p.walnut);
     const timbers=load.trimOn(pallet);
     for(const z of [-.792,0,.792])timbers.box(0,.114,z,1.438,.176,.198,p.timber);

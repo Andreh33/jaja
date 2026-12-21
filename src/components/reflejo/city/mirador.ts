@@ -25,8 +25,11 @@ export function mirador(city:Frame){
   terraces(city.at(37.32,0,-39.62),false);
   terraces(city.at(53.82,0,-39.62),true);
   sportsCourt(city.at(92,0,-40.49));
-  for (const x of [-112,-73,-60,-31,30,58,77,109]){
-    lamp(city.at(x,0,-36.81));
-    bench(city.at(x-2.51,0,-35.89));
+  // Benches face the boulevard without stealing the pedestrian crossings,
+  // the clearance of the terrace stairs or the sightline to the shops.
+  for (const [light,seat] of [[-112,-114.51],[-73,-75.51],[-60,-57.47],[-31,-33.51],
+    [30,32.53],[58,59.86],[77,74.49],[109,106.49]]){
+    lamp(city.at(light,0,-36.81));
+    bench(city.at(seat,0,-35.89));
   }
 }

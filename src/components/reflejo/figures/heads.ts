@@ -81,6 +81,30 @@ export function skull(w:Kiln,c:Chassis,paint:string,kind:Avatar['kind']){
  for(let j=0;j<3;j++)puck(head,nickel,metal,[0,-.076-j*.009,-.169],[.028-j*.004,.002,.0016],face,8,.35)
  puck(head,graphite,rubber,[0,-.018,.143],[.054,.01,.021],face,12,.45)
  puck(head,paint,reflector,[0,-.018,.154],[.037,.003,.005],face,10,.37)
+ if(!w.compact){
+  // The lens edge, chin gasket and recessed side hinges carry their
+  // own materials, instead of inheriting the highlight on the shell.
+  for(const s of sides){
+    panel(head,nickel,chrome,[0,0,-.0103],22,1,(t,u)=>visorFace(t,s>0?.951+.036*u:.029+.028*u,.004))
+    panel(head,diver?nickel:paint,reflector,[0,0,-.011],5,1,(t,u)=>visorFace(.71*s+t*.086,.123+u*.026,.004))
+    for(const a of [-.54,.48]){
+      const x=.119*sin(a+s*.241)
+      const z=-.158*cos(a+s*.241)
+      puck(head,pitch,rubber,[x,-.078,z-.011],[.011,.005,.009],[.021,-(a+s*.241),1.209],8,.446)
+    }
+    const x=s*.059
+    w.oval(head,graphite,carbon,[x,.102,-.065],[.013,.009,.038],[.494,0,-s*.44],10,5)
+    w.bar(head,nickel,metal,[x,.099,-.078],[x,.124,-.046],.0021)
+    puck(head,nickel,chrome,[s*.136,.0084,-.018],[.006,.003,.006],right,6)
+    w.bar(head,graphite,rubber,[s*.139,.005,-.014],[s*.139,.012,-.022],.00116)
+  }
+  lathe(head,pitch,rubber,[0,0,0],[
+   [-.127,.084,.112,0,-.026,.018],[-.122,.094,.118,0,-.025,.018],[-.113,.101,.122,0,-.025,.018]
+  ],undefined,24,.84)
+  lathe(head,paint,reflector,[0,0,0],[
+   [-.12,.096,.119,0,-.026,.018],[-.116,.1,.121,0,-.026,.018]
+  ],undefined,24,.84)
+ }
  const tool=w.bone(head,['Visera','Regulador','Frontal','Alerón','Óptica'][kind],0,0,0)
  if(rally||alpine){
    // Peak extends beyond the brow with a curved bill and chamfered perimeter.

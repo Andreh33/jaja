@@ -1,6 +1,6 @@
 import * as T from 'three';
 import type { Change, World } from './network/types';
-import { type Body, type Ground, type Piece, intersects, clamp } from './ground';
+import { pieceAt, type Body, type Ground, type Piece, touching, clamp } from './ground';
 import type { instrument } from './sound';
 import type { structures } from './materials';
 import type { effects } from './figures';
@@ -54,7 +54,7 @@ export function workshop({scene,ground,blocks,sound,sparks,body,commit,record,no
      rising.set(id,{start:clock,duration:.32+.018*(id%11),part:o});
      blocks.update(o,hidden);
     }else blocks.update(o);
-    if(o.part.solid!==false&&intersects(body,o.box))recover=true;
+    if(o.part.solid!==false&&touching(body,o))recover=true;
    }
    done.push(id);
   }
@@ -165,6 +165,21 @@ export function workshop({scene,ground,blocks,sound,sparks,body,commit,record,no
  }
  return {
   destroy,restore,carry,
+  // Exercise the first real fragment buffer and draw without ever creating
+  // an ID, network command or breakable object in the player's world.
+  prime(){
+   const offscreen=new T.Vector3(1600,12,0);
+   for(const surface of ['glass','stone'] as const){
+    const sample=pieceAt({surface,x:offscreen.x,y:offscreen.y,z:offscreen.z,w:.72,h:.53,d:.12,color:'#eeecdc'},-1);
+    fragments.launch(sample,offscreen,.13);
+   }
+   fragments.update(0,0);
+   pulse.position.copy(offscreen);pulse.frustumCulled=false;pulse.visible=true;
+   return ()=>{
+    pulse.visible=false;pulse.frustumCulled=true;
+    fragments.clear();
+   };
+  },
   get carrying(){return !!flight?.held},
   show(from:T.Vector3,direction:T.Vector3,visible:boolean){
    outline.visible=false;

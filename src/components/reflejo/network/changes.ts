@@ -1,34 +1,61 @@
-import type { Change, World } from './types';
-import { MAX_PARTS, MAX_PATCH, ROOM_VERSION, type RoomReply } from './wire';
+import type { Change, CraneId, CranePosition, Cranes, World } from './types';
+import { BRIDGE_PER_MS, MAX_PARTS, MAX_PATCH, ROOM_VERSION, type RoomReply } from './wire';
 
 export type PendingChanges = {
   sending?: { seq: number; changes: Change[] };
   pieces: [string, boolean][];
   bridge?: number;
+  cranes?: Cranes;
 };
 
 export function validPiece(id: string) {
   return typeof id === 'string' && /^(0|[1-9][0-9]{0,4})$/.test(id) && Number(id) < MAX_PARTS;
 }
 
-export function readWorld(reply: RoomReply): World | undefined {
+const craneIds = ['oeste', 'este'] as const;
+function validArm(position: CranePosition | undefined): position is CranePosition {
+  return !!position && Number.isFinite(position.turn) && Math.abs(position.turn) <= 1 &&
+    Number.isFinite(position.hoist) && Math.abs(position.hoist) <= 1;
+}
+
+export function validSnapshot(snapshot: RoomReply['snapshot']) {
+  return !!snapshot && Array.isArray(snapshot.damage) && snapshot.damage.length === MAX_PARTS / 32 &&
+    snapshot.damage.every(n => Number.isInteger(n) && n >= 0 && n <= 0xffffffff) &&
+    (!snapshot.cranes || Object.entries(snapshot.cranes).every(([id, arm]) => craneIds.includes(id as CraneId) && validArm(arm))) &&
+    Number.isFinite(snapshot.bridge) && snapshot.bridge >= 0 && snapshot.bridge <= 1 &&
+    (snapshot.bridgePosition === undefined || (Number.isFinite(snapshot.bridgePosition) &&
+      snapshot.bridgePosition >= 0 && snapshot.bridgePosition <= 1));
+}
+
+export function readWorld(reply: RoomReply, transitMs = 0, prior?: { damage: number[]; broken: string[] }): World | undefined {
   const snapshot = reply.snapshot;
-  if (!snapshot) return;
-  const broken: string[] = [];
-  for (let word = 0; word < snapshot.damage.length; word++) {
+  if (reply.version !== ROOM_VERSION || !snapshot || !validSnapshot(snapshot)) return;
+  const unchanged = prior && snapshot.damage.every((word, i) => word === prior.damage[i]);
+  const broken: string[] = unchanged ? prior.broken : [];
+  for (let word = 0; !unchanged && word < snapshot.damage.length; word++) {
     const mask = snapshot.damage[word];
     if (mask === 0) continue;
     for (let bit = 0; bit < 32; bit++) {
       if ((mask & (1 << bit)) !== 0) broken.push(String(word * 32 + bit));
     }
   }
-  return { version: ROOM_VERSION, revision: reply.revision, broken, bridge: snapshot.bridge };
+  const world: World = { version: ROOM_VERSION, revision: reply.revision, broken, bridge: snapshot.bridge };
+  if (unchanged) world.damageUnchanged = true;
+  if (snapshot.cranes) world.cranes = snapshot.cranes;
+  if (snapshot.bridgePosition !== undefined) {
+    const travelled = Math.max(0, Math.min(1500, transitMs)) * BRIDGE_PER_MS;
+    const remaining = snapshot.bridge - snapshot.bridgePosition;
+    if (Math.abs(remaining) > travelled) world.bridgePosition = snapshot.bridgePosition + Math.sign(remaining) * travelled;
+  }
+  return world;
 }
 
 /** Keep at most one assignment per part. A sent command remains immutable until acknowledged. */
 export class Changes {
   private pieces = new Map<string, boolean>();
   private bridge: number | undefined;
+  private cranes?: Cranes;
+  private nextCrane = 0;
   private sending?: { seq: number; changes: Change[] };
 
   get waiting() {
@@ -36,21 +63,29 @@ export class Changes {
   }
 
   get queued() {
-    return this.bridge !== undefined || this.pieces.size > 0;
+    return this.bridge !== undefined || this.pieces.size > 0 || !!this.cranes;
+  }
+
+  /** Only the newest arm position matters. Coalesce to 4 Hz while moving,
+   * without holding up a collapse, a repair or the bridge. */
+  delay(now: number) {
+    if (!this.waiting) return Infinity;
+    if (this.sending || this.pieces.size || this.bridge !== undefined) return 0;
+    return Math.max(0, this.nextCrane - now);
   }
 
   save(): PendingChanges | undefined {
     if (!this.waiting) return;
-    return { sending: this.sending, pieces: Array.from(this.pieces), bridge: this.bridge };
+    return { sending: this.sending, pieces: Array.from(this.pieces), bridge: this.bridge, cranes: this.cranes };
   }
 
   /** Replay only unacknowledged edits after a reload. The server may have received the final pause. */
   restore(saved: PendingChanges | undefined, acknowledged: number) {
     if (!saved) return;
     if (saved.sending?.seq === acknowledged + 1 && Array.isArray(saved.sending.changes)) {
-      for (const change of saved.sending.changes.slice(0, 3)) {
-        if (change?.kind === 'bridge') this.push(change);
-        else if (['break','repair'].includes(change?.kind) && Array.isArray(change.ids)) {
+      for (const change of saved.sending.changes.slice(0, 5)) {
+        if (change?.kind === 'bridge' || change?.kind === 'crane') this.push(change);
+        else if (change && ['break','repair'].includes(change.kind) && Array.isArray(change.ids)) {
           this.push({ ...change, ids: change.ids.slice(0, MAX_PATCH) });
         }
       }
@@ -60,19 +95,27 @@ export class Changes {
         if (Array.isArray(pair) && validPiece(pair[0]) && typeof pair[1] === 'boolean') this.pieces.set(pair[0], pair[1]);
       }
     }
+    for (const id of craneIds) {
+      const arm = saved.cranes?.[id];
+      if (validArm(arm)) this.push({ ...arm, kind: 'crane', id });
+    }
     if (saved.bridge !== undefined) this.push({ kind: 'bridge', value: saved.bridge });
   }
 
   push(change: Change) {
-    if (change.kind === 'bridge') {
+    if (change.kind === 'crane') {
+      if (craneIds.includes(change.id) && validArm(change)) {
+        (this.cranes ??= {})[change.id] = { turn: change.turn, hoist: change.hoist };
+      }
+    } else if (change.kind === 'bridge') {
       if (Number.isFinite(change.value)) this.bridge = Math.min(1, Math.max(0, change.value));
     } else {
       for (const id of change.ids) if (validPiece(id)) this.pieces.set(id, change.kind === 'break');
     }
   }
 
-  command(lastSeq: number) {
-    if (this.sending || !this.waiting) return this.sending;
+  command(lastSeq: number, now = performance.now(), flush = false) {
+    if (this.sending || !this.waiting || (!flush && this.delay(now) > 0)) return this.sending;
     const changes: Change[] = [];
     const broken: string[] = [];
     const repaired: string[] = [];
@@ -85,6 +128,14 @@ export class Changes {
     if (repaired.length) changes.push({ kind: 'repair', ids: repaired });
     if (this.bridge !== undefined) changes.push({ kind: 'bridge', value: this.bridge });
     this.bridge = undefined;
+    if (this.cranes && (flush || now >= this.nextCrane)) {
+      for (const id of craneIds) {
+        const arm = this.cranes[id];
+        if (arm) changes.push({ kind: 'crane', id, ...arm });
+      }
+      this.cranes = undefined;
+      this.nextCrane = now + 250;
+    }
     this.sending = { seq: lastSeq + 1, changes };
     return this.sending;
   }
@@ -98,8 +149,10 @@ export class Changes {
     if (!this.waiting) return world;
     const broken = new Set(world.broken);
     let bridge = world.bridge;
+    let cranes: Cranes | undefined;
     for (const change of this.sending?.changes ?? []) {
-      if (change.kind === 'bridge') bridge = change.value;
+      if (change.kind === 'crane') (cranes ??= {})[change.id] = { turn: change.turn, hoist: change.hoist };
+      else if (change.kind === 'bridge') bridge = change.value;
       else for (const id of change.ids) {
         if (change.kind === 'break') broken.add(id);
         else broken.delete(id);
@@ -109,6 +162,9 @@ export class Changes {
       if (value) broken.add(id);
       else broken.delete(id);
     }
-    return { ...world, broken: Array.from(broken), bridge: this.bridge ?? bridge };
+    const next = { ...world, broken: Array.from(broken), bridge: this.bridge ?? bridge };
+    if (this.pieces.size || this.sending?.changes.some(c => 'ids' in c)) delete next.damageUnchanged;
+    if (cranes || this.cranes) next.cranes = { ...world.cranes, ...cranes, ...this.cranes };
+    return next;
   }
 }

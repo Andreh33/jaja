@@ -1,4 +1,5 @@
-import {Frame, p, sides, type Paint} from './kit';
+import { vaultedLoggia } from './arcades';
+import {Frame, p, sides} from './kit';
 import { awning, crate } from './arcade';
 import { theatre } from './cinema';
 import { kiosk } from './kiosk';
@@ -53,45 +54,13 @@ function palm(f:Frame,h:number){
   f.orb(0,h+.075,0,5.51,3.54,5.51,p.weed,{foliage:'palm'});
 }
 
-function loggia(f:Frame,paint:Paint,number:number){
-  const w=17.6, floors=2+number%2;
-  for(const s of sides){
-    f.box(s*8.46,2.03,0,.56,4.06,9.96,paint);
-    f.box(s*5.23,1.81,-4.75,6.21,3.67,.43,p.sand);
-    f.box(s*4.76,1.94,4.68,.74,3.88,.75,p.cream);
-    f.box(s*4.76,.41,4.68,.98,.82,.96,p.teal);
-    f.box(s*4.76,3.51,4.68,1.01,.57,1.07,p.salt);
-  }
-  f.box(0,3.97,0,w,.44,10.46,p.cream);
-  for(let i=0;i<floors;i++){
-    const story=f.at(0,4.18+i*3.13,0);
-    for(const s of sides){
-      const x=s*4.31;
-      story.box(x,1.54,0,8.62,3.09,9.94,paint);
-      story.box(x,3.05,0,8.73,.19,10.44,i===floors-1?p.clay:p.salt);
-      for(const j of sides)story.box(x+j*1.95,1.56,4.99,2.51,2.04,.21,i===0?p.sea:p.glass);
-      story.box(x,1.58,-5.02,6.82,1.76,.18,p.sea);
-      story.box(8.63*s,1.57,0,.19,1.77,6.86,p.sea);
-      if(i===0){
-        story.box(x,.12,5.56,7.79,.19,1.43,p.salt);
-        story.box(x,.72,6.11,7.69,1.05,.17,p.teal);
-        story.box(x,1.28,6.11,7.81,.12,.19,p.brass);
-      }
-    }
-  }
-  f.box(0,4.24+floors*3.13,0,w+.57,.33,10.65,p.clay);
-  f.box(-3.92,5.29+floors*3.13,-2.31,1.43,2.71,1.63,p.brick);
-  f.box(-3.92,6.73+floors*3.13,-2.31,1.71,.32,1.89,p.cream);
-  f.sign(0,3.79,5.17,6.32,.82,['PASAJE DE LA SEDA','PORTAL DEL SOL','PASAJE DEL HIERRO','PORTAL DE SOMBRA'][number],p.petrol);
-}
-
 export function boulevard(city:Frame){
   bathhouse(city.at(-92,0,68.81,2));
   theatre(city.at(92,0,53.35,2));
-  loggia(city.at(-104.41,0,-21.38,2),p.cream,0);
-  loggia(city.at(-80.24,0,-21.38,2),p.ochre,1);
-  loggia(city.at(-45.78,0,-20.3,2),p.pink,2);
-  loggia(city.at(45.75,0,-20.98,2),p.cream,3);
+  vaultedLoggia(city.at(-104.41,0,-21.38,2),p.cream,0);
+  vaultedLoggia(city.at(-80.24,0,-21.38,2),p.ochre,1);
+  vaultedLoggia(city.at(-45.78,0,-20.3,2),p.pink,2);
+  vaultedLoggia(city.at(45.75,0,-20.98,2),p.cream,3);
   for (const s of sides){
     kiosk(city.at(s*14.63,0,22.51),s===1?1:0);
     cypress(city.at(17.31*s,0,-3.11),8.56);
@@ -115,7 +84,7 @@ export function boulevard(city:Frame){
   for(const x of [-111.2,-79,-60.6,-40.74,31.31,58.4,79,103.1])lamp(city.at(x,0,-27.14));
   for (const x of [-19.6,19.6]){
     lamp(city.at(x,0,18.52));
-    bench(city.at(x,0,23.33,-Math.sign(x)));
+    bench(city.at(x+Math.sign(x)*.924,0,23.33,-Math.sign(x)));
     planter(city.at(x,0,27.87,1),3.67,p.salt);
   }
   for(const s of sides){

@@ -11,8 +11,14 @@ function steps(f:Frame,width:number,rise:number,count:number,run:number,edge:num
   for(let i=0;i<=posts;i++){
     f.pole(x,.51+rise*i/posts,-run*i/posts,.113,1.08,p.petrol);
   }
-  f.sign((width*.5+.14)*edge,1.24,.39,2.14,.6,'MIRADOR  ↑',p.iron,p.brass);
-  f.box((width*.5+.14)*edge,.56,.39,.17,1.12,.17,p.iron);
+  const post=f.at((width*.5+.14)*edge,0,.39);
+  const panel=post.sign(0,2.534,.118,2.14,.6,'MIRADOR  ↑',p.iron,p.brass);
+  const plate=post.trimOn(panel,'near');
+  for(const s of sides)plate.box(0,2.534+s*.294,.198,2.153,.024,.027,p.gold);
+  const stem=post.pole(0,1.339,0,.148,2.678,p.iron);
+  const footing=post.trimOn(stem,'near');
+  footing.pole(0,.162,0,.242,.272,p.ironBlue);
+  footing.pole(0,.289,0,.186,.067,p.bronze);
 }
 
 function terraceWalk(city:Frame){
@@ -40,7 +46,7 @@ function silkWalk(city:Frame){
   const passage=city.at(-89.11,4.89,-8.04,1);
   // Thin stone slabs leave the old service street open underneath.
   for(let i=0;i<12;i++){
-    passage.box(0,.3075*i+.165,-(i+.5)*.454,2.59,.285,.454,p.dust);
+    passage.box(0,.3075*i+.165,-(i+.5)*.454,2.59,.285,.454,p.dust,{tread:.3075});
   }
   const angle=Math.atan(3.69/(12*.454));
   for(const i of sides){

@@ -19,7 +19,7 @@ function motor(f:Frame){
   f.pave(0,-8.932,14.777,17.844,['wood','#9f9589'],.108).map='cubierta';
   for(let i=0;i<5;i++){
     const x=(i-2)*3.025;
-    top.box(x,1.083,0,3.717,.222,18.176,p.lead,{rz:.578,map:'acero'});
+    top.box(x,1.083,0,3.717,.222,18.176,p.lead,{rz:.578,map:'acero',roof:true});
     top.box(x+1.516,1.081,0,.142,2.088,18.166,p.glass);
     top.box(x+1.491,2.128,0,.223,.126,18.353,p.zinc);
     const end=top.box(x,.979,9.041,3.064,2.034,.188,p.cream,{shape:'wedge'});
@@ -66,7 +66,7 @@ function garage(f:Frame){
     f.pave(s*1.798,-5.701,2.376,.051,p.ivory,.106);
   }
   merchandise(f,'autos-rs-montijo');
-  car(f.at(2.139,0,-.724),'kuga');
+  car(f.at(2.509,0,-.724),'kuga');
   car(f.at(-2.01,0,-8.13),'occasion');
 }
 

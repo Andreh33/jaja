@@ -29,3 +29,11 @@ CREATE TABLE IF NOT EXISTS reflejo_seats (
   PRIMARY KEY(room,seat),
   CONSTRAINT "reflejo_seat" CHECK(seat BETWEEN 0 AND 4)
 );
+CREATE TABLE IF NOT EXISTS reflejo_motion (
+  room TEXT PRIMARY KEY NOT NULL,
+  bridge_from REAL NOT NULL DEFAULT 0,
+  bridge_started INTEGER NOT NULL DEFAULT 0,
+  vehicles TEXT NOT NULL DEFAULT '{}',
+  cranes TEXT NOT NULL DEFAULT '{}',
+  CONSTRAINT "reflejo_bridge_from" CHECK(bridge_from BETWEEN 0 AND 1)
+);

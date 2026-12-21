@@ -11,7 +11,7 @@ function speck(){
    age:0,duration:0,owner:-1,watchesRepair:false,
    position:new T.Vector3(),velocity:new T.Vector3(),scale:new T.Vector3(),
    angle:new T.Euler(),tumble:new T.Vector3(),color:new T.Color(),origin:new T.Vector3(),
-   floor:0,bright:false,resting:false,skip:.2
+   floor:0,bright:false,resting:false,skip:.2,deck:0,revision:0,carrier:false
  }
 }
 
@@ -75,7 +75,7 @@ export function chips(scene:T.Scene,g:Ground,trace:ReturnType<typeof contacts>){
    p.origin.copy(at)
    p.watchesRepair=block.dead
    p.owner=block.id
-   p.resting=false
+   p.resting=false;p.carrier=false
    p.skip=recipe.bounce
    p.bright=translucent||metal
    p.age=0
@@ -93,7 +93,8 @@ export function chips(scene:T.Scene,g:Ground,trace:ReturnType<typeof contacts>){
 
  function update(dt:number,time:number){
   mesh.count=0
-  const h=min(dt,.08)
+  const steps=clamp(Math.ceil(dt*37),1,4)
+  const h=min(dt,.103)/steps
   const drag=Math.exp(-1.03*h)
   for(let i=0;i<limit;i++){
    const p=pieces[i]
@@ -104,15 +105,17 @@ export function chips(scene:T.Scene,g:Ground,trace:ReturnType<typeof contacts>){
    if(p.watchesRepair&&!g.pieces[p.owner]?.dead){
      p.duration=min(p.duration,p.age+.23)
      position.lerp(p.origin,1-Math.exp(-dt*11))
-   }else if(!p.resting){
+   }else if(!p.resting||p.revision!==g.revision||p.deck!==g.opening||p.carrier){
+    p.resting=false
+    for(let n=0;n<steps&&!p.resting;n++){
      previous.copy(position)
      velocity.y-=h*15.3
      velocity.multiplyScalar(drag)
      position.addScaledVector(velocity,h)
      angle.x+=h*tumble.x;angle.y+=h*tumble.y;angle.z+=h*tumble.z
      const floor=g.floor(position.x,position.z)
-     if(floor<sea&&position.y<sea){p.age=p.duration;continue}
-     p.floor=position.y<floor+.32?trace(p.owner,previous,position,velocity,scale.x,.5*scale.y,p.skip):floor
+     if(floor<sea&&position.y<sea){p.age=p.duration;break}
+     p.floor=trace(p.owner,previous,position,velocity,scale.x,.5*scale.y,p.skip)
      if(position.y<=p.floor+scale.y*.5&&velocity.y<0){
        position.y=p.floor+scale.y*.5
        velocity.y=-velocity.y*p.skip
@@ -120,12 +123,20 @@ export function chips(scene:T.Scene,g:Ground,trace:ReturnType<typeof contacts>){
        tumble.multiplyScalar(.57)
        if(velocity.y<.68){
          p.resting=true
+         p.revision=g.revision;p.deck=g.opening
+         const part=g.pieces[trace.support]?.part
+         p.carrier=!!(part&&(part.automobile||part.motion||part.lift||part.hook||part.carrier!==undefined))
+         velocity.setScalar(0)
+         tumble.setScalar(0)
          angle.x=0;angle.z=0;angle.y%=TAU
        }
      }
+    }
    }
+   if(p.age>=p.duration)continue
    const fade=clamp((p.duration-p.age)/.37,0,1)
    size.copy(scale).multiplyScalar(max(.001,fade))
+   if(p.resting&&(!p.watchesRepair||g.pieces[p.owner]?.dead))position.y=p.floor+size.y*.5
    tint.copy(p.color)
    if(p.bright&&!p.resting){
     const flash=max(0,cos(i*13.72+time*19.1))**12

@@ -14,8 +14,8 @@ export function figure(avatar: Avatar, seat: number, compact=false){
  const frame=chassis(w,paint,seat,avatar.kind)
  const mechanism=skull(w,frame,paint,avatar.kind)
  const cast=w.fire()
- const animate=movement(frame,mechanism,cast,seat)
+ const {animate,gait}=movement(frame,mechanism,cast,seat)
  animate(0,{speed:0,vy:0,action:0,grounded:true,aim:0,time:0})
  cast.root.name=figurines[avatar.kind].name+' 0'+(seat+1)
- return {root:cast.root,animate,dispose:cast.dispose}
+ return {root:cast.root,animate,gait,dispose:cast.dispose}
 }

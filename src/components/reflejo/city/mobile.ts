@@ -3,9 +3,9 @@ import { Frame, Q, p, trim, type Paint } from './kit';
 // A brass plumb bob behind the clock. Only the shoe and its pivot are rigid.
 // Every enamel vane, bead, pin and link can be handled independently.
 export function mobile(f:Frame){
-  f.pole(0,.189,0,2.52,.265,p.petrol);
-  f.pole(0,.349,0,2.36,.117,p.brass);
-  f.pole(0,.45,0,1.96,.12,p.salt);
+  f.pole(0,.144,0,2.838,.179,p.petrol,{annulus:.217,tread:.149});
+  f.pole(0,.299,0,2.404,.143,p.brass,{annulus:.222,tread:.137});
+  f.pole(0,.436,0,1.96,.148,p.salt,{annulus:.247,tread:.1395});
   f.pole(-.79,.68,0,.39,.39,p.gold);
   f.pole(-.79,1.43,0,.19,1.41,p.petrol);
   f.box(-1.295,2.889,0,.19,2.02,.22,p.gold,{rz:.536});

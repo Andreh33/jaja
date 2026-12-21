@@ -1,35 +1,37 @@
 import { sea } from '../ground';
-import { finish, limit, random, smooth, tinted, turn, type Point } from './batch';
+import { finish, limit, random, smooth, turn, type Point } from './batch';
+import type { wash } from './wash';
 import { Frame } from './frame';
 import { shoreline, type Scenery } from './land';
 
-const basalt = [0x514f47,0x64625c,0x7d776d,0x787777,0x827c6c,0x6a6b63,0x766c61];
+const basalt = [0x696963,0x868479,0x998e7c,0x868682,0x998f80,0x868077,0x837868];
 
 /** Irregular angular stones with eroded shoulders, wet sides and a single cleft cap. */
 function boulder(f: Frame, next: () => number, width: number, height: number, depth: number, small: boolean) {
   const count=small?5:7;
-  const bottom: Point[] = [];
-  const top: Point[] = [];
+  const bottom: Point[] = [], ribs: Point[]=[], top:Point[]=[];
   const ink=basalt[Math.floor(next()*basalt.length)];
   const drift=(next()-.5)*.51;
   const r=next()*turn;
+  const pitch=(next()-.5)*.43;
+  const cap:Point=[drift*width*.58,height*(.391+.11*next()),(next()-.5)*depth*.3];
   for(let i=0;i<count;i++) {
-    const a=turn*(i+(next()-.5)*.17)/count+r;
-    const dx=Math.cos(a)*width*(.32+.18*next()),dz=Math.sin(a)*depth*(.35+.15*next());
-    bottom.push([dx,-height*.57,dz]);
-    top.push([dx*(.55+.47*next())+drift*width*.43,height*(.14+.24*next()+drift*dx/width),dz*(.46+.47*next())]);
+    const a=turn*(i+(next()-.5)*.19)/count+r;
+    const dx=Math.cos(a)*width*(.337+.19*next()),dz=Math.sin(a)*depth*(.351+.165*next());
+    const axis=height*(drift*dx/width+pitch*dz/depth);
+    bottom.push(f.p(dx,-height*.63,dz));
+    const k=.74+.27*next(), j=.38+.21*next();
+    const x=dx*k+cap[0]*.37, z=dz*k+cap[2]*.31;
+    const y=height*(.123+.16*next())+axis;
+    ribs.push(f.p(x,y,z));
+    top.push(f.p(cap[0]+j*(x-cap[0]),Math.max(y,cap[1]+axis*.79-(next()-.26)*height*.135),cap[2]+j*(z-cap[2])));
   }
-  const cap:Point=[drift*width,height*(.48+.1*next()),(next()-.5)*depth*.3];
-  for(let i=0;i<count;i++) {
-    const j=(i+1)%count;
-    f.quad(bottom[i],bottom[j],top[j],top[i],ink,finish.basalt,.31);
-    f.tri(top[i],top[j],cap,tinted(ink,.91+.19*next()),finish.basalt);
-  }
+  f.b.shoulder(bottom,ribs,top,f.p(...cap),ink);
 }
 
 /** Stone revetments soften the rectangular collision footprint without adding
  * inaccessible streets. The four main routes end at clean landing points. */
-export function revetment(context: Scenery) {
+export function revetment(context: Scenery, edge:ReturnType<typeof wash>) {
   const { build, edges, compact }=context;
   const { east, west, south, north, x, z, w, d }=shoreline(edges);
   const runs: [number,number,number,number,number[]][]=[
@@ -76,11 +78,15 @@ export function revetment(context: Scenery) {
           if(extent>.47) {
             const count=1+(extent>2.91?1:0)+(extent>5.6&&!compact?1:0);
             for (let j=0;j<count;j++) {
-              const diameter=(1.34+.95*next())*(j===0?1:.81);
+              const diameter=(1.18+1.47*next())*(j===0?1:.86);
               const offset=.62+Math.max(0,extent-.79)*j/count;
-              const h=.91+next()*.91;
+              const h=.81+next()*.89;
               const level=Math.min(-.46,sea+.18+(next()-.5)*.56+j*-.22);
-              boulder(f.at(u,level,offset,next()*.54),next,diameter,h,Math.min(3.78,1.92+extent*.54),compact || j>0);
+              const size=Math.min(3.78,1.92+extent*.54);
+              const place=f.at(u,level,offset,next()*.67-.32);
+              edge.add(place.x,place.z,place.yaw,diameter,size,side===1?1.:.674);
+              if(j>0)batch.near(()=>boulder(place,next,diameter,h,size,true));
+              else boulder(place,next,diameter,h,size,compact);
             }
           }
           u+=.97+.54*next()+(compact?.29:0);
@@ -91,10 +97,15 @@ export function revetment(context: Scenery) {
           for(let j=0;j<(compact?9:17);j++){
             const offset=next()*4.21;
             const size=1.36+next()*1.97;
-            boulder(f.at(u+offset*sign,sea+next()*.24,.44+next()*4.41,next()*2.6),next,size,1.26+next()*.98,size*.87,compact);
+            const a=f.at(u+offset*sign,sea+next()*.24,.44+next()*4.41,next()*2.6);
+            const h=1.22+next()*.86;
+            edge.add(a.x,a.z,a.yaw,size,size*.87,.93);
+            if(j>8)batch.near(()=>boulder(a,next,size,h,size*.87,compact));
+            else boulder(a,next,size,h,size*.87,compact);
           }
         }
       });
+      edge.finish();
     }
   }
 }

@@ -1,7 +1,12 @@
 import * as T from 'three';
+import { shopGlass, reflectionLayer } from './shopglass';
 import { showroom } from './showroom';
 import { paintSignature } from './brands';
 import { paintLettering } from './signs';
+import { acceptsRain } from './rainfall';
+import { lowTide } from './pools';
+import { cars } from './vehicles/stage';
+import { sightLines } from './visibility';
 import { pigment } from './pigment';
 import { crown, leaves, orchard } from './orchard';
 import { sculpt } from './city/geometry';
@@ -295,28 +300,35 @@ export function structures(scene:T.Scene,ground:Ground,textureLimit=8192){
  // has no colour buffer, so it only multiplies the per-instance pigment.
  const inlay=paint(noise,wet,light.sheet,sunset,atlasSet);
  inlay.vertexColors=true;
+ const pools=lowTide(ground,compact,wet);
+ const paving=pools.bind(paint(noise,wet,light.sheet,sunset,atlasSet));
+ const marble=pools.bind(paint(noise,wet,light.sheet,sunset,atlasSet));
+ marble.vertexColors=true;
  const grove=orchard(compact,wet,sunset);
  const displays=showroom(scene,ground,compact || textureLimit<4096,sunset);
- const crystal=new T.MeshStandardMaterial({roughness:.088,metalness:.47,color:'#95a9ab',transparent:true,opacity:.38,envMapIntensity:2,depthWrite:false,side:T.DoubleSide});
- crystal.forceSinglePass=true;
+ const storefront=shopGlass(ground,compact,wet,sunset,noise);
+ const crystal=storefront.material;
+ const fleet=cars({scene,ground,baseShape,inlay,mat,crystal,finish,surface,reflectionLayer});
  type Address={batch:T.InstancedMesh;i:number;rest:T.Matrix4};
  const idx:Address[]=[];
+ const selection=sightLines(compact);
  const trim=new Map<number,Address[]>();
  const parent=new Map<Piece,number>();
  const batches:T.InstancedMesh[]=[];
  const blank=new T.Matrix4().makeScale(.00001,.00001,.00001).setPosition(0,-500,0);
  const groups=new Map<string,Piece[]>();
- function include(o:Piece){
- const {shape='box',w,h,d,x,z,surface,opaque}=o.part;
+ function include(o:Piece,host=o.part){
+ const {shape='box',w,h,d,surface,opaque}=o.part;
  const trans=surface==='glass'&&!opaque;
- const key=o.part.foliage?leaves(o.part):(trans?'window-':'')+shape+ (Math.max(w,h,d)<1.5||o.id<0?('detail-'+(x<0?0:1)+(z<23?0:1)):'');
+ const key=o.part.foliage?leaves(o.part):(trans?'window-':acceptsRain(o.part,host)?'wet-':'')+shape+ (Math.max(w,h,d)<1.5||o.id<0?'detail-':'');
  if(!groups.has(key))groups.set(key,[]);
  groups.get(key)!.push(o);
  }
  for(const o of ground.pieces){
+  if(o.part.automobile||o.part.carrier!==undefined)continue;
   include(o);
   for(const p of o.part.extra??[]){
-   const detail=pieceAt(p,-1);parent.set(detail,o.id);include(detail);
+   const detail=pieceAt(p,-1);parent.set(detail,o.id);include(detail,o.part);
   }
  }
  for(const [key,items] of groups){
@@ -328,9 +340,16 @@ export function structures(scene:T.Scene,ground:Ground,textureLimit=8192){
  const corners=new T.InstancedBufferAttribute(new Float32Array(items.length),1);
  geo.setAttribute('finish',fin);geo.setAttribute('block',corners);
  const windowPane=key.startsWith('window-');
- const batch=new T.InstancedMesh(geo,shrub?grove.mat:windowPane?crystal:geo.hasAttribute('color')?inlay:mat,items.length);
+ const mirror=key.startsWith('wet-');
+ const stone=geo.hasAttribute('color')?mirror?marble:inlay:mirror?paving:mat;
+ const batch=new T.InstancedMesh(geo,shrub?grove.mat:windowPane?crystal:stone,items.length);
+ if(mirror)batch.name='Pavimento · '+key;
  if(shrub)batch.customDepthMaterial=grove.depth;
  batch.castShadow=!windowPane;
+ if(!windowPane&&!mirror&&(
+  !key.includes('detail-')||shape==='cone'||shape==='turning'||
+  (!compact&&shape==='cylinder')||!!shrub
+ ))batch.layers.enable(reflectionLayer);
  batch.receiveShadow=true;
  items.forEach(({id,part,matrix},i)=>{
  const address={batch,i,rest:matrix};
@@ -340,9 +359,10 @@ export function structures(scene:T.Scene,ground:Ground,textureLimit=8192){
   if(!trim.has(owner))trim.set(owner,[]);
   trim.get(owner)!.push(address);
  }
- info.setXYZW(i,...surface(part));if(part.map==='esmalte')fin.setXYZW(i,.219,.405,13,0);else fin.setXYZW(i,...finish[part.surface]);corners.setX(i,shape==='box'?1:0);
+ info.setXYZW(i,...surface(part));if(part.map==='esmalte')fin.setXYZW(i,.219,.405,13,0);else fin.setXYZW(i,...finish[part.surface]);corners.setX(i,shape==='box'&&part.map!=='calzada'?1:0);
  batch.setColorAt(i,new T.Color(shrub?'#ffffff':part.color));
  batch.setMatrixAt(i,part.decal&&part.d<.005?blank:matrix);
+ selection.add(address,part,id>=0);
  });
  batch.computeBoundingSphere();scene.add(batch);batches.push(batch);
  }
@@ -350,11 +370,20 @@ export function structures(scene:T.Scene,ground:Ground,textureLimit=8192){
  const art=new T.ImageLoader();
  for(let i=0;i<plates.length;i+=80){
   const board=lettering(plates.slice(i,i+80),sunset,art);
-  boards.push(board);scene.add(board.batch);
+  board.batch.layers.enable(reflectionLayer);boards.push(board);scene.add(board.batch);
  }
  return {
- wet,sunset,light,atlasSet,canopy:grove.image,wind(time:number){grove.seconds.value=time},
+ prepare(camera:T.PerspectiveCamera){selection.prepare(camera);fleet.prepare(camera)},wet,sunset,light,atlasSet,spill:pools.contact,
+ reflect(renderer:T.WebGLRenderer,scene:T.Scene,camera:T.PerspectiveCamera,time:number,quality:boolean){
+  pools.update(renderer,scene,camera,time,quality);
+  storefront.update(renderer,scene,camera,time,quality);
+ },canopy:grove.image,wind(time:number){grove.seconds.value=time},
  update(o:Piece,matrix?:T.Matrix4){
+ if(o.part.automobile||o.part.carrier!==undefined){
+  fleet.update(o,matrix);
+  if(o.part.text)for(const board of boards)board.update(o,blank);
+  return;
+ }
  const {batch,i}=idx[o.id];
  if(!o.part.decal||o.part.d>=.005){batch.setMatrixAt(i,matrix??(o.dead?blank:o.matrix));batch.instanceMatrix.needsUpdate=true;}
  const attached=trim.get(o.id);
@@ -365,9 +394,10 @@ export function structures(scene:T.Scene,ground:Ground,textureLimit=8192){
  if(o.part.text)for(const board of boards)board.update(o,blank);
  },
  dispose(){
- displays.dispose();grove.dispose();for(const board of boards)board.dispose();
+ fleet.dispose();displays.dispose();grove.dispose();for(const board of boards)board.dispose();
  for(const mesh of batches){mesh.removeFromParent();mesh.geometry.dispose();mesh.dispose()}
- mat.dispose();inlay.dispose();noise.dispose();light.dispose();atlasSet.dispose();crystal.dispose();
+ marble.dispose();paving.dispose();pools.dispose();
+ mat.dispose();inlay.dispose();noise.dispose();light.dispose();atlasSet.dispose();storefront.dispose();
  }
  };
 }

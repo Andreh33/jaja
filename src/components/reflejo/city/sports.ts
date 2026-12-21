@@ -49,7 +49,7 @@ function store(f:Frame){
     const padding=f.trimOn(wall);
     padding.box(s*13.584,5.573,-5.613,7.679,.156,.319,red);
     for(let i=-5;i<=5;i++)padding.box(s*13.582+.648*i,2.683,-5.567,.472,5.133,.154,blue);
-    const wallCap=f.box(s*13.577,.091,-3.185,7.545,.151,5.443,p.paving,{fixed:true});
+    const wallCap=f.box(s*13.577,.091,-3.185,7.545,.151,5.443,p.paving,{fixed:true,solid:false});
     f.trimOn(wallCap).pave(s*13.577,-3.185,7.284,5.198,p.asphalt,.178);
   }
   const header=f.box(0,4.949,.247,19.818,1.98,.594,white);
@@ -64,6 +64,9 @@ function store(f:Frame){
   scoreboard.sign(0,-.249,0,5.823,1.934,'15    ·    30',p.iron,p.brass);
   const panel=f.box(-13.612,.743,-5.356,6.273,1.315,.266,p.ironBlue);
   f.trimOn(panel).box(-13.612,1.361,-5.198,6.371,.079,.328,p.nickel);
+  const board=f.box(13.517,2.592,-5.463,3.624,2.721,.257,p.ironBlue);
+  const back=f.trimOn(board,'near');
+  for(const i of sides)back.box(13.517+1.709*i,2.587,-5.449,.061,2.864,.321,p.lead);
   exhibit(f.at(13.517,2.592,-5.297),id,4,3.454,2.552,p.lead);
   merchandise(f,id);
 }
@@ -124,7 +127,7 @@ function tennis(f:Frame){
 
 function stand(f:Frame){
   for(let i=0;i<6;i++){
-    const step=f.box(0,.143*(i+1),-.663*i,15.773,.286*(i+1),.681,p.limestone);
+    const step=f.box(0,.143*(i+1),-.663*i,15.773,.286*(i+1),.663,p.limestone,{tread:.286});
     const rows=f.trimOn(step);
     rows.box(0,.286*(i+1)-.012,-.663*i+.277,15.664,.019,.092,blue);
     if(i===2||i===4)for(let j=-5;j<=5;j++){

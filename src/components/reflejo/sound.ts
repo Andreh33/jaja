@@ -1,3 +1,4 @@
+import {footfall,soleRate,type Floor} from './footfall';
 import type {Surface} from './city';
 
 type Sound=Surface|'brass'|'restore'|'water'|'bell'|'foot'|'lift'|'swoop'|'jump'|'air';
@@ -14,6 +15,8 @@ export function instrument(){
  let context:AudioContext|undefined,bus:GainNode,grain:AudioBuffer;
  let active=false,muted=false;
  let last=0;
+ let stepCount=0;
+ const soles=new Map<string,AudioBuffer>();
  function set(on:boolean){
   if(on&&!context){
    if(!window.AudioContext)return false;
@@ -70,8 +73,33 @@ export function instrument(){
  }
  return {
   set,hit,
+  get enabled(){return active&&!muted},
+  step(floor:Floor,weight:number,side:number,pan:number,distance:number,wet:boolean,blocked=false){
+   if(!active||!context||muted||distance>21)return;
+   const c=context;
+   // Alternate takes per shoe so a straight run doesn't loop a heel click.
+   const take=(stepCount++%5)+(side<0?5:0);
+   const id=floor+'-'+take+'-'+(wet?'r':'s');
+   let sole=soles.get(id);
+   if(!sole){
+    const sample=footfall(floor,take,wet);
+    sole=c.createBuffer(1,sample.length,soleRate);
+    sole.getChannelData(0).set(sample);soles.set(id,sole);
+   }
+   const at=c.currentTime+distance/340;
+   const source=c.createBufferSource(),filter=c.createBiquadFilter(),gain=c.createGain(),stereo=c.createStereoPanner();
+   source.buffer=sole;
+   source.playbackRate.value=.961+.047*weight+(take%5)*.019;
+   source.connect(filter);filter.connect(gain);gain.connect(stereo);stereo.connect(bus);
+   const attenuation=distance?.93/(1+distance*.21+distance**2*.017):1;
+   gain.gain.value=(.29+weight*.172)*attenuation*(blocked?.35:1);
+   filter.type='lowpass';filter.frequency.value=blocked?685:Math.max(1260,10400/(1+distance*.19));filter.Q.value=.49;
+   stereo.pan.value=Math.min(1,Math.max(-1,pan));
+   source.start(at);
+   source.onended=()=>{source.disconnect();filter.disconnect();gain.disconnect();stereo.disconnect()};
+  },
   note(index:number,pan:number){const notes=[-12,-10,-8,-5,-3,0,2,4,7];hit('bell',pan,.93,2**(notes[index]/12))},
   hush(hidden:boolean){muted=hidden;if(context)bus.gain.setTargetAtTime(active&&!hidden?.54:0,context.currentTime,.02)},
-  dispose(){if(context)void context.close().catch(()=>{});context=undefined}
+  dispose(){soles.clear();if(context)void context.close().catch(()=>{});context=undefined}
  };
 }

@@ -13,7 +13,7 @@ const envelope=(t:number,start:number,hold:number,end:number)=>sigmoid((t-start)
  */
 export function mannerisms(kind:Avatar['kind'],c:Chassis,seat:number){
  let quiet=0,sceneTime=0,play=0,greetTime=0,lastWeight=0
- const {chest,head,arms,hips}=c
+ const {chest,head,arms}=c
  const reach=(index:number,amount:number,x:number,z:number,elbow:number,twist:number,wrist:number)=>{
    const a=arms[index]
    a.arm.rotation.x=lerp(a.arm.rotation.x,x,amount)
@@ -112,8 +112,6 @@ export function mannerisms(kind:Avatar['kind'],c:Chassis,seat:number){
      mechanics=(.65+.35*cos(t*7.2))*u+g*.76
     }
    }
-   // The belt buckle follows the chest ever so slightly without disturbing the planted feet.
-   hips.rotation.y=chest.rotation.y*.035
    return mechanics
  }
 

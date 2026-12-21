@@ -1,4 +1,5 @@
 import * as T from 'three';
+import type { Develop } from './photometry';
 import { Workshop } from '../district/studio';
 import { displays } from '../district/window-displays';
 import { finish, mural, paintBox } from '../district/surfaces';
@@ -90,7 +91,7 @@ function stage(s:Workshop,id:string,ed:Edition){
   }
  }
 }
-export function showcase(renderer:T.WebGLRenderer,world:T.Scene,mobile:boolean,id:string){
+export function showcase(renderer:T.WebGLRenderer,world:T.Scene,mobile:boolean,id:string,present?:Develop){
  const ed=editions[id];
  if(!ed||!finishes[id])throw new Error('No hay exposición para '+id);
  const s=new Workshop(mobile),scene=new T.Scene();
@@ -113,6 +114,8 @@ export function showcase(renderer:T.WebGLRenderer,world:T.Scene,mobile:boolean,i
  scene.add(sky,key,key.target,rim,wallLight);
  const camera=new T.PerspectiveCamera(42,1,.041,63);
  const seat=driverCamera(renderer.domElement,camera);
+ const bounce=new T.PointLight('#f0e2ce',0,2.273,2);
+ if(id==='autoescuela-agora'||id==='autos-rs-montijo')scene.add(bounce);
  const cargo=s.group(s.root);
  s.batch.add(cargo);
  stage(s,id,ed);
@@ -188,8 +191,15 @@ export function showcase(renderer:T.WebGLRenderer,world:T.Scene,mobile:boolean,i
    camera.updateProjectionMatrix();
    seat.advance(detail?car:undefined,dt);
    seat.pose(dx,dy,time,undefined);
+   if(seat.active){
+    bounce.position.copy(camera.position);bounce.position.y+=.179;
+    bounce.intensity=.442;
+    scene.environmentIntensity=.747;
+    sky.intensity=1.38;
+   }else bounce.intensity=0;
    if(key.shadow.map)seat.mirrors(renderer,scene,time);
-   renderer.render(scene,camera);
+   if(present)present(scene,camera,true,dim,seat.active?1.32:1);
+   else renderer.render(scene,camera);
   },
   dispose(){
    seat.dispose();key.shadow.dispose();s.dispose();scene.environment=null;scene.clear();

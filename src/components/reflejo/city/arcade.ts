@@ -1,3 +1,4 @@
+import { doorway } from './weathering';
 import { villas } from './villa';
 import { frontage, portfolio } from './shopfront';
 import { Frame, Q, p, sides, trim, type Paint } from './kit';
@@ -61,11 +62,16 @@ function sideStreet(f:Frame,span:number,paint:Paint,tile:Paint,shaded:boolean){
     mullion.box(-span*.5,4.257,.296,.386,.168,.34,p.cornice);
   }
   f.box(0,.216,.11,span*3+.031,.432,.42,p.curb);
-  const gutter=f.pole(0,4.641,.379,.148,span*3+.033,p.lead,{rz:Q});
-  const pipe=f.trimOn(gutter);
+  f.pole(0,4.641,.379,.148,span*3+.033,p.lead,{rz:Q});
   for(const s of sides){
-    pipe.pole(s*(span*1.5-.168),2.402,.417,.108,4.516,p.lead);
-    pipe.pole(s*(span*1.5-.168),.537,.417,.173,.939,p.ironBlue);
+    const x=s*(span*1.5-.168);
+    const drain=f.pole(x,2.402,.417,.108,4.516,p.lead);
+    const pipe=f.trimOn(drain,'near');
+    pipe.pole(x,.537,.417,.173,.939,p.ironBlue);
+    for(const y of [.419,1.06,2.426,3.712,4.536]){
+      pipe.pole(x,y,.417,.151,.064,p.ironBlue);
+      pipe.box(x,y,.329,.089,.033,.162,p.zinc);
+    }
   }
 }
 
@@ -97,6 +103,7 @@ function parapet(f:Frame,w:number,d:number,tile:Paint){
 export function arcade(f:Frame,{motif,brand,width:w,depth:d,paint,tile,label,opening=3.36,shade,upper=0,party,rear=true}:Arcade){
   const workshop=motif==='key'||motif==='motor'||motif==='estate';
   frontage(f,motif,w,opening,label,brand);
+  doorway(f,w,opening,workshop);
   portfolio(f,brand,d,w,workshop?p.ironBlue:p.oak,['silk','orange-blossom','mirror'].includes(motif));
   f.pave(0,-d/2,w,d,p.paving,.092).map=workshop?'losa':'plaza';
   f.pave(0,.764,w+.37,1.779,p.curb,.077).map='plaza';
@@ -133,7 +140,11 @@ export function awning(f:Frame,w:number,d:number,paint:Paint,n=9,slope=.19,secon
     f.box(x,-d*Math.tan(slope)*.5,d*.5,step,.105,d/Math.cos(slope),color,{rx:slope});
     f.box(x,-d*Math.tan(slope)-.166,d,step,.374,.11,color);
   }
-  for(const s of sides) f.box((w/2-.39)*s,-d*.28,d*.51,.11,.13,d*1.05,p.steel,{rx:-.16,...trim});
+  for(const s of sides){
+    const beam=f.box((w/2-.39)*s,-d*Math.tan(slope)*.5-.123,d*.5,.11,.13,d/Math.cos(slope),p.steel,{rx:slope,...trim});
+    const joints=f.trimOn(beam,'near');
+    for(const z of [.083,d*.5,d-.083])joints.pole((w/2-.39)*s,-z*Math.tan(slope)-.107,z,.169,.087,p.ironBlue,{rz:Math.PI*.5});
+  }
 }
 
 export function pergola(f:Frame,w:number,d:number,color:Paint=p.maple,canopy=true){
@@ -167,7 +178,7 @@ export function shed(f:Frame,w:number,d:number,h:number,body:Paint,roof:Paint=p.
     for(let n=0;n<leaves;n++){
       const progress=(n+.5)/leaves;
       const cover=f.box(i*w*.5*(1-progress),h+1.2*progress,0,w*.5/(leaves*Math.cos(slope)),.25,d+.97,roof,
-        {rz:-i*slope,map:foundry?'acero':'teja'});
+        {rz:-i*slope,map:foundry?'acero':'teja',roof:walkable?undefined:true,tread:walkable?1.2/leaves:undefined});
       if(!n){
         const edge=f.trimOn(cover);
         edge.box(i*w*.497,h-.139,0,.207,.229,d+1.074,p.lead);
@@ -185,7 +196,16 @@ export function shed(f:Frame,w:number,d:number,h:number,body:Paint,roof:Paint=p.
     }
   }
   f.box(0,h,d*.47,w,.46,.54,trimPaint);
-  f.box(0,h+1.25,0,.413,.264,d+1.12,foundry?p.zinc:p.brickDark);
+  if(walkable){
+    // A folded ridge cap sits flush with the last corrugation. A trim-only
+    // profile avoids a second rectangular collision above the seam.
+    for(const i of sides){
+      const cover=f.box(i*.426,h+1.213,0,.872,.147,d+1.12,p.zinc,{rz:-i*.226,tread:.194});
+      const lip=f.trimOn(cover,'near');
+      lip.box(i*.839,h+1.129,0,.048,.077,d+1.12,p.lead);
+      for(let j=-5;j<=5;j++)lip.pole(i*.716,h+1.232,j*(d+.26)/10,.047,.067,p.nickel);
+    }
+  }else f.box(0,h+1.25,0,.413,.264,d+1.12,foundry?p.zinc:p.brickDark);
 }
 
 export function crate(f:Frame,w=1.16,color:Paint=p.oak){

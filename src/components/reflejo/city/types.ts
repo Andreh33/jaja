@@ -1,3 +1,5 @@
+import type { HarbourShape } from './harbour-mesh';
+import type { Foundry } from './foundry';
 import type { StreetMesh } from './street-mesh';
 import type { Pattern } from './drapery';
 import type { CraneId } from './cranes';
@@ -24,9 +26,15 @@ export type Part = {
   /** Visibility hint for purely ornamental geometry. The host still collides. */
   detail?: 'near'|'medium'|'far';
   serif?: boolean;
-  shape?: 'box' | 'cylinder' | 'disc' | 'sphere' | 'cone' | 'dome' | 'wedge' | Coachwork | Ironwork | Pattern | StreetMesh;
+  shape?: 'box' | 'cylinder' | 'disc' | 'sphere' | 'cone' | 'dome' | 'wedge' | Coachwork | Ironwork | Pattern | StreetMesh | Foundry | HarbourShape;
   rx?: number; ry?: number; rz?: number;
   solid?: boolean;
+  /** Rise in metres. Straight flights ascend along local -Z. */
+  tread?: number;
+  /** Physical top plane follows the local roll of this roof panel. */
+  roof?: true;
+  /** Run of an annular tread, measured inward from its outer radius. */
+  annulus?: number;
   fixed?: boolean;
   text?: string;
   brand?: string;

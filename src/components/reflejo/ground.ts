@@ -1,10 +1,15 @@
 import { Box3, Euler, Matrix4, Quaternion, Ray, Vector3 } from 'three';
+import {underside,archContact} from './city/ray';
+import {footMaterial,type Floor} from './footfall';
+import {footprint,planarContact,refineRay,type Hull,type Contact} from './contact';
+import {pavement,rampOffset,supportTop,limitSlope} from './city/pavement';
 import type { Part, Place } from './city';
 
 export const bounds = { west: -118, east: 118, north: -70.8, south:118 };
 export const canal = { x:59, near:39.7, far:54.7, center:47.2, width:4.4 };
 export const desk = {x:4, z:5};
 export const sea = -1.02;
+export const WALK_SPEED=2.28, RUN_SPEED=6.68, SWIM_SPEED=2.83;
 export const radius = .32, height = 1.63;
 export const yard = (x:number,z:number)=> Math.abs(x)<canal.x && z>canal.near && z<canal.far;
 export const clamp = (n:number,lo:number,hi:number)=>Math.max(lo,Math.min(hi,n));
@@ -20,6 +25,38 @@ export function deck(x:number,z:number,opening:number){
  const run=Math.abs(z-bank(z));
  return run<=halfLength*Math.cos(theta)+.0001 ? run*Math.tan(theta) : null;
 }
+const railX=2.08;
+const railHalf=.048;
+// Inverse of the two drawbridge hinge transforms. In the raised position
+// the handrail projects over the pavement behind the pivot, not over the
+// swimmer underneath the far end of the leaf.
+function railing(pos:Pick<Body,'x'|'y'|'z'>,opening:number,r:number,tall:number,out?:Contact){
+ const side=Math.sign(pos.x)||1;
+ const dx=Math.abs(pos.x)-railX;
+ if(Math.abs(dx)>=r+railHalf||pos.z<canal.near-1.6||pos.z>canal.far+1.6)return false;
+ const a=opening*liftAngle,c=Math.cos(a),s=Math.sin(a);
+ const sign=pos.z<canal.center?1:-1;
+ const run=sign*(pos.z-bank(pos.z));
+ // Clip the projected rail to the head and feet of this particular visitor.
+ // Swimmers below the deck have clearance under the rail. The forward
+ // envelope follows the swimmer's shoulders rather than their standing head.
+ const low=pos.y-.009,high=pos.y+(pos.y<sea+.02&&tall===height?1.121:tall);
+ const lower=low>1.04*c?(low-1.04*c)/Math.max(s,1e-8):0;
+ const upper=Math.min(halfLength,(high+.21*c)/Math.max(s,1e-8));
+ if(lower>upper||high<-.21*c-.01)return false;
+ const start=lower*c-1.04*s;
+ const end=upper*c+.21*s;
+ const dz=sign*(run-clamp(run,start,end));
+ const x=side*(dx-clamp(dx,-railHalf,railHalf));
+ const sq=x*x+dz*dz;
+ if(sq>=r*r)return false;
+ if(!out)return true;
+ const gap=Math.sqrt(sq);
+ out.x=gap?x/gap:side*(dx<0?-1:1);
+ out.z=gap?dz/gap:0;
+ out.depth=r-gap;
+ return true;
+}
 const cell=6;
 const unit = new Box3(new Vector3(-.5,-.5,-.5),new Vector3(.5,.5,.5));
 const half=unit.clone();half.min.y=0;
@@ -27,16 +64,16 @@ const cellIndex = (i:number,j:number)=>i*256+j;
 const bin=(v:number)=> Math.floor(v/cell);
 const v=new Vector3(),p=new Vector3();
 const probe=new Ray();
-const zero=new Vector3();
+const hit:Contact={x:0,z:0,depth:0};
 export type Piece={
- id:number;part:Part;box:Box3;matrix:Matrix4;inverse:Matrix4;dead:boolean;seen:number;
+ id:number;part:Part;box:Box3;hull:Hull;matrix:Matrix4;inverse:Matrix4;dead:boolean;seen:number;
 };
 export type Body = {x:number;y:number;z:number;vx:number;vy:number;vz:number;grounded:boolean;swimming:boolean};
-export const bodyAt=(x=0,z=9,y=0):Body=>({x,y,z,vx:0,vy:0,vz:0,grounded:true,swimming:false});
+export const bodyAt=(x=0,z=9,y=0):Body=>({x,y,z,vx:0,vy:0,vz:0,grounded:true,swimming:y<sea+.02});
 export function pieceAt(part:Part,id:number):Piece{
  const {x,y,z,w,h,d,rx=0,ry=0,rz=0}=part;
  const matrix=new Matrix4().compose(new Vector3(x,y,z),new Quaternion().setFromEuler(new Euler(rx,ry,rz)),new Vector3(w,h,d));
- return {id,part,matrix,inverse:matrix.clone().invert(),box:(part.shape==='dome'?half:unit).clone().applyMatrix4(matrix),dead:false,seen:0}
+ return {id,part,matrix,hull:footprint(part,matrix),inverse:matrix.clone().invert(),box:(part.shape==='dome'?half:unit).clone().applyMatrix4(matrix),dead:false,seen:0}
 }
 export function works(){
  const parts:Part[]=[];
@@ -64,6 +101,9 @@ function contain(body:Pick<Body,'x'|'y'|'z'>,box:Box3,r=radius){
 export function intersects(body:Pick<Body,'x'|'y'|'z'>,box:Box3){
  return contain(body,box)&&body.y+height>box.min.y+.005 && body.y<box.max.y-.005;
 }
+export function touching(body:Pick<Body,'x'|'y'|'z'>,piece:Piece){
+ return body.y+height>underside(piece,body,radius)+.005&&body.y<supportTop(piece,body.x,body.z)-.005&&planarContact(body,piece,radius);
+}
 export class Ground {
  readonly pieces:Piece[]=[];
  readonly broken=new Set<number>();
@@ -73,7 +113,10 @@ export class Ground {
  private scratch:Piece[]=[];
  opening=0;
  revision=0;
+ private readonly climbing=new WeakMap<Body,{x:number;z:number;y:number;toX:number;toZ:number;toY:number;age:number}>();
+ private readonly pavement:ReturnType<typeof pavement>;
  constructor(parts:Part[]){
+ this.pavement=pavement(parts);
  for(const part of parts){
   const piece=pieceAt(part,this.pieces.length);
   const {min,max}=piece.box;
@@ -106,28 +149,96 @@ export class Ground {
   if(!yard(x,z))return 0;
   return deck(x,z,this.opening)??sea-.66;
  }
+ private base(body:Body){
+  const y=this.floor(body.x,body.z);
+  // A swimmer below a bridge leaf stays in the water. A packet with a low
+  // leaf height must never promote the swimmer to a pedestrian on its deck.
+  if(yard(body.x,body.z)&&(body.y<sea+.02||y>body.y+height+.18))return sea-.66;
+  return y;
+ }
+ surfaceHeight(x:number,z:number,bodyY:number){
+  if(bodyY<0||yard(x,z))return bodyY;
+  if(bodyY>.001){
+   for(const step of this.local(x,z,radius)){
+    if(!step.part.tread||step.dead||Math.abs(step.box.max.y-bodyY)>.005)continue;
+    if(!planarContact({x,z},step,radius))continue;
+    return Math.max(this.pavement.at(x,z),bodyY+rampOffset(step.part,x,z,radius));
+   }
+  }
+  return bodyY>.181?bodyY:Math.max(bodyY,this.pavement.at(x,z));
+ }
+ // Peers receive interpolated heights between consecutive physical steps.
+ // Find the actual front tread under the footprint instead of interpreting
+ // a packet's intermediate y as a tiny jump or a floor to stand on.
+ peerHeight(x:number,z:number,bodyY:number,grounded:boolean){
+  if(!grounded||bodyY<0||yard(x,z))return bodyY;
+  let support:Piece|undefined,top=-Infinity;
+  for(const step of this.local(x,z,radius)){
+   if(!solid(step)||step.box.max.y<=top)continue;
+   const level=supportTop(step,x,z);
+   if(Math.abs(level-bodyY)>.435||level<=top)continue;
+   if(planarContact({x,z},step,radius)){support=step;top=level}
+  }
+  if(support)return Math.max(this.pavement.at(x,z),top+rampOffset(support.part,x,z,radius));
+  return bodyY>.435?bodyY:this.pavement.at(x,z);
+ }
+ floorSound(x:number,z:number,level:number):Floor{
+  if(level<sea+.02)return 'wading';
+  if(yard(x,z)&&deck(x,z,this.opening)!==null)return 'wood';
+  let best=-Infinity,material:Floor='paving';
+  for(const item of this.local(x,z,.075)){
+   const top=supportTop(item,x,z);
+   if(item.dead||top>level+.32||top<level-.295||top<=best)continue;
+   if(item.part.solid===false&&(!item.part.fixed||top>.181))continue;
+   if(!planarContact({x,z},item,.075))continue;
+   best=top;
+   material=footMaterial(item.part);
+  }
+  return material;
+ }
+ footHeight(x:number,z:number,bodyY:number){
+  let base=this.floor(x,z);
+  if(base>bodyY+.347&&yard(x,z))base=sea-.66;
+  let y=this.surfaceHeight(x,z,base);
+  for(const o of this.local(x,z,.042)){
+   if(!solid(o)||o.box.max.y<=y)continue;
+   const level=supportTop(o,x,z);
+   if(level>bodyY+.347||level<=y)continue;
+   if(!planarContact({x,z},o,.042))continue;
+   const top=o.part.tread&&o.part.rz?level+rampOffset(o.part,x,z):level;
+   y=Math.max(top,y);
+  }
+  return y;
+ }
  tide(body:Body,value:number,dt:number){
   const before=this.opening;
   const after=before+clamp(value-before,-dt*.62,dt*.62);
   const old=deck(body.x,body.z,before);
   this.opening=after;
-  if(old!==null&&body.grounded&&Math.abs(body.y-old)<.09){
+  if(old!==null&&body.grounded&&!body.swimming&&Math.abs(body.y-old)<.09){
    const anchor=bank(body.z);
    const sign=body.z<canal.center?1:-1;
    let t=Math.abs(body.z-anchor)/Math.cos(before*liftAngle);
    const slipping=clamp((after-.26)*2.7,0,1);
    t-=slipping*dt*9.5;
    if(t<=0&&slipping>0){
-    body.z=anchor-sign*.14;body.y=0;body.vz=-sign*2.35;return;
+    body.z=anchor-sign*.002;body.y=0;body.vz=-sign*2.35;return;
    }
    body.z=anchor+sign*t*Math.cos(after*liftAngle);
    body.y=t*Math.sin(after*liftAngle);
    if(slipping>.32)body.vz=0;
   }
-  // Descending leaves push swimmers to the nearest open side.
-  const next=deck(body.x,body.z,after);
-  if(next!==null&&body.y<next-.14&&body.y+height>next-.22){
-   body.x=Math.sign(body.x||1)*(canal.width*.5+.51);
+  // Water displaced by the descending leaves flows outwards. Start while
+  // there is still headroom and decay near the rail, even after a late join.
+  const span=canal.width*.5+.31;
+  if(body.y<sea+.02&&Math.abs(body.x)<span&&yard(body.x,body.z)&&!this.mounting(body)){
+   const low=deck(body.x,body.z,after);
+   if(after<before||(low!==null&&low<body.y+height+.32)){
+    const sign=Math.sign(body.x||body.vx||1);
+    const speed=clamp(2.94+1.55*(1-after),2.94,4.49);
+    body.x=sign*Math.min(span,Math.abs(body.x)+dt*speed);
+    if(body.vx*sign<0)body.vx=0;
+   }
   }
  }
  set(id:number,dead:boolean){
@@ -149,16 +260,16 @@ export class Ground {
    if(!trace.intersectsBox(o.box))continue;
    probe.copy(trace).applyMatrix4(o.inverse);
    if(!probe.intersectBox(o.part.shape==='dome'?half:unit,p))continue;
-   if(o.part.shape==='sphere'&&probe.distanceSqToPoint(zero)>.25)continue;
+   if(!refineRay(probe,o.part.shape,p))continue;
    const d=p.applyMatrix4(o.matrix).distanceTo(origin);
    if(d<length){length=d; item=o}
   }
-  if(mode==='camera'&&this.opening>.001&&Math.abs(origin.z-canal.center)<limit+9&&Math.abs(origin.x)<limit+3){
+  if(mode==='camera'&&Math.abs(origin.z-canal.center)<limit+9&&Math.abs(origin.x)<limit+3){
    // Sample at short intervals to stop an orbit before it crosses a moving board.
    for(let d=.05;d<length;d+=.05){
     const sample=trace.at(d,p);
     const y=deck(sample.x,sample.z,this.opening);
-    if(y!==null&&Math.abs(y-sample.y)<.22){length=d;break}
+    if((y!==null&&Math.abs(y-sample.y)<.17)||railing(sample,this.opening,.068,.068)){length=d;break}
    }
   }
   return {length,item,point:trace.at(length,new Vector3())};
@@ -179,59 +290,190 @@ export class Ground {
   return Array.from(ids);
  }
  safe(body:Body,groundOnly=false){
-  if(groundOnly&&body.y<this.floor(body.x,body.z)-.01)return false;
-  return !this.local(body.x,body.z,radius).some(t=>solid(t)&&intersects(body,t.box));
+  if(railing(body,this.opening,radius,height))return false;
+  if(groundOnly&&body.y<this.base(body)-.01)return false;
+  return !this.local(body.x,body.z,radius).some(t=>solid(t)&&touching(body,t));
+ }
+ // A room stores millimetre positions. Clear small contacts locally before
+ // trying a new spawn point, even when wedged between two different walls.
+ reconcile(body:Body){
+  const px=body.x,pz=body.z;
+  if(this.safe(body,true))return;
+  for(let pass=0;pass<5;pass++){
+   let adjusted=false;
+   for(const o of this.local(body.x,body.z,radius)){
+    if(!solid(o)||!touching(body,o)||!planarContact(body,o,radius,hit))continue;
+    if((o.part.shape==='spandrel'||o.part.roof)&&!archContact(o,body,radius,body.y+height-.005,hit))continue;
+    if(hit.depth>.003)break;
+    body.x+=hit.x*(hit.depth+.00078);
+    body.z+=hit.z*(hit.depth+.00078);
+    adjusted=true;
+   }
+   if(!adjusted||Math.hypot(body.x-px,body.z-pz)>.004)break;
+   if(this.safe(body,true))return;
+  }
+  body.x=px;body.z=pz;this.recover(body);
  }
  recover(body:Body,place?:Pick<Place,'x'|'z'|'y'>){
+  this.climbing.delete(body);
   const x=place?.x??body.x,z=place?.z??body.z,y=place?.y??body.y;
   for(let i=0;i<180;i++){
    const px=clamp(x+Math.cos(i*2.4)*Math.sqrt(i)*.56,bounds.west+radius,bounds.east-radius);
    const pz=clamp(z+Math.sin(i*2.4)*Math.sqrt(i)*.56,bounds.north+radius,bounds.south-radius);
    const trial=bodyAt(px,pz,this.floor(px,pz));
-   for(const t of this.local(px,pz,radius))if(solid(t)&&contain(trial,t.box)&&t.box.max.y<Math.max(y,0)+.35)trial.y=Math.max(trial.y,t.box.max.y);
+   for(const t of this.local(px,pz,radius)){
+    if(!solid(t)||!planarContact(trial,t,radius))continue;
+    const top=supportTop(t,px,pz);
+    if(top<Math.max(y,0)+.35)trial.y=Math.max(trial.y,top);
+   }
    if(this.safe(trial,true)&&trial.y>sea){Object.assign(body,trial);return}
   }
   Object.assign(body,bodyAt());
  }
- private step(body:Body,axis:'x'|'z',dt:number){
-  const d=(axis==='x'?body.vx:body.vz)*dt;
-  if(!d)return;
-  const old=body[axis];
-  const level=body.y;
-  body[axis]=axis==='x'?clamp(old+d,bounds.west+radius,bounds.east-radius):clamp(old+d,bounds.north+radius,bounds.south-radius);
-  let target=this.floor(body.x,body.z);
-  if(target>body.y+height+.18&&yard(body.x,body.z))target=sea-.66;
-  if(this.opening>.44&&target>level+.001&&yard(body.x,body.z)&&!body.swimming){
-   body[axis]=old;
-   return;
-  }
-  const candidates=this.local(body.x,body.z,radius);
-  for(const t of candidates){
-   if(!solid(t)||!intersects(body,t.box))continue;
-   target=Math.max(target,t.box.max.y);
-  }
-  if(target<=level+.001)return;
-  if((target<=level+.345&&body.grounded)||(body.swimming&&target<=.15)){
-   body.y=target;
-   if(!candidates.some(t=>solid(t)&&intersects(body,t.box)))return;
+ private step(body:Body,dt:number){
+  const px=body.x,pz=body.z,level=body.y;
+  if(!body.vx&&!body.vz)return;
+  body.x=px+body.vx*dt;body.z=pz+body.vz*dt;
+  const maxRise=body.grounded?.345:.001;
+  // Resolve the whole horizontal vector. Removing the incoming normal
+  // component keeps momentum along a wall, even at rotated shop entrances.
+  for(let pass=0;pass<5;pass++){
    body.y=level;
+   const x=clamp(body.x,bounds.west+radius,bounds.east-radius);
+   const z=clamp(body.z,bounds.north+radius,bounds.south-radius);
+   if(x!==body.x){body.x=x;body.vx=0}
+   if(z!==body.z){body.z=z;body.vz=0}
+   // A closed leaf stops inward swimming at its outside edge. Anyone
+   // already beneath it can still follow the outflow away from the beam.
+   if(body.swimming&&yard(x,z)&&Math.abs(px)>=railX+railHalf+radius&&Math.abs(body.x)<railX+railHalf+radius){
+    const roof=deck(Math.sign(px)*railX,z,this.opening);
+    if(roof!==null&&roof<body.y+height+.29){
+     body.x=Math.sign(px)*(railX+railHalf+radius);
+     body.vx=0;
+     continue;
+    }
+   }
+   // Begin a mantle at arm's length. The eye and the near plane must
+   // remain on the water side until the swimmer can actually see over it.
+   if(body.swimming&&level<sea+.02&&yard(px,pz)&&!this.mounting(body)){
+    const gap=.395;
+    const dx=Math.abs(x)>canal.x-gap&&Math.abs(x)>Math.abs(px)?Math.sign(x):0;
+    const dz=z<canal.near+gap&&z<pz?-1:z>canal.far-gap&&z>pz?1:0;
+    if(dx||dz){
+     const toX=dx?dx*(canal.x+gap):x;
+     const toZ=dz?bank(z)+gap*dz:z;
+     const arrival=bodyAt(toX,toZ);
+     const lip=bodyAt(dx?dx*canal.x:x,dz?bank(z):z,.095);
+     if(this.safe(arrival,true)&&this.safe(lip,true)){
+      this.climbing.set(body,{x:px,z:pz,y:level,toX,toZ,toY:0,age:0});
+      body.x=px;body.z=pz;body.y=level;
+      body.vx=body.vz=0;
+      return;
+     }
+     if(dx){body.x=px;body.vx=0}
+     if(dz){body.z=pz;body.vz=0}
+     continue;
+    }
+   }
+   const floor=this.base(body);
+   if(this.opening>.44&&floor>level+.001&&yard(x,z)&&!body.swimming)break;
+   let rise=floor,obstacle:Piece|undefined,deepest=0;
+   let nx=0,nz=0;
+   if(railing(body,this.opening,radius,height,hit)){
+    nx=hit.x;nz=hit.z;deepest=hit.depth;
+   }
+   const nearby=this.local(x,z,radius);
+   for(const t of nearby){
+    if(!solid(t)||t.box.min.y>=level+height-.005||t.box.max.y<=level+.005)continue;
+    if(!planarContact(body,t,radius,hit))continue;
+    if((t.part.shape==='spandrel'||t.part.roof)&&!archContact(t,body,radius,level+height-.005,hit))continue;
+    const top=supportTop(t,x,z);
+    if(top<=level+.005)continue;
+    if(top<=level+maxRise||(body.swimming&&top<=.15)){
+     if(top>rise){rise=top;obstacle=t}
+    }else{
+     limitSlope(t,x,z,level,hit);
+     if(hit.depth>deepest){deepest=hit.depth;nx=hit.x;nz=hit.z}
+    }
+   }
+   if(!deepest){
+    if(rise<=level+.001)return;
+    if(rise>level+maxRise&&!(body.swimming&&rise<=.15))break;
+    body.y=rise;
+    if(!nearby.some(t=>solid(t)&&touching(body,t))){
+     return;
+    }
+    // A low ceiling above a step must stop the ascent at the riser.
+    body.y=level;
+    if(!obstacle||!planarContact(body,obstacle,radius,hit))break;
+    deepest=hit.depth;nx=hit.x;nz=hit.z;
+   }
+   body.x=x+nx*(deepest+.000002);
+   body.z=z+nz*(deepest+.000002);
+   const into=Math.min(0,body.vx*nx+body.vz*nz);
+   body.vx-=nx*into;body.vz-=nz*into;
   }
-  body[axis]=old;
-  if(axis==='x')body.vx=0;else body.vz=0;
+  body.x=px;body.z=pz;body.y=level;body.vx=0;body.vz=0;
+ }
+ ascent(body:Body){const task=this.climbing.get(body);return task?clamp(task.age/.48,0,1):-1}
+ mounting(body:Body){return this.climbing.has(body)}
+ private climb(body:Body,dt:number){
+  const task=this.climbing.get(body);
+  if(!task)return false;
+  task.age+=dt;
+  const phase=clamp(task.age/.48,0,1);
+  const reach=clamp((phase-.61)/.39,0,1);
+  const smooth=reach*reach*(3-2*reach);
+  const lift=clamp(phase/.68,0,1);
+  body.vx=body.vz=body.vy=0;
+  body.x=task.x+(task.toX-task.x)*smooth;
+  body.z=task.z+(task.toZ-task.z)*smooth;
+  body.y=task.y+(task.toY-task.y)*lift*lift*(3-2*lift)+Math.sin(Math.PI*phase)*.169;
+  body.grounded=phase===1;
+  body.swimming=body.y<sea+.02;
+  if(phase===1){
+   body.y=task.toY;
+   this.climbing.delete(body);
+   if(!this.safe(body,true))this.recover(body);
+  }
+  return true;
  }
  advance(body:Body,dt:number,flying=false){
-  this.step(body,'x',dt);this.step(body,'z',dt);
-  let base=this.floor(body.x,body.z);
-  if(base>body.y+height+.18&&yard(body.x,body.z))base=sea-.66;
+  if(this.climb(body,dt))return;
+  const slices=Math.max(1,Math.ceil(Math.hypot(body.vx,body.vz)*dt/.18));
+  for(let i=0;i<slices;i++){
+   this.step(body,dt/slices);
+   if(this.climb(body,dt/slices))return;
+  }
+  const base=this.base(body);
   body.vy=Math.max(-29,body.vy-(flying?0:21)*dt);
+  const overhead=deck(body.x,body.z,this.opening);
+  if(overhead!==null&&body.y+height<=overhead+.016&&body.vy>0){
+   body.vy=Math.min(body.vy,Math.max(0,(overhead-.23-height-body.y)/dt));
+  }
   let y=body.y+body.vy*dt;
   let floor=base;
-  for(const t of this.local(body.x,body.z,radius)){
-   if(!solid(t)||!contain(body,t.box))continue;
-   if(t.box.max.y<=body.y+.005)floor=Math.max(floor,t.box.max.y);
-   if(body.vy>0&&t.box.min.y>=body.y+height-.005&&y+height>t.box.min.y){body.vy=0;y=t.box.min.y-height}
+  // A leap over the handrail may land on it. Do not let a dropping
+  // character pass down through it and appear on the other side.
+  if(Math.abs(Math.abs(body.x)-railX)<railHalf+radius&&yard(body.x,body.z)){
+   const t=this.opening*liftAngle;
+   const run=Math.abs(body.z-bank(body.z));
+   const along=(run+Math.sin(t))/Math.cos(t);
+   const upper=along*Math.sin(t)+Math.cos(t)+.04;
+   if(along<=halfLength+.002&&body.y>=upper-.005)floor=Math.max(floor,upper);
   }
-  body.grounded=y<=floor;
+  for(const t of this.local(body.x,body.z,radius)){
+   if(!solid(t)||!planarContact(body,t,radius))continue;
+   const top=supportTop(t,body.x,body.z);
+   if(top<=body.y+.005)floor=Math.max(floor,top);
+   if(body.vy>0){
+    const ceiling=underside(t,body,radius);
+    if(ceiling>=body.y+height-.005&&y+height>ceiling){body.vy=0;y=ceiling-height}
+   }
+  }
+  // Descending a kerb is still a grounded stride, not a short jump.
+  const stepDown=body.grounded&&!flying&&body.vy<=0&&body.y-floor<=.345&&body.y>=floor;
+  body.grounded=y<=floor||stepDown;
   if(body.grounded){body.vy=0;y=floor}
   if(y>54){body.vy=0;y=54}
   body.y=y;body.swimming=y<sea+.02;

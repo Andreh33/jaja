@@ -518,7 +518,7 @@ export const reflejoSeats = sqliteTable('reflejo_seats', {
   network: text('network').notNull(),
   connection: text('connection').notNull(),
   avatar: text('avatar', { mode: 'json' }).$type<import('../src/components/reflejo/network/types').Avatar>().notNull(),
-  pose: text('pose', { mode: 'json' }).$type<import('../src/components/reflejo/network/types').Pose>().notNull(),
+  pose: text('pose', { mode: 'json' }).$type<import('../src/components/reflejo/network/types').Pose & { trace?: import('../src/components/reflejo/network/wire').Trace }>().notNull(),
   seen: integer('seen').notNull(),
   frame: integer('frame').notNull().default(0),
   seq: integer('seq').notNull().default(0),
@@ -529,6 +529,16 @@ export const reflejoSeats = sqliteTable('reflejo_seats', {
 }, (table) => [
   primaryKey({ columns: [table.room, table.seat] }),
   check('reflejo_seat', sql`seat BETWEEN 0 AND 4`),
+]);
+
+export const reflejoMotion = sqliteTable('reflejo_motion', {
+  room: text('room').primaryKey(),
+  bridgeFrom: real('bridge_from').notNull().default(0),
+  bridgeStarted: integer('bridge_started').notNull().default(0),
+  vehicles: text('vehicles').notNull().default('{}'),
+  cranes: text('cranes').notNull().default('{}'),
+}, () => [
+  check('reflejo_bridge_from', sql`bridge_from BETWEEN 0 AND 1`),
 ]);
 
 /** Only readTrack() patterns of six steps are accepted. Slots rotate modulo 128. */

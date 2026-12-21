@@ -2,7 +2,7 @@ import { Frame, Q, p, sides, trim, type Paint } from './kit';
 import { stroke } from './masonry';
 
 function mainsail(f:Frame,paint:Paint){
-  const cloth=f.box(0,0,0,5.376,9.957,.056,p.linen,{shape:'wedge'});
+  const cloth=f.box(0,0,0,5.376,9.957,.056,p.linen,{shape:'wedge',...trim});
   const seams=f.trimOn(cloth);
   for(const s of sides){
     stroke(seams,-2.683,-4.959,2.681,4.954,s*.029,.047,.03,p.paper);
@@ -30,11 +30,11 @@ function sailboat(f:Frame,paint:Paint){
     a.box(1.283*s,13.336,.106,.043,6.861,.042,p.iron,{rz:.376*s});
   }
   f.box(0,5.604,-2.539,.169,.177,6.216,p.walnut);
-  f.box(0,10.804,-2.708,.044,12.319,.043,p.iron,{rx:.482});
-  f.box(0,10.079,3.713,.046,14.621,.047,p.bronzeDark,{rx:-.522});
+  f.box(0,10.804,-2.708,.044,12.319,.043,p.iron,{rx:.482,...trim});
+  f.box(0,10.079,3.713,.046,14.621,.047,p.bronzeDark,{rx:-.522,...trim});
   mainsail(f.at(0,10.763,-2.844,-1),paint);
   const jib=f.at(0,9.826,3.559,1);
-  const foresail=jib.box(0,0,0,5.838,10.703,.041,p.paper,{shape:'wedge'});
+  const foresail=jib.box(0,0,0,5.838,10.703,.041,p.paper,{shape:'wedge',...trim});
   const seams=jib.trimOn(foresail);
   for(const s of sides){
     stroke(seams,-2.904,-5.332,2.889,5.302,.023*s,.039,.037,p.curb);
@@ -89,23 +89,41 @@ export function boat(f:Frame,paint:Paint,boarding=false){
   const hue:Paint=['steel',paint[1]];
   cradle(f);
   for(const s of sides){
-    const side=f.box(s*2.006,2.144,-1.241,.369,2.334,9.372,hue,{rz:-s*.358,map:'esmalte'});
-    const plank=f.trimOn(side);
-    plank.box(s*1.917,1.42,-1.242,.388,.497,9.386,p.ironBlue,{rz:-s*.358});
-    plank.box(s*2.281,2.784,-1.242,.382,.161,9.412,p.white,{rz:-s*.358});
+    // The bow already has a true oriented hull contact. Split the flare
+    // vertically so that the wide rail cannot block the feet on the quay.
+    const group='borda-'+f.city.parts.length;
+    const angle=-s*.358;
+    for(const i of [-1,0,1]){
+      const x=s*2.006-Math.sin(angle)*i*.778;
+      const y=2.144+Math.cos(angle)*i*.778;
+      const gate=boarding&&s===1&&i===1;
+      const side=f.box(x,y,-1.241,.369,gate?.618:.778,9.372,hue,{rz:angle,group,map:'esmalte'});
+      if(gate)side.y-=.072;
+      const plank=f.trimOn(side);
+      if(i<0)plank.box(s*1.917,1.42,-1.242,.388,.497,9.386,p.ironBlue,{rz:angle});
+      if(i>0)plank.box(s*2.281,2.784,-1.242,.382,.161,9.412,p.white,{rz:angle});
+      for(let j=-4;j<=4;j++)plank.pole(x+.188*s,y+.026,j*.988-1.241,
+        .042,.051,p.bronzeDark,{rz:Q+angle,detail:'near'});
+    }
     const bow=f.box(s*1.199,2.344,5.41,.349,2.217,5.154,hue,{ry:-s*.497,map:'esmalte'});
     f.trimOn(bow).box(s*1.202,2.811,5.423,.363,.164,5.201,p.white,{ry:-s*.497});
-    f.box(s*2.428,3.247,-1.23,.371,.181,9.425,p.ivory);
+    if(boarding&&s===1){
+      // A low coaming level with the deck, split between the opening posts.
+      f.box(s*2.428,3.247,-2.899,.371,.181,6.072,p.ivory);
+      f.box(s*2.428,3.247,2.796,.371,.181,1.369,p.ivory);
+      const plank=f.box(s*2.302,3.083,1.126,.792,.161,1.977,p.walnut,{map:'cubierta'});
+      const lip=f.trimOn(plank,'near');
+      for(const z of [.257,1.997])lip.box(2.315,3.162,z,.789,.019,.062,p.bronzeDark);
+    }else f.box(s*2.428,3.247,-1.23,.371,.181,9.425,p.ivory);
     f.box(s*1.197,3.379,5.39,.373,.217,5.166,p.ivory,{ry:-s*.497});
     const edge=f.at(2.429*s,0,0,s);
     const gangway=boarding&&s===1;
     const guard=edge.box(gangway?-2.736:1.074*s,4.017,0,gangway?1.289:8.924,.048,.048,p.lead,trim);
-    const posts=edge.trimOn(guard);
+    const stern=gangway?edge.box(2.916,4.017,0,5.534,.048,.048,p.lead,trim):guard;
     for(const j of [-5.412,-3.23,-1.173,.561,1.827,3.192]){
       if(boarding&&s===1&&j>.1&&j<1.997)continue;
-      posts.box(-s*j,3.681,0,.056,.746,.055,p.nickel);
+      edge.trimOn(gangway&&j<.1?stern:guard).box(-s*j,3.681,0,.056,.746,.055,p.nickel);
     }
-    if(gangway)posts.box(2.916,4.017,0,5.534,.048,.048,p.lead);
   }
   f.box(0,1.619,-.211,3.511,.877,10.674,p.ironBlue);
   f.box(0,2.957,-1.239,4.619,.395,9.389,p.oak,{map:'cubierta'});

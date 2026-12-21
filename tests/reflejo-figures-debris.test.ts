@@ -116,6 +116,10 @@ test('opaque, glass, dust and chips recycle in place without rendering and free 
  const glass=scene.getObjectByName('Vidrio cortado') as Batch
  const dust=scene.getObjectByName('Polvo mineral') as Points
  const fragments=scene.getObjectByName('Esquirlas') as InstancedMesh
+ for(const m of [stone,glass]){
+  assert.equal(m.userData.fracture,true)
+  assert.equal(m.geometry.drawRange.count,0)
+ }
  assert.equal(scene.children.length,4)
  let disposed=0
  const freed=()=>disposed++
@@ -175,5 +179,69 @@ test('water entry splashes at sea level, then all effects expire regardless of r
    assert.ok(splashes.length>0&&splashes.every(p=>p.y===sea))
    assert.ok(scene.children.every(o=>!o.visible))
    f.dispose()
+ }
+})
+
+test('a rotated wall deflects fragments along its true normal and the corner outside the wall stays empty',()=>{
+ const part={...source,x:0,y:1,z:0,w:4,h:2,d:.052,ry:Math.PI/4}
+ const g=new Ground([part])
+ const trace=contacts(g)
+ const start=new Vector3(1,.8,.45),pos=new Vector3(1,.8,1.08),v=new Vector3(0,0,9)
+ trace(-1,start,pos,v,.09,.04,.45)
+ near(v.z,9)
+ near(pos.z,1.08)
+ start.set(.046,.8,.37)
+ pos.set(.046,.8,-.25)
+ v.set(0,0,-8)
+ trace(-1,start,pos,v,.09,.04,.45)
+ assert.ok(pos.z<.09&&pos.z>-.03)
+ assert.ok(v.x>4&&v.z<0&&v.z>-4)
+ near(trace(-1,start.set(.91,2.24,.91),pos.set(.91,2.04,.91),v.set(0,-4,0),.09,.07,.45),0)
+})
+
+test('a rounded post rejects empty corners and can turn a glancing blow on either side',()=>{
+ const trace=contacts(new Ground([{...source,x:0,y:1,z:0,w:.5,h:2,d:.5,shape:'cylinder'}]))
+ const from=new Vector3(),p=new Vector3(),v=new Vector3()
+ for(const s of [-1,1]){
+  trace(-1,from.set(s*.23,.45,.44),p.set(s*.23,.45,.211),v.set(0,0,-9),.064,.05,.22)
+  near(v.z,-9)
+  trace(-1,from.set(s*.23,.45,.44),p.set(s*.23,.45,-.08),v.set(0,0,-9),.064,.05,.22)
+  assert.ok(p.z<.17&&p.z>.117&&v.x*s>2)
+ }
+})
+
+test('debris follow a moving car roof between cells, with no phantom support left behind',()=>{
+ const g=new Ground([{...source,x:0,y:.79,z:0,w:1.9,h:.58,d:3,automobile:'school'}])
+ const trace=contacts(g)
+ const p=new Vector3(),start=new Vector3(),v=new Vector3()
+ const roof=(x:number)=>trace(-1,start.set(x,1.31,0),p.set(x,1.1,0),v.set(0,-3,0),.08,.054,.21)
+ near(roof(0),1.08)
+ assert.equal(trace.support,0)
+ const c=g.pieces[0]
+ for(const x of [3.7,27.42,-.45,0]){
+  const delta=new Vector3(x-c.part.x,0,0)
+  c.part.x=x
+  c.matrix.setPosition(x,c.part.y,0)
+  c.box.translate(delta)
+  trace.refresh()
+  near(roof(x-delta.x),Math.abs(delta.x)>.95?0:1.08)
+  near(roof(x),1.08)
+  assert.equal(trace.support,0)
+  near(roof(x+1.5),0)
+ }
+})
+
+test('inlaid tile and inclined walkway heights agree with the live foot surface',()=>{
+ const tile:Part={...source,x:0,y:.026,z:0,w:8,h:.112,d:8,solid:false,fixed:true,extra:[
+  {...source,x:0,y:.078,z:0,w:2,h:.068,d:3,shape:'weatheredPaver',solid:false}
+ ]}
+ const ramp:Part={...source,x:12,y:.55,z:0,w:4,h:.149,d:2,rz:.218,tread:.22}
+ const g=new Ground([tile,ramp])
+ const trace=contacts(g)
+ const p=new Vector3(),start=new Vector3(),v=new Vector3()
+ for(const x of [.19,1.97,10.64,12,13.07]){
+  const y=g.footHeight(x,0,x<10?0:.92)
+  const top=trace(-1,start.set(x,y+.34,0),p.set(x,y+.019,0),v.set(0,-5,0),.09,.04,.18)
+  near(top,y)
  }
 })

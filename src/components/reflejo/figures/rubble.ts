@@ -109,6 +109,8 @@ export function rubble(scene:T.Scene,capacity:number,glass:boolean,tiles?:Return
  const material=shader(glass,tiles)
  const mesh=new T.SkinnedMesh(geometry,material)
  mesh.name=glass?'Vidrio cortado':'Cascotes'
+ mesh.userData.fracture=true
+ geometry.setDrawRange(0,0)
  mesh.visible=false
  mesh.castShadow=!glass
  mesh.receiveShadow=true

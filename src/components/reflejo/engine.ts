@@ -4,10 +4,15 @@ import { mechanisms } from './city/motion';
 import { wing } from './figures/wing';
 import { figure, effects, glazes } from './figures';
 import { controlAt, lock } from './bridge';
+import {localPerformance,remotePerformance} from './figures/performance';
+import {registerLayout} from './network/client';
+import {controlsClock} from './input';
+import {walkingClock,targetSpeed,maxCatchUp} from './locomotion';
 import { bodyAt, Ground, clamp, works, dist, sea } from './ground';
 import { workshop } from './workshop';
 import { press } from './press';
 import { theatre } from './projection';
+import { boots,prints } from './prints';
 import { instrument } from './sound';
 import { lights,footprints } from './lamps';
 import { shower } from './rain';
@@ -17,13 +22,15 @@ import type {Showcase} from './salons';
 import type {Exhibit,ExhibitCommand} from './controls';
 import { fittingRoom } from './fitting';
 import { gauntlets } from "./gauntlets";
+import {reflectionLayer} from './shopglass';
+import { photometry } from './photometry';
 import { coast } from './coast';
 import { structures } from './materials';
 import { commands, menus, type Action, type Hooks, type Engine, type View, type Avatar, type Player, type Pose, type RoomClient } from './controls';
 
 type Visitor={
  model:ReturnType<typeof figure>;wing:ReturnType<typeof wing>;avatar:Avatar;seat:number;
- last:Pose;
+ last:Pose;soles:ReturnType<typeof boots>;
 };
 const signalColor=(avatar:Avatar)=>glazes[avatar.color].color;
 const between=(angle:number)=>Math.atan2(Math.sin(angle),Math.cos(angle));
@@ -42,6 +49,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  renderer.shadowMap.type=T.PCFShadowMap;
  const camera=new T.PerspectiveCamera(63,1,.055,560);
  scene.add(camera);
+ const film=photometry(renderer,mobile);
  const coastLine=coast(scene,renderer,mobile);
  const dressing=fittingRoom(scene);
  const city=buildCity();
@@ -66,7 +74,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   sound.hit('swoop',-.2,.6);
   void import('./salons').then(({showcase})=>{
    if(disposed||request!==version||view!=='boutique')return;
-   gallery=showcase(renderer,scene,mobile,id);
+   gallery=showcase(renderer,scene,mobile,id,film.draw);
   }).catch((e)=>{
    if(disposed||request!==version)return;
    console.error(e);
@@ -84,8 +92,10 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   sound.hit(cmd==='toggle'?'wood':'swoop',.08,.54);
  }
  const ground=new Ground([...city.parts,...works()]);
+ registerLayout(ground.pieces);
  const lamps=lights(scene,ground);
  const soot=footprints(scene,ground);
+ const trails=prints(scene,ground,mobile),sole=boots();
  const drizzle=shower(scene,ground,mobile);
  const blocks=structures(scene,ground,renderer.capabilities.maxTextureSize);
  coastLine.atlas(blocks.atlasSet,blocks.canopy);
@@ -94,16 +104,17 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  const sparks=effects(scene);
  const sound=instrument();
  const body=bodyAt();
+ const journey=walkingClock(body,ground),stance=journey.sample;
  const movie=theatre(scene,ground,renderer,mobile);
  const printer=city.places.find(p=>p.id==='imprenta');
- const bells=ground.pieces.filter(o=>o.part.shape==='cone'&&Math.abs(o.part.x+37.4)<4.5&&Math.abs(o.part.z-74.78)<4);
+ const bells=ground.pieces.filter(o=>['cone','bell'].includes(o.part.shape??'')&&Math.abs(o.part.x+37.4)<4.5&&Math.abs(o.part.z-74.78)<4);
  const pressBed=ground.pieces.find(o=>Math.abs(o.part.x+46.03)<.07&&Math.abs(o.part.z-25.93)<.05&&Math.abs(o.part.y-1.34)<.05);
  const cinema=city.places.find(p=>p.id==='cine');
  const workshopView=workshop({scene,ground,blocks,sparks,sound,body,record:(point,parts,count)=>movie.take(point,parts,count,body),commit:c=>room?.change(c),notify:hooks.notify});
  const here=new T.Vector3(),target=new T.Vector3(),direction=new T.Vector3();
  const framePos=new T.Vector3(),cleanDir=new T.Vector3();
  const remote=new Map<string,Visitor>();
- const cursor=new Set<string>();
+ const travel=controlsClock();
  const lifetime=new AbortController();
  const {signal}=lifetime;
  let player=initial,seat=0;
@@ -115,31 +126,50 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  let room:RoomClient|null=null;
  let people:Player[]=[];
  let view:View='cover';
+ let inspect=0,boom=-1,shoulder=1,buoyancy=0;
  let third=false,night=false,rain=false;
- let running=false,steer=0,slide=0,action=0,opening=0;
- let yaw=0,pitch=0,feet=0,spin=0;
+ let running=false,action=0,opening=0;
+ let yaw=0,pitch=0,spin=0,bridgeLag=0;
  let charge=-1,cooldown=0,flash=0,restore=0,gesture=0,jump=0,coyote=0;
- let frame=0,last=0,stamp=0,elapsed=0,rest=0;
+ let frame=0,last=0,stamp=0,elapsed=0;
  let started=false,disposed=false,fault=false;
  let nearest=start,range=0;
  let dpi=1,cap=1,slow=0,fast=0,adaptAt=0;
  let pointer:{id:number;x:number;y:number;button:number;moved:number}|null=null;
  let panorama=0;
- const turn=(dx:number,dy:number)=>{
+ const turn=(dx:number,dy:number,at=performance.now())=>{
   if(view==='boutique'){gallery?.turn(dx,dy);return}
   if(view==='fitting'){spin+=dx*.012;return}
   if(view==='postcard'){panorama+=dx*.009;pitch=clamp(pitch-dy*.005,-.89,.77);return}
   if(view!=='play')return;
-  yaw=between(yaw-dx*(touch?.0051:.00265));
+  const horizontal=-dx*(touch?.0051:.00265),previous=pitch;
+  yaw=between(yaw+horizontal);
   pitch=clamp(pitch-dy*(touch?.0047:.0025),-1.22,1.19);
+  travel.turn(horizontal,pitch-previous,at);
  };
+ // Keep the body in the shadow pass and reflected views while the player
+ // looks through its eyes. Only writes to the main image are suppressed.
+ let eyes=false;
+ function prepareBody(root:T.Group){
+  root.traverse(node=>{
+   if(!(node instanceof T.Mesh))return;
+   node.layers.enable(reflectionLayer);
+   node.onBeforeRender=(_r,_s,lens,_geo,m)=>{
+    if(eyes&&(lens===camera||body.swimming&&lens===coastLine.waterLens(camera))){m.colorWrite=false;m.depthWrite=false}
+   };
+   node.onAfterRender=(_r,_s,lens,_geo,m)=>{
+    if(eyes&&(lens===camera||body.swimming&&lens===coastLine.waterLens(camera))){m.colorWrite=true;m.depthWrite=true}
+   };
+  });
+ }
+ prepareBody(local.root);
  function setCharacter(avatar:Avatar,id:number){
   if(avatar.kind===player.kind&&avatar.color===player.color&&id===seat)return;
   local.dispose();
   player=avatar;seat=id;
   hands.dispose();hands=gauntlets(camera,player,mobile);
   sail.dispose();sail=wing(player);scene.add(sail.root);
-  local=figure(player,seat);scene.add(local.root);
+  local=figure(player,seat);scene.add(local.root);prepareBody(local.root);
  }
  function pose():Pose{return {x:body.x,y:body.y,z:body.z,yaw,pitch,action}}
  function resize(){
@@ -150,13 +180,13 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   camera.aspect=w/h;camera.updateProjectionMatrix();stamp=0;
  }
  function move(place:Place){
-  nearest=place;
+  nearest=place;boom=-1;Object.assign(sole,boots());buoyancy=0;
   flying=false;boost=0;flightAge=0;
   ground.recover(body,place);
   yaw=place.yaw;pitch=place.id==='maqueta'?-.22:place.id==='estudio'?.005:0;
-  feet=body.y;range=0;
+  journey.snap();range=0;
   jump=0;coyote=0;
-  if(started){sound.hit('restore',0,.51);sparks.burst(tmp.set(body.x,body.y+.13,body.z),signalColor(player),'repair',.86)}
+  if(started)sound.hit('restore',0,.51);
  }
  function bellAt(person:{x:number;z:number}){
   let nearest:typeof bells[number]|undefined;
@@ -186,6 +216,9 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  }
  function act(name:Action,down=true){
   if(view!=='play')return;
+  if(ground.mounting(body)&&down&&(name==='flight'||name==='leap'))return;
+  if(down&&name!=='inspect')inspect=0;
+  if(name==='inspect'&&down){third=false;inspect=inspect>0?0:4.7;return}
   if(name==='dash'){running=down;return}
   if(name==='pulse'){
    if(down){if(charge<0&&cooldown<=0)charge=0}
@@ -238,6 +271,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
     else hooks.notify('Acércate a una tienda o un mecanismo');
     return;
    }
+   bridgeLag=0;
    opening=opening===1?0:1;
    room?.change({kind:'bridge',value:opening});
    sound.hit('lift');hooks.notify(opening?'Sube la pasarela':'Baja la pasarela');
@@ -245,8 +279,8 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   stamp=0;
  }
  function cancel(){
-  cursor.clear();running=false;jump=0;charge=-1;
-  pointer=null;steer=slide=0;
+  travel.reset();inspect=0;running=false;jump=0;charge=-1;
+  pointer=null;
   body.vx=body.vz=0;
  }
  function lookLock(){
@@ -284,14 +318,15 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   if(!/^(Key[WASDL]|Arrow(Up|Left|Right|Down))$/.test(e.code)&&!commands[e.code]&&!menus[e.code])return;
   e.preventDefault();
   if(e.repeat)return;
-  cursor.add(e.code);
+  travel.key(e.code,true,e.timeStamp);
   if(menus[e.code])hooks.panel(menus[e.code]);
   else if(e.code==='KeyL')hooks.switchLight();
-  else if(commands[e.code])act(commands[e.code]);
+  else if(commands[e.code]&&commands[e.code]!=='dash')act(commands[e.code]);
  },{signal});
  window.addEventListener('keyup',e=>{
-  cursor.delete(e.code);
-  if(commands[e.code])act(commands[e.code],false);
+  if(view!=='play')return;
+  travel.key(e.code,false,e.timeStamp);
+  if(commands[e.code]&&commands[e.code]!=='dash')act(commands[e.code],false);
  },{signal});
  function suspend(){
   cancel();
@@ -324,12 +359,12 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  },{signal});
  document.addEventListener('pointermove',e=>{
    if(document.pointerLockElement===canvas&&view==='play'){
-    if(Math.hypot(e.movementX,e.movementY)<580)turn(e.movementX,e.movementY);
+    if(Math.hypot(e.movementX,e.movementY)<580)turn(e.movementX,e.movementY,e.timeStamp);
    }else if(pointer?.id===e.pointerId){
     const point=pointerSpace(canvas,e.clientX,e.clientY);const dx=point.x-pointer.x,dy=point.y-pointer.y;
     pointer.moved+=Math.abs(dx)+Math.abs(dy);
     if(pointer.moved>6&&e.pointerType==='mouse')charge=-1;
-    pointer.x=point.x;pointer.y=point.y;turn(dx,dy);
+    pointer.x=point.x;pointer.y=point.y;turn(dx,dy,e.timeStamp);
    }
  },{signal});
  document.addEventListener('pointerup',e=>{
@@ -349,22 +384,27 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  },{signal});
  canvas.addEventListener('pointercancel',()=>{charge=-1;pointer=null},{signal});
 
- const pressed=(code:string)=>Number(cursor.has(code));
- function walk(dt:number){
+ function walk(dt:number,lag:number){
+  const correction=Math.min(dt*.43,bridgeLag);
+  bridgeLag-=correction;
+  ground.tide(body,opening,dt+correction);
   const wasWet=body.swimming;
-  const forward=steer+pressed('KeyW')-pressed('KeyS');
-  const strafe=slide+pressed('KeyD')-pressed('KeyA');
-  yaw=between(yaw+(pressed('ArrowLeft')-pressed('ArrowRight'))*dt*2.35);
-  pitch=clamp(pitch+(pressed('ArrowUp')-pressed('ArrowDown'))*dt*1.7,-1.22,1.19);
+  const input=travel.read(last-1000*lag);
+  if(ground.mounting(body)){jump=coyote=0;ground.advance(body,dt);return}
+  const forward=input.forward,strafe=input.side;
+  yaw=between(yaw+input.pan*dt*2.35);
+  pitch=clamp(pitch+input.tilt*dt*1.7,-1.22,1.19);
   const magnitude=Math.hypot(forward,strafe);
-  const max=flying?(running?21:14):body.swimming?3.7:running||Math.hypot(steer,slide)>.94?8.35:4.85;
-  const k=max/Math.max(1,magnitude);
-  const response=1-Math.exp(-dt*(body.grounded?19:5));
-  body.vx+=((Math.cos(yaw)*strafe-Math.sin(yaw)*forward)*k-body.vx)*response;
-  body.vz+=((-Math.sin(yaw)*strafe-Math.cos(yaw)*forward)*k-body.vz)*response;
+  const max=targetSpeed(magnitude,input.analogue,running||input.sprint,flying,body.swimming);
+  const k=max/Math.max(.0001,magnitude);
+  const response=1-Math.exp(-dt*(body.grounded?(max===0?28:16):flying?6:5));
+  const heading=yaw-input.waitingYaw;
+  const cosine=Math.cos(heading),sine=Math.sin(heading);
+  body.vx+=((cosine*strafe-sine*forward)*k-body.vx)*response;
+  body.vz+=((-sine*strafe-cosine*forward)*k-body.vz)*response;
   if(flying){
    flightAge+=dt;boost-=dt;
-   const lift=boost>0||pressed('Space')?8.7:(forward>.05?Math.sin(pitch)*13.2:-.78);
+   const lift=boost>0||input.up?8.7:(forward>.05?Math.sin(pitch-input.waitingPitch)*13.2:-.78);
    body.vy=T.MathUtils.damp(body.vy,lift,5.25,dt);
    bank=T.MathUtils.damp(bank,clamp(strafe,-1,1),5,dt);
   }
@@ -380,21 +420,46 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   const fall=body.vy;
   ground.advance(body,dt,flying);
   if(flying&&body.grounded&&flightAge>1){flying=false;boost=0;bank=0}
-  feet=body.grounded?T.MathUtils.damp(feet,body.y,28,dt):body.y;
-  if(!before&&body.grounded&&fall<-4.2&&!body.swimming)sound.hit('foot',0,1.33);
+  if(!before&&body.grounded&&fall<-4.2&&!body.swimming)footstep(body.x,body.y,body.z,yaw,0,Math.min(2.4,-fall*.183),true);
   if(wasWet!==body.swimming){
-   sparks.burst(tmp.set(body.x,sea,body.z),'#72e2ef','splash',.9);
+   coastLine.splash(body.x,body.z,1);
    sound.hit('water',0,.82);
   }
  }
 
- function playerView(dt:number){
+ function actions(){
   const speed=Math.hypot(body.vx,body.vz);
   action=(body.grounded?0:1)|(flash>0?2:0)|(restore>0?4:0)|(gesture>0?8:0)|(workshopView.carrying?16:0)|(speed>5?32:0)|(charge>=0?64:0)|(flying?128:0);
-  const motion={speed,forward:-Math.sin(yaw)*body.vx-Math.cos(yaw)*body.vz,strafe:Math.cos(yaw)*body.vx-Math.sin(yaw)*body.vz,
-  grounded:body.grounded,vy:body.vy,swimming:body.swimming,aim:pitch,bank,action,time:elapsed};
-  if(local.animate(dt,motion))sound.hit(body.swimming?'water':'foot',0,.43);
-  local.root.position.set(body.x,feet,body.z);
+ }
+ function footstep(x:number,y:number,z:number,angle:number,side:number,intensity:number,local:boolean,volume=0){
+  if(y<sea+.03){
+   for(const direction of [-1,1]){
+    coastLine.splash(x-Math.sin(angle)*.38+Math.cos(angle)*direction*.57,z-Math.cos(angle)*.38-Math.sin(angle)*direction*.57,.44);
+   }
+  }
+  if(!sound.enabled)return;
+  const px=x+Math.cos(angle)*side*.128,pz=z-Math.sin(angle)*side*.128;
+  const wet=volume>.23||blocks.wet.value>.16&&y<.24;
+  if(local){
+   sound.step(ground.floorSound(px,pz,y),intensity,side,side*.164,0,wet);
+  }else if(view==='play'){
+   tmp.set(px,y+.27,pz).sub(here);
+   const length=tmp.length();
+   if(length>21)return;
+   tmp.normalize();
+   const wall=length>2.65&&!!ground.ray(here,tmp,length-.36,'camera').item;
+   sound.step(ground.floorSound(px,pz,y),intensity,side,right.dot(tmp),length,wet,wall);
+  }
+ }
+ function playerView(dt:number){
+  const motion=localPerformance(body,yaw,pitch,action,elapsed,bank,stance.level,ground,stance.x,stance.z);
+  trails.swim(sole,stance.x,stance.y,stance.z,elapsed,coastLine.splash);
+  if(local.animate(dt,motion)){
+   const gait=local.gait();
+   const volume=trails.stamp(sole,gait,stance.x,stance.level,stance.z,yaw,gait.contact,elapsed,blocks.wet.value,blocks.spill);
+   footstep(stance.x,stance.level,stance.z,yaw,gait.contact,gait.travel===undefined?gait.pace*(.53+.66*gait.run):.37+.65*gait.travel,true,volume);
+  }
+  local.root.position.set(stance.x,stance.level,stance.z);
   local.root.rotation.y=yaw;
   local.root.visible=true;
  }
@@ -409,21 +474,24 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   for(const person of people){
    const {pose:v,avatar,id,seat}=person;
    if(!remote.has(id)){
-    const model=figure(avatar,seat,mobile);scene.add(model.root);
+    const model=figure(avatar,seat,mobile);scene.add(model.root);model.root.traverse(node=>node.layers.enable(reflectionLayer));
     const folded=wing(avatar);scene.add(folded.root);
-    remote.set(id,{model,wing:folded,avatar,seat,last:v});
+    remote.set(id,{model,wing:folded,avatar,seat,last:v,soles:boots()});
    }
    const unit=remote.get(id)!;
    const {model,last}=unit;
-   model.root.position.set(v.x,v.y,v.z);model.root.rotation.y=v.yaw;
-   const speed=Math.min(8.35,dist(v,last)/Math.max(.001,dt));
-   const dx=(v.x-last.x)/Math.max(.001,dt),dz=(v.z-last.z)/Math.max(.001,dt);
-   const forward=clamp(-Math.sin(v.yaw)*dx-Math.cos(v.yaw)*dz,-8.35,8.35);
-   const strafe=clamp(Math.cos(v.yaw)*dx-Math.sin(v.yaw)*dz,-8.35,8.35);
+   const remoteY=ground.peerHeight(v.x,v.z,v.y,!(v.action&1));
+   model.root.position.set(v.x,remoteY,v.z);model.root.rotation.y=v.yaw;
+   const motion=remotePerformance(v,last,dt,elapsed,remoteY,ground);
    unit.wing.root.position.copy(model.root.position);
    unit.wing.root.rotation.y=v.yaw;
-   unit.wing.update(dt,elapsed,!!(v.action&128),clamp(strafe/14,-1,1));
-   model.animate(dt,{speed,forward,strafe,grounded:!(v.action&1),vy:(v.y-last.y)/Math.max(.001,dt),aim:v.pitch,bank:clamp(strafe/14,-1,1),action:v.action,time:elapsed,swimming:v.y<sea});
+   unit.wing.update(dt,elapsed,!!(v.action&128),motion.bank??0);
+   trails.swim(unit.soles,v.x,v.y,v.z,elapsed,coastLine.splash);
+   if(model.animate(dt,motion)){
+    const gait=model.gait();
+    const volume=trails.stamp(unit.soles,gait,v.x,remoteY,v.z,v.yaw,gait.contact,elapsed,blocks.wet.value,blocks.spill);
+    footstep(v.x,remoteY,v.z,v.yaw,gait.contact,gait.travel===undefined?gait.pace*(.53+.66*gait.run):.37+.65*gait.travel,false,volume);
+   }
    if(v.action&8&&!(last.action&8)&&!strike(v,true)){
     sparks.burst(tmp.set(v.x,v.y+2,v.z),signalColor(avatar),'wave',1,model.root);
     const delta=tmp.sub(camera.position),distance=delta.length();
@@ -432,8 +500,12 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    unit.last=v;
   }
  }
- function cameraView(){
-  here.set(body.x,feet+(body.swimming?1.35:1.55),body.z);
+ function cameraView(dt:number){
+  buoyancy=T.MathUtils.damp(buoyancy,body.swimming?.646:0,body.swimming?14:11,dt);
+  const stroke=local.gait().stroke;
+  const surfacing=stroke===undefined?0:Math.cos((stroke-.47)*Math.PI*2)*.018;
+  const line=Math.max(sea+.16,stance.eye+1.578-buoyancy+surfacing);
+  here.set(stance.x,line,stance.z);
   const portrait=canvas.clientWidth<=700&&camera.aspect<=1;
   camera.fov=portrait?79:68;
   if(view==='cover'){
@@ -467,12 +539,19 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
     const back=framePos.length();
     const available=ground.ray(here,framePos.normalize(),back+.15,'camera').length-.15;
     const reach=clamp(available,.01,back);
-    if(reach<1.17){local.root.visible=false;camera.position.copy(here)}
-    else camera.position.copy(here).addScaledVector(framePos,reach);
+    // Compress at once at a wall. Release over time so crossing a lintel
+    // doesn't catapult the camera several metres in a single frame.
+    if(boom<0)boom=reach;
+    boom=Math.min(reach,boom+dt*9.52,T.MathUtils.damp(boom,reach,8.56,dt));
+    if(boom<1.08)shoulder=0;
+    else if(boom>1.31)shoulder=1;
+    local.root.visible=!!shoulder;
+    camera.position.copy(here).addScaledVector(framePos,boom);
     camera.position.y=Math.max(sea+.16,camera.position.y,ground.floor(camera.position.x,camera.position.z)+.17);
     target.copy(here).addScaledVector(cleanDir,shot?0:16.5);
     camera.lookAt(target);
    }else{
+    boom=-1;shoulder=1;
     local.root.visible=false;camera.position.copy(here);
     camera.lookAt(target.copy(here).add(cleanDir));
    }
@@ -491,7 +570,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   const store=venue();
   if(store){nearest=store;best=dist(body,store)}
   range=best;
-  hooks.paint({pose:pose(),place:nearest,range,people,charge,bridge:opening,station:cue(),carrying:workshopView.carrying,lost:ground.broken.size});
+  hooks.paint({pose:pose(),place:nearest,range,people,charge,bridge:opening,station:cue(),inspecting:inspect>0,carrying:workshopView.carrying,lost:ground.broken.size});
  }
  function adjust(dt:number){
   if(elapsed<1.8)return;
@@ -501,27 +580,25 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   const min=Math.min(cap,Math.max(.7,cap*.55));
   const next=slow>17?Math.max(min,dpi*.84):fast>90?Math.min(cap,dpi*1.1):dpi;
   if(Math.abs(next-dpi)<.01)return;
-  dpi=next;renderer.setPixelRatio(dpi);coastLine.quality(dpi>=cap*.69);
+  dpi=next;renderer.setPixelRatio(dpi);coastLine.quality(dpi>=cap*.69);film.quality(dpi>=cap*.76);
   adaptAt=elapsed;slow=fast=0;
  }
  function tick(now:number){
   if(disposed||fault)return;
   frame=requestAnimationFrame(tick);
   if(document.hidden)return;
-  const interval=(now-last)/1000;
-  if((view==='cover'&&interval<.032)||(view!=='play'&&view!=='fitting'&&view!=='postcard'&&view!=='boutique'&&interval<.041))return;
+  const interval=last?(now-last)/1000:1/60;
+  if(last&&(view==='cover'?interval<.032:view!=='play'&&view!=='fitting'&&view!=='postcard'&&view!=='boutique'&&interval<.041))return;
   const dt=last?clamp(interval,.001,.1):1/60;
   last=now;elapsed+=dt;
   const playing=view==='play';
-  if(playing||room)ground.tide(body,opening,dt);
+
   if(charge>=0)charge=Math.min(1,charge+dt/.84);
   cooldown-=dt;flash-=dt;restore-=dt;gesture-=dt;
-  if(playing||room){
-   rest+=dt;
-   while(rest>=1/90){walk(1/90);rest-=1/90}
-  }
+  journey.tick(interval>0?Math.min(interval,maxCatchUp):dt,playing||!!room,walk);
+  actions();
   if(view==='boutique'){
-   if(room)room.sendPose(pose());
+   if(room)room.sendPose(pose(),now);
    if(gallery)try{
     gallery.draw(dt);
     if(!exhibit.ready){
@@ -534,20 +611,22 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    return;
   }
   if(view==='fitting'){
-   if(room)room.sendPose(pose());
+   if(room)room.sendPose(pose(),now);
    local.root.visible=true;
    local.animate(dt,{speed:0,grounded:true,vy:0,aim:0,action:0,time:elapsed});
    dressing.render(renderer,local,spin,elapsed,dt);
    return;
   }
   playerView(dt);
-  cameraView();
+  cameraView(dt);
   sail.root.position.copy(local.root.position);sail.root.rotation.y=yaw;
   sail.update(dt,elapsed,flying,bank);
   if(!local.root.visible)sail.root.visible=false;
-  if(room)room.sendPose(pose());
-  hands.update(dt,elapsed,playing&&!local.root.visible,charge,flash,restore,workshopView.carrying,gesture,flying,body.swimming,Math.hypot(body.vx,body.vz),!body.grounded);
+  if(room)room.sendPose(pose(),now);
+  inspect=flying||body.swimming||!body.grounded||charge>=0||gesture>0||restore>0||Math.hypot(body.vx,body.vz)>=.375?0:Math.max(0,inspect-dt);
+  hands.update(dt,elapsed,playing&&!local.root.visible,charge,flash,restore,workshopView.carrying,gesture,flying,body.swimming,Math.hypot(body.vx,body.vz),!body.grounded,inspect>0,local.gait(),ground.ascent(body));
   visit(dt,now);
+  trails.update(elapsed);
   ornaments.update(elapsed);
   workshopView.update(dt,elapsed,camera,camera.position,direction);
   workshopView.show(camera.position,direction,playing&&charge>=0);
@@ -558,16 +637,28 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   blocks.sunset.value=night?Math.min(1,blocks.sunset.value+dt*.75):Math.max(0,blocks.sunset.value-dt*.75);
   blocks.wind(elapsed);blocks.light.update(elapsed);
   lamps.update(dt,elapsed,view==='cover'?target:here,blocks.sunset.value,false,camera);
-  local.root.position.y+=soot.update(body.x,feet,body.z,local.root.visible);
+  eyes=!local.root.visible&&view!=='cover';
+  if(eyes)local.root.visible=true;
+  soot.update(stance.x,stance.level,stance.z,local.root.visible);
   coastLine.update(dt,elapsed,camera,view==='cover'?target:here,night,wet);
   movie.update(elapsed,body);
-  renderer.render(scene,camera);
-  if(!started){started=true;hooks.loaded(city.places)}
+  camera.updateMatrixWorld(true);
+  blocks.prepare(camera);
+  if(started)blocks.reflect(renderer,scene,camera,elapsed,dpi>=cap*.76);
+  const primed=!started?workshopView.prime():undefined;
+  film.draw(scene,camera,false,blocks.sunset.value);
+  if(!started){
+   primed?.();
+   started=true;hooks.loaded(city.places)
+  }
   if(playing)adjust(interval);
   ui(now);
  }
 
  move(start);resize();
+ // Start compiling concealed shards, dust and camera tools alongside the
+ // first scene. A first impact should only pay for the fracture simulation.
+ void film.prepare(scene,camera).catch(()=>{});
  const observer=new ResizeObserver(resize);observer.observe(canvas);
  canvas.addEventListener('webglcontextlost',event=>{
   event.preventDefault();fault=true;cancel();
@@ -580,16 +671,17 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   night(value){night=value},rain(value){rain=value},
   sound(value){return sound.set(value)},
   action:act,
-  look:turn,steer(forward,strafe){steer=forward;slide=strafe},
-  reset(){if(!room){movie.reset();workshopView.reset();ground.opening=opening=0;move(start);hooks.notify('Distrito restaurado')}},
+  look:turn,steer(forward,strafe,at=performance.now()){if(view==='play')travel.thumb(forward,strafe,at)},
+  reset(){if(!room){movie.reset();trails.reset();workshopView.reset();ground.opening=opening=0;move(start);hooks.notify('Distrito restaurado')}},
   move,cancel,pose,
   connect(value,id,spawn){
    room=value;setCharacter(player,id);
    if(!value)return;
    if(spawn){
     Object.assign(body,bodyAt(spawn.x,spawn.z,spawn.y));
-    if(!ground.safe(body,true))ground.recover(body);
-    yaw=spawn.yaw;pitch=spawn.pitch;feet=body.y;
+    ground.reconcile(body);
+    yaw=spawn.yaw;pitch=spawn.pitch;journey.snap();
+    buoyancy=body.swimming?.646:0;Object.assign(sole,boots());
     flying=!!(spawn.action&128);
    }else if(id){
     const landing={...start,x:start.x+(id%2?1:-1)*Math.ceil(id/2)*.98};
@@ -598,28 +690,32 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    }
   },
   sync(snapshot,quiet){
-   workshopView.sync(snapshot,quiet);
+   if(quiet||!snapshot.damageUnchanged)workshopView.sync(snapshot,quiet);
    if(!quiet&&snapshot.bridge!==opening){
     if(controlAt(body))sound.hit('lift');
     hooks.notify(snapshot.bridge?'La pasarela se está abriendo':'La pasarela se está cerrando');
    }
+   const next=snapshot.bridgePosition??snapshot.bridge;
+   if(!quiet&&snapshot.bridge!==opening){
+    bridgeLag=snapshot.bridgePosition===undefined?0:clamp((next-ground.opening)*Math.sign(next-opening)/.62,0,.525);
+   }
    opening=snapshot.bridge;
-   if(quiet)ground.opening=opening;
+   if(quiet){ground.opening=next;bridgeLag=0}
   },
   print(){return press(ground,city.places,opening)},
   async picture(){
    if(gallery)gallery.draw(0,true);
-   else renderer.render(scene,camera);
+   else film.draw(scene,camera,false,blocks.sunset.value);
    return new Promise<Blob>((resolve,reject)=>canvas.toBlob(data=>data?resolve(data):reject(new Error('No se pudo guardar la vista.')),'image/jpeg',.96));
   },
   dispose(){
    disposed=true;leaveShop();cancelAnimationFrame(frame);observer.disconnect();lifetime.abort();
    if(document.pointerLockElement===canvas)document.exitPointerLock();
-   sound.dispose();movie.dispose();drizzle.dispose();lamps.dispose();soot.dispose();workshopView.dispose();bridge.dispose();sparks.dispose();blocks.dispose();
+   sound.dispose();movie.dispose();drizzle.dispose();lamps.dispose();soot.dispose();trails.dispose();workshopView.dispose();bridge.dispose();sparks.dispose();blocks.dispose();
    for(const unit of remote.values()){unit.model.dispose();unit.wing.dispose()}
    sail.dispose();
-   local.dispose();hands.dispose();dressing.dispose();coastLine.dispose();
-   renderer.dispose();
+   local.dispose();hands.dispose();dressing.dispose();film.dispose();coastLine.dispose();
+   renderer.resetState();renderer.dispose();
   }
  };
 }

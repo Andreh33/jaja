@@ -12,6 +12,7 @@ export function lightMap(ground:Ground){
  sheet.flipY=false;
  sheet.anisotropy=2;
  const lamps=ground.pieces.filter(o=>o.part.surface==='light'&&o.box.max.y>1.3);
+ const shade=ground.pieces.filter(({part,box})=>part.solid!==false&&box.min.y>=1.66&&box.max.y<44&&part.w*part.d>1.91&&!part.automobile&&part.carrier===undefined);
  const supports=ground.pieces.filter(({part,box})=>part.solid!==false&&box.min.y<=.8&&box.max.y>=.24&&Math.max(part.w,part.d)<40);
  let revision=-1,bakeTime=-1;
  function bake(){
@@ -31,6 +32,16 @@ export function lightMap(ground:Ground){
    g.restore();
   }
   g.globalCompositeOperation='lighter';
+  // Blue stores the rain shadow of roofs. Re-bake together with lamp
+  // spill whenever a roof is detached, destroyed or restored.
+  g.fillStyle='rgb(0,0,255)';
+  for(const o of shade){
+   if(o.dead)continue;
+   const {x,z,w,d,ry=0}=o.part;
+   g.save();g.translate(x,z);g.rotate(-ry);
+   g.fillRect(-w*.5,-d*.5,w,d);
+   g.restore();
+  }
   for(const o of lamps){
    if(o.dead)continue;
    const {x,z,w,h,y}=o.part;

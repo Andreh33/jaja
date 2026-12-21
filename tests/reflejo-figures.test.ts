@@ -32,18 +32,21 @@ test('five explorers keep one skin each, including helmets, packs, badges, glove
    assert.ok(g.index)
    const {position,normal,skinIndex,skinWeight,color}=g.attributes
    const bytes=Object.values(g.attributes).reduce((sum,a)=>sum+a.array.byteLength,g.index.array.byteLength)
-   assert.ok(bytes<(light?280000:820000))
-   assert.ok(g.index.count/3<(light?11000:33000))
+   assert.ok(bytes<(light?280000:945000))
+   assert.ok(g.index.count/3<(light?11000:39000))
    assert.ok(g.index.array.every(v=>v<position.count))
-   let paint=false
+   let paint=false,blends=0
    const swatch=new Color(glazes[(i+4)%8].color)
    for(let j=0;j<position.count;j++){
       assert.ok(Math.abs(Math.hypot(normal.getX(j),normal.getY(j),normal.getZ(j))-1)<.0001)
       assert.ok(skinIndex.getX(j)<skeleton.bones.length)
-      assert.equal(skinWeight.getX(j),1)
+      assert.ok(skinIndex.getY(j)<skeleton.bones.length)
+      assert.ok(Math.abs(skinWeight.getX(j)+skinWeight.getY(j)-1)<1e-6)
+      if(skinWeight.getX(j)>0&&skinWeight.getY(j)>0)blends++
       if(!paint)paint=Math.abs(swatch.r-color.getX(j))+Math.abs(swatch.g-color.getY(j))+Math.abs(swatch.b-color.getZ(j))<.0001
    }
    assert.ok(paint)
+   assert.ok(blends>(light?325:1100))
    pose(model,{})
    mesh.computeBoundingBox()
    assert.ok(Math.abs(mesh.boundingBox!.min.y)<.001)

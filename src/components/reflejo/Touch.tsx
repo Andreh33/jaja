@@ -1,6 +1,7 @@
 import {useRef,type PointerEvent as ReactPointerEvent,type RefObject} from 'react';
-import { ArrowUp,Hand,Radio,Send,ScanEye,Undo2,HandMetal } from 'lucide-react';
+import { ArrowUp,Hand,Radio,Send,ScanEye,Undo2,HandMetal, Watch } from 'lucide-react';
 import type { Action,Engine } from './controls';
+import {readStick} from './locomotion';
 import {pointerSpace} from './landscape';
 import css from './Experience.module.css';
 
@@ -13,15 +14,19 @@ export default function Touch({api,holding,tip,flight}:{flight:boolean;api:RefOb
  function axis(e:ReactPointerEvent<HTMLButtonElement>){
   const origin=move.current;if(!origin||origin.id!==e.pointerId)return;
   const at=finger(e);const dx=at.x-origin.x,dy=at.y-origin.y;
-  const ratio=Math.max(1,Math.hypot(dx,dy)/36);
-  const x=dx/ratio,y=dy/ratio;
-  if(grip.current)grip.current.style.transform='translate('+x+'px,'+y+'px)';
-  api.current?.steer(-y/36,x/36);
+  const axis=readStick(dx,dy);
+  if(grip.current){
+   grip.current.style.transform='translate3d('+axis.offsetX+'px,'+axis.offsetY+'px,0)';
+   e.currentTarget.style.setProperty('--effort',String(axis.strain));
+  }
+  api.current?.steer(axis.forward,axis.strafe,e.timeStamp);
  }
  function end(e:ReactPointerEvent){
   if(e.pointerId!==move.current?.id)return;
   move.current=null;
-  api.current?.steer(0,0);
+  e.currentTarget.removeAttribute('data-gripped');
+  e.currentTarget.removeAttribute('style');
+  api.current?.steer(0,0,e.timeStamp);
   if(grip.current)grip.current.style.transform='';
  }
  function fireEnd(e:ReactPointerEvent){
@@ -38,10 +43,17 @@ export default function Touch({api,holding,tip,flight}:{flight:boolean;api:RefOb
  <button type="button" aria-label="Joystick" className={css.stick}
  onPointerDown={e=>{
   if(move.current)return;
-  const rect=e.currentTarget.getBoundingClientRect();move.current={...pointerSpace(e.currentTarget,rect.x+rect.width/2,rect.y+rect.height/2),id:e.pointerId};
+  const pad=e.currentTarget;
+  const rect=pad.getBoundingClientRect(),tap=finger(e);
+  const mid=pointerSpace(pad,rect.x+rect.width/2,rect.y+rect.height/2);
+  const limit=Math.max(1,Math.hypot(tap.x-mid.x,tap.y-mid.y)/22);
+  pad.style.setProperty('--dx',(tap.x-mid.x)/limit+'px');
+  pad.style.setProperty('--dy',(tap.y-mid.y)/limit+'px');
+  pad.setAttribute('data-gripped','true');
+  move.current=tap;
   e.currentTarget.setPointerCapture(e.pointerId);axis(e);
  }} onPointerMove={axis} onLostPointerCapture={end} onPointerCancel={end} onPointerUp={end}>
- <span ref={grip}/></button>
+ <span aria-hidden className={css.compass}><span ref={grip}/></span></button>
  <div className={css.actions}>
  <button className={css.break} aria-label={holding?'Lanzar':'Pulso'} onPointerDown={e=>{
    if(fire.current)return;
@@ -49,7 +61,7 @@ export default function Touch({api,holding,tip,flight}:{flight:boolean;api:RefOb
   }} onPointerMove={e=>{
    const f=fire.current;
    if(e.pointerId!==f?.id)return;
-   const at=finger(e);api.current?.look(at.x-f.x,at.y-f.y);fire.current=at;
+   const at=finger(e);api.current?.look(at.x-f.x,at.y-f.y,e.timeStamp);fire.current=at;
   }} onPointerCancel={fireEnd} onPointerUp={fireEnd} onLostPointerCapture={fireEnd} onClick={e=>{if(e.detail===0){api.current?.action('pulse');api.current?.action('pulse',false)}}}>
  <Radio/><span>{holding?'Lanzar':'Pulso'}</span>
  </button>
@@ -60,6 +72,7 @@ export default function Touch({api,holding,tip,flight}:{flight:boolean;api:RefOb
  <div className={css.secondary}>
  <button aria-label="Cambiar cámara" onClick={()=>api.current?.action('focus')}><ScanEye/></button>
  <button aria-label={flight?'Plegar el ala':'Desplegar el ala'} aria-pressed={flight} onClick={()=>api.current?.action('flight')}><Send/></button>
+ <button aria-label="Mirar el reloj" onClick={()=>api.current?.action('inspect')}><Watch/></button>
  <button aria-label="Saludar" onClick={()=>api.current?.action('hello')}><HandMetal/></button>
  </div>
  </div>

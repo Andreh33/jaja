@@ -1,5 +1,6 @@
 import { finish, random, tinted, type Pigment } from './batch';
 import { Frame } from './frame';
+import { awning, casing, jalousie, veranda } from './veranda';
 import type { Orchard } from './trees';
 
 const plaster = [
@@ -12,6 +13,7 @@ const wrought = 0x213435;
 const reveal = 0x493e34;
 const limestone = 0xd8c6a8;
 const roles = [0, 1, 2, 3];
+const pigments = [0xdac6a0,0x40554b,0x983b29,0x574232,0x947d5b];
 const pick = <T>(next: () => number, choices: T[]) => choices[Math.floor(next() * choices.length)];
 
 export function pitched(f: Frame, width: number, height: number, depth: number, rise: number, ink: Pigment,
@@ -27,44 +29,43 @@ export function pitched(f: Frame, width: number, height: number, depth: number, 
   f.beam([-ridge,high,0],[ridge,high,0],.115,ink,finish.tile);
 }
 
-function balcony(f: Frame, x: number, y: number, z: number, width: number, compact: boolean) {
-  const l = x - width * .5, r = l + width, h = y + .95;
-  f.box(x, y, z + .34, width + .15, .16, .79, limestone, finish.masonry, .48);
-  for (const side of [l, r]) {
-    f.beam([side,y,z+.7],[side,h,z+.7],.047,wrought);
-    f.beam([side,h,z+.7],[side,h,z],.05,wrought);
-  }
-  f.beam([l,h,z+.7],[r,h,z+.7],.052,wrought);
-  if (!compact) {
-    for (let i = 1; i < width / .23; i++) {
-      const rail = l + i * .23;
-      f.beam([rail,y,z+.7],[rail,h,z+.7],.026,wrought);
-    }
-    f.beam([l,y+.25,z+.7],[r,y+.25,z+.7],.032,wrought);
-  }
-}
-
 function facade(f: Frame, floors: number, width: number, height: number, z: number, ink: number,
                 next: () => number, near: boolean, compact: boolean) {
   const count = Math.max(2, Math.floor(width / 2.67));
   const dx = width / count;
   const dy = height / floors;
   const balconyFloor = near && floors > 1 && next() < .72 ? Math.min(floors - 1, 1 + Math.floor(next() * 2)) : -1;
-  const pair = next() < .4;
+  const seed = Math.abs(Math.round(f.x*331.31+f.z*793.19));
+  const decor = random(seed);
+  const pair = next() < .54;
+  const frame = tinted(limestone,.73+.41*decor());
+  const curtain = pick(decor,pigments);
+  const stone = decor()<.69?frame:tinted(ink,.94);
+  const cornices = near && decor()<.57;
+  const shade = decor();
+  const bar = near && decor()<.48;
+  const hPanel=1.49+.51*decor();
+  const repaint=near && decor()<.59;
+  const shadeFloor = near && floors>1?(balconyFloor<0?1:balconyFloor):-1;
   const door = Math.floor(next() * count);
   const blind = next() < .42;
   for (let j = 0; j < floors; j++) {
     const b = j * dy;
-    const balconyHere = j === balconyFloor;
+    const balconyHere = j === shadeFloor;
+    if(j>0 && cornices) {
+      f.panel(0,b-.019,z+.049,width,.134,limestone);
+      f.b.near(()=>f.panel(0,b-.111,z+.051,width,.073,tinted(ink,.76),finish.shade));
+    }
     for (let i = 0; i < count; i++) {
       const x = dx * (i + .5) - width * .5;
       const front = !j && i === door;
-      const w = Math.min(1.44, dx * (front ? .61 : pair ? .43 : .38));
-      const h = Math.min(dy - .47, front ? 2.43 : balconyHere ? 2.27 : 1.63);
-      const y = b + h * .5 + (front || balconyHere ? .07 : .69);
+      const wide = !j && !front && bar;
+      const w = Math.min(wide?2.36:1.55, dx * (wide ? .716 : front ? .52 : pair ? .403 : .454));
+      const h = Math.min(dy - .487, front ? 2.427 : wide?2.067:balconyHere ? 2.21 : hPanel);
+      const y = b + h * .5 + (front || balconyHere ? .14 : wide?.364:.587);
       const lit = next() < .43;
       f.panel(x, y, z + .016, w + .2, h + .23, reveal, finish.shade);
-      f.panel(x, y, z + .041, w, h, front ? ink : 0x374852, front ? finish.plaster : lit ? finish.room : finish.glass);
+      f.panel(x, y, z + .041, w, h, front ? ink : 0x374852, front ? finish.timber : lit||wide ? finish.room : finish.glass);
       if (!near) {
         f.panel(x, y + h*.18, z + .068, w, .074, limestone);
         f.panel(x, y, z + .067, .055, h, limestone);
@@ -73,21 +74,41 @@ function facade(f: Frame, floors: number, width: number, height: number, z: numb
         }
         continue;
       }
+      f.b.near(()=>casing(f.at(x,y,z),w,h,stone,front,compact));
       if (!front) {
         f.panel(x, y, z + .067, .055, h, limestone);
         f.panel(x, y + h * .21, z + .066, w, .054, limestone);
         if (blind && next() < .8) {
           const amount = .22 + next() * .57;
-          f.panel(x, y + h * (.5 - amount * .5), z + .084, w + .04, h * amount, 0xb5a089, finish.canvas);
-        } else if (pair) {
-          for (const side of [-1, 1]) f.panel(x + side * (.74 * w + .12), y, z + .059, w * .44, h + .12, ink);
+          if(!wide)f.panel(x,y+h*(.5-amount*.5),z+.087,w,h*amount,curtain,finish.louvers);
+        } else if (pair && !wide) {
+          jalousie(f.at(0,0,z),x,y,w,h,ink,decor()<.41);
         }
-        if (!balconyHere && !compact) f.box(x, y - h * .5 - .13, z + .09, w + .38, .115, .27, limestone);
+        if (!balconyHere) {
+          f.b.near(()=>f.box(x,y-h*.5-.084,z+.145,w+.427,.11,.364,limestone));
+          if(wide && !compact) {
+            for(const sign of [-1,1])f.b.near(()=>f.panel(x+w*.281*sign,y,z+.077,.047,h,ink));
+          }
+        }
       } else {
         f.panel(x, y + h * .27, z + .08, w * .68, h * .24, 0x294147, lit ? finish.room : finish.glass);
       }
     }
-    if (balconyHere) balcony(f, 0, b + .06, z, width - .79, compact);
+    if (balconyHere) veranda(f.at(0,b+.088,z),width-.739,compact,shade,seed);
+    if (!j && bar) {
+      awning(f.at(0,2.822,z+.23),width-.779,curtain,1.53,compact);
+      f.b.near(()=>{
+        for(const s of [-1,1]){
+          const x = (width*.5-.675)*s;
+          const sign = f.at(x,1.31,z+.366);
+          sign.panel(0,0,0,.49,.79,ink);
+          for(let t=0;t<4;t++)sign.panel(0,.189-t*.127,.012,.27-.023*t,.017,limestone);
+        }
+      });
+    }
+  }
+  if(repaint) {
+    for(const s of [-1,1]) f.panel((width*.5-.153)*s,height*.5,z+.013,.298,height,frame);
   }
 }
 
@@ -103,15 +124,11 @@ export function townhouse(f: Frame, width: number, depth: number, floors: number
   facade(f, floors, width, height, depth * .5, trim, next, near, compact);
   if (near) {
     f.panel(0, .34, depth * .5 + .008, width, .68, tinted(tone, .61), finish.masonry);
+    f.b.near(()=>{
+      f.panel(0,.704,depth*.5+.011,width,.075,tinted(tone,.749));
+      f.panel(0,.144,depth*.5+.012,width,.288,tinted(tone,.36),finish.shade,.25);
+    });
     f.panel(0, height - .45, depth * .5 + .01, width, .31, tinted(tone, .51), finish.shade);
-    if (next() < .31) {
-      const side = next() > .5 ? 1 : -1;
-      const g = f.at(-side * .19 * width, 2.7, depth * .5);
-      const half = width * .255;
-      const hue = next() < .37 ? 0xb9553d : 0xdac6a0;
-      g.quad([-half,-.39,1.42],[half,-.39,1.42],[half,.22,0],[-half,.22,0],hue,finish.canvas);
-      g.panel(0, -.5, 1.42, 2 * half, .22, hue, finish.canvas);
-    }
     if (next() < .61) {
       const x = (width * .5 - .32) * (next() < .5 ? -1 : 1);
       const z = depth * .5 + .12;

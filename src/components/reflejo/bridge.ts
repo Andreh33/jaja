@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { reflectionLayer } from './shopglass';
 import { canal, liftAngle, desk, dist, type Body } from './ground';
 import type { Place } from './city';
 
@@ -65,6 +66,7 @@ export function lock(scene:T.Scene,places:Place[]){
  const quays=new T.Group();
  quays.position.z=canal.center;frame.add(quays);
  const leaves=draw(1,quays);
+ quays.traverse(o=>o.layers.enable(reflectionLayer));
  const model=new T.Group();
  model.position.set(desk.x,.95,desk.z+.08);frame.add(model);
  const small=draw(.036,model);

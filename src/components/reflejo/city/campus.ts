@@ -199,13 +199,22 @@ export function playYard(f:Frame){
     f.pave(7.997*s,0,.062,3.202,p.ivory,.073);
     const goal=f.at(s*11.295,0,0,-s);
     const top=goal.box(0,2.029,0,3.089,.091,.089,p.ivory);
-    const net=goal.trimOn(top);
+    const crown=goal.trimOn(top,'medium');
     for(const j of sides)goal.box(1.499*j,1.079,0,.079,1.919,.081,p.white);
-    net.box(0,1.074,-.581,2.916,1.948,.029,p.ivory,{shape:'pickets'});
+    const cord=goal.box(0,1.074,-.581,2.916,1.948,.029,p.ivory,{shape:'pickets'});
+    const net=goal.trimOn(cord,'medium');
+    for(const j of sides){
+      goal.pole(j*1.472,1.077,-.586,.043,1.99,p.zinc);
+      crown.box(j*1.482,2.023,-.298,.047,.049,.635,p.white);
+      crown.box(j*1.486,.154,-.302,.041,.046,.591,p.zinc);
+      for(let i=0;i<6;i++)net.box(j*1.441,.367+i*.291,-.307,.014,.017,.552,p.linen);
+    }
+    for(let i=-5;i<=5;i++)net.box(i*.261,1.084,-.587,.016,1.966,.018,p.white);
     for(let j=0;j<7;j++)net.box(0,.197+j*.286,-.579,2.99,.022,.028,p.linen);
     const stand=f.box(8.617*s,.463,3.623,.879,.797,1.279,p.curb);
-    const table=f.trimOn(stand);
-    table.box(8.617*s,.872,3.623,1.561,.122,2.632,tongue);
+    const felt=f.box(8.617*s,.872,3.623,1.561,.122,2.632,tongue);
+    const table=f.trimOn(felt);
+    for(const i of sides)f.trimOn(stand,'near').box(8.617*s,.158,3.623+.461*i,1.311,.116,.13,p.iron);
     table.box(8.617*s,.997,3.623,1.593,.177,.042,p.paper);
     for(const j of sides)table.box(8.617*s+.74*j,.943,3.623,.027,.014,2.573,p.white);
   }

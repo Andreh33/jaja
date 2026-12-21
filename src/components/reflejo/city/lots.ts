@@ -1,5 +1,6 @@
+import { colonnade, fountain, printShop } from './courts';
 import { Frame, Q, p, sides, trim } from './kit';
-import { awning, crate, pergola, shed } from './arcade';
+import { crate, pergola, shed } from './arcade';
 import { bench, orangeTree, planter } from './streets';
 
 // These parcels have their own frontage, entrances and contents. Replacing a
@@ -28,26 +29,21 @@ export function lotsInUse(city:Frame){
           bench(f.at(x*3.48,0,0,-x));
           orangeTree(f.at(x*2.39,0,-3.91));
         }
-        f.pole(0,.27,0,3.8,.54,p.cream);
-        f.pole(0,.59,0,3.41,.2,p.teal);
-        f.pole(0,1.05,0,.62,1.07,p.sand);
-        f.pole(0,1.73,0,2.14,.28,p.gold);
-        f.orb(0,2.23,0,.98,.98,.98,p.aqua);
+        fountain(f,false);
         break;
       }
       case 'gazebo': {
-        pergola(f,9.34,9.49,p.sage);
+        colonnade(f,false);
         for(const s of sides){
           bench(f.at(s*3.59,0,0,-s));
           planter(f.at(s*2.92,0,-4),4.16,p.terracotta);
         }
-        f.sign(0,3.17,4.87,4.67,.711,'PÉRGOLA',p.petrol);
         break;
       }
       case 'press': {
         f.visit('imprenta','Imprenta de Mar', 'Mercado','La rueda de la prensa está junto a las bobinas del muelle.',undefined,0,9.64);
         shed(f,10.38,9.51,4.77,p.cream,p.clay);
-        f.sign(0,4.35,4.83,6.45,.95,'IMPRENTA DE MAR',p.iron);
+        printShop(f);
         const machine=f.at(-1.44,0,-1.11);
         machine.box(0,.63,0,4.7,1.26,3.1,p.petrol);
         for(const s of sides){
@@ -64,19 +60,7 @@ export function lotsInUse(city:Frame){
         break;
       }
       case 'water': {
-        awning(f.at(0,4.33,-4.73),9.68,6.47,p.sage,9,.093);
-        for(const s of sides){
-          f.box(s*4.42,2.14,-4.75,.28,4.28,.27,p.teal);
-          f.box(s*4.42,1.87,1.63,.24,3.74,.26,p.teal);
-          f.box(s*4.41,1.75,-1.81,.26,.22,6.16,p.gold);
-          f.pole(s*4.41,1.45,3.84,1.31,2.9,p.terracotta);
-        }
-        f.pole(0,.42,-.49,5.4,.84,p.teal);
-        f.pole(0,.84,-.49,5.82,.16,p.ivory);
-        f.pole(0,.93,-.49,5.23,.14,p.sea);
-        f.pole(0,1.42,-.49,.52,1.43,p.brass);
-        f.pole(0,2.14,-.49,2.46,.21,p.gold);
-        f.box(0,2.56,-.49,.83,.83,.83,p.cobalt,{rz:Q*.5,ry:Q*.5});
+        colonnade(f,true);
         break;
       }
       case 'kiln': {
@@ -99,8 +83,13 @@ export function lotsInUse(city:Frame){
           for(let i=-1;i<=1;i++){
             const size=1.5+i*.36;
             f.pole(i*2.71,2.83,z,.07,1.14,p.gold);
-            f.box(i*2.71,1.98,z,size,1.51,size,i===0?p.terracotta:p.aqua,{shape:'cone'});
-            f.pole(i*2.71,1.23,z,size*1.1,.18,p.brass);
+            f.box(i*2.71,1.98,z,size,1.51,size,i===0?p.terracotta:p.aqua,{shape:'bell'});
+            const brim=f.pole(i*2.71,1.23,z,size*.978,.111,p.brass,{shape:'disc'});
+            const bands=f.trimOn(brim,'medium');
+            bands.pole(i*2.71,1.314,z,size*.941,.044,p.bronzeDark,{shape:'disc'});
+            bands.pole(i*2.71,1.776,z,size*.582,.038,p.bronze,{shape:'disc'});
+            bands.pole(i*2.71,2.513,z,size*.208,.096,p.brass);
+            bands.pole(i*2.71,2.777,z,size*.163,.291,p.bronzeDark,{shape:'turning'});
             f.orb(i*2.71,1.04,z,.36,.41,.36,p.oak,trim);
           }
         }
