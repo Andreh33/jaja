@@ -156,6 +156,36 @@ export class Ground {
   }
  }
  }
+ // Parts keep their authored anchor. Move the runtime body and its repair
+ // target together, without marking a movement as a destruction edit.
+ moveVehicle(piece:Piece,world:Matrix4){
+  const {box,matrix,inverse,hull,part}=piece;
+  const ax=bin(box.min.x),az=bin(box.min.z),bx=bin(box.max.x),bz=bin(box.max.z);
+  matrix.copy(world);
+  inverse.copy(world).invert();
+  footprint(part,matrix,hull);
+  box.copy(unit).applyMatrix4(world);
+  const x0=bin(box.min.x),z0=bin(box.min.z),x1=bin(box.max.x),z1=bin(box.max.z);
+  if(ax===x0&&az===z0&&bx===x1&&bz===z1)return;
+  // Only edit the strips crossed this frame. A remote snap can skip whole
+  // streets, so never iterate the union rectangle between the two poses.
+  for(let i=ax;i<=bx;i++)for(let j=az;j<=bz;j++){
+   if(i>=x0&&i<=x1&&j>=z0&&j<=z1)continue;
+   const key=cellIndex(i,j);
+   const bucket=this.grid.get(key);
+   if(!bucket)continue;
+   const slot=bucket.indexOf(piece);
+   if(slot>=0){bucket.copyWithin(slot,slot+1);bucket.pop()}
+   if(!bucket.length)this.grid.delete(key);
+  }
+  for(let i=x0;i<=x1;i++)for(let j=z0;j<=z1;j++){
+   if(i>=ax&&i<=bx&&j>=az&&j<=bz)continue;
+   const key=cellIndex(i,j);
+   const bucket=this.grid.get(key);
+   if(bucket)bucket.push(piece);
+   else this.grid.set(key,[piece]);
+  }
+ }
  private area(x:number,z:number,w:number,d:number){
   const a=this.scratch;
   a.length=0;

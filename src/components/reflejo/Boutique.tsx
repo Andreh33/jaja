@@ -1,3 +1,5 @@
+import {powers} from './powers/catalog';
+import {Zap} from 'lucide-react';
 import type {CSSProperties,RefObject} from 'react';
 import {useCallback,useState} from 'react';
 import { Images, ArrowLeft, ArrowUpRight, Camera, Check, ChevronLeft, ChevronRight, Copy, Map as Paper, Minus, MoveHorizontal, Plus, RotateCcw, Scan, Sparkle, CarFront } from 'lucide-react';
@@ -73,6 +75,9 @@ export default function Boutique({current,api,back,map,notify}:{current:Exhibit;
     </>}
     <button aria-label="Restablecer vista" title="Restablecer vista · R" onClick={()=>api.current?.interact('reset')}><RotateCcw/></button>
    </div>
+   {powers[id]&&<button className={css.equip} title={powers[id].hint} onClick={()=>api.current?.interact('equip')}>
+     <Zap fill="currentColor"/><span><small>Poder del local</small>{powers[id].equip}</span>
+   </button>}
    <div className={css.interact}>
     <div className={css.gesture}><MoveHorizontal size={17}/> Arrastra para mirar</div>
     <div className={css.showActions}>

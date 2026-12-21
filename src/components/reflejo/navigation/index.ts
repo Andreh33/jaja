@@ -75,22 +75,27 @@ export function navigation(ground: Ground){
     const dx=gaze.x/(length||1),dz=gaze.z/(length||1);
     const candidates:{at:Position;score:number;bin:number;shown?:boolean}[]=[];
     const bins=new Uint8Array(8);
-    const inspect=Math.min(field.size,field.size>1200?532:800);
-    const offset=random()*field.size;
+    // At street level a sparse distributed sample reaches the whole block.
+    // On aqueducts and high terraces nearly every route lies along a narrow
+    // landing. The first rings of the search cover that landing completely.
+    const elevated=goal.y>5.5;
+    const inspect=Math.min(field.size,elevated?2400:field.size>1200?532:800);
+    const offset=elevated?0:random()*field.size;
     for(let i=0;i<inspect;i++){
-      const index=field.queue[Math.floor((offset+i*field.size/inspect)%field.size)];
+      const index=field.queue[elevated?i:Math.floor((offset+i*field.size/inspect)%field.size)];
       const {levels,cover}=field;
       const x=field.x(index),z=field.z(index),y=levels[index];
       const u=x-eye.x,v=z-eye.z;
       const d=Math.hypot(u,v);
-      if(d<10.5||d>48||Math.abs(y-goal.y)>8.1)continue;
+      if(d<(elevated?9.5:10.5)||d>48||Math.abs(y-goal.y)>8.1)continue;
+      if(elevated&&(field.length[index]>32||field.ascent[index]>Math.abs(y-goal.y)+2.5))continue;
       if(field.length[index]>Math.min(43,d*1.56+6)||field.ascent[index]>Math.max(8,Math.abs(y-goal.y)+4.2))continue;
       const dot=(u*dx+v*dz)/d;
       const protectedSide=cover[index]>0||cover[field.previous[index]]>0;
       const at={x,y,z};
       const bin=Math.floor((Math.atan2(v,u)+Math.PI)*4/Math.PI)%8;
       const score=1.55*Number(protectedSide)+random()*.94-.039*Math.abs(d-23)+.19*dot-
-        .016*field.length[index]-.09*field.ascent[index];
+        (elevated?.062:.016)*field.length[index]-(elevated?.22:.09)*field.ascent[index];
       candidates.push({at,score,bin});
     }
     candidates.sort((a,b)=>b.score-a.score);
@@ -138,9 +143,38 @@ export function navigation(ground: Ground){
     const jump=(direct?goal.y:field.levels[next])-walker.y>delta;
     return {x:dx/len,z:dz/len,jump};
   }
+
+  const steer={x:0,z:0};
+  /** A visible target can still be across a drop. Test the next step before
+   * applying strafing and separation, then slide along the supported edge.
+   * The returned pair is scratch storage and is read immediately. */
+  function guard(walker:Position,x:number,z:number){
+    steer.x=x;steer.z=z;
+    const speed=Math.hypot(x,z);
+    if(ended||speed<.001)return steer;
+    const scale=Math.min(1,speed);
+    const reach=.34+.32*scale;
+    const u=x/speed,v=z/speed;
+    const safe=(dx:number,dz:number)=>{
+      const level=ground.footHeight(walker.x+dx*reach,walker.z+dz*reach,walker.y);
+      return level>=walker.y-.89&&level<=walker.y+.352;
+    };
+    if(safe(u,v))return steer;
+    const sign=(goal.z-walker.z)*u-(goal.x-walker.x)*v>=0?1:-1;
+    for(const angle of [sign,-sign,2*sign,-2*sign]){
+      const sine=Math.abs(angle)===1?.70710678*angle:angle*.5;
+      const cosine=Math.abs(angle)===1?.70710678:0;
+      const dx=u*cosine-v*sine,dz=v*cosine+u*sine;
+      if(!safe(dx,dz))continue;
+      steer.x=dx*scale*.79;steer.z=dz*scale*.79;
+      return steer;
+    }
+    steer.x=steer.z=0;
+    return steer;
+  }
   return {
     get ready(){return !!active&&!ended;},
-    update,heading,spawns,hidden,
+    update,heading,guard,spawns,hidden,
     dispose(){ended=true;fields.length=0;active=pending=undefined;},
   };
 }

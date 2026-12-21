@@ -4,6 +4,8 @@ import {swimmer} from './swim'
 import {WALK_SPEED,RUN_SPEED} from '../ground'
 import {MathUtils,Vector3,type Object3D} from 'three'
 import {mannerisms} from './mannerisms'
+import {drivingPose} from './pilot'
+import type {Interior} from '../vehicles/interior'
 import {upper,lower,hipWidth,hipHeight,ankle,type Chassis} from './chassis'
 import {dampness,H,TAU} from './kiln'
 import type {skull} from './heads'
@@ -49,7 +51,30 @@ export function movement(c:Chassis,mechanism:ReturnType<typeof skull>,cast:Cast,
  const path=strides(seat,baseWidth,countIn*.081)
  const shoePoint=new Vector3(),toePoint=new Vector3()
  const stride:{-readonly [K in keyof Gait]:Gait[K]}={phase,pace:0,run:0,weight:0,drive:0,rise:0,contact:0}
+ const sit=drivingPose(c,seat)
+ const bounds=cast.root.getObjectByName('Traje') as import('three').SkinnedMesh
+ const standing=bounds.boundingSphere!.clone()
+ let seated=false
+ function pilot(dt:number,steer:number,time:number,model?:Interior['model']){
+  if(!seated){
+   seated=true
+   path.reset()
+   pace=lean=side=facing=air=swim=lift=crouch=charge=pulse=restore=hello=grip=aim=0
+   landing=sprint=windUp=flight=bank=0
+   stride.pace=stride.run=stride.weight=stride.drive=stride.rise=stride.contact=0
+   stride.stroke=stride.travel=stride.plantX=stride.plantY=stride.plantZ=stride.plantYaw=stride.plantSide=undefined
+   bounds.boundingSphere!.center.set(0,-.47,-.25)
+   tint.value.set('#4ae4d7')
+   signal.value=.085
+  }
+  sit(dt,steer,time,model)
+  update(time,dt,0,0,0,0,0)
+ }
  function animate(dt:number,m:Motion){
+  if(seated){
+   seated=false
+   bounds.boundingSphere!.copy(standing)
+  }
   dt=clamp(dt,0,.16)
   dampness(cast.weather,dt,m.time,m.wet,m.swimming)
   const contact=path.tick(dt,m)
@@ -193,5 +218,5 @@ export function movement(c:Chassis,mechanism:ReturnType<typeof skull>,cast:Cast,
   // Alternate left and right touchdown even when the frame delta crosses a full-cycle boundary.
   return m.grounded&&m.speed>.56&&((lastPhase<Math.PI)!==(phase<Math.PI))
  }
- return {animate,gait:()=>stride}
+ return {animate,pilot,gait:()=>stride}
 }

@@ -118,6 +118,7 @@ export function director(ground:Ground,compact:boolean,sound:Fx,fx:Effects,score
    x+=ax*weight;z+=az*weight;
   }
   if(d<1.6){x-=dx/d*1.9;z-=dz/d*1.9}
+  if(o.grounded&&o.y>1.8&&o.seen)({x,z}=nav.guard(o,x,z));
   const look=o.seen?angle:atan2(-x,-z),turn=look-o.yaw;
   o.yaw+=atan2(sin(turn),cos(turn))*min(1,dt*10.2);
   const velocity=(o.kind===2?1.82:o.kind===1?4.28:2.83)*(1+min(.3,score.round*.018))*(1-o.hurt*.59)/max(1,hypot(x,z));

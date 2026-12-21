@@ -26,6 +26,23 @@ export function instrument(ground:Ground){
  }
  let context:AudioContext|undefined,bus:GainNode,grain:AudioBuffer;
  let active=false,muted=false;
+ let welcome:Promise<AudioBuffer|undefined>|undefined,cheering:AudioBufferSourceNode|undefined;
+ let generation=0;
+ function stopBalcony(){generation++;cheering?.stop();cheering=undefined}
+ function balcony(){
+  if(!context||muted||!active||paused)return;
+  stopBalcony();
+  const ticket=generation,c=context;
+  welcome??=fetch('/district/reflejo/plaza.mp3').then(r=>r.arrayBuffer()).then(a=>c.decodeAudioData(a)).catch(()=>{welcome=undefined;return undefined});
+  void welcome.then(buffer=>{
+   if(!buffer||!active||!context||ticket!==generation||paused||muted)return;
+   const source=c.createBufferSource(),gain=c.createGain();
+   gain.gain.value=.62;
+   source.buffer=buffer;source.connect(gain);gain.connect(bus);
+   cheering=source;source.start();
+   source.onended=()=>{source.disconnect();gain.disconnect();if(cheering===source)cheering=undefined};
+  });
+ }
  let last=0;
  let stepCount=0;
  const soles=new Map<string,AudioBuffer>();
@@ -95,7 +112,7 @@ export function instrument(ground:Ground){
   noise.start(now,Math.random()*.18,length);
  }
  return {
-  set,hit,
+  set,hit,balcony,stopBalcony,
   mix(value:Mix){values=value;levels()},
   pause(value:boolean){paused=value;orchestra?.duck(value)},
   update(at:Point,dir:Point,time:number,wet:number,dusk:number,ride:boolean,flight:number){
@@ -143,6 +160,6 @@ export function instrument(ground:Ground){
   },
   note(index:number,pan:number){const notes=[-12,-10,-8,-5,-3,0,2,4,7];hit('bell',pan,.93,2**(notes[index]/12))},
   hush(hidden:boolean){muted=hidden;levels()},
-  dispose(){orchestra?.dispose();orchestra=undefined;soles.clear();if(context)void context.close().catch(()=>{});context=undefined}
+  dispose(){stopBalcony();orchestra?.dispose();orchestra=undefined;soles.clear();if(context)void context.close().catch(()=>{});context=undefined}
  };
 }

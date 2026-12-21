@@ -6,7 +6,7 @@ import { liveRoom } from './live';
 import { directAvailable } from './local-links';
 import type { RequestData } from './wire';
 import type { PendingChanges } from './changes';
-export type { Avatar, Pose, Vehicle, VehiclePose, CraneId, CranePosition, Cranes, RoomClient, RoomHandlers, Player, Change, World, RoomStatus } from './types';
+export type { Avatar, Pose, Vehicle, VehiclePose, CraneId, CranePosition, Cranes, RoomClient, RoomHandlers, Player, Change, Strike, World, RoomStatus } from './types';
 export { registerLayout } from './layout';
 export { canResumeRoom } from './session';
 

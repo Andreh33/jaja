@@ -3,19 +3,19 @@ import type { Place } from './city';
 import type { Avatar, Player, Pose, RoomClient, World } from './network/types';
 
 export type View='cover'|'play'|'pause'|'map'|'help'|'fitting'|'social'|'postcard'|'print'|'boutique';
-export type Action='inspect'|'pulse'|'leap'|'repair'|'grab'|'lever'|'hello'|'focus'|'dash'|'flight';
+export type Action='power'|'unequip'|'gas'|'reverse'|'inspect'|'pulse'|'leap'|'repair'|'grab'|'lever'|'hello'|'focus'|'dash'|'flight';
 export type Frame={
- leader?:number;war?:import('./war/rules').BattleFrame;place:Place;pose:Pose;range:number;charge:number;relief?:string;ticket?:import('./fare').Ticket;
+ perk?:import('./powers/catalog').Perk;driving?:import('./vehicles/cruise').Dashboard;leader?:number;war?:import('./war/rules').BattleFrame;place:Place;pose:Pose;range:number;charge:number;relief?:string;ticket?:import('./fare').Ticket;
  people:Player[];signals?:import('./rendezvous').Signal[];bridge:number;station:string;crane?:CranePanel;inspecting?:boolean;carrying:boolean;lost:number;
 }
 export type Exhibit={id:string;active:boolean;detail:boolean;ready:boolean;error?:boolean};
-export type ExhibitCommand='toggle'|'detail'|'closer'|'wider'|'reset';
+export type ExhibitCommand='equip'|'toggle'|'detail'|'closer'|'wider'|'reset';
 export type Hooks={
  store(exhibit:Exhibit):void;
  paint(frame:Frame):void;
  notify(label:string):void;
  panel(view:View):void;
- switchLight():void;
+ wardrobe?(avatar:Avatar):void;switchLight():void;
  fail(reason:string):void;
  progress?(stage:number,fraction:number):void;
  loaded(places:Place[]):void;
@@ -33,11 +33,11 @@ export type Engine={
  dispose():void;
 }
 export const commands:Record<string,Action>={
- KeyT:'inspect',KeyG:'flight',KeyR:'repair',Space:'leap',KeyF:'grab',KeyE:'lever',KeyQ:'hello',KeyV:'focus',ShiftLeft:'dash',ShiftRight:'dash',KeyX:'pulse',
+ KeyZ:'power',KeyT:'inspect',KeyG:'flight',KeyR:'repair',Space:'leap',KeyF:'grab',KeyE:'lever',KeyQ:'hello',KeyV:'focus',ShiftLeft:'dash',ShiftRight:'dash',KeyX:'pulse',
 };
 export const menus:Record<string,View>={KeyM:'map',KeyH:'help',KeyP:'pause',KeyI:'social',KeyC:'postcard',KeyB:'fitting'};
 export const keys=[
  ['W A S D','Caminar'],['Ratón','Mirar · arrastra si el cursor está libre'],
- ['Clic · X','Pulso · mantén para cargar'],['Derecho · F','Coger o soltar una pieza'],['R','Reconstruir lo que miras'],['Espacio','Saltar'],['Mayús','Correr'],['E','Entrar en una tienda o accionar mecanismos'],['G','Desplegar o plegar el ala'],['En vuelo','Avanza mirando arriba o abajo · Espacio para subir'],['V','Primera persona o cámara exterior'],['T','Mirar el reloj'],['Q','Saludar'],['M','Mapa y viaje rápido'],['B','Cambiar de avatar'],['I','Sala e invitaciones'],['L','Día o noche'],['C','Hacer una foto'],['Esc · P','Pausa']
+ ['Clic · X','Pulso · mantén para cargar'],['Derecho · F','Coger o soltar una pieza'],['R','Reconstruir lo que miras'],['Espacio','Saltar'],['Mayús','Correr'],['E','Conducir, salir, entrar en tiendas o usar mecanismos'],['Al volante','W/S gas y reversa · A/D girar · Espacio freno · F luces · Q claxon · V cámara'],['G','Desplegar o plegar el ala'],['En vuelo','Avanza mirando arriba o abajo · Espacio para subir'],['Z','Usar el poder equipado en una tienda'],['V','Primera persona o cámara exterior'],['T','Mirar el reloj'],['Q','Saludar'],['M','Mapa y viaje rápido'],['B','Cambiar de avatar'],['I','Sala e invitaciones'],['L','Día o noche'],['C','Hacer una foto'],['Esc · P','Pausa']
 ] as const;
 export type { Avatar, Player, Pose, RoomClient, World, Place };

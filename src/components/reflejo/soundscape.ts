@@ -77,12 +77,12 @@ export function soundscape(c:AudioContext,master:AudioNode,ground:Ground){
   }
   return clip;
  }
- const waiting:Cue[]=['fracture','shatter','timber','alloy','burst','rifle','impact','clip','splash','strike','sniper','train','shotgun','rocket','horn','brake','vault','leaves','door'];
+ const waiting:Cue[]=['collapse','fracture','shatter','timber','alloy','burst','rifle','impact','clip','splash','strike','sniper','train','shotgun','rocket','horn','brake','vault','leaves','door'];
  function event(type:Cue,position?:Point,amount=1,pitch=1,delay=0,ambient=false){
   if(voices>=32||amount<.001)return;
   const now=c.currentTime;
   const distance=position?sourceDirection.subVectors(sourcePoint.set(position.x,position.y,position.z),observer).length():0;
-  const big=type==='strike'||type==='burst'||type==='sniper'||type==='train';
+  const big=type==='collapse'||type==='strike'||type==='burst'||type==='sniper'||type==='train';
   if(distance>(big?180:92))return;
   const far=distance>1;
   if(far)sourceDirection.multiplyScalar(1/distance);
@@ -92,7 +92,7 @@ export function soundscape(c:AudioContext,master:AudioNode,ground:Ground){
   const v=amount*(damp?.434:1)/(1+(distance/(big?26:14))**1.45);
   if(v<.008)return;
   const entry=c.createBufferSource(),h=c.createBiquadFilter(),g=c.createGain(),sp=c.createStereoPanner();
-  const variation=type==='train'||type==='strike'||type==='burst'?0:serial++%3;
+  const variation=type==='collapse'||type==='train'||type==='strike'||type==='burst'?0:serial++%3;
   entry.buffer=sample(type,variation);entry.playbackRate.value=Math.max(.15,pitch*(1+seed()*.049));
   h.type='lowpass';h.frequency.value=damp?926:Math.max(1210,13301/(1+distance*.029+rear*1.7));h.Q.value=.52;
   g.gain.value=v;sp.pan.value=range(.5+.473*pan)*2-1;

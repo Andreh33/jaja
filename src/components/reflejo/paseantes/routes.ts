@@ -4,6 +4,7 @@ import {bodyAt,clamp,type Ground} from '../ground';
 import type {Person} from './rig';
 import type {Car} from './traffic';
 import {angle,heading,populate,random,rejoin,type Walker} from './route-cast';
+import {festival} from './party';
 import {parking} from './route-parking';
 import {steer,unsafeCrossing} from './route-steer';
 
@@ -32,6 +33,7 @@ export function routes(ground: Ground,traffic:readonly Car[]=[]){
  const goal={yaw:0,pace:0,look:0};
  populate(ground,cast);
  const people=cast.map(w=>w.person);
+ const event=festival(ground,cast,step);
 
  function step(w:Walker,x:number,z:number,dt:number){
   const p=w.person.body;
@@ -160,22 +162,23 @@ export function routes(ground: Ground,traffic:readonly Car[]=[]){
  }
  function update(dt:number,time:number,camera:T.PerspectiveCamera){
   if(!(dt>0))return;
+  event.prepare(dt,time,camera);
   near.length=moving.length=0;
   for(const w of cast){
    const p=w.person.body;
    const d=(p.x-camera.position.x)**2+(p.z-camera.position.z)**2;
    // Include the neighbours just outside the active disc in collision queries.
-   if(d<108*108)near.push(w);
-   if(d<105*105&&!w.person.stunned)moving.push(w);
+   if(d<108*108||event.active(w.person.id))near.push(w);
+   if((d<105*105||event.active(w.person.id))&&!w.person.stunned)moving.push(w);
   }
   const slices=Math.ceil(dt/.066);
   for(let i=0;i<slices;i++){
-   for(const w of moving)advance(w,dt/slices,time,camera);
+   for(const w of moving)if(!event.follow(w,dt/slices,time,near))advance(w,dt/slices,time,camera);
   }
  }
  return {
-  people,update,startle,
-  reset(){populate(ground,cast)},
+  people,update,startle,party:event.party,
+  reset(){event.reset();populate(ground,cast)},
   resume(person:Person){rejoin(cast[person.id])}
  };
 }

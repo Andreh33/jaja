@@ -10,8 +10,10 @@ export type CraneId = 'oeste' | 'este';
 /** Send load on every update while the magnet holds a piece. Omit it on release. */
 export type CranePosition = { turn: number; hoist: number; load?: number; throw?: boolean; spin?: number };
 export type Cranes = Partial<Record<CraneId, CranePosition>>;
-export type World = { version: typeof import('./wire').ROOM_VERSION; revision: number; broken: string[]; bridge: number; bridgePosition?: number; cranes?: Cranes; damageUnchanged?: true };
+export type Strike = { key: number; x: number; y: number; z: number; power: number; kind: 'hand' | 'rocket' | 'repair' };
+export type World = { impacts?: Strike[]; version: typeof import('./wire').ROOM_VERSION; revision: number; broken: string[]; bridge: number; bridgePosition?: number; cranes?: Cranes; damageUnchanged?: true };
 export type Change =
+  | { kind: 'strike'; strike: Strike }
   | { kind: 'break' | 'repair'; ids: string[] }
   | { kind: 'bridge'; value: number }
   | ({ kind: 'crane'; id: CraneId } & CranePosition);

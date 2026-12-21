@@ -61,7 +61,7 @@ export function paseantes(scene:T.Scene,ground:Ground,compact:boolean,sound:Retu
   if(disposed)return;
   hidden=war;
   root.visible=!war;
-  if(war){road.sample(0);return}
+  if(war){paths.party('normal',listener);road.sample(0);return}
   // Keep the walk and the flight clock stopped when the workshop is paused.
   if(dt>0)clock+=dt;
   void time;
@@ -124,7 +124,7 @@ export function paseantes(scene:T.Scene,ground:Ground,compact:boolean,sound:Retu
   clothing.update(wet,night);
  }
  return {
-  update,
+  update,party:paths.party,
   impact(point:T.Vector3,radius:number,energy:number,direction?:T.Vector3){
    if(hidden||disposed||!(energy>0)||!(radius>0))return 0;
    const hit=interaction.impact(point,radius,energy,direction);

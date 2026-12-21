@@ -27,6 +27,7 @@ function phone(pose:Pose,call:number,read:number){
 
 export function gestures(pose:Pose,person:Person,time:number,phase:number,walk:number,run:number,look:number,talk:number){
  const id=person.id,style=id%8;
+ const ovation=(person.applause??0)*(1-.56*run);
  const clock=time+id*1.867;
  const beat=2*PI*phase;
  const breath=sin(clock*(1.46+.039*style));
@@ -38,7 +39,7 @@ export function gestures(pose:Pose,person:Person,time:number,phase:number,walk:n
  const nod=(.058*sin(clock*7.61)+.033*sin(clock*3.645))*talk;
  const device=style===3||style===7;
  const agenda=(time+Math.floor(id/8)*3.95+(style===3?3:12.61))%23.4;
- const free=device?(1-run)*(1-ease(talk*1.65)):0;
+ const free=device?(1-ovation)*(1-run)*(1-ease(talk*1.65)):0;
  const call=free*pulse(agenda,0,8.47,.66,.72);
  const read=free*pulse(agenda,9.45,16.98,.61,.64);
  const tilt=-.031*walk-.243*run+.012*breath-.036*speaking;
@@ -49,7 +50,7 @@ export function gestures(pose:Pose,person:Person,time:number,phase:number,walk:n
  pose.attach(1);
  pose.absolute(1,tilt,bearing+twist,-.031*sin(beat)*walk-.009*breath+.028*speaking);
  pose.attach(2);
- pose.absolute(2,-.019+.013*breath+.017*cos(beat*2)*walk+nod-.366*read,
+ pose.absolute(2,-.019+.013*breath+.017*cos(beat*2)*walk+nod-.366*read+(person.admire??0)*ovation,
   bearing+bound(glance,-.895,.895)*(1-read*.69)-.197*read-.031*swing,
   .044*speaking*sin(clock*3.79)-.097*call+.021*still*cos(clock*1.721));
  for(let arm=3;arm<=6;arm+=3){
@@ -80,4 +81,26 @@ export function gestures(pose:Pose,person:Person,time:number,phase:number,walk:n
   }
  }
  if(device)phone(pose,call,read);
+ if(ovation>.001){
+  // A pair of independently solved arms meets at one shared beat. The
+  // elbows stay outside the ribs and the wrists remain at chest height.
+  const beat=clock*(15.9+(id%7)*.879)+.31*sin(time*2.7);
+  const clap=.5-.5*cos(beat);
+  const lift=.5+.5*sin(clock*1.72);
+  const raised=ease((lift-.57)/.38);
+  const spacing=.026+.159*clap*clap;
+  const sway=.048*sin(clock*2.11);
+  const handY=.229+.078*lift+.329*raised+.022*clap;
+  for(let arm=3;arm<=6;arm+=3){
+   const side=arm===3?-1:1;
+   const hold=device&&side>0?.019:0;
+   target.set(sway+side*(spacing+hold),handY+side*.012,-.363+.116*raised+.04*clap);
+   target.multiplyScalar(pose.scale).applyQuaternion(pose.rotation[1]).add(pose.point[1]);
+   shoulder.copy(pose.point[arm+2]).lerp(target,ovation);
+   pole.set(.61*side,-1,-.114).applyQuaternion(pose.rotation[1]);
+   pose.reach(arm,shoulder,pole);
+   palm.setFromEuler(angles.set(2.61+.28*raised,side*.018,side*.016,'YXZ')).premultiply(pose.rotation[1]);
+   pose.rotation[arm+2].slerp(palm,ovation);
+  }
+ }
 }

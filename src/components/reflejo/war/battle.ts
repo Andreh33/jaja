@@ -98,7 +98,7 @@ export function battle({coop,scene,camera,mobile,ground,body,sound,tools}:Arena)
  }
  function blast(pos:T.Vector3,radius:number,power:number){
   const hits:SquadEvent['hits']=[];
-  tools.detonate(pos,radius,power);
+  tools.detonate(pos,radius,power,undefined,power===1);
   sound.emit(power>1?'strike':'burst',pos,.89,power>1?.84:1);
   for(const o of units){
    if(o.fall)continue;

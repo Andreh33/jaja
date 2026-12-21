@@ -3,7 +3,7 @@ import type { SquadInput } from '../../components/reflejo/network/wire';
 import { z } from 'zod';
 import { onlyLocal } from '../../components/reflejo/network/local-sdp';
 import { validPiece } from '../../components/reflejo/network/changes';
-import { HORIZONTAL_LIMIT, MAX_PARTS, MAX_PATCH, MAX_SEATS, MAX_TRACE, ROOM_VERSION, VERTICAL_LIMIT } from '../../components/reflejo/network/wire';
+import { HORIZONTAL_LIMIT, MAX_IMPACTS, MAX_PARTS, MAX_PATCH, MAX_SEATS, MAX_TRACE, ROOM_VERSION, VERTICAL_LIMIT } from '../../components/reflejo/network/wire';
 
 const token = z.string().regex(/^[0-9a-f]{24}$/);
 const hex64 = z.string().regex(/^[0-9a-f]{64}$/);
@@ -36,7 +36,13 @@ const drive = z.strictObject({
     speed: z.number().min(-22).max(72), steer: travel, lights: z.int().min(0).max(15),
   }),
 });
+const strike = z.strictObject({
+  key: counter.min(1).max(2147483646),
+  kind: z.enum(['hand', 'rocket', 'repair']),
+  x: position, y: altitude, z: position, power: z.number().min(0).max(1),
+});
 const changes = z.array(z.union([
+  z.strictObject({ kind: z.literal('strike'), strike }),
   z.strictObject({ kind: z.enum(['break', 'repair']), ids: z.array(piece).min(1).max(MAX_PATCH) }),
   z.strictObject({ kind: z.literal('bridge'), value: z.number().min(0).max(1) }),
   z.strictObject({
@@ -44,7 +50,12 @@ const changes = z.array(z.union([
     load: z.int().min(0).max(MAX_PARTS - 1).optional(),
     throw: z.boolean().optional(), spin: travel.optional(),
   }).refine(c => c.load === undefined || (c.throw === undefined && c.spin === undefined)),
-])).min(1).max(5).refine(list => list.reduce((n, c) => n + ('ids' in c ? c.ids.length : 0), 0) <= MAX_PATCH);
+])).min(1).max(5 + MAX_IMPACTS).refine(list => {
+  const strikes = list.filter(c => c.kind === 'strike');
+  return strikes.length <= MAX_IMPACTS && list.length - strikes.length <= 5 &&
+    new Set(strikes.map(c => c.strike.key)).size === strikes.length &&
+    list.reduce((n, c) => n + ('ids' in c ? c.ids.length : 0), 0) <= MAX_PATCH;
+});
 
 // A data-only session description. No trickle ICE, audio or video tracks.
 const signal = z.strictObject({

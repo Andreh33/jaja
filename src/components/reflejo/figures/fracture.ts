@@ -84,7 +84,7 @@ function rectangle(w:number,h:number){
 
 /** Clip the surface against the Voronoi bisectors in material space. Wood follows the grain;
  *  glass radiates from the projected point of contact. The same piece and hit give the same cut. */
-export function fracture(piece:Piece,contact:Vector3){
+export function fracture(piece:Piece,contact:Vector3,granular=false){
  const {part,id}=piece
  const {shape,surface}=part
  const at=new Vector3(),rotation=new Quaternion(),dimension=new Vector3()
@@ -110,7 +110,7 @@ export function fracture(piece:Piece,contact:Vector3){
  const timber=surface==='wood'
  const hard=surface==='steel'||surface==='gold'||surface==='rubber'
  const rounded=shape==='sphere'||((shape==='cylinder'||shape==='disc')&&short===1)||shape==='dome'
- const n=clamp(Math.round(Math.sqrt(width*height)*(fine?6.6:leafy?5.5:hard?1.38:4.7)),fine?5:leafy?4:hard?1:2,fine?17:leafy?9:hard?4:13)
+ const n=granular&&!leafy?clamp(Math.ceil(Math.sqrt(width*height)*(hard?5:13)),5,hard?13:27):clamp(Math.round(Math.sqrt(width*height)*(fine?6.6:leafy?5.5:hard?1.38:4.7)),fine?5:leafy?4:hard?1:2,fine?17:leafy?9:hard?4:13)
  // The silhouette bounds the fracture. Domes retain only their upper half, cones taper at the crown.
  const arch=shape==='dome'&&short!==1
  const cone=shape==='cone'&&short!==1

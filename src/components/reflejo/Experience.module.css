@@ -814,3 +814,47 @@
 @container glass (orientation:portrait){
  .game .hero .menu button:nth-child(3){grid-column:1/-1}
 }
+
+
+.driver{position:absolute;bottom:max(28px,var(--safe-b));left:50%;transform:translateX(-50%);pointer-events:none;display:grid;justify-items:center;gap:0;white-space:nowrap;font-variant-numeric:tabular-nums}
+.driver>div{background:linear-gradient(110deg,#09191eec,#122d33e8);padding:9px 16px;box-shadow:0 6px 21px #041e2236;border:1px solid #bdfff235;border-radius:10px 10px 2px 2px;display:flex;align-items:center;gap:10px}
+.driver b{min-width:2ch;text-align:right;font:750 31px/1 system-ui}
+.driver small{font-size:11px;color:#caede9;letter-spacing:.04em}
+.driver strong{color:var(--sun);border:1px solid #e8c87980;border-radius:5px;text-align:center;min-width:24px;padding:2px 3px}
+.driver span{font-size:11px}
+.driver>span{margin-top:7px;background:#081718cb;border-radius:5px;padding:4px 10px;color:#e6eeef}
+.driver svg{width:20px;opacity:.63}
+.driver svg[data-lit=true]{opacity:1;color:#92ffce}
+.driver>i{background:#102524c9;width:100%;height:4px;max-width:275px;overflow:hidden;border-radius:1px}
+.driver>i i{display:block;width:100%;height:100%;transform-origin:0 0;background:#78f3cd;transition:transform .11s linear}
+.driver[data-brake=true]>i i{background:#ff7259}
+.game .ordnance button[aria-pressed=true]{color:var(--aqua)}
+.game[data-touch=true] .driver{bottom:max(11px,var(--safe-b))}
+.game[data-touch=true] .driver>div{padding:7px 10px;gap:6px}
+.game[data-touch=true] .driver b{font-size:22px}
+@container glass (max-width:674px){.driver small,.driver>span{display:none}.driver>i{max-width:128px}}
+
+
+.game .boutique .equip,.game .power{position:absolute;display:flex;align-items:center;justify-content:center;gap:10px;background:linear-gradient(112deg,#fbdca0,#ffbf54);border:1px solid #fff4bf;color:#172125;box-shadow:0 7px 25px #0f201e45;min-height:48px;line-height:1.15;z-index:2}
+.game .boutique .equip{left:var(--pad);top:max(110px,calc(var(--safe-t) + 85px));border-radius:11px;padding:11px 16px;text-align:left;font-size:15px}
+.game .boutique .equip small{display:block;color:#574424;font-size:10px;letter-spacing:.065em;margin-bottom:3px}
+.game .power{bottom:max(28px,var(--safe-b));left:50%;translate:-50% 0;padding:10px 19px;font-size:14px;border-radius:26px}
+.game .power kbd{display:inline-grid;place-items:center;min-width:21px;padding-inline:4px;margin-right:8px;color:#09303a;border:1px solid #49381059;background:#fff2}
+.game .power:disabled{background:#12272ad6;color:#ffdd9c;border-color:#ffdd9c99}
+.game .power:disabled kbd{color:#ffdd9c}
+.game .boutique .equip:hover,.game .power:not(:disabled):hover{background:#fff3ce}
+.game .power svg,.game .boutique .equip svg{width:18px;height:18px;flex-shrink:0}
+.game .boutique[data-album=true] .equip{visibility:hidden}
+.game[data-touch=true] .power{bottom:max(12px,var(--safe-b));min-height:45px;padding:8px 14px;font-size:13px}
+@container glass (max-height:540px){
+ .game .boutique .equip{left:max(12px,var(--safe-l));top:max(67px,calc(55px + var(--safe-t)));padding:6px 12px;gap:6px;font-size:12px;min-height:42px}
+ .game .boutique .equip small{font-size:9px}
+}
+@container glass (max-height:345px){
+ .game .boutique .equip small{display:none}
+ .game .boutique .equip{top:57px;min-height:38px}
+}
+@container glass (max-width:680px){
+ .game .doorLabel{display:none}
+ .game[data-touch=true] .power{max-width:calc(100cqw - 316px);font-size:12px}
+}

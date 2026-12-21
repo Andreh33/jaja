@@ -300,7 +300,12 @@ function lettering(items:Piece[],sunset:{value:number},art:T.ImageLoader){
  const moving=new T.Matrix4(),offsetZ=new T.Matrix4();
  return {batch,update(o:Piece,hidden:T.Matrix4,pose?:T.Matrix4){
   const i=index.get(o.id);if(i===undefined)return;
-  const transform=pose?moving.multiplyMatrices(pose,offsetZ.makeTranslation(0,0,.5+(o.part.decal?.0015:.009)/o.part.d)):o.dead?hidden:transforms[i];
+  const vehicle=o.part.carrier!==undefined||o.part.automobile!==undefined;
+  // When the workshop restores a moving plate it sends just the Piece.
+  // Its current socket, not the showroom's original decal, is the target.
+  const source=pose??(vehicle&&!o.dead?o.matrix:undefined);
+  const transform=source?moving.multiplyMatrices(source,offsetZ.makeTranslation(0,0,.5+(o.part.decal?.0015:.009)/o.part.d)):o.dead?hidden:transforms[i];
+  if(vehicle)batch.boundingSphere=null;
   batch.setMatrixAt(i,transform);batch.instanceMatrix.needsUpdate=true;
  },dispose(){disposed=true;batch.removeFromParent();sheet.dispose();base.dispose();mat.dispose();batch.dispose()}};
 }
@@ -440,7 +445,7 @@ export function structures(scene:T.Scene,ground:Ground,textureLimit=8192,manager
   }
  }
  if(o.part.showroom)displays.update(o,matrix);
- if(o.part.text)for(const board of boards)board.update(o,blank);
+ if(o.part.text)for(const board of boards)board.update(o,blank,matrix);
  },
  dispose(){
  fleet.dispose();probe.dispose();displays.dispose();grove.dispose();for(const board of boards)board.dispose();

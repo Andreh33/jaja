@@ -1,5 +1,5 @@
 import {useRef,type PointerEvent as ReactPointerEvent,type RefObject} from 'react';
-import {Crosshair,Scan,RefreshCw,Repeat2,Bomb,Rocket,Magnet,X, ArrowUp,Hand,Radio,Send,ScanEye,Undo2,HandMetal, Watch } from 'lucide-react';
+import {CirclePause,ChevronUp,ChevronDown,Lightbulb,Volume2,Crosshair,Scan,RefreshCw,Repeat2,Bomb,Rocket,Magnet,X, ArrowUp,Hand,Radio,Send,ScanEye,Undo2,HandMetal, Watch } from 'lucide-react';
 import type {CranePanel} from './gantries';
 import type { Action,Engine } from './controls';
 import {readStick} from './locomotion';
@@ -8,7 +8,7 @@ import css from './Experience.module.css';
 
 type Finger={id:number;x:number;y:number};
 const finger=(e:ReactPointerEvent<HTMLElement>):Finger=>({id:e.pointerId,...pointerSpace(e.currentTarget,e.clientX,e.clientY)});
-export default function Touch({api,holding,tip,flight,crane,war}:{war?:import('./war/rules').BattleFrame;crane?:CranePanel;flight:boolean;api:RefObject<Engine|null>;holding:boolean;tip:boolean}){
+export default function Touch({api,holding,tip,flight,crane,war,driving}:{driving?:import('./vehicles/cruise').Dashboard;war?:import('./war/rules').BattleFrame;crane?:CranePanel;flight:boolean;api:RefObject<Engine|null>;holding:boolean;tip:boolean}){
  const move=useRef<Finger|null>(null);
  const fire=useRef<Finger|null>(null);
  const sight=useRef<(Finger&{at:number;was:boolean})|null>(null);
@@ -48,8 +48,14 @@ export default function Touch({api,holding,tip,flight,crane,war}:{war?:import('.
  const tap=(name:Action)=>(e:ReactPointerEvent)=>{
   e.preventDefault();api.current?.action(name);
  };
+ const pedal=(name:Action)=>{
+  const up=()=>api.current?.action(name,false);
+  return {onPointerDown:(e:ReactPointerEvent<HTMLButtonElement>)=>{
+   e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId);api.current?.action(name);
+  },onPointerCancel:up,onLostPointerCapture:up,onPointerUp:up};
+ };
  return <div className={css.pad}>
- {tip&&!war&&!crane&&<span className={css.teach}>Arrastra para mirar · Mantén para cargar</span>}
+ {tip&&!driving&&!war&&!crane&&<span className={css.teach}>Arrastra para mirar · Mantén para cargar</span>}
  <button type="button" aria-label="Joystick" className={css.stick}
  onPointerDown={e=>{
   if(move.current)return;
@@ -65,7 +71,11 @@ export default function Touch({api,holding,tip,flight,crane,war}:{war?:import('.
  }} onPointerMove={axis} onLostPointerCapture={end} onPointerCancel={end} onPointerUp={end}>
  <span aria-hidden className={css.compass}><span ref={grip}/></span></button>
  <div className={css.actions}>
- {crane?<>
+ {driving?<><button aria-label="Acelerar" className={css.break} {...pedal('gas')}><ChevronUp/><span>Gas</span></button>
+  <button aria-label="Marcha atrás" className={css.repair} {...pedal('reverse')}><ChevronDown/><span>Atrás</span></button>
+  <button aria-label="Frenar" className={css.grip} {...pedal('leap')}><CirclePause/><span>Freno</span></button>
+  <button aria-label="Claxon" className={css.jump} onPointerDown={tap('hello')}><Volume2/><span>Claxon</span></button>
+ </>:crane?<>
   <button className={css.break} onClick={()=>api.current?.action('grab')}><Magnet/><span>{crane.hold?'Soltar':'Imán'}</span></button>
   <button className={css.grip} onClick={()=>api.current?.action('pulse',false)} disabled={!crane.hold}><Send/><span>Lanzar</span></button>
   <button className={css.jump} onClick={()=>api.current?.action('lever')}><X/><span>Salir</span></button>
@@ -93,7 +103,10 @@ export default function Touch({api,holding,tip,flight,crane,war}:{war?:import('.
   }} onPointerUp={sightEnd} onPointerCancel={sightEnd} onLostPointerCapture={sightEnd} onClick={e=>{if(e.detail===0)combat('toggleScope')()}}><Scan/><span>Mira</span></button>:<button className={css.grip} aria-label={holding?'Soltar':'Coger'} aria-pressed={holding} onClick={()=>api.current?.action('grab')}><Hand/><span>{holding?'Soltar':'Coger'}</span></button>}
  </>}
  </div>
- {war?<div className={css.ordnance}>
+ {driving?<div className={css.ordnance}>
+  <button aria-label="Luces" aria-pressed={driving.lights} onClick={()=>api.current?.action('grab')}><Lightbulb/></button>
+  <button aria-label="Cambiar cámara" aria-pressed={driving.exterior} onClick={()=>api.current?.action('focus')}><ScanEye/></button>
+ </div>:war?<div className={css.ordnance}>
   <button aria-label="Cambiar arma" onClick={combat('next')}><Repeat2/></button>
   <button disabled={!war.stock||war.grenadeTime>0} aria-label="Lanzar granada" onClick={combat('grenade')}><Bomb/><span>{war.stock}</span></button>
   <button disabled={!war.missiles} aria-label="Lanzar misil" onClick={combat('missile')}><Rocket/><span>{war.missiles}</span></button>

@@ -532,3 +532,47 @@ test('Reflejo · reject duplicate units, impossible coordinates, forged seats an
   const room = await sync(id, 1, 1, { squad: { previous: 0, state: army() } });
   assert.equal(room.squad?.state?.match, 420);
 });
+
+test('Reflejo · last 16 impacts survive loss, reload, late joins, crane control and concurrent players', async t => {
+  const { connect, sync } = fixture(t);
+  const { id } = await connect(1,'create');
+  await connect(2);
+  const changes = new Changes();
+  const strike = (key: number) => ({
+    key, x: key + .25, y: 0, z: 8, power: .7, kind: key % 3 === 0 ? 'repair' as const : 'hand' as const,
+  });
+  const put = (key: number) => changes.push({ kind: 'strike', strike: strike(key) });
+  for (let i=1;i<=19;i++) put(i);
+  put(19);
+  changes.push({ kind: 'crane', id: 'este', turn: .18, hoist: .7 });
+  changes.push({ kind: 'break', ids: ['31'] });
+  const command = changes.command(0);
+  assert.equal(command?.changes.length,18);
+  const first = await sync(id,1,1,{ command, squad: { previous: 0, state: army() } });
+  assert.equal(first.squad?.state?.match,420);
+  assert.deepEqual(first.snapshot?.cranes,{ este: { turn:.18,hoist:.7 } });
+  assert.deepEqual(first.snapshot?.impacts,Array.from({ length: 16 },(_,i)=>strike(i+4)));
+  const retry = await sync(id,1,2,{ command });
+  assert.deepEqual(retry.snapshot,first.snapshot);
+  put(20);
+  const restored = new Changes();
+  restored.restore(changes.save(),1);
+  assert.deepEqual(restored.overlay(readWorld(first)!).impacts,Array.from({length:16},(_,i)=>strike(i+5)));
+  await sync(id,1,3,{ command: restored.command(1) });
+  const rocket = { kind: 'strike', strike: { ...strike(21), kind: 'rocket' } };
+  const last = await sync(id,2,1,{ command: { seq: 1, changes: [rocket] } });
+  assert.equal(last.revision,3);
+  assert.deepEqual(last.snapshot?.impacts?.slice(-2),[strike(20),rocket.strike]);
+  assert.deepEqual(last.snapshot?.impacts?.[0],strike(6));
+  const joining = await connect(3);
+  assert.deepEqual(readWorld(joining)?.impacts,last.snapshot?.impacts);
+  assert.equal(joining.squad?.state?.match,420);
+  assert.deepEqual(joining.snapshot?.cranes,first.snapshot?.cranes);
+  assert.deepEqual(readWorld(joining)?.broken,['31']);
+  assert.equal((await sync(id,3,1,{ revision:3 })).snapshot,undefined);
+  for (const bad of [{ key:0 },{ power:1.1 },{ kind:'arm' },{ x:601 }]) {
+    const invalid = { ...rocket, strike: { ...rocket.strike, ...bad } };
+    await fails(sync(id,3,2,{command:{seq:1,changes:[invalid]}}),400);
+  }
+  await fails(sync(id,3,3,{command:{seq:1,changes:[rocket,rocket]}}),400);
+});

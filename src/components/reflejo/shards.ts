@@ -34,7 +34,7 @@ function layer(scene:T.Scene,capacity:number,glass:boolean,tiles?:ReturnType<typ
  const particles=Array.from({length:capacity},particle)
  const active=Array<boolean>(capacity).fill(false)
  let cursor=0
- function emit(piece:Piece,contact:T.Vector3,energy:number,shape:Fracture,at:T.Vector3,rotation:T.Quaternion,frame:T.Quaternion,home:T.Vector3,rest:T.Quaternion){
+ function emit(piece:Piece,contact:T.Vector3,energy:number,shape:Fracture,at:T.Vector3,rotation:T.Quaternion,frame:T.Quaternion,home:T.Vector3,rest:T.Quaternion,granular:boolean){
    const slot=cursor++%capacity
    const p=particles[slot]
    const {surface,color}=piece.part
@@ -42,7 +42,7 @@ function layer(scene:T.Scene,capacity:number,glass:boolean,tiles?:ReturnType<typ
    p.seed=Math.abs(sin((piece.id+21)*31.73+shape.center.x*17.73+shape.center.y*2.7))
    const theta=p.seed*TAU
    const volume=shape.area*shape.depth
-   p.size=min(1,(glass?.79:.87)/max(.001,shape.radius))
+   p.size=min(1,(granular?.155+p.seed*.178:glass?.79:.87)/max(.001,shape.radius))
    p.radius=shape.radius*p.size
    p.half=shape.depth*p.size*.5
    p.recipe=recipe
@@ -229,15 +229,15 @@ export function shards(scene:T.Scene,ground:Ground,plop:(p:T.Vector3)=>void,tile
   splinters.update(dt,time)
  }
  return {
-  launch(piece:Piece,point:T.Vector3,energy:number){
+  launch(piece:Piece,point:T.Vector3,energy:number,granular=false){
     const {surface}=piece.part
-    const {cells,rotation,at,frame}=fracture(piece,point)
+    const {cells,rotation,at,frame}=fracture(piece,point,granular)
     const home=sweep,rest=spin
     const original=ground.pieces[piece.id]??piece
     original.matrix.decompose(home,rest,scale)
     rest.multiply(frame)
     const l=surface==='glass'||surface==='light'?panes:stone
-    for(const cell of cells)l.emit(piece,point,energy,cell,at,rotation,frame,home,rest)
+    for(const cell of cells)l.emit(piece,point,energy,cell,at,rotation,frame,home,rest,granular)
     splinters.spray(piece,cells,at,rotation,point,energy,clock)
     if(recipes[surface].dust>=.17){
       // Dust begins at the actual fracture face, even when the tool hit

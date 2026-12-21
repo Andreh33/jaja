@@ -1,5 +1,5 @@
 import type { SquadEvent, SquadPacket, SquadState } from '../war/protocol';
-import type { Avatar, Change, Cranes, Player, Pose, Vehicle, VehiclePose } from './types';
+import type { Avatar, Change, Cranes, Strike, Player, Pose, Vehicle, VehiclePose } from './types';
 
 export const ROOM_VERSION = 'reflejo3' as const;
 export const DRIVE_GRACE_MS = 7000;
@@ -10,6 +10,7 @@ export const MAX_PARTS = 32768;
 export const HORIZONTAL_LIMIT = 600;
 export const VERTICAL_LIMIT = 180;
 export const MAX_PATCH = 256;
+export const MAX_IMPACTS = 16;
 export const MAX_SEATS = 5;
 
 /** Player-local milliseconds. These timestamps never depend on synchronised device clocks. */
@@ -61,5 +62,5 @@ export type RoomReply = {
   peers: Peer[];
   vehicles?: FleetState[];
   squad?: SquadPacket;
-  snapshot?: { damage: number[]; bridge: number; bridgePosition?: number; cranes?: Cranes; author?: string };
+  snapshot?: { impacts?: Strike[]; damage: number[]; bridge: number; bridgePosition?: number; cranes?: Cranes; author?: string };
 };

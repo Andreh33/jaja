@@ -1,7 +1,7 @@
 import type { Client, InStatement, Row } from '@libsql/client';
 import { createHash, createHmac, randomBytes } from 'node:crypto';
 import type { Avatar, Pose } from '../../components/reflejo/network/types';
-import { BRIDGE_PER_MS, ROOM_GRACE_MS, ROOM_VERSION, type Peer, type RoomReply, type Signal, type Sync, type Trace } from '../../components/reflejo/network/wire';
+import { BRIDGE_PER_MS, MAX_IMPACTS, ROOM_GRACE_MS, ROOM_VERSION, type Peer, type RoomReply, type Signal, type Sync, type Trace } from '../../components/reflejo/network/wire';
 import { vehicleCommand, releaseVehicle, fleetState } from './vehicles';
 import { setSquad, squadPacket, presence } from './squad';
 import { ensureTables } from './schema';
@@ -149,6 +149,23 @@ function update(input: Sync, user: Participant, pause = false): InStatement[] {
       AND seen>? AND seq=? AND frame<?)`;
     const args = [id, user.version, now, id, credential, connection, now - ROOM_GRACE_MS,
       input.command.seq - 1, input.frame];
+    const impacts = input.command.changes.flatMap(c => c.kind === 'strike' ? [c.strike] : []);
+    if (impacts.length) {
+      // Append under the same seat+frame+sequence guard as the bitmap.
+      // Keep input order and evict oldest first, even if two shooters race.
+      tasks.push({
+        sql: `UPDATE reflejo_motion SET cranes=json_set(cranes,'$.impacts',(
+            SELECT json_group_array(json(value)) FROM (
+              SELECT value FROM (
+                SELECT key AS n,value FROM json_each(cranes,'$.impacts')
+                UNION ALL SELECT key+${MAX_IMPACTS} AS n,value FROM json_each(?)
+                ORDER BY n DESC LIMIT ${MAX_IMPACTS}
+              ) ORDER BY n ASC
+            )
+          )) WHERE room=? AND EXISTS(SELECT 1 FROM reflejo_rooms WHERE ${authorized})`,
+        args: [JSON.stringify(impacts), id, ...args],
+      });
+    }
     if (patch.cranes || patch.repaired.length) {
       const match = patch.cranes ? '' : `AND (
         json_extract(cranes,'$.oeste.load') IN (${patch.repaired.join(',')}) OR
@@ -213,7 +230,8 @@ function snapshot(user: Participant, knownRevision: number): InStatement[] {
   return [
     {
       sql: `SELECT revision, version, expires, bridge, author, bridge_from, bridge_started, vehicles,
-        json_extract(cranes,'$.squad') AS squad, json_remove(cranes,'$.squad') AS cranes,
+        json_extract(cranes,'$.squad') AS squad, json_remove(cranes,'$.squad','$.impacts') AS cranes,
+        json_extract(cranes,'$.impacts') AS impacts,
         CASE WHEN revision != ? THEN damage END AS damage,
         EXISTS(SELECT 1 FROM reflejo_seats WHERE room=? AND seen>?) AS occupied
         FROM reflejo_rooms LEFT JOIN reflejo_motion ON reflejo_motion.room=reflejo_rooms.id WHERE id=? AND expires>?`,
@@ -271,6 +289,7 @@ function reply(input: Input, user: Participant, room: Row | undefined, seats: Ro
     squad: squadPacket(room, seats, user.now),
     ...(room.damage ? { snapshot: {
       damage: JSON.parse(String(room.damage)), bridge, ...(bridgePosition !== undefined ? { bridgePosition } : {}),
+      ...(room.impacts ? { impacts: JSON.parse(String(room.impacts)) } : {}),
       ...(room.cranes && room.cranes !== '{}' ? { cranes: JSON.parse(String(room.cranes), (key, value) => key === 'owner' ? undefined : value) } : {}),
       ...(room.author ? { author: String(room.author) } : {}),
     } } : {}),

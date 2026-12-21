@@ -2,7 +2,7 @@ import type {Surface} from './city';
 
 export const rate=24000;
 const tau=Math.PI*2;
-export type Cue='fracture'|'timber'|'shatter'|'alloy'|'leaves'|'impact'|'burst'|'rifle'|'shotgun'|'sniper'|'clip'|'rocket'|'strike'|'train'|'horn'|'brake'|'splash'|'vault'|'door';
+export type Cue='collapse'|'fracture'|'timber'|'shatter'|'alloy'|'leaves'|'impact'|'burst'|'rifle'|'shotgun'|'sniper'|'clip'|'rocket'|'strike'|'train'|'horn'|'brake'|'splash'|'vault'|'door';
 export function fracture(material:Surface):Cue{
  switch(material){
   case 'tile':case 'light':case 'glass':return 'shatter';
@@ -18,7 +18,7 @@ export function tape(seed:number){
  return ()=>{state=(Math.imul(state,1664525)+1013904223)>>>0;return state/2147483648-1};
 }
 const duration:Record<Cue,number>={
- fracture:.78,timber:.51,shatter:1.04,alloy:1.03,leaves:.42,impact:.28,
+ collapse:3.58,fracture:.78,timber:.51,shatter:1.04,alloy:1.03,leaves:.42,impact:.28,
  burst:1.63,rifle:.495,shotgun:.724,sniper:.994,clip:.247,rocket:1.07,
  strike:2.16,train:3.34,horn:.46,brake:.612,splash:.55,vault:.38,door:.69
 };
@@ -113,6 +113,27 @@ export function foley(kind:Cue,variation=0){
     grit(at,128+rng()*86,5309,level*1.63,.011);
     ring(at,420+rng()*306,level,.014);
    }break;
+  case 'collapse':{
+   // Short failures lead into several overlapping low impacts. Late debris
+   // gets progressively smaller, brighter and more widely spaced.
+   grit(0,39,231,3.8,.66,.097);
+   grit(.03,161,1820,.7,.39,.11);
+   for(let i=0;i<11;i++){
+    const at=.027+i*.088+.023*rng();
+    const a=1/(1+at*.88);
+    drop(at,113+rng()*37,32+8*rng(),.66*a,.15);
+    grit(at,24,414+201*rng(),2.13*a,.19);
+    ring(at,66+25*rng(),.34*a,.239);
+   }
+   for(let i=0;i<106;i++){
+    const t=.044+2.96*((rng()+1)*.5)**1.92;
+    const gain=.54/(1+t*1.25);
+    grit(t,158,3041+1774*rng(),gain,.028);
+    ring(t,548+397*rng(),gain*.49,.021);
+    if(i%7===0)ring(t,1323+348*rng(),gain*.16,.131);
+   }
+   break;
+  }
   case 'burst':case 'strike':{
    const large=kind==='strike';
    crack(.925);grit(.006,35,284,3.8,.29);grit(.031,196,3500,1.14,.135);

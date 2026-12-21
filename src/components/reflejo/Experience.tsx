@@ -1,6 +1,7 @@
 'use client';
 import {BattleHud} from './war/BattleHud';
-import {Crosshair} from 'lucide-react';
+import {powers} from './powers/catalog';
+import {CarFront,Crosshair,Zap} from 'lucide-react';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {defaultMix,keepMix,readMix,type Mix} from './mix';
 import {useLandscape} from './landscape';
@@ -144,7 +145,7 @@ export default function Experience(){
     if(dead)return;
     api.current=open(surface,avatar,project,{
      paint(f){if(mode.current==='play'||mode.current==='map'||mode.current==='pause'||mode.current==='social'||mode.current==='boutique'||mode.current==='cover'&&f.place.project)setFrame(f)},store,
-     panel,notify,switchLight:changeLight,fail:setError,
+     panel,notify,wardrobe(next){setPlayer(next);try{localStorage.setItem(keeper,JSON.stringify(next))}catch{}},switchLight:changeLight,fail:setError,
      progress(stage,fraction){if(!dead)setProgress({stage,fraction})},
      loaded(places){if(dead)return;setResume(canResumeRoom());setPlaces(places);setReady(true);if(new URL(location.href).searchParams.get('visita')==='1')setDestination(places.find(p=>p.project===project)??null)}
     });
@@ -270,6 +271,8 @@ export default function Experience(){
  const exit=<a onClick={landscape.release} className={css.exit} href={link}><ArrowLeft size={17}/> Distrito Latech</a>;
  const go=()=>panel('play');
  const war=frame?.war;
+ const perk=frame?.perk;
+ const ability=perk?.id?powers[perk.id]:undefined;
  const host=!inRoom||members.some(p=>p.id===connected.playerId&&p.seat===connected.squad().host);
  const startWar=()=>void combat(true);
  const stopWar=()=>void combat(false);
@@ -317,7 +320,7 @@ export default function Experience(){
    <button className={css.location} aria-label="Abrir mapa" onClick={()=>panel('map')}>
     {!war&&frame?.place.project?<Logo id={frame.place.project}/>:<Paper/>}<span><small>{frame?.place.zone??'Distrito'}</small><strong>{frame?.place.name??'Reflejo'}</strong></span>
    </button>
-   {frame?.station&&<button className={css.contextButton} title={frame.station} aria-label={frame.station} onClick={()=>api.current?.action('lever')}>{frame.station.includes('billete')||frame.station.includes('Regresar')?<TicketIcon/>:frame.station==='Entrar'?<DoorOpen/>:frame.crane?<Unplug/>:frame.station==='Operar grúa'?<Magnet/>:<Hand/>}</button>}
+   {frame?.station&&<button className={css.contextButton} title={frame.station} aria-label={frame.station} onClick={()=>api.current?.action('lever')}>{frame.station==='Conducir'?<><CarFront/>Conducir</>:frame.station==='Salir del coche'?<><DoorOpen/>Salir</>:frame.station.includes('billete')||frame.station.includes('Regresar')?<TicketIcon/>:frame.station==='Entrar'?<><DoorOpen/><span className={css.doorLabel}>Entrar</span></>:frame.crane?<Unplug/>:frame.station==='Operar grúa'?<Magnet/>:<Hand/>}</button>}
    </div>
    <div className={css.tools}>
     {inRoom&&<button aria-label="Ver sala" onClick={()=>panel('social')}><UsersRound/>{members.filter(p=>p.online).length}</button>}
@@ -339,15 +342,23 @@ export default function Experience(){
     <span>{frame.crane.height.toFixed(1).replace('.',',')} m</span>
    </div>
   </div>}
-  <div aria-hidden hidden={!!war||frame?.inspecting||!!frame?.crane} className={css.reticle} data-hold={frame?.carrying}><svg viewBox="0 0 40 40"><circle r="16" cx="20" cy="20" pathLength={100} strokeDasharray={Math.max(0,frame?.charge??0)*100+' 100'} /></svg></div>
-  {touch&&!rotate&&!war?.dead&&<Touch war={war} key={landscape.forced?'side':'native'} api={api} crane={frame?.crane} holding={frame?.carrying??false} flight={!!((frame?.pose.action??0)&128)} tip={hint&&!event}/>}
+  {perk&&ability&&<button className={css.power} onClick={()=>api.current?.action('power')} disabled={perk.time>0} title={ability.hint}>
+   <Zap fill="currentColor"/><span>{!touch&&<kbd>Z</kbd>}{ability.action}{perk.time>0?' · '+perk.time.toFixed(1)+' s':!ability.delay?' · Quitar':''}</span></button>}
+  {frame?.driving&&<div className={css.driver} data-brake={frame.driving.brake}>
+    <div><small>{frame.driving.name}</small><strong>{frame.driving.gear}</strong><b>{frame.driving.speed}</b><span>km/h</span>
+    <CarFront data-lit={frame.driving.lights}/></div>
+    <i><i style={{transform:'scaleX('+frame.driving.rpm/7000+')'}}/></i>
+    {!touch&&<span>W S · Gas y reversa　A D · Giro　Espacio · Freno　V · Cámara　F · Luces　Q · Claxon　E · Salir</span>}
+  </div>}
+  <div aria-hidden hidden={!!frame?.driving||!!war||frame?.inspecting||!!frame?.crane} className={css.reticle} data-hold={frame?.carrying}><svg viewBox="0 0 40 40"><circle r="16" cx="20" cy="20" pathLength={100} strokeDasharray={Math.max(0,frame?.charge??0)*100+' 100'} /></svg></div>
+  {touch&&!rotate&&!war?.dead&&<Touch driving={frame?.driving} war={war} key={landscape.forced?'side':'native'} api={api} crane={frame?.crane} holding={frame?.carrying??false} flight={!!((frame?.pose.action??0)&128)} tip={hint&&!event}/>}
   {frame?.crane&&!touch&&!event&&<div className={css.guide}>
    <span><kbd>A D</kbd> Girar</span><span><kbd>W S</kbd> Cable</span>
    <span><kbd>F</kbd> {frame.crane.hold?'Soltar':'Imán'}</span>
    {frame.crane.hold&&<span><kbd>Clic</kbd> Lanzar</span>}
    <span><kbd>Espacio</kbd> Salir</span>
   </div>}
-  {hint&&!war&&!frame?.crane&&!touch&&<div className={css.guide}><span><kbd>WASD</kbd> Moverte</span><span><kbd>Clic</kbd> Pulso</span><span><kbd>R</kbd> Reparar</span><span><kbd>M</kbd> Mapa</span><span><kbd>G</kbd> Volar</span><span><kbd>Esc</kbd> Menú</span></div>}
+  {hint&&!perk&&!war&&!frame?.driving&&!frame?.crane&&!touch&&<div className={css.guide}><span><kbd>WASD</kbd> Moverte</span><span><kbd>Clic</kbd> Pulso</span><span><kbd>R</kbd> Reparar</span><span><kbd>M</kbd> Mapa</span><span><kbd>G</kbd> Volar</span><span><kbd>Esc</kbd> Menú</span></div>}
  </>}
  {view==='pause'&&<section className={css.sheet}>
   <div className={css.pane}>
@@ -359,6 +370,7 @@ export default function Experience(){
     {host&&<button disabled={busy} className={css.light} onClick={()=>void combat(!war)}><Crosshair/>{busy?'Preparando…':war?'Volver al modo libre':inRoom?'Guerra con amigos':'Guerra'}</button>}
     {inRoom&&war&&<p>La partida sigue en curso. Compartís la vida y las bajas.</p>}
     {war&&<p>{touch?'Dispara y arrastra para girar. Pulsa Mira para acercar la vista.':'Clic para disparar, botón derecho para apuntar, 1–4 para cambiar de arma, R para recargar, G para granada, Q para misil y T para reparar.'} Cada cinco bajas ganas un misil. Recuperas vida a cubierto.</p>}
+    {perk&&ability&&<button className={css.light} onClick={()=>{go();api.current?.action('unequip')}}>Quitar poder · {ability.action}</button>}
     <div className={css.commands}>
      {landscape.forced&&<button onClick={landscape.reset}><RotateCw/>Giro automático</button>}
      <button onClick={()=>panel('map')}><Paper/>Mapa</button>{(!war||inRoom)&&<button onClick={()=>panel('social')}><UsersRound/>{inRoom?'Mi sala':'Invitar'}</button>}{!war&&<>
@@ -393,7 +405,7 @@ export default function Experience(){
  {view==='help'&&<section className={css.sheet}><div className={css.pane}>
  <header><h2>Controles</h2><button aria-label="Cerrar controles" onClick={resume}><X/></button></header>
  <p>Mantén el pulso para cargarlo. Coge una pieza y usa el pulso para lanzarla. Apunta al hueco para reconstruir.</p>
- {touch?<><p>Muévete con el joystick. Desliza el otro pulgar para mirar. Puedes apuntar mientras cargas. Toca el ala para volar. Avanza y mira arriba para ganar altura. Usa el icono junto al mapa para entrar en un local o accionar un mecanismo.</p>
+ {touch?<><p>Muévete con el joystick. Desliza el otro pulgar para mirar. Puedes apuntar mientras cargas. Toca el ala para volar. Avanza y mira arriba para ganar altura. Usa el icono junto al mapa para conducir, entrar en un local o accionar un mecanismo. Al volante, gira con el joystick y mantén pulsado Gas o Atrás.</p>
  <button className={css.light} onClick={()=>setSouthpaw(v=>!v)}>Joystick a la {southpaw?'izquierda':'derecha'}</button></>:null}
  <dl className={css.instructions}>{keys.map(([label,action])=><div key={label}><dt>{label}</dt><dd>{action}</dd></div>)}</dl>
  <button className={css.gold} onClick={resume}>Entendido <Check/></button>
