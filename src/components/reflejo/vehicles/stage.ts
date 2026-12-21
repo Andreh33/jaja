@@ -34,6 +34,7 @@ export function cars(host:Host){
  const doors=driverDoors(host.lettering)
  const finishSet=coachFinish(crystal,host.probe,host.lumen)
  const indicators=new Map<number,{state:T.InstancedBufferAttribute;dash:boolean}[]>()
+ const coatings=new Map<number,T.InstancedBufferAttribute[]>()
  const occupied=new Set<number>()
  const tickets=new Map<number,{piece:Piece;last?:T.Matrix4}[]>()
  const fleet=new Map<number,Piece[]>()
@@ -49,6 +50,7 @@ export function cars(host:Host){
  const origin=new T.Vector3()
  let rubber:ReturnType<typeof radial>
  for(const piece of ground.pieces){
+  if(piece.part.traffic!==undefined)continue // Independently modelled street fleet.
   const id=piece.part.automobile?piece.id:piece.part.carrier
   if(id===undefined)continue
   if(piece.part.group?.startsWith('ticket-')){
@@ -89,6 +91,9 @@ export function cars(host:Host){
  function rig(root:T.Group,pieces:Piece[],distant=false,medium=false){
   const groups=new Map<string,Instance[]>()
   const chassis=pieces.find(o=>o.part.automobile)
+  const levelTyre=pieces.find(o=>o.part.shape==='tyre')
+  const road=levelTyre?levelTyre.part.y-levelTyre.part.w*.5:0
+  const toLocal=chassis?new T.Matrix4().makeRotationY(chassis.part.ry??0).setPosition(chassis.part.x,road,chassis.part.z).invert():undefined
   let split:ReturnType<typeof doors.define>|undefined
   if(chassis?.part.automobile&&!distant&&!medium){
    const {x,z,ry=0,automobile}=chassis.part
@@ -129,6 +134,18 @@ export function cars(host:Host){
    g.setAttribute('block',block)
    let coating=glass?crystal:g.hasAttribute('color')?inlay:mat
    if(g.hasAttribute('motor')){
+    if(chassis&&toLocal&&!g.hasAttribute('display')){
+     const weld=new T.InstancedBufferAttribute(new Float32Array(n*4),4)
+     weld.setUsage(T.DynamicDrawUsage)
+     g.setAttribute('weld',weld)
+     if(!coatings.has(chassis.id))coatings.set(chassis.id,[])
+     coatings.get(chassis.id)!.push(weld)
+     for(let i=0;i<items.length;i++){
+      const part=items[i].part
+      origin.set(part.x,part.y,part.z).applyMatrix4(toLocal)
+      weld.setXYZW(i,origin.x,origin.y,origin.z,0)
+     }
+    }
     if(glass)coating=finishSet.glass
     else{
      const state=new T.InstancedBufferAttribute(new Float32Array(n*4),4)
@@ -217,8 +234,14 @@ export function cars(host:Host){
  }
  return {
   update,
-  signals(id:number,lights:number,speed:number,driven=false,door=0){
+  signals(id:number,lights:number,speed:number,driven=false,door=0,damage=0){
    doors.move(id,door)
+   const condition=Math.fround(damage)
+   for(const panel of coatings.get(id)??[]){
+    if(panel.getW(0)===condition)continue
+    for(let i=0;i<panel.count;i++)panel.setW(i,condition)
+    panel.needsUpdate=true
+   }
    if(occupied.has(id)!==driven){
     if(driven)occupied.add(id)
     else occupied.delete(id)
@@ -255,7 +278,7 @@ export function cars(host:Host){
    for(const mesh of batches)mesh.dispose()
    for(const g of geometries)g.dispose()
    rubber?.dispose();contact?.dispose()
-   doors.dispose();addresses.clear();indicators.clear();occupied.clear();tickets.clear();finishSet.dispose()
+   doors.dispose();addresses.clear();coatings.clear();indicators.clear();occupied.clear();tickets.clear();finishSet.dispose()
    frames.clear();mediumShapes.clear();distantShapes.clear()
    groups.length=batches.length=0
    geometries.clear()

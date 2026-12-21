@@ -1,3 +1,4 @@
+import {Vector3} from 'three'
 import type {VehiclePose} from '../network/types'
 import type {VehicleSpec} from './assembly'
 import {bounds,canal,waterAt} from '../geography'
@@ -51,7 +52,14 @@ function overlap(car:Shape,o:Piece,out:Contact){
  return true
 }
 
-export function vehiclePhysics(ground: Ground, spec: VehicleSpec, turbo=false){
+type Impact=(point:Vector3,radius:number,energy:number,piece:Piece)=>number
+const soft=new Set(['cloth','glass','plant','light'])
+const yielding=new Set(['wood','lime','tile','rubber'])
+export function vehiclePhysics(ground: Ground, spec: VehicleSpec, turbo=false,smash?:Impact){
+ const bus=spec.length>8
+ const strike=new Vector3()
+ let lastCrash=-1,delay=0,impactSpeed=0
+ const loss=bus?.78:1
  const car:Shape={x:0,z:0,s:0,c:1,w:spec.width*.5,l:spec.length*.5}
  const span=hypot(car.w,car.l)
  const axle=spec.wheelbase*.5,track=spec.track*.5
@@ -104,7 +112,7 @@ export function vehiclePhysics(ground: Ground, spec: VehicleSpec, turbo=false){
   deepest(x+width-bounds.east,-1,0)
   deepest(bounds.north+length-z,0,1)
   deepest(z+length-bounds.south,0,-1)
-  const lower=y+.188,upper=y+spec.height-.013
+  const lower=y+(bus?.269:.188),upper=y+spec.height-.013
   for(const piece of ground.local(x,z,span)){
    const part=piece.part
    if(piece.id===spec.rest.id||piece.dead||part.solid===false||part.carrier!==undefined)continue
@@ -127,7 +135,8 @@ export function vehiclePhysics(ground: Ground, spec: VehicleSpec, turbo=false){
  }
  function note(speed:number,item?:Piece){
   const strength=clamp(speed/13.8,0,1)
-  if(strength>impact){
+  if(speed>impactSpeed){
+   impactSpeed=speed
    target=item
    impact=strength
   }
@@ -160,6 +169,39 @@ export function vehiclePhysics(ground: Ground, spec: VehicleSpec, turbo=false){
   }
   return true
  }
+ // Only the velocity normal to the surface is dissipated. Sliding along
+ // a kerb, or leaning on the same panel, does not repeatedly add damage.
+ function crash(pose:VehiclePose,speed:number,item?:Piece){
+  if(speed<=impactSpeed||speed<2.1)return 0
+  const side=nx*car.c-nz*car.s,along=nx*car.s+nz*car.c
+  let lateral=0,longitudinal=0
+  if(item){
+   const dx=item.hull.centerX-car.x,dz=item.hull.centerZ-car.z
+   lateral=clamp(dx*car.c-dz*car.s,-car.w,car.w)
+   longitudinal=clamp(dx*car.s+dz*car.c,-car.l,car.l)
+  }
+  if(abs(side)>.075)lateral=-Math.sign(side)*car.w
+  if(abs(along)>.075)longitudinal=-Math.sign(along)*car.l
+  strike.set(car.x+car.c*lateral+car.s*longitudinal,pose.y+(bus?.83:.651),car.z-car.s*lateral+car.c*longitudinal)
+  if(item){
+   // Project onto the real, oriented face, not the world-aligned box.
+   strike.x+=nx*worst;strike.z+=nz*worst
+   strike.applyMatrix4(item.inverse).clampScalar(-.5,.5).applyMatrix4(item.matrix)
+  }
+  if(!item||delay>0&&item.id===lastCrash)return 0
+  lastCrash=item.id;delay=.208
+  const part=item.part
+  const brittle=soft.has(part.surface),fragile=yielding.has(part.surface)
+  const hardness=brittle?.194:fragile?.647:part.automobile?.88:1
+  const amount=min(.69,(.0094*(speed-2)+.00069*(speed-2)**2)*loss*hardness)
+  pose.damage=min(1,(pose.damage??0)+amount)
+  const threshold=(brittle?3.7:fragile?5.8:part.surface==='steel'?10.8:8.36)*(bus?.76:1)
+  if(!smash||part.fixed||part.automobile||part.tread||speed<threshold)return 0
+  const energy=clamp((speed-threshold)/18+.354+(bus?.153:0),.35,1.22)
+  const radius=(brittle?.591:.779)+energy*(bus?1.52:1.209)
+  if(!smash(strike,radius,energy,item)||!item.dead)return 0
+  return brittle?.81:fragile?.599:.334
+ }
  function move(pose:VehiclePose,h:number,throttle:number,steering:number,lock:boolean){
   if(withdraw(pose,h))return
   const v=pose.speed
@@ -168,9 +210,12 @@ export function vehiclePhysics(ground: Ground, spec: VehicleSpec, turbo=false){
   const grip=1/(1+.00535*magnitude*magnitude)
   const limit=lock?max(.57,grip):max(.154,grip)
   pose.steer+=(steering*limit-pose.steer)*(1-exp(-h*(abs(steering)>.01?10:14)))
-  const pull=throttle>0?(turbo?17.9:7.34):4.83
-  const start=lock?coast(v,h*14.64):brake?coast(v,h*15.3*abs(throttle)):v+throttle*h*pull
-  const speed=clamp(coast(start,h*((abs(throttle)>.04?.261:1.04)+(turbo?.0052:.0117)*v*v)),-8.6,turbo?54:27.5)
+  const damage=pose.damage??0
+  // Keep enough torque in the low gear to back out of a crushed façade.
+  const power=1-.816*damage**1.46*(throttle<0?.16:1)
+  const pull=(throttle>0?(bus?3.8:turbo?17.9:7.34):bus?2.91:4.83)*power
+  const start=lock||damage>=1?coast(v,h*(bus?9.8:14.64)):brake?coast(v,h*(bus?10.73:15.3)*abs(throttle)):v+throttle*h*pull
+  const speed=clamp(coast(start,h*((abs(throttle)>.04?.261:1.04)+(turbo?.0052:bus?.0071:.0117)*v*v)),bus?-5.15:-8.6,bus?22.1:turbo?54:27.5)
   pose.speed=speed
   const distance=(v+speed)*.5*h
   if(abs(distance)<1e-8)return
@@ -200,9 +245,12 @@ export function vehiclePhysics(ground: Ground, spec: VehicleSpec, turbo=false){
    const inward=max(0,-(dx*nx+dz*nz))
    if(n===0){
     const normal=clamp(inward/max(.00001,abs(distance)),0,1)
-    note(abs(speed)*normal,obstacle)
-    pose.speed*=max(0,1-normal*normal-.045)
+    const closing=abs(speed)*normal
+    const through=crash(pose,closing,obstacle)
+    note(closing,obstacle)
+    pose.speed*=max(through,1-normal*normal-.045)
     hit=true
+    if(through>0)continue
    }
    if(n===3||penetration>.26){accepted=false;break}
    x+=nx*(penetration+.00012)
@@ -223,9 +271,11 @@ export function vehiclePhysics(ground: Ground, spec: VehicleSpec, turbo=false){
  }
 
  function step(pose:VehiclePose,dt:number,throttle:number,steering:number,handbrake:boolean){
-  impact=0;target=undefined
+  impact=impactSpeed=0;target=undefined
   if(!(dt>0)||!Number.isFinite(dt))return
   dt=min(dt,.1)
+  delay=max(0,delay-dt)
+  if((pose.damage??0)>=1)handbrake=true
   steering=clamp(steering,-1,1)
   throttle=clamp(throttle,-1,1)
   const braking=handbrake||pose.speed*throttle<-.01
@@ -238,5 +288,5 @@ export function vehiclePhysics(ground: Ground, spec: VehicleSpec, turbo=false){
   roll+=(roadRoll+rollLoad-roll)*(1-exp(-dt*15))
  }
  return {step,get spin(){return spin},get pitch(){return pitch},get roll(){return roll},
-  get impact(){return impact},get target(){return target}}
+  strike,get impactSpeed(){return impactSpeed},get impact(){return impact},get target(){return target}}
 }

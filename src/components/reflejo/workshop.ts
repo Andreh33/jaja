@@ -117,9 +117,16 @@ export function workshop({scene,ground,blocks,sound,sparks,body,crowd,commit,rec
   if(recover)ground.recover(body);
   return done;
  }
- function fire(point:T.Vector3,r:number,power:number,hit?:Piece,direction?:T.Vector3,onTable=false,military=false,source?:Strike['kind']){
+ function fire(point:T.Vector3,r:number,power:number,hit?:Piece,direction?:T.Vector3,onTable=false,military=false,source?:Strike['kind'],collision=false){
   const bumped=military?0:crowd?.impact(point,r+.58,power,direction)??0;
-  const ids=ground.cluster(point,r,false,hit);
+  const affected=ground.cluster(point,r,false,hit);
+  // A bumper strike cracks the masonry ahead of the driver, without
+  // deleting the car that struck it, the road deck, or an adjacent car.
+  const ids=collision?affected.filter(id=>{
+   const o=ground.pieces[id];
+   return !o.part.automobile&&o.part.carrier===undefined&&!o.part.tread&&
+    (o===hit||o.box.max.y>point.y-.31);
+  }):affected;
   const target=ground.pieces[ids[0]];
   let scar=false;
   if(source){
@@ -306,6 +313,10 @@ export function workshop({scene,ground,blocks,sound,sparks,body,crowd,commit,rec
   build(point:T.Vector3,radius:number){
    const ids=ground.cluster(point,radius,true);
    if(ids.length)repair(ids,point);else notify('Esta zona ya está en pie');
+  },
+  crash(point:T.Vector3,radius:number,energy:number,piece:Piece){
+   if(piece.dead||piece.part.fixed||piece.part.automobile||piece.part.carrier!==undefined||piece.part.tread)return 0;
+   return fire(point,radius,energy,piece,undefined,false,false,undefined,true);
   },
   detonate(point:T.Vector3,radius:number,energy:number,piece?:Piece,rocket=false){return fire(point,radius,energy,piece,undefined,false,true,rocket?'rocket':undefined)},
   // Exercise the first real fragment buffer and draw without ever creating

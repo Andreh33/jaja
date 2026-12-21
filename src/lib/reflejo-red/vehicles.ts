@@ -43,10 +43,18 @@ export function vehicleCommand(user: Owner, frame: number, drive: Drive): InStat
     player: parked ? null : player, seen: now, tick,
     car: parked ? { ...car, speed: 0, lights: car.lights & 1 } : car,
   };
+  // Keep the last damage level on an older client's final pose. An explicit
+  // repair is a zero, and this write is conditional on the driver's lease.
+  const damage = `json_extract(${entry},'$.car.damage')`;
+  const record = car.damage === undefined
+    ? `json_patch(json(?),json_object('car',json_object('damage',${damage})))`
+    : car.damage === 0 || drive.repaired
+      ? 'json(?)'
+      : `json_set(json(?),'$.car.damage',max(coalesce(${damage},0),?))`;
   return {
-    sql: `UPDATE reflejo_motion SET vehicles=json_set(vehicles,${path},json(?))
+    sql: `UPDATE reflejo_motion SET vehicles=json_set(vehicles,${path},${record})
       WHERE room=? AND ${seated} AND ${active} AND ${held}`,
-    args: [JSON.stringify(stored), ...auth, player, lease],
+    args: [JSON.stringify(stored), ...(car.damage && !drive.repaired ? [car.damage] : []), ...auth, player, lease],
   };
 }
 

@@ -390,6 +390,77 @@ test('Reflejo · one driver per car and one car per driver, stolen state and exp
   }
 });
 
+test('Reflejo · traffic becomes persistent on first use, keeping damage on park, theft and lease expiry', async t => {
+  const { connect, sync, wait } = fixture(t);
+  const a = await connect(1, 'create');
+  const b = await connect(2);
+  assert.equal(a.vehicles, undefined);
+  const car = { id: 32007, x: -18, y: .29, z: 92, yaw: .47, speed: 0, steer: 0, lights: 0 };
+  const action = (kind: string, tick: number, patch = {}) => ({ drive: { car: { ...car, ...patch }, kind, tick } });
+  const first = await sync(a.id, 1, 1, action('take', 1));
+  assert.equal(first.vehicles![0].driver, a.playerId);
+  const position = { x: 8, y: .61, z: -140, yaw: 2.98 };
+  await sync(a.id, 1, 2, action('drive', 2, { ...position, damage: .43, speed: 5 }));
+  assert.equal((await sync(a.id, 2, 1)).vehicles![0].damage, .43);
+  const failed = await sync(a.id, 1, 3, action('drive', 3, { ...position, damage: 1 }));
+  assert.equal(failed.vehicles![0].damage, 1);
+  // A legacy parking command which omits damage is not a repair.
+  const exit = await sync(a.id, 1, 4, action('park', 4, position));
+  const parked = exit.vehicles![0];
+  assert.equal(parked.damage, 1);
+  assert.equal(parked.driver, null);
+  const second = await sync(a.id, 2, 2, action('take', 2, { x: -180, damage: 0 }));
+  assert.deepEqual(second.vehicles![0], { ...parked, driver: b.playerId, tick: 2, lease: 7000 });
+  const attack = await sync(a.id, 1, 5, action('drive', 5, { damage: 0 }));
+  assert.equal(attack.vehicles![0].damage, 1);
+  const late = await connect(3);
+  assert.equal(late.vehicles![0].damage, 1);
+  const stale = await sync(a.id, 2, 3, action('drive', 3, { ...position, damage: .4 }));
+  assert.equal(stale.vehicles![0].damage, 1);
+  const coalesced = action('drive', 4, { ...position, damage: .12 });
+  const afterRepair = await sync(a.id, 2, 4, { drive: { ...coalesced.drive, repaired: true } });
+  assert.equal(afterRepair.vehicles![0].damage, .12);
+  await sync(a.id, 2, 5, action('drive', 5, { ...position, damage: 0 }));
+  assert.equal((await sync(a.id, 1, 6)).vehicles![0].damage, 0);
+  await sync(a.id, 2, 6, action('drive', 6, { ...position, damage: .77, speed: 19 }));
+  wait(7001);
+  const expiry = (await sync(a.id, 3, 1, action('take', 1))).vehicles![0];
+  assert.equal(expiry.damage, .77);
+  assert.equal(expiry.driver, late.playerId);
+  assert.equal(expiry.speed, 0);
+  assert.equal(expiry.x, position.x);
+  for (const damage of [1.01, -.001, '0', null, NaN]) {
+    await fails(sync(a.id, 3, 2, action('drive', 2, { damage })), 400);
+  }
+});
+
+test('Reflejo · all traffic and authored vehicles fit in a room with their real, stable collider IDs', async t => {
+  const { connect, sync, wait } = fixture(t);
+  const { id } = await connect(1, 'create');
+  const { district } = await import('../src/components/reflejo/expansion');
+  const { works } = await import('../src/components/reflejo/ground');
+  const { trafficParts } = await import('../src/components/reflejo/traffic/route');
+  const parts = [...district().parts, ...works(), ...trafficParts()];
+  const cars = parts.map((part, id) => ({ part, id })).filter(o => o.part.automobile);
+  assert.deepEqual(cars.filter(o => o.part.traffic !== undefined).map(o => o.part.traffic), Array.from({length: 13}, (_, k) => k));
+  assert.ok(cars.length >= 15);
+  for (let k = 0; k < cars.length; k++) {
+    const { id: index, part } = cars[k];
+    const car = { id: index, x: part.x, y: part.y, z: part.z, yaw: part.ry ?? 0, speed: 0, steer: 0, lights: 0 };
+    const tick = k * 2 + 1;
+    await sync(id, 1, tick, { drive: { kind: 'take', car, tick } });
+    wait(380);
+    await sync(id, 1, tick + 1, { drive: { kind: 'park', car: { ...car, damage: k / cars.length }, tick: tick + 1 } });
+    wait(380);
+  }
+  const fleet = (await connect(2)).vehicles!;
+  assert.equal(fleet.length, cars.length);
+  for (const entry of fleet) {
+    assert.equal(entry.damage, cars.findIndex(o => o.id === entry.id) / cars.length);
+    assert.equal(entry.driver, null);
+  }
+});
+
 test('Reflejo · crane payload is unique, persistent and released on repair or drop', async t => {
   const { connect, sync } = fixture(t);
   const { id } = await connect(1, 'create');

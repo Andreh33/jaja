@@ -1,5 +1,8 @@
 import {heroes} from './heroes';
 import {metro} from './metro';
+import {commuters} from './commuters';
+import {roadTraffic} from './traffic';
+import {trafficParts} from './traffic/route';
 import {tennis,nearCourt} from './tennis';
 import {StreetInbox} from './network/street';
 import {powers,atCouncil,momentum} from './powers/catalog';
@@ -113,7 +116,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   hooks.store(exhibit);
   sound.hit(cmd==='toggle'?'wood':'swoop',.08,.54);
  }
- const ground=new Ground([...city.parts,...works()]);
+ const ground=new Ground([...city.parts,...works(),...trafficParts()]);
  registerLayout(ground.pieces);
  const lamps=lights(scene,ground);
  const soot=footprints(scene,ground);
@@ -143,6 +146,8 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  const crowd=paseantes(scene,ground,mobile,sound,blocks.irradiance);
  const body=bodyAt();
  const trains=metro(ground,blocks,sound);
+ const commutersView=commuters(scene,ground,mobile);
+ const ride=roadTraffic(scene,ground,mobile,sound);
  const fare=booking(ground,city.places,sound,p=>{cancel();move(p);if(p.y&&p.y>24)pitch=-.198;stamp=0});
  const journey=walkingClock(body,ground),stance=journey.sample;
  const movie=theatre(scene,ground,renderer,mobile);
@@ -156,6 +161,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  const framePos=new T.Vector3(),cleanDir=new T.Vector3();
  const remote=new Map<string,Visitor>();
  const driver=cruise({
+  ride,scene,workshop:workshopView,
   body,ground,blocks,sound,room:()=>room,notify:hooks.notify,
   active:()=>!disposed&&view==='play'&&!war&&!preparing&&!flying&&!carsAbove.riding()&&!gantry.current&&!fare.travelling,
   changed(angle,elevation){
@@ -489,10 +495,10 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  }
  function cue(){
   if(war)return '';
-  if(driver.driving)return 'Salir del coche';
+  if(driver.driving)return 'Bajar';
   if(courtSide)return 'Salir del tenis';
   if(nearCourt(body)&&!flying)return 'Jugar al tenis';
-  if(!flying&&!gantry.current&&!carsAbove.riding()&&!fare.travelling&&driver.find())return 'Conducir';
+  if(!flying&&!gantry.current&&!carsAbove.riding()&&!fare.travelling&&driver.find(venue()?yaw:undefined))return 'Conducir';
   const fareAction=fare.cue(body);
   if(fareAction&&!flying)return fareAction;
   const transit=carsAbove.cue(body);
@@ -525,7 +531,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   if(name==='power'){if(down)activate();return}
   if(driver.driving){driver.control(name,down);stamp=0;return}
   if(fare.travelling)return;
-  if(name==='lever'&&down&&!flying&&!gantry.current&&!carsAbove.riding()&&driver.enter())return;
+  if(name==='lever'&&down&&!flying&&!gantry.current&&!carsAbove.riding()&&driver.enter(venue()?yaw:undefined))return;
   if(name==='lever'&&down&&!flying&&fare.use(body)){
    if(fare.travelling)cancel();
    stamp=0;return;
@@ -693,6 +699,13 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   if(view==='play'&&!document.pointerLockElement)suspend();
  },{signal});
  const readButtons=(e:MouseEvent)=>{
+  // Pointer events only report the first button down and last button up.
+  // Read the second button too when throwing with the grab button held.
+  if(view==='play'&&!war&&e.button===0&&duel.holding&&(e.buttons&2)&&(document.pointerLockElement===canvas||e.target===canvas)){
+   if(e.type==='mousedown')act('pulse');
+   if(e.type==='mouseup')act('pulse',false);
+   return;
+  }
   if(view!=='play'||!war||war.dead)return;
   if(e.target!==canvas&&document.pointerLockElement!==canvas&&!gunButtons.held)return;
   if(e.type==='mousedown'&&e.target!==canvas&&document.pointerLockElement!==canvas)return;
@@ -1033,8 +1046,10 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   cooldown-=dt;flash-=dt;restore-=dt;gesture-=dt;
   carsAbove.peers(people);
   if(playing||room||!carsAbove.riding())carsAbove.update(dt,elapsed,body,camera,blocks.sunset.value,blocks.wet.value);
+  const epoch=room?.serverTime()??Date.now();
+  ride.advance(epoch,body,people,playing);
   driver.network(now,dt);
-  trains.update(room?.serverTime()??Date.now(),body);
+  trains.update(epoch,body);
   receiveGame();
   journey.tick(interval>0?Math.min(interval,maxCatchUp):dt,playing||!!room,walk);
   const wheel=driver.frame(dt,playing);
@@ -1099,6 +1114,8 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   coastLine.update(dt,elapsed,camera,view==='cover'?target:here,night,wet);
   movie.update(elapsed,body);
   camera.updateMatrixWorld(true);
+  ride.draw(camera,blocks.sunset.value);
+  commutersView.update(epoch,camera);
   blocks.prepare(camera);
   if(started||warmFrame>0)blocks.reflect(renderer,scene,camera,elapsed,detail);
   const priming=!started&&warmFrame===0;
@@ -1185,6 +1202,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   dispose(){
    disposed=true;driver.release();leaveShop();cancelAnimationFrame(frame);observer.disconnect();lifetime.abort();
    if(document.pointerLockElement===canvas)document.exitPointerLock();
+   driver.dispose();ride.dispose();commutersView.dispose();
    court.dispose();kit.dispose();gadgets.dispose();war?.dispose();carsAbove.dispose();crowd.dispose();sound.dispose();movie.dispose();drizzle.dispose();lamps.dispose();soot.dispose();trails.dispose();workshopView.dispose();bridge.dispose();sparks.dispose();blocks.dispose();
    for(const unit of remote.values()){unit.weapon?.dispose();unit.model.dispose();unit.wing.dispose()}
    sail.dispose();

@@ -13,8 +13,8 @@ export function traffic(ground:Ground){
  const cars:Car[]=chassis.map(o=>{
   const model=o.part.automobile;
   return {id:o.id,x:o.part.x,y:o.part.y,z:o.part.z,yaw:o.part.ry??0,vx:0,vz:0,
-   width:model==='kuga'?1.854:model==='school'?1.799:1.794,
-   length:model==='kuga'?4.674:model==='school'?4.312:4.22,active:!o.dead};
+   width:o.part.traffic!==undefined?o.part.w:model==='kuga'?1.854:model==='school'?1.799:1.794,
+   length:o.part.traffic!==undefined?o.part.d:model==='kuga'?4.674:model==='school'?4.312:4.22,active:!o.dead};
  });
  const cooldown=new Map<Person,number>();
  const point=new Vector3(),velocity=new Vector3();
@@ -26,7 +26,7 @@ export function traffic(ground:Ground){
    const dx=e[12]-car.x,dz=e[14]-car.z;
    const moved=dt>0&&car.active&&!piece.dead&&dx*dx+dz*dz<=(dt*54+.035)**2;
    car.vx=moved?dx/dt:0;car.vz=moved?dz/dt:0;
-   car.x=e[12];car.y=e[13];car.z=e[14];car.yaw=Math.atan2(e[8],e[10]);
+   car.x=e[12];car.y=e[13]-(piece.part.traffic!==undefined?piece.part.h*.5:0);car.z=e[14];car.yaw=Math.atan2(e[8],e[10]);
    car.active=!piece.dead;
   }
  }
@@ -40,7 +40,7 @@ export function traffic(ground:Ground){
    const ax=(car.vx*c-car.vz*s)*dt,az=(car.vx*s+car.vz*c)*dt;
    for(const person of people){
     const body=person.body,dx=body.x-car.x,dz=body.z-car.z;
-    if(dx*dx+dz*dz>(3+speed*dt)**2||body.y>car.y+.84||body.y<car.y-2.27)continue;
+    if(dx*dx+dz*dz>(length+1+speed*dt)**2||body.y>car.y+.84||body.y<car.y-2.27)continue;
     if((cooldown.get(person)??-1)>time)continue;
     const x=dx*c-dz*s,z=dx*s+dz*c;
     let lo=0,hi=1;

@@ -10,6 +10,7 @@ export function compactCar(v: VehiclePose): VehiclePose {
   return {
     id: v.id, x: round(v.x), y: round(v.y), z: round(v.z), yaw: round(wrap(v.yaw)),
     steer: Math.round(v.steer * 100) / 100, speed: Math.round(v.speed * 10) / 10, lights: v.lights,
+    ...(v.damage === undefined ? {} : { damage: v.damage }),
   };
 }
 
@@ -21,12 +22,22 @@ export function validCar(v: VehiclePose) {
     Number.isFinite(v.yaw) && Math.abs(v.yaw) <= full &&
     Number.isFinite(v.steer) && Math.abs(v.steer) <= 1 &&
     Number.isFinite(v.speed) && v.speed >= -22 && v.speed <= 72 &&
+    (v.damage === undefined || (Number.isFinite(v.damage) && v.damage >= 0 && v.damage <= 1)) &&
     Number.isInteger(v.lights) && v.lights >= 0 && v.lights <= 15;
 }
 
 function differs(v: VehiclePose, b: VehiclePose) {
   return v.id !== b.id || v.x !== b.x || v.z !== b.z || v.y !== b.y || v.yaw !== b.yaw ||
-    v.speed !== b.speed || v.steer !== b.steer || v.lights !== b.lights;
+    v.speed !== b.speed || v.steer !== b.steer || v.lights !== b.lights || v.damage !== b.damage;
+}
+
+// Older final-pose packets may lack the field. Only a deliberate zero is
+// a repair. In particular, never turn .9999 into a broken engine by rounding.
+function progress(previous: VehiclePose, car: VehiclePose): VehiclePose {
+  if (previous.damage !== undefined && car.damage !== 0) {
+    car.damage = Math.max(previous.damage, car.damage ?? 0);
+  }
+  return car;
 }
 
 function stopped(v: VehiclePose): VehiclePose {
@@ -82,6 +93,8 @@ export class Fleet {
   private until = 0;
   private last = -Infinity;
   private dirty = false;
+  private damageDirty = false;
+  private repaired = false;
 
   constructor(private readonly self: string, private wake: () => void) {}
 
@@ -97,7 +110,7 @@ export class Fleet {
   private expire(now: number) {
     if (this.mine && this.until <= now) {
       this.mine = undefined;
-      this.dirty = false;
+      this.dirty = this.damageDirty = this.repaired = false;
     }
     if (this.acquiring && this.acquiring.expires <= now) this.cancel();
   }
@@ -117,17 +130,24 @@ export class Fleet {
   drive(value: VehiclePose) {
     this.expire(performance.now());
     if (this.mine?.id !== value.id) return;
-    const car = compactCar(value);
-    if (!validCar(car) || !differs(this.mine, car)) return;
+    const compact = compactCar(value);
+    if (!validCar(compact)) return;
+    const car = progress(this.mine, compact);
+    if (!differs(this.mine, car)) return;
+    if (this.mine.damage && car.damage === 0) this.repaired = true;
+    const report = !this.damageDirty && car.damage !== this.mine.damage;
+    if (report) this.damageDirty = true;
     this.mine = car;
     this.dirty = true;
+    if (report) this.wake();
   }
 
   park(value: VehiclePose) {
     if (this.mine?.id !== value.id) return;
-    this.parking = stopped(validCar(value) ? value : this.mine);
+    const compact = compactCar(value);
+    this.parking = stopped(validCar(compact) ? progress(this.mine, compact) : this.mine);
     this.mine = undefined;
-    this.dirty = false;
+    this.dirty = this.damageDirty = false;
     this.wake();
   }
 
@@ -138,18 +158,22 @@ export class Fleet {
 
   request(tick: number, now: number, http: boolean, closing?: 'pause' | 'leave'): Drive | undefined {
     this.expire(now);
-    if (this.parking) return { kind: 'park', car: this.parking, tick };
+    // A repair followed by a collision in the same HTTP interval must not
+    // resurrect the former damage when the two poses are coalesced.
+    const repair = this.repaired ? { repaired: true as const } : {};
+    if (this.parking) return { kind: 'park', car: this.parking, tick, ...repair };
     if (this.acquiring && !closing) return { kind: 'take', car: this.acquiring.car, tick };
     if (!this.mine) return;
-    if (closing === 'leave') return { kind: 'park', car: stopped(this.mine), tick };
-    if (closing || now - this.last > 2100 || (http && this.dirty)) {
-      return { kind: 'drive', car: this.mine, tick };
+    if (closing === 'leave') return { kind: 'park', car: stopped(this.mine), tick, ...repair };
+    if (closing || this.damageDirty || now - this.last > 2100 || (http && this.dirty)) {
+      return { kind: 'drive', car: this.mine, tick, ...repair };
     }
   }
 
   update(list: FleetState[] = [], peers: Peer[], now: number, latency: number, sent?: Drive, initial = false) {
     this.expire(now);
-    for (const [id] of this.entries) if (!list.some(v => v.id === id)) this.entries.delete(id);
+    // Entries are permanent within a room. A delayed replica may not have
+    // seen the first theft yet. Never re-spawn traffic in a partial reply.
     for (const car of list) {
       const current = this.entries.get(car.id);
       const source = peers.find(p => p.id === car.driver)?.connection;
@@ -171,7 +195,8 @@ export class Fleet {
     const owned = list.find(v => v.driver === this.self);
     if (!owned || owned.lease <= latency) {
       this.mine = undefined;
-      this.dirty = false;
+      this.dirty = this.damageDirty = false;
+      if (!this.parking) this.repaired = false;
     } else {
       this.until = now + owned.lease - latency;
       if (initial || this.acquiring && sent?.kind === 'take' && this.acquiring.car.id === owned.id) {
@@ -181,8 +206,11 @@ export class Fleet {
     }
     if (sent) {
       this.last = now;
-      if (sent.kind === 'park' && sent.car === this.parking) this.parking = undefined;
+      if (sent.kind === 'park' && sent.car === this.parking) { this.parking = undefined; this.repaired = false; }
       if (sent.kind === 'drive' && sent.car === this.mine) this.dirty = false;
+      if (sent.kind === 'drive' && sent.car.id === this.mine?.id && sent.car.damage === this.mine.damage) {
+        this.damageDirty = this.repaired = false;
+      }
       if (sent.kind === 'take' && sent.car === this.acquiring?.car) {
         this.acquiring.resolve(this.mine ? { ...this.mine, driver: this.self } : null);
         this.acquiring = undefined;
@@ -201,7 +229,8 @@ export class Fleet {
   direct(id: string, source: string, car: VehiclePose, tick: number, now: number) {
     const entry = this.entries.get(car.id);
     if (!entry || entry.driver !== id || entry.source !== source || entry.tick >= tick || entry.expires <= now) return;
-    entry.car = car;
+    if (!validCar(car)) return;
+    entry.car = car.damage === undefined && entry.car.damage !== undefined ? { ...car, damage: entry.car.damage } : car;
     entry.direct = entry.arrival = now;
     entry.tick = tick;
   }

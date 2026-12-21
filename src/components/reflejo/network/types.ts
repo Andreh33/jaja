@@ -6,6 +6,8 @@ export type Pose = { x: number; y: number; z: number; yaw: number; pitch: number
 export type Player = { id: string; seat: number; avatar: Avatar; pose: Pose; online: boolean };
 export type VehiclePose = {
   id: number; x: number; y: number; z: number; yaw: number; speed: number; steer: number; lights: number;
+  /** 1 is broken. Only the current driver can reset damage to 0. */
+  damage?: number;
 };
 export type Vehicle = VehiclePose & { driver: string | null };
 export type CraneId = 'oeste' | 'este';

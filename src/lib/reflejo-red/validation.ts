@@ -31,11 +31,13 @@ const piece = z.string().refine(validPiece);
 const travel = z.number().min(-1).max(1);
 const drive = z.strictObject({
   kind: z.enum(['take', 'drive', 'park']),
+  repaired: z.literal(true).optional(),
   tick: counter,
   car: z.strictObject({
     id: z.int().min(0).max(MAX_PARTS - 1),
     x: position, y: altitude, z: position, yaw: angle,
     speed: z.number().min(-22).max(72), steer: travel, lights: z.int().min(0).max(15),
+      damage: z.number().min(0).max(1).optional(),
   }),
 });
 const strike = z.strictObject({

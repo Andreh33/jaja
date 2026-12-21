@@ -1,0 +1,202 @@
+import * as T from 'three';
+import type { Ground, Body, Piece } from '../ground';
+import type { VehiclePose, Player } from '../network/types';
+import type { instrument } from '../sound';
+import { trafficSize } from '../vehicles/traffic-physics';
+import { fleet } from '../transit';
+import { commutersCars } from './cars';
+import { buses, cars } from './route';
+import { reflectionLayer } from '../shopglass';
+
+const { cos, sin, abs, min, max } = Math;
+const empty = () => ({ lag: 0, ratio: 1, heard: false, open: false, claimed: false });
+type Position = Pick<Body, 'x' | 'y' | 'z'>;
+
+export function roadTraffic(
+  scene: T.Scene,
+  ground: Ground,
+  mobile: boolean,
+  sound: Pick<ReturnType<typeof instrument>, 'emit'>,
+) {
+  const busView = fleet(mobile),
+    carView = commutersCars(mobile);
+  const root = new T.Group();
+  root.name = 'Transporte urbano';
+  scene.add(root);
+  const vehicles = ground.pieces.filter((piece) => piece.part.automobile);
+  const units = vehicles
+    .filter((piece) => piece.part.traffic !== undefined)
+    .map((piece) => {
+      const slot = piece.part.traffic!,
+        bus = slot < 5,
+        index = bus ? slot : slot - 5;
+      const lane = bus ? buses : cars;
+      const group = bus ? busView.buses[index] : carView.cars[index];
+      if (bus && !mobile) group.traverse((child) => child.layers.enable(reflectionLayer));
+      root.add(group);
+      const pos: VehiclePose = {
+        id: piece.id,
+        x: piece.part.x,
+        z: piece.part.z,
+        y: 0.046,
+        yaw: piece.part.ry!,
+        speed: 0,
+        lights: 0,
+        steer: 0,
+      };
+      const size = trafficSize(slot);
+      const bind = new T.Matrix4().makeScale(size.w, size.h, size.d).setPosition(0, size.y, 0);
+      return { piece, pos, index, bus, lane, group, bind, spin: 0, door: 0, ...empty() };
+    });
+  type Unit = (typeof units)[number];
+  const byId = new Map(units.map((item) => [item.piece.id, item]));
+  const matrix = new T.Matrix4();
+  function sync(unit: Unit, pitch: number, roll: number) {
+    const { group, piece, pos: p, bind } = unit;
+    group.position.set(p.x, p.y, p.z);
+    group.rotation.set(pitch, p.yaw, roll, 'YXZ');
+    group.updateMatrix();
+    ground.moveVehicle(piece, matrix.multiplyMatrices(group.matrix, bind));
+  }
+  function pilot(u: Unit, show: boolean) {
+    if (u.bus) busView.pilot(u.index, show);
+    else carView.pilot(u.index, show);
+  }
+  // The very first human pose withdraws this service for the rest of the
+  // session. A later park or disconnect never resurrects the original NPC.
+  function pose(p: VehiclePose, pitch: number, roll: number, spin: number, driven: boolean, door: number) {
+    const u = byId.get(p.id);
+    if (!u) return;
+    if (!u.claimed) {
+      u.claimed = true;
+      pilot(u, false);
+    }
+    Object.assign(u.pos, p);
+    u.spin = spin;
+    u.door = driven ? door : 0;
+    sync(u, pitch, roll);
+  }
+  function motion(id: number) {
+    const u = byId.get(id);
+    return u && !u.claimed ? u.pos : undefined;
+  }
+  let last = -Infinity;
+  function reset() {
+    last = -Infinity;
+    for (const u of units) {
+      Object.assign(u, empty());
+      u.pos.damage = 0;
+      pilot(u, true);
+    }
+    advance(0, { x: 0, y: -11, z: 0 }, [], false);
+    last = -Infinity;
+  }
+  // Anticipate crossings and cars left on the road. Slow the timetable
+  // itself rather than translating a bus backwards or opening doors early.
+  function margin(u: Unit, person: Position, width: number, length: number, yaw: number) {
+    const { piece, pos: p } = u;
+    if (abs(person.y - p.y) > piece.part.h + 0.2 || person.y < -0.4) return Infinity;
+    const dx = person.x - p.x,
+      dz = person.z - p.z;
+    if (dx * dx + dz * dz > 36 * 36) return Infinity;
+    const s = sin(p.yaw),
+      c = cos(p.yaw),
+      side = abs(dx * c - dz * s),
+      along = dx * s + dz * c;
+    if (along < 0) return Infinity;
+    const dot = abs(cos(p.yaw - yaw)),
+      cross = abs(sin(p.yaw - yaw));
+    if (side > (piece.part.w + width * dot + length * cross) * 0.5 + 0.11) return Infinity;
+    return along - (piece.part.d + length * dot + width * cross) * 0.5 - 0.59;
+  }
+  function obstruction(u: Unit, piece: Piece) {
+    const e = piece.matrix.elements;
+    const other = byId.get(piece.id);
+    if (piece === u.piece || piece.dead || (other && !other.claimed && u.bus !== other.bus))
+      return Infinity;
+    const p = other?.pos ?? {
+      x: e[12],
+      z: e[14],
+      y: e[13] - piece.part.h * 0.5,
+      yaw: Math.atan2(e[8], e[10]),
+    };
+    return margin(u, p, piece.part.w, piece.part.d, p.yaw);
+  }
+  function advance(epochMs: number, body: Position, peers: readonly Player[], playing: boolean) {
+    if (!Number.isFinite(epochMs)) return;
+    const delta = epochMs - last,
+      jump = delta < 0 || delta > 750;
+    last = epochMs;
+    for (const u of units) {
+      const { pos: p, lane, index, piece, bus } = u;
+      if (u.claimed || piece.dead) continue;
+      if (jump) {
+        u.lag = 0;
+        u.ratio = 1;
+      } else if (delta > 0) {
+        let gap = margin(u, body, 0.68, 0.68, p.yaw);
+        for (const peer of peers) if (peer.online) gap = min(gap, margin(u, peer.pose, 0.68, 0.68, p.yaw));
+        for (const car of vehicles) gap = min(gap, obstruction(u, car));
+        const nominal = lane.timetable(epochMs - u.lag, index).velocity;
+        const goal = min(1 + min(0.19, u.lag / 3300), Math.sqrt(9 * max(0, gap)) / max(0.9, nominal));
+        u.ratio = min(goal, u.ratio + delta * 0.00057);
+        u.lag = max(0, u.lag + delta * (1 - u.ratio));
+      }
+      const state = lane.timetable(epochMs - u.lag, index);
+      const { x, z, yaw } = lane.sample(state.s);
+      p.x = x;
+      p.z = z;
+      p.yaw = yaw;
+      p.speed = state.velocity * u.ratio;
+      p.y = ground.surfaceHeight(x, z, 0);
+      p.steer = bus ? max(-1, min(1, -lane.steering(state.s) / 0.725)) : lane.steering(state.s);
+      p.lights = state.brake || u.ratio < 0.92 ? 2 : 0;
+      u.spin = state.s * lane.spin;
+      u.door = state.door;
+      sync(u, 0, 0);
+      const dx = body.x - x,
+        dz = body.z - z;
+      const near = dx * dx + dz * dz < 19 ** 2 && abs(body.y - p.y) < 6;
+      const passing =
+        near && p.speed > 3 && dx * sin(yaw) + dz * cos(yaw) < 8 && dx * sin(yaw) + dz * cos(yaw) > -8;
+      if (near && playing && !jump) {
+        if (bus && u.open !== state.door > 0) {
+          if (state.door > 0) sound.emit('brake', p, 0.17, 0.72);
+          sound.emit('door', p, 0.26, state.door > 0 ? 0.76 : 0.95);
+        }
+        if (!u.heard && passing) sound.emit(bus ? 'passBus' : 'passCar', p, 0.22, bus ? 0.96 : 1.04);
+      }
+      if (!near) u.heard = false;
+      else if (passing) u.heard = true;
+      u.open = state.door > 0;
+    }
+  }
+  function draw(camera: T.Camera, night: number) {
+    const eye = camera.position;
+    root.visible = eye.y > -0.6;
+    if (!root.visible) return;
+    for (const { group, piece, pos: p, spin, door, index, bus } of units) {
+      const d = eye.distanceTo(group.position);
+      group.visible = !piece.dead && d < (mobile ? 98 : 158);
+      if (!group.visible) continue;
+      const brake = !!(p.lights & 10),
+        headlamps = p.lights & 1 ? 1 : night;
+      if (bus)
+        busView.motion(index, spin, door, -p.steer * 0.725, brake, headlamps, p.speed, p.damage ?? 0);
+      else carView.motion(index, spin, p.steer, brake, d, headlamps, p.damage ?? 0);
+    }
+  }
+  reset();
+  return {
+    motion,
+    pose,
+    advance,
+    draw,
+    reset,
+    dispose() {
+      busView.dispose();
+      carView.dispose();
+      root.removeFromParent();
+    },
+  };
+}

@@ -25,6 +25,8 @@ export type Part = {
   surface: Surface;
   map?: SurfaceMap;
   automobile?: 'school'|'kuga'|'occasion';
+  /** Zero-based service slot: 0–4 are buses, 5–12 are commuter cars. */
+  traffic?: number;
   /** Chassis ID for movable members of one vehicle. */
   carrier?: number;
   /** Visibility hint for purely ornamental geometry. The host still collides. */

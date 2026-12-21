@@ -137,7 +137,7 @@ test('Reflejo · stable layout identity ignores paint and floating point noise, 
   const same = { ...part, x: part.x - 1e-10, y: part.y + 1e-11, ry: 0, color: '#000' };
   assert.equal(layoutKey([{ id: entry.id, part: same }]), key);
   for (const change of [{ w: 1.1 }, { fixed: true }, { group: 'n' }, { carrier: 0 },
-    { shape: 'disc' }, { solid: false }, { x: 7.1 }, { ry: Math.PI }]) {
+    { shape: 'disc' }, { solid: false }, { x: 7.1 }, { ry: Math.PI }, { automobile: 'occasion' }, { traffic: 0 }]) {
     assert.notEqual(layoutKey([{ id: entry.id, part: { ...part, ...change } }]), key);
   }
   assert.notEqual(layoutKey([{ ...entry, id: entry.id + 1 }]), key);
@@ -299,6 +299,46 @@ test('Reflejo · fleet requires a confirmed driver, rejects impostors, interpola
   fleet.update([{ ...state, driver: null, lease: 0, z: 21, speed: 0 }], [peer], now + 7500, 0);
   assert.equal(fleet.vehicles(now + 7510)[0].z, 21);
   assert.equal(fleet.vehicles(now + 7510)[0].driver, null);
+});
+
+test('Reflejo · HTTP checkpoints for damage even over RTC, no phantom traffic when parking', async () => {
+  const fleet = new Fleet('self', () => undefined);
+  const car = { id: 32101, x: 4, y: .11, z: 9, yaw: 0, speed: 0, steer: 0, lights: 0 };
+  assert.deepEqual(fleet.vehicles(performance.now()), []);
+  for (const damage of [NaN, Infinity, -.1, 1.001]) assert.equal(validCar({ ...car, damage }), false);
+  assert.equal(compactCar({ ...car, damage: .99998 }).damage, .99998);
+  const promise = fleet.take(car);
+  const now = performance.now();
+  const take = fleet.request(10, now, true);
+  const state = { ...car, driver: 'self', lease: 7000, tick: 10 };
+  fleet.update([state], [peer], now, 0, take);
+  assert.equal((await promise)?.driver, 'self');
+  fleet.drive({ ...car, damage: .64 });
+  const write = fleet.request(100, now + 90, false);
+  assert.equal(write?.car.damage, .64);
+  fleet.update([{ ...state, tick: 100, damage: .64 }], [peer], now + 130, 0, write);
+  assert.equal(fleet.request(200, now + 160, false), undefined);
+  fleet.drive({ ...car, damage: 0 });
+  fleet.drive({ ...car, damage: .12 });
+  const secondImpact = fleet.request(215, now + 173, false);
+  assert.equal(secondImpact?.car.damage, .12);
+  assert.equal(secondImpact?.repaired, true);
+  fleet.update([{ ...state, tick: 215, damage: .12 }], [peer], now + 190, 0, secondImpact);
+  fleet.drive({ ...car, damage: 1, z: 110 });
+  fleet.park({ ...car, z: 111 });
+  const park = fleet.request(300, now + 290, false);
+  assert.equal(park?.car.damage, 1);
+  assert.equal(park?.repaired, undefined);
+  const parked = { ...state, driver: null, lease: 0, z: 111, damage: 1, tick: 300 };
+  fleet.update([parked], [peer], now + 320, 0, park);
+  fleet.update([], [peer], now + 400, 0);
+  assert.equal(fleet.vehicles(now + 440)[0].z, 111);
+  assert.equal(fleet.vehicles(now + 440)[0].damage, 1);
+  fleet.update([{ ...state, driver: peer.id, z: 111, damage: 1, tick: 5 }], [peer], now + 470, 0);
+  fleet.direct(peer.id, peer.connection, { ...car, z: 111, damage: 0 }, 6, now + 483);
+  assert.equal(fleet.vehicles(now + 490)[0].damage, 0);
+  fleet.direct(peer.id, peer.connection, { ...car, z: 111, damage: .54 }, 7, now + 510);
+  assert.equal(fleet.vehicles(now + 530)[0].damage, .54);
 });
 
 test('Reflejo · remote turns cross ±π continuously with jitter and a missing HTTP frame', () => {

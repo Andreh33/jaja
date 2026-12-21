@@ -879,3 +879,23 @@
 
 .loot{position:absolute;left:50%;top:max(86px,calc(var(--safe-t) + 77px));translate:-50% 0;font-size:12px;padding:7px 13px;border-radius:20px;letter-spacing:.015em;font-weight:650;color:#ffdf91;background:#172422cb;white-space:nowrap;box-shadow:0 2px 6px #0001}
 @container glass (max-height:540px){.loot{top:max(65px,calc(56px + var(--safe-t)));padding:5px 10px;font-size:11px}}
+
+
+.driver .integrity{
+ display:flex;align-items:center;gap:8px;order:-1;
+ border-radius:7px 7px 0 0;padding:5px 10px 6px;
+ color:#f0fffc;background:#071e23e8;
+ --status:#70d9bf;
+}
+.driver .integrity[data-danger=true]{--status:#ff8869}
+.driver .integrity[data-fixing=true]{--status:#75def6}
+.driver .integrity strong{font:650 10px/1.1 system-ui;letter-spacing:.02em;border:0;padding:0 2px;color:var(--status)}
+.integrity meter{appearance:none;display:block;width:60px;height:5px;background:#416168;border:0;border-radius:4px;overflow:hidden}
+.integrity meter::-webkit-meter-bar{border:0;background:#416168;height:5px}
+.integrity meter::-webkit-meter-optimum-value{background:var(--status)}
+.integrity meter::-moz-meter-bar{background:var(--status)}
+@container glass (max-width:740px){
+ .driver .integrity{gap:4px;padding:4px 7px}
+ .driver .integrity span{font-size:10px}
+ .integrity meter{width:37px}
+}

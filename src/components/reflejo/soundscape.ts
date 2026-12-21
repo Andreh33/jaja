@@ -1,5 +1,5 @@
 import {Vector3} from 'three';
-import {foley,rate,tape,type Cue} from './foley';
+import {foley,passing,rate,tape,type Cue} from './foley';
 import {belowCity,canal,basin,bounds} from './geography';
 import type {Ground} from './ground';
 import {westSound} from './poniente/sound';
@@ -77,7 +77,7 @@ export function soundscape(c:AudioContext,master:AudioNode,ground:Ground){
   }
   return clip;
  }
- const waiting:Cue[]=['collapse','fracture','shatter','timber','alloy','burst','rifle','impact','clip','splash','strike','sniper','train','shotgun','rocket','horn','brake','vault','leaves','door'];
+ const waiting:Cue[]=['collapse','fracture','shatter','timber','alloy','burst','rifle','impact','clip','passCar','splash','passBus','strike','sniper','train','shotgun','rocket','horn','brake','vault','leaves','door'];
  function event(type:Cue,position?:Point,amount=1,pitch=1,delay=0,ambient=false){
   if(voices>=32||amount<.001)return;
   const now=c.currentTime;
@@ -92,10 +92,23 @@ export function soundscape(c:AudioContext,master:AudioNode,ground:Ground){
   const v=amount*(damp?.434:1)/(1+(distance/(big?26:14))**1.45);
   if(v<.008)return;
   const entry=c.createBufferSource(),h=c.createBiquadFilter(),g=c.createGain(),sp=c.createStereoPanner();
-  const variation=type==='collapse'||type==='train'||type==='strike'||type==='burst'?0:serial++%3;
+  const traffic=type==='passCar'||type==='passBus';
+  const variation=traffic||type==='collapse'||type==='train'||type==='strike'||type==='burst'?0:serial++%3;
   entry.buffer=sample(type,variation);entry.playbackRate.value=Math.max(.15,pitch*(1+seed()*.049));
   h.type='lowpass';h.frequency.value=damp?926:Math.max(1210,13301/(1+distance*.029+rear*1.7));h.Q.value=.52;
   g.gain.value=v;sp.pan.value=range(.5+.473*pan)*2-1;
+  if(traffic){
+   // A stationary emitter is fixed at the approach point. Carry the
+   // apparent source across the listener, narrowing on distant streets.
+   const start=now+distance/343+delay;
+   const mid=start+8/(passing[type].speed*entry.playbackRate.value);
+   const p=sp.pan.value,travel=range((17-distance)/8);
+   sp.pan.setValueAtTime(p,start);
+   sp.pan.linearRampToValueAtTime(p*(1-.28*travel),mid-.24);
+   sp.pan.linearRampToValueAtTime(p*(1-travel),mid);
+   sp.pan.linearRampToValueAtTime(p*(1-1.6*travel),mid+.29);
+   sp.pan.linearRampToValueAtTime(p*(1-1.83*travel),mid+.73);
+  }
   entry.connect(h);h.connect(g);g.connect(sp);sp.connect(ambient?world:effects);
   entry.onended=()=>{voices--;entry.disconnect();h.disconnect();g.disconnect();sp.disconnect()};
   voices++;

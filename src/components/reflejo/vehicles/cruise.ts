@@ -7,32 +7,57 @@ import type {structures} from '../materials';
 import type {figure} from '../figures';
 import {motorpool} from './motorpool';
 import {vehiclePhysics} from './physics';
+import {services} from '../transit/signs';
+import {trafficSpec,trafficSeat} from './traffic-physics';
+import {breakdown} from './damage';
+import type {VehicleSpec} from './assembly';
 
 type Model=NonNullable<Ground['pieces'][number]['part']['automobile']>;
 const names={school:'Ágora · Golf',kuga:'Autos RS · Kuga',occasion:'Autos RS · Audi Q2'};
 const {abs,min,max,cos,sin,PI}=Math;
 const wrap=(v:number)=>Math.atan2(sin(v),cos(v));
 const ease=(t:number)=>{const a=clamp(t,0,1);return a*a*(3-2*a)};
-export type Dashboard={name:string;speed:number;gear:string;rpm:number;lights:boolean;brake:boolean;exterior:boolean};
+export type Dashboard={name:string;speed:number;gear:string;rpm:number;lights:boolean;brake:boolean;exterior:boolean;damage:number;broken:boolean;repair:number};
 export const motorSpeed=(v:number,gas:number)=>{
  const speed=abs(v);
  const ratio=v<-.1?0:speed<7?0:speed<13?1:speed<20?2:speed<28?3:4;
  const rpm=clamp(815+speed*[643,372,253,184,141][ratio]+abs(gas)*425,810,6950);
  return {rpm,gear:v<-.1?'R':speed<.1?'N':String(ratio+1)};
 };
+export type Ride={
+ motion(id:number):VehiclePose|undefined;
+ pose(pose:VehiclePose,pitch:number,roll:number,spin:number,driven:boolean,door:number):void;
+ reset():void;
+};
 type Host={
- ground:Ground;blocks:ReturnType<typeof structures>;body:Body;sound:ReturnType<typeof instrument>;
+ ride?:Ride;scene?:import('three').Scene;
+ workshop?:Pick<ReturnType<typeof import('../workshop').workshop>,'crash'>;
+ ground:Ground;blocks:ReturnType<typeof structures>;body:Body;sound:Pick<ReturnType<typeof instrument>,'emit'|'hit'|'motor'>;
  notify:(label:string)=>void;room:()=>RoomClient|null;
  active:()=>boolean;changed:(yaw:number,pitch:number)=>void;
 };
-type Vehicle={car:VehiclePose;kind:Model;timer:number;spin:number;driver:string|null;remote:boolean;left:boolean};
+type Vehicle={car:VehiclePose;index?:number;bus:boolean;spec:VehicleSpec;kind:Model;timer:number;spin:number;driver:string|null;remote:boolean;left:boolean};
 type Driver=Vehicle&{physics:ReturnType<typeof vehiclePhysics>};
-export function cruise({ground,blocks,body,sound,notify,room,active,changed}:Host){
+export function cruise({ground,blocks,body,sound,notify,room,active,changed,scene,workshop,ride}:Host){
+ const effects=scene?breakdown(scene,blocks):undefined;
+ let repair=0,duration=0;
  const pool=motorpool(ground,blocks);
  const lot=new Map<number,Vehicle>();
  for(const id of pool.ids){
   const kind=ground.pieces[id].part.automobile!;
-  lot.set(id,{car:{...pool.rig.spec(id).rest},kind,timer:0,spin:0,driver:null,remote:false,left:true});
+  const spec=pool.rig.spec(id);
+  lot.set(id,{car:{...spec.rest},bus:false,spec,kind,timer:0,spin:0,driver:null,remote:false,left:true});
+ }
+ if(ride)for(const {part,id} of ground.pieces){
+  const index=part.traffic;
+  if(index===undefined)continue;
+  const initial=ride.motion(id)??{id,x:part.x,y:part.y-part.h*.5-(index<5?.269:.17),z:part.z,yaw:part.ry??0,speed:0,steer:0,lights:0};
+  const spec=trafficSpec(initial,index);
+  lot.set(id,{car:{...spec.rest},index,bus:index<5,spec,kind:'occasion',timer:0,spin:0,driver:null,remote:false,left:true});
+ }
+ function apply(e:Vehicle,pitch:number,roll:number,driven:boolean,open:number){
+  if(e.index===undefined)pool.apply(e.car,pitch,roll,e.spin,driven,open);
+  else ride?.pose(e.car,pitch,roll,e.spin,driven,open);
  }
  let mine:Driver|undefined,request=0,waiting=false,exterior=false;
  let special=false;
@@ -40,7 +65,8 @@ export function cruise({ground,blocks,body,sound,notify,room,active,changed}:Hos
  let pan=0,tilt=0,settle=0,chase=0;
  const vec=new Vector3(),target=new Vector3(),seatPoint=new Vector3(),offset=new Vector3(),start=new Vector3(),rotate=new Euler();
  const driverSeat=(car:VehiclePose,point:Vector3)=>{
-  const s=pool.rig.seat(car.id);
+  const index=lot.get(car.id)?.index;
+  const s=index===undefined?pool.rig.seat(car.id):trafficSeat(index);
   const local=mine?.car.id===car.id?mine.physics:null;
   rotate.set(local?.pitch??0,car.yaw,local?.roll??0,'YXZ');
   return point.set(s.x,s.y,s.z).applyEuler(rotate).add(vec.set(car.x,car.y,car.z));
@@ -52,16 +78,24 @@ export function cruise({ground,blocks,body,sound,notify,room,active,changed}:Hos
   const point={x,y,z:depth};
   return abs(y-car.y)<.64&&ground.safe(point,true)?point:undefined;
  }
- function find(){
+ function find(facing?:number){
   if(mine||body.swimming||!body.grounded||ground.mounting(body))return;
   let found:Vehicle|undefined,best=3.68;
   for(const entry of lot.values()){
    const p=entry.car;
-   if(ground.pieces[p.id].dead||abs(body.y-p.y)>1.04||abs(p.speed)>1)continue;
-   const d=dist(body,p);
+   const autonomous=entry.index===undefined?undefined:ride?.motion(p.id);
+   if(autonomous)Object.assign(p,autonomous);
+   if(ground.pieces[p.id].dead||abs(body.y-p.y)>1.04||!autonomous&&abs(p.speed)>1)continue;
+   const dx=body.x-p.x,dz=body.z-p.z;
+   const along=entry.bus?clamp(dx*sin(p.yaw)+dz*cos(p.yaw),-2.12,3.98):0;
+   const x=p.x+along*sin(p.yaw),z=p.z+along*cos(p.yaw);
+   const d=Math.hypot(body.x-x,body.z-z);
    if(d>best)continue;
+   // At shop entrances the same action opens the storefront. A passing
+   // vehicle behind the player must never intercept that action.
+   if(facing!==undefined&&entry.index!==undefined&&((body.x-x)*sin(facing)+(body.z-z)*cos(facing))<d*.36)continue;
    const from=vec.set(body.x,body.y+1.1,body.z);
-   offset.set(p.x-body.x,p.y+.88-from.y,p.z-body.z);
+   offset.set(x-body.x,p.y+.88-from.y,z-body.z);
    const length=offset.length();
    if(ground.ray(from,offset.normalize(),length,'aim',o=>o.id!==p.id&&o.part.carrier!==p.id&&o.part.solid!==false).item)continue;
    found=entry;best=d;
@@ -77,9 +111,14 @@ export function cruise({ground,blocks,body,sound,notify,room,active,changed}:Hos
  }
  function mount(entry:Vehicle){
   const p=entry.car;
-  entry.left=!!onFoot(p,1.67,-.29);
+  repair=0;
+  entry.left=!entry.bus&&!!onFoot(p,1.67,-.29);
   entry.remote=false;entry.timer=.94;
-  mine=Object.assign(entry,{physics:vehiclePhysics(ground,pool.rig.spec(p.id),special&&entry.kind==='kuga')});
+  mine=Object.assign(entry,{physics:vehiclePhysics(ground,entry.spec,special&&entry.kind==='kuga',workshop?.crash)});
+  if(entry.index!==undefined){
+   p.speed=0;
+   apply(entry,0,0,true,0);
+  }
   exterior=false;pan=0;tilt=-.127;settle=chase=0;
   start.set(body.x,body.y+1.57,body.z);
   offset.set(1.48,1.48,-.35).applyAxisAngle(up,p.yaw).add(vec.set(p.x,p.y,p.z));
@@ -93,17 +132,17 @@ export function cruise({ground,blocks,body,sound,notify,room,active,changed}:Hos
   const session=room(),id=++request;
   if(!session){mount(entry);return}
   waiting=true;
-  const result=await session.takeVehicle(entry.car).catch(()=>null);
+  const result=await session.takeVehicle({...entry.car,speed:0}).catch(()=>null);
   if(id===request)waiting=false;
   if(!result){if(id===request)notify('Este coche ya está ocupado');return}
-  if(id!==request||session!==room()||!active()||ground.pieces[result.id].dead||!power&&dist(body,result)>4.4){
+  if(id!==request||session!==room()||!active()||ground.pieces[result.id].dead||!power&&dist(body,result)>(entry.bus?8.5:entry.index===undefined?4.4:6)){
    session.park(result);return;
   }
   Object.assign(entry.car,result);mount(entry);
  }
- function enter(){
+ function enter(facing?:number){
   if(waiting)return true;
-  const entry=find();
+  const entry=find(facing);
   if(!entry)return false;
   if(entry.driver){notify('Este coche ya está ocupado');return true}
   void reserve(entry);return true;
@@ -116,27 +155,44 @@ export function cruise({ground,blocks,body,sound,notify,room,active,changed}:Hos
   release();
   if(!mine)return;
   const old=mine,p=old.car;
-  const step=onFoot(p,1.72,-.29),landing=step??onFoot(p,-1.72,-.29)??onFoot(p,0,-3.04);
+  repair=0;
+  const step=old.bus?undefined:onFoot(p,1.72,-.29);
+  const landing=old.bus?onFoot(p,-2.047,3.85)??onFoot(p,-2.047,-.56)??onFoot(p,2.047,3.85)??onFoot(p,0,-5.61):
+   step??onFoot(p,-1.72,-.29)??onFoot(p,0,-3.04);
   old.left=!!step;old.timer=forced?0:.91;
   p.speed=0;p.lights&=1;old.driver=null;
   room()?.park(p);
-  pool.apply(p,0,0,old.spin,false,0);
+  apply(old,0,0,false,0);
   mine=undefined;sound.motor();
   if(!forced)sound.emit('door',undefined,.41,1.14);
   ground.recover(body,landing??p);
   changed(wrap(p.yaw+PI),-.1);
  }
  function reset(){
-  exit(true);pool.reset();
-  for(const [id,e] of lot){e.car={...pool.rig.spec(id).rest};e.timer=e.spin=0;e.remote=false;e.driver=null}
+  exit(true);pool.reset();ride?.reset();effects?.clear();
+  for(const e of lot.values()){e.car={...e.spec.rest};e.timer=e.spin=0;e.remote=false;e.driver=null}
  }
  function step(dt:number,forward:number,steer:number,keyBrake:boolean){
   if(!mine)return;
   const {car:p,physics}=mine;
   gas=clamp(accelerator||forward,-1,1);
   if(mine.timer>.36){place();return}
+  if(repair>0){
+   gas=0;
+   repair+=dt/duration;
+   if(repair>=1){
+    repair=0;p.damage=0;
+    sound.hit('restore');notify('Vehículo reparado');
+   }
+  }
   const reverse=special&&mine.kind==='school'?-1:1;
-  physics.step(p,dt,gas*reverse,clamp(steer,-1,1)*reverse,keyBrake||brake);
+  const before=p.damage??0;
+  physics.step(p,dt,gas*reverse,clamp(steer,-1,1)*reverse,keyBrake||brake||repair>0);
+  if((p.damage??0)>before){
+   effects?.hit(physics.strike,physics.impact);
+   if(p.damage===1)notify('Avería · Para y pulsa Reparar');
+   else if(before<.62&&(p.damage??0)>=.62)notify('Motor dañado · Potencia reducida');
+  }
   if(physics.impact>.02&&impact<=0){
    sound.emit('impact',undefined,min(.92,physics.impact+.14),.74);
    impact=.26;
@@ -147,7 +203,7 @@ export function cruise({ground,blocks,body,sound,notify,room,active,changed}:Hos
  }
  function door(e:Vehicle){
   const t=.94-e.timer;
-  return !e.left||e.timer<=0?0:ease(t/.245)*ease(e.timer/.311);
+  return (!e.left&&!e.bus)||e.timer<=0?0:ease(t/.245)*ease(e.timer/.311);
  }
  function network(now:number,dt:number){
   const session=room();
@@ -166,26 +222,37 @@ export function cruise({ground,blocks,body,sound,notify,room,active,changed}:Hos
    const p=entry.car;
    if(next.driver!==entry.driver)entry.timer=.94;
    if(next.lights&4&&!(p.lights&4))sound.emit('horn',next,.5);
+   entry.spin+=dt*next.speed/entry.spec.radius;
+   if(entry.remote&&(next.damage??0)>(p.damage??0)+.03){
+    const nose=entry.spec.length*.5*(next.speed<0?-1:1);
+    effects?.hit(vec.set(next.x+sin(next.yaw)*nose,next.y+.6,next.z+cos(next.yaw)*nose),min(1,(next.damage!-(p.damage??0))*3));
+   }
    entry.remote=true;entry.driver=next.driver;
-   entry.spin+=dt*next.speed/pool.rig.spec(next.id).radius;
-   Object.assign(p,next);
+   Object.assign(p,next);p.damage=next.damage??0;
   }
   for(const e of lot.values()){
    if(e===mine||!e.remote&&e.timer<=0)continue;
    e.timer=max(0,e.timer-dt);
-   pool.apply(e.car,0,0,e.spin,!!e.driver,door(e));
+   apply(e,0,0,!!e.driver,door(e));
    if(!e.driver&&e.timer===0)e.remote=false;
   }
  }
  function frame(dt:number,playing:boolean){
+  if(effects){
+   effects.tick(dt);
+   for(const e of lot.values()){
+    const p=e.car;
+    if((p.damage??0)>.283&&!ground.pieces[p.id].dead&&dist(p,body)<69)effects.smoke(p,e.bus,dt);
+   }
+  }
   if(!mine)return;
   const {car:p,physics,kind}=mine;
   horn=max(0,horn-dt);impact=max(0,impact-dt);
   if(!horn)p.lights&=~4;
   mine.timer=max(0,mine.timer-dt);
   room()?.drive(p);
-  pool.apply(p,physics.pitch,physics.roll,mine.spin,true,door(mine));
-  if(playing)sound.motor({rpm:motorSpeed(p.speed,gas).rpm,speed:p.speed,gas,slip,car:kind==='kuga'?1:kind==='occasion'?2:0});
+  apply(mine,physics.pitch,physics.roll,true,door(mine));
+  if(playing&&p.damage!==1&&repair===0)sound.motor({rpm:motorSpeed(p.speed,gas).rpm,speed:p.speed,gas,slip,car:kind==='kuga'?1:kind==='occasion'?2:0});
   else sound.motor();
   if(settle>0)settle-=dt;
   else if(abs(p.speed)>1){
@@ -217,13 +284,13 @@ export function cruise({ground,blocks,body,sound,notify,room,active,changed}:Hos
    return false;
   }
   // Start the spring arm over the car. Ignore only parts of our own chassis.
-  target.set(p.x,p.y+1.29,p.z);
+  target.set(p.x,p.y+(mine.bus?2.36:1.29),p.z);
   const tiltOut=clamp(tilt,-.95,.49);
-  const reach=photo?6.72:6.11+abs(p.speed)*.044;
+  const reach=(mine.bus?5.06:0)+(photo?6.72:6.11+abs(p.speed)*.044);
   offset.set(sin(yaw)*cos(tiltOut),-sin(tiltOut)+.258,cos(yaw)*cos(tiltOut)).normalize();
   const wall=ground.ray(target,offset,reach+.18,'camera',o=>o.id!==p.id&&o.part.carrier!==p.id).length-.18;
   chase=chase===0?min(reach,wall):min(wall,MathUtils.damp(chase,reach,5.9,dt));
-  if(chase<2.34){
+  if(chase<(mine.bus?5.43:2.34)){
    camera.position.copy(here);camera.rotation.set(tilt,yaw,0,'YXZ');
    camera.near=.031;return false;
   }
@@ -233,6 +300,7 @@ export function cruise({ground,blocks,body,sound,notify,room,active,changed}:Hos
   camera.lookAt(target);return true;
  }
  return {
+  dispose(){effects?.dispose()},
   get drivingId(){return mine?.car.id},
   get driving(){return !!mine},
   summon(kind:Model){
@@ -250,6 +318,15 @@ export function cruise({ground,blocks,body,sound,notify,room,active,changed}:Hos
    if(!down)return;
    const p=mine.car;
    if(key==='lever'){exit();return}
+   if(key==='repair'){
+    if(repair>0)return;
+    if(!p.damage){notify('Vehículo en buen estado');return}
+    if(abs(p.speed)>.29){notify('Detente para reparar');return}
+    duration=1.1+2.25*p.damage;
+    repair=.001;p.speed=0;
+    sound.emit('alloy',undefined,.49,.82);notify('Reparando el vehículo');
+    return;
+   }
    if(key==='focus'){exterior=!exterior;pan=0;tilt=-.127;chase=0;return}
    if(key==='hello'||key==='pulse'){
     if(horn<=0){p.lights|=4;horn=.4;sound.emit('horn',undefined,.38)}
@@ -259,7 +336,10 @@ export function cruise({ground,blocks,body,sound,notify,room,active,changed}:Hos
   panel():Dashboard|undefined{
    if(!mine)return;
    const p=mine.car;
-   return {name:special?(mine.kind==='school'?'Ágora · Invertido':'Kuga · Turbo'):names[mine.kind],speed:Math.round(abs(p.speed)*3.6),...motorSpeed(p.speed,gas),lights:!!(p.lights&1),brake:!!(p.lights&10),exterior};
+   const damage=p.damage??0,broken=damage>=1;
+   const gears=motorSpeed(p.speed,gas);
+   if(broken||repair>0){gears.rpm=0;gears.gear='N'}
+   return {damage,broken,repair,name:mine.bus?'Línea '+services[mine.index!][0]:mine.index!==undefined?'Audi Q2':special?(mine.kind==='school'?'Ágora · Invertido':'Kuga · Turbo'):names[mine.kind],speed:Math.round(abs(p.speed)*3.6),...gears,lights:!!(p.lights&1),brake:!!(p.lights&10),exterior};
   }
  }
 }

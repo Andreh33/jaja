@@ -1,3 +1,9 @@
+import {workshop} from '../src/components/reflejo/workshop'
+import {Vector3,Scene} from 'three'
+import {bodyAt} from '../src/components/reflejo/ground'
+import {cruise} from '../src/components/reflejo/vehicles/cruise'
+import {breakdown} from '../src/components/reflejo/vehicles/damage'
+import {trafficSpec} from '../src/components/reflejo/vehicles/traffic-physics'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {Ground,works,bounds,canal} from '../src/components/reflejo/ground'
@@ -180,4 +186,125 @@ test('four-point suspension follows the western switchbacks all the way to the m
  }
  assert.ok(n<3900&&p.y>31.8)
  assert.ok(pitch>.09&&pitch<.21)
+})
+
+test('only forceful contact damages a car, including at a low frame rate',()=>{
+ const wall=box(0,1.3,6,16,2.4,.025)
+ const f=simulation([wall],{z:3.74,speed:1.75})
+ f.run(35)
+ assert.equal(f.pose.damage??0,0)
+ const velocities=[24,60,120].map(hz=>{
+  const run=simulation([wall],{speed:17})
+  run.run(hz,0,0,false,1/hz)
+  assert.ok(run.pose.damage!>.18&&run.pose.damage!<.51)
+  return run.pose.damage!
+ })
+ assert.ok(Math.max(...velocities)-Math.min(...velocities)<.004)
+ const healthy=simulation(),damaged=simulation([],{damage:.78}),broken=simulation([],{damage:1,speed:4})
+ healthy.run(115);damaged.run(115);broken.run(115)
+ assert.ok(damaged.pose.speed<healthy.pose.speed*.66)
+ assert.equal(broken.pose.speed,0)
+ broken.run(25,-1)
+ assert.equal(broken.pose.speed,0)
+})
+
+test('normal impacts reach the real panel and a breached wall lets the driver through',()=>{
+ for(const index of [0,7]){
+  const ground=new Ground([box(0,1.5,8,7,3,.12)])
+  const pose={...fake.rest,speed:18}
+  const spec=trafficSpec(pose,index)
+  let hits=0
+  const mode=vehiclePhysics(ground,spec,false,(point,radius,energy,piece)=>{
+   assert.equal(piece.id,0)
+   assert.ok(Math.abs(point.z-7.94)<.021)
+   assert.ok(radius>1&&energy>.4)
+   assert.ok(point.y>.5&&point.y<1)
+   ground.set(piece.id,true)
+   hits++
+   return 1
+  })
+  for(let n=0;n<122;n++)mode.step(pose,.016,1,0,false)
+  assert.equal(hits,1)
+  assert.ok(pose.z>8)
+  assert.ok(pose.damage!>.08)
+ }
+})
+
+test('all thirteen moving vehicles keep individual damage, can be repaired and vacated',()=>{
+ for(let slot=0;slot<13;slot++){
+  const bus=slot<5
+  const p={...fake.rest,id:0,speed:10,damage:1}
+  const size=trafficSpec(p,slot)
+  const ground=new Ground([box(0,.95,0,size.width,1.45,size.length,{traffic:slot,automobile:'occasion',fixed:true})])
+  const body=bodyAt(-2, bus?3.9:0)
+  let taken=false
+  type Host=Parameters<typeof cruise>[0]
+  const api=cruise({ground,body,blocks:{} as Host['blocks'],active:()=>true,room:()=>null,
+   sound:{emit(){},hit(){},motor(){}},
+   ride:{motion:()=>taken?undefined:p,pose:pose=>{taken=true;Object.assign(p,pose)},reset:()=>{taken=false}},
+   notify(){},changed(){}})
+  assert.equal(api.enter(),true)
+  assert.equal(taken,true)
+  assert.equal(api.panel()?.broken,true)
+  api.frame(1,true)
+  api.step(.033,1,0,false)
+  assert.equal(api.panel()?.speed,0)
+  api.control('repair',true)
+  assert.ok(api.panel()!.repair>0)
+  for(let j=0;j<125;j++)api.step(.033,0,0,false)
+  assert.equal(api.panel()?.damage,0)
+  assert.equal(api.panel()?.broken,false)
+  api.step(.055,1,0,false)
+  assert.ok(api.panel()!.speed>0)
+  api.exit()
+  assert.equal(p.damage,0)
+  assert.ok(ground.safe(body,true))
+  api.reset();api.dispose()
+  assert.equal(taken,false)
+ }
+})
+
+test('radiator and bumper fragments use bounded pools, clear and detach',()=>{
+ const scene=new Scene()
+ const fx=breakdown(scene,{wet:{value:0},sunset:{value:0}})
+ for(let n=0;n<72;n++){
+  fx.smoke({...fake.rest,damage:.9},false,.06)
+  fx.hit(new Vector3(0,.4,1),1)
+  fx.tick(.06)
+ }
+ const fragments=scene.getObjectByName('Esquirlas del parachoques') as import('three').InstancedMesh
+ const cloud=scene.getObjectByName('Vapor de radiador') as import('three').Mesh<import('three').InstancedBufferGeometry>
+ assert.ok(fragments.count>0&&fragments.count<=96)
+ assert.ok(cloud.geometry.instanceCount>0&&cloud.geometry.instanceCount<=224)
+ fx.clear()
+ assert.equal(fragments.count+cloud.geometry.instanceCount,0)
+ fx.dispose()
+ assert.equal(scene.children.length,0)
+})
+test('vehicle collision destroys physical masonry and reports only its IDs to the room',()=>{
+ type Host=Parameters<typeof workshop>[0]
+ const pieces=[
+  box(0,.64,0,1.79,1,4.2,{automobile:'school'}),
+  box(0,.6,2.1,1.79,.65,.25,{carrier:0}),
+  box(0,1.3,2.5,4,2.65,.23,{surface:'brick'}),
+  box(.62,1.7,2.51,.7,1.3,.05,{surface:'glass'}),
+  box(0,.1,2.48,5,.2,3,{fixed:true}),
+ ]
+ const ground=new Ground(pieces)
+ const scene=new Scene()
+ const events:import('../src/components/reflejo/network/types').Change[]=[]
+ const tools=workshop({
+  scene,ground,body:bodyAt(6,1),
+  blocks:{wet:{value:0},sunset:{value:0},beacon:{uniforms:{}},update(){}} as unknown as Host['blocks'],
+  sound:{breakAt(){},emit(){}} as unknown as Host['sound'],
+  sparks:{burst(){}} as unknown as Host['sparks'],
+  commit:event=>events.push(event),record(){},notify(){},
+ })
+ const face=ground.pieces[2]
+ const point=new Vector3(0,.73,2.385)
+ assert.equal(tools.crash(point,2.11,.87,face),2)
+ assert.equal(tools.crash(point,2.11,.87,face),0)
+ assert.deepEqual(events,[{kind:'break',ids:['2','3']}])
+ assert.ok(!ground.pieces[0].dead&&!ground.pieces[1].dead)
+ tools.dispose()
 })

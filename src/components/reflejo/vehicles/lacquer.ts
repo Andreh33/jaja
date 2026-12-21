@@ -1,3 +1,4 @@
+import {wear} from './abrasion'
 import {dashboardAtlas,dashboardGLSL,panelVarying} from './instruments'
 import {shelter} from '../figures/shelter'
 import * as T from 'three'
@@ -252,5 +253,7 @@ export function coachFinish(factory:T.Material,probe:T.CubeTexture|undefined,lum
  decorate(jacket,false)
  decorate(dash,false)
  decorate(glass,true)
+ wear(jacket,undefined,false,'car')
+ wear(glass,undefined,true,'car')
  return {jacket,dash,glass,dispose(){jacket.dispose();dash.dispose();glass.dispose();instruments?.dispose()}}
 }

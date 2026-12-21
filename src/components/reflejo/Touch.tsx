@@ -1,5 +1,5 @@
 import {useRef,type PointerEvent as ReactPointerEvent,type RefObject} from 'react';
-import {CirclePause,ChevronUp,ChevronDown,Lightbulb,Volume2,Crosshair,Scan,RefreshCw,Repeat2,Bomb,Rocket,Magnet,X, ArrowUp,Hand,Radio,Send,ScanEye,Undo2,HandMetal, Watch } from 'lucide-react';
+import {Wrench,CirclePause,ChevronUp,ChevronDown,Lightbulb,Volume2,Crosshair,Scan,RefreshCw,Repeat2,Bomb,Rocket,Magnet,X, ArrowUp,Hand,Radio,Send,ScanEye,Undo2,HandMetal, Watch } from 'lucide-react';
 import type {CranePanel} from './gantries';
 import type { Action,Engine } from './controls';
 import {readStick} from './locomotion';
@@ -106,6 +106,7 @@ export default function Touch({tennis,api,holding,tip,flight,crane,war,driving}:
  </>}
  </div>
  {driving?<div className={css.ordnance}>
+  {driving.damage>0&&<button aria-label="Reparar vehículo" disabled={driving.repair>0} onClick={()=>api.current?.action('repair')}><Wrench/></button>}
   <button aria-label="Luces" aria-pressed={driving.lights} onClick={()=>api.current?.action('grab')}><Lightbulb/></button>
   <button aria-label="Cambiar cámara" aria-pressed={driving.exterior} onClick={()=>api.current?.action('focus')}><ScanEye/></button>
  </div>:war?<div className={css.ordnance}>

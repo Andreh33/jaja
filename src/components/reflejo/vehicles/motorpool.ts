@@ -17,6 +17,7 @@ export function motorpool(ground: Ground, blocks: Blocks) {
   const previous = new Map<number,State>();
   const homes = new Map<number,Matrix4>();
   for (const piece of ground.pieces) {
+    if (piece.part.traffic!==undefined) continue;
     if (piece.part.automobile) ids.push(piece.id);
     if (piece.part.automobile || piece.part.carrier!==undefined) homes.set(piece.id,piece.matrix.clone());
   }
@@ -44,8 +45,9 @@ export function motorpool(ground: Ground, blocks: Blocks) {
       last.x=x;last.y=y;last.z=z;last.yaw=yaw;last.steer=steer;
       last.pitch=pitch;last.roll=roll;last.spin=spin;
     }
-    if(last.lights!==lights||last.speed!==speed||last.driven!==driven||last.door!==door) {
-      blocks.signals(id,lights,speed,driven,door);
+    if(last.lights!==lights||last.speed!==speed||last.driven!==driven||last.door!==door||last.damage!==pose.damage) {
+      blocks.signals(id,lights,speed,driven,door,pose.damage??0);
+      last.damage=pose.damage;
       last.lights=lights;last.speed=speed;last.driven=driven;last.door=door;
     }
   }

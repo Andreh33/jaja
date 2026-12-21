@@ -321,7 +321,7 @@ export default function Experience(){
    <button className={css.location} aria-label="Abrir mapa" onClick={()=>panel('map')}>
     {!war&&frame?.place.project?<Logo id={frame.place.project}/>:<Paper/>}<span><small>{frame?.place.zone??'Distrito'}</small><strong>{frame?.place.name??'Reflejo'}</strong></span>
    </button>
-   {frame?.station&&<button className={css.contextButton} title={frame.station} aria-label={frame.station} onClick={()=>api.current?.action('lever')}>{frame.station.includes('tenis')?<span>{frame.station}</span>:frame.station==='Conducir'?<><CarFront/>Conducir</>:frame.station==='Salir del coche'?<><DoorOpen/>Salir</>:frame.station.includes('billete')||frame.station.includes('Regresar')?<TicketIcon/>:frame.station==='Entrar'?<><DoorOpen/><span className={css.doorLabel}>Entrar</span></>:frame.crane?<Unplug/>:frame.station==='Operar grúa'?<Magnet/>:<Hand/>}</button>}
+   {frame?.station&&<button className={css.contextButton} title={frame.station} aria-label={frame.station} onClick={()=>api.current?.action('lever')}>{frame.station.includes('tenis')?<span>{frame.station}</span>:frame.station==='Conducir'?<><CarFront/>Conducir</>:frame.station==='Bajar'?<><DoorOpen/>Bajar</>:frame.station.includes('billete')||frame.station.includes('Regresar')?<TicketIcon/>:frame.station==='Entrar'?<><DoorOpen/><span className={css.doorLabel}>Entrar</span></>:frame.crane?<Unplug/>:frame.station==='Operar grúa'?<Magnet/>:<Hand/>}</button>}
    </div>
    <div className={css.tools}>
     {inRoom&&<button aria-label="Ver sala" onClick={()=>panel('social')}><UsersRound/>{members.filter(p=>p.online).length}</button>}
@@ -357,6 +357,12 @@ export default function Experience(){
     <div><small>{frame.driving.name}</small><strong>{frame.driving.gear}</strong><b>{frame.driving.speed}</b><span>km/h</span>
     <CarFront data-lit={frame.driving.lights}/></div>
     <i><i style={{transform:'scaleX('+frame.driving.rpm/7000+')'}}/></i>
+    {frame.driving.damage>0&&<aside className={css.integrity} data-danger={frame.driving.damage>=.62} data-fixing={!!frame.driving.repair}>
+     <span>{frame.driving.repair?'Reparando':frame.driving.broken?'Motor averiado':frame.driving.damage>=.62?'Motor dañado':'Estado'}</span>
+     <meter aria-label={frame.driving.repair?'Reparación':'Estado del vehículo'} min={0} max={1} value={frame.driving.repair||1-frame.driving.damage}/>
+     <span>{Math.round(100*(frame.driving.repair||1-frame.driving.damage))}%</span>
+     {!frame.driving.repair&&<strong>{frame.driving.speed>1?'Frena':touch?'Toca la llave':'R · Reparar'}</strong>}
+    </aside>}
     {!touch&&<span>W S · Gas y reversa　A D · Giro　Espacio · Freno　V · Cámara　F · Luces　Q · Claxon　E · Salir</span>}
   </div>}
   <div aria-hidden hidden={!!frame?.driving||!!war||frame?.inspecting||!!frame?.crane} className={css.reticle} data-hold={frame?.carrying}><svg viewBox="0 0 40 40"><circle r="16" cx="20" cy="20" pathLength={100} strokeDasharray={Math.max(0,frame?.charge??0)*100+' 100'} /></svg></div>
@@ -415,7 +421,7 @@ export default function Experience(){
  <header><h2>Controles</h2><button aria-label="Cerrar controles" onClick={resume}><X/></button></header>
  <p>En modo libre, apunta a un amigo. Usa Coger para sujetarlo y Lanzar para soltarlo con fuerza. La energía se recupera al descansar. En Zona Sport, entrad los dos en la pista y golpead la pelota tras el saque.</p>
  <p>Mantén el pulso para cargarlo. Coge una pieza y usa el pulso para lanzarla. Apunta al hueco para reconstruir.</p>
- {touch?<><p>Muévete con el joystick. Desliza el otro pulgar para mirar. Puedes apuntar mientras cargas. Toca el ala para volar. Avanza y mira arriba para ganar altura. Usa el icono junto al mapa para conducir, entrar en un local o accionar un mecanismo. Al volante, gira con el joystick y mantén pulsado Gas o Atrás.</p>
+ {touch?<><p>Muévete con el joystick. Desliza el otro pulgar para mirar. Puedes apuntar mientras cargas. Toca el ala para volar. Avanza y mira arriba para ganar altura. Para conducir un coche o un autobús, acércate, mira hacia él y toca Conducir. Gira con el joystick y mantén pulsado Gas o Atrás. Si dañas el motor, detente y toca la llave inglesa.</p>
  <button className={css.light} onClick={()=>setSouthpaw(v=>!v)}>Joystick a la {southpaw?'izquierda':'derecha'}</button></>:null}
  <dl className={css.instructions}>{keys.map(([label,action])=><div key={label}><dt>{label}</dt><dd>{action}</dd></div>)}</dl>
  <button className={css.gold} onClick={resume}>Entendido <Check/></button>

@@ -2,7 +2,7 @@ import type {Surface} from './city';
 
 export const rate=24000;
 const tau=Math.PI*2;
-export type Cue='collapse'|'fracture'|'timber'|'shatter'|'alloy'|'leaves'|'impact'|'burst'|'rifle'|'shotgun'|'sniper'|'clip'|'rocket'|'strike'|'train'|'horn'|'brake'|'splash'|'vault'|'door';
+export type Cue='collapse'|'fracture'|'timber'|'shatter'|'alloy'|'leaves'|'impact'|'burst'|'rifle'|'shotgun'|'sniper'|'clip'|'rocket'|'strike'|'train'|'horn'|'brake'|'splash'|'vault'|'door'|'passCar'|'passBus';
 export function fracture(material:Surface):Cue{
  switch(material){
   case 'tile':case 'light':case 'glass':return 'shatter';
@@ -20,8 +20,50 @@ export function tape(seed:number){
 const duration:Record<Cue,number>={
  collapse:3.58,fracture:.78,timber:.51,shatter:1.04,alloy:1.03,leaves:.42,impact:.28,
  burst:1.63,rifle:.495,shotgun:.724,sniper:.994,clip:.247,rocket:1.07,
- strike:2.16,train:3.34,horn:.46,brake:.612,splash:.55,vault:.38,door:.69
+ strike:2.16,train:3.34,horn:.46,brake:.612,splash:.55,vault:.38,door:.69,passCar:2.06,passBus:2.54
 };
+
+// The front and rear tyres pass the listener at different times. Model
+// their broadband tread noise separately from the firing order, intake
+// rasp and the bus's rear-mounted six-cylinder engine. A changing acoustic
+// delay shifts the harmonics through closest approach without a pitch cut.
+export const passing={passCar:{speed:10.35,axle:2.68},passBus:{speed:7.8,axle:5.86}};
+function pass(data:Float32Array,bus:boolean,random:()=>number){
+ const {speed,axle}=bus?passing.passBus:passing.passCar;
+ const dt=1/rate,half=axle*.5;
+ const separation=bus?3.15:2.68;
+ const lateral=separation*separation;
+ const rpm=(bus?1230:2220)*(1+random()*.036);
+ const engine=bus?-half:half;
+ let low=0,mid=0,road=0,air=0,tread=0,bleed=0;
+ let phase=0,previous=0;
+ for(let i=0;i<data.length;i++){
+  const t=i*dt,x=speed*t-8;
+  const a=x+half,b=x-half,m=x+engine;
+  const front=separation/Math.sqrt(lateral+a*a);
+  const rear=separation/Math.sqrt(lateral+b*b);
+  const d=Math.sqrt(lateral+m*m);
+  const tail=separation/d;
+  const wave=1/(1+speed*m/(343*d));
+  const rough=random(),rub=random(),airflow=random();
+  low+=.012*(rough-low);mid+=.077*(rough-mid);
+  road+=.27*(rub-road);tread+=.61*(rub-tread);
+  bleed+=.065*(airflow-bleed);air+=.392*(airflow-air);
+  phase+=tau*dt*rpm/60*wave*(1+.006*t+.014*mid);
+  const cycle=(bus?3:2)*phase;
+  const exhaust=Math.sin(cycle)+.61*Math.sin(2*cycle+.58)+.39*Math.sin(3*cycle+.91);
+  const growl=.22*Math.sin(phase+.3)+.28*Math.sin(phase+cycle-.41)+.23*Math.sin(cycle*4+.13);
+  const motor=(exhaust+growl)*(bus?.157:.097)*tail*(.87+.49*mid+.07*Math.sin(phase*.5));
+  const rolling=(mid-low)*(bus?.85:.57)*(.58*front+.78*rear);
+  const treadNoise=(tread-road)*(.107*front*front+.093*rear*rear);
+  const gust=(air-bleed)*(.076*front+.059*rear);
+  const fade=Math.min(1,t/.35,(data.length-1-i)*dt/.55);
+  const amplitude=fade*fade*(3-2*fade);
+  const body=motor+rolling+treadNoise+gust+(bus?.046*tail*(rub-road)*Math.max(0,Math.sin(cycle)):0);
+  previous+=.003*(body-previous);
+  data[i]=(body-previous)*amplitude;
+ }
+}
 
 // Shape independent acoustic events offline. A thump, the first failure,
 // then small late contacts. Damped modes are second order resonators.
@@ -67,6 +109,7 @@ export function foley(kind:Cue,variation=0){
   grit(.004,50,903,1.52*energy,.072);
  }
  switch(kind){
+  case 'passCar':case 'passBus':pass(data,kind==='passBus',rng);break;
   case 'door':
    // Lock tongue, rollers on the top rail and a rubber end stop.
    grit(.002,218,5138,.63,.009);ring(.003,1230,.14,.016);ring(.009,433,.21,.023);
