@@ -1,3 +1,5 @@
+import {neighbours} from './vega/neighbours';
+import {extension} from './vega';
 import {heroes} from './heroes';
 import {metro} from './metro';
 import {commuters} from './commuters';
@@ -80,7 +82,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  const directory=addresses(city);
  let gallery:Showcase|undefined,request=0;
  let exhibit:Exhibit={id:'',active:false,detail:false,ready:false};
- const venue=()=>flying||driver.driving?undefined:directory.facing(body,yaw);
+ const venue=()=>flying||driver.driving?undefined:body.x>350?valley.facing(body,yaw):directory.facing(body,yaw);
  function leaveShop(){
   request++;
   gallery?.dispose();gallery=undefined;
@@ -91,7 +93,8 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   leaveShop();
   const version=request;
   if(view==='map'||view==='boutique'||view==='cover'){move(point);stamp=0;ui(performance.now())}
-  exhibit={id,active:false,detail:false,ready:false};
+  const branch=valley.facing(body,yaw);
+  exhibit={id,branch:branch?.project===id?branch:undefined,active:false,detail:false,ready:false};
   hooks.store(exhibit);
   hooks.panel('boutique');
   sound.hit('swoop',-.2,.6);
@@ -138,6 +141,8 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  report(1,.16);
  const blocks=structures(scene,ground,renderer.capabilities.maxTextureSize,loading);
  coastLine.atlas(blocks.atlasSet,blocks.canopy);
+ const visitors=neighbours(scene,ground,mobile);
+ const valley=extension(scene,ground,mobile,blocks);
  const carsAbove=cableway(scene,ground,blocks);
  const ornaments=mechanisms(ground,blocks);
  const bridge=lock(scene,ground,blocks);
@@ -468,11 +473,12 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   gantry.leave(true);
   dolly=0;nearest=place;boom=-1;Object.assign(sole,boots());buoyancy=0;
   flying=false;boost=0;flightAge=0;
+  valley.focus(place.x,place.z);
   ground.recover(body,place);
-  yaw=place.yaw;pitch=place.id==='maqueta'?-.523:place.id==='estudio'?.005:0;
+  yaw=place.yaw;pitch=place.project&&place.id.startsWith('vega-local-')?.124:place.name==='San Pedro Apóstol'?.31:place.name==='Nuestra Señora de la Encarnación'?.385:place.id.startsWith('vega-local-')?.224:place.id.startsWith('vega-plaza-')?.091:place.id==='maqueta'?-.523:place.id==='estudio'?.005:0;
   aim.clear();arrows.clear();mouse.clear();travel.reset();journey.snap();range=0;
   jump=0;coyote=0;
-  if(started)sound.hit('restore',0,.51);
+  if(started){room?.sendPose(pose());sound.hit('restore',0,.51)}
  }
  function bellAt(person:{x:number;z:number}){
   let nearest:typeof bells[number]|undefined;
@@ -915,7 +921,14 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   if(view==='cover'){
    const t=elapsed*.13;
    const shift=portrait?0:4.7;
-   if(start.project){
+   if(body.x>350){
+    // Leave the left of the frame free for the title on the plaza links.
+    const branch=nearest.project&&nearest.id.startsWith('vega-local-')
+    const slide=(branch?.48:1.35)*Math.sin(t*.91),s=Math.sin(yaw),c=Math.cos(yaw);
+    const lead=portrait?0:branch?-2.65:-4.6;
+    framePos.set(body.x+c*slide,branch?1.73+.095*Math.sin(t):body.z<0?2.36+.18*Math.cos(t):4.27+.54*Math.cos(t*.8),body.z-s*slide);
+    target.set(body.x-s*18+c*lead,branch?4.1:body.z<0?3.04:portrait?3.5:3.71,body.z-c*18-s*lead);
+   }else if(start.project){
     const c=Math.cos(start.yaw),s=Math.sin(start.yaw);
     const depth=portrait?4.1:2.33;
     const slide=1.6*Math.sin(t*.85)+.51;
@@ -927,7 +940,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
     target.set(-shift,portrait?3.5:3.47,2.4);
    }
    camera.position.copy(framePos);
-   camera.fov=start.project?(portrait?86:57):portrait?65:54;
+   camera.fov=body.x>350?(portrait?82:nearest.project?69:59):start.project?(portrait?86:57):portrait?65:54;
    camera.lookAt(target);
    local.root.visible=false;
   }else if(view==='fitting'){
@@ -977,8 +990,9 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   const guests=room.sample(performance.now());
   const friend=id?guests.find(p=>p.online&&p.id===id):guests.find(p=>p.online);
   if(!friend)return false;
+  valley.focus(friend.pose.x,friend.pose.z);
   const point=rendezvous(ground,friend.pose,seat,guests);
-  if(!point)return false;
+  if(!point){valley.focus(body.x,body.z);return false}
   fare.reset();
   move({...start,...point});
   pitch=Math.atan2(friend.pose.y+.98-body.y-1.578,dist(body,friend.pose));
@@ -996,6 +1010,8 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   }
   const store=venue();
   if(store){nearest=store;best=dist(body,store)}
+  const address=valley.street(body.x,body.z);
+  if(address&&!store){nearest=address;best=0}
   range=best;
   let relief='';
   const aim=workshopView.target;
@@ -1116,6 +1132,8 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   camera.updateMatrixWorld(true);
   ride.draw(camera,blocks.sunset.value);
   commutersView.update(epoch,camera);
+  valley.update(body.x,body.z,elapsed);
+  visitors.update(epoch,camera);
   blocks.prepare(camera);
   if(started||warmFrame>0)blocks.reflect(renderer,scene,camera,elapsed,detail);
   const priming=!started&&warmFrame===0;
@@ -1163,6 +1181,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    if(!value){people=[];gantry.leave(true);return}
    if(spawn){
     Object.assign(body,bodyAt(spawn.x,spawn.z,spawn.y));
+    valley.focus(body.x,body.z);
     ground.reconcile(body);
     yaw=spawn.yaw;pitch=spawn.pitch;journey.snap();
     buoyancy=body.swimming?.646:0;Object.assign(sole,boots());
@@ -1202,7 +1221,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   dispose(){
    disposed=true;driver.release();leaveShop();cancelAnimationFrame(frame);observer.disconnect();lifetime.abort();
    if(document.pointerLockElement===canvas)document.exitPointerLock();
-   driver.dispose();ride.dispose();commutersView.dispose();
+   visitors.dispose();valley.dispose();driver.dispose();ride.dispose();commutersView.dispose();
    court.dispose();kit.dispose();gadgets.dispose();war?.dispose();carsAbove.dispose();crowd.dispose();sound.dispose();movie.dispose();drizzle.dispose();lamps.dispose();soot.dispose();trails.dispose();workshopView.dispose();bridge.dispose();sparks.dispose();blocks.dispose();
    for(const unit of remote.values()){unit.weapon?.dispose();unit.model.dispose();unit.wing.dispose()}
    sail.dispose();

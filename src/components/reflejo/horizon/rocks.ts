@@ -40,7 +40,7 @@ export function revetment(context: Scenery, edge:ReturnType<typeof wash>) {
   const runs: [number,number,number,number,number[]][]=[
     [x,north,Math.PI,2*w,[-65,-25,25,65]],
     [(west-basin.x)*.5,south,0,-basin.x-west,[-130,-basin.x]],
-    [east,z,Math.PI*.5,2*d,[-31,12,62]],
+    [east,z,Math.PI*.5,2*d,[-31,12,62,81,85,89,93]],
     [west,z,-Math.PI*.5,2*d,[-31,12,62]],
     [(east+basin.x)*.5,south,0,east-basin.x,[130,basin.x]],
   ];

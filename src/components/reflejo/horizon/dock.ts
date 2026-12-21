@@ -153,11 +153,11 @@ function sheds(f: Frame, compact: boolean, seed: number) {
 export function harbour(context: Scenery) {
   const { build, compact, edges } = context;
   const { east, north, south, z } = shoreline(edges);
-  const head = north - 12, end = south - 7;
+  const head = north - 12, end = south - 106;
   const quay = (end + head) * .5;
   const width = end - head;
   const dx = east + 40;
-  const cargo = z + 15;
+  const cargo = z - 10;
   build('Dársena de Levante',batch => {
     const f = new Frame(batch,dx,.86,quay,-Math.PI*.5);
     f.box(0,-2.89,-21.04,width,5.78,42.08,0x817b6e,finish.masonry,.34);

@@ -170,7 +170,7 @@ export function coast(scene:T.Scene,renderer:T.WebGLRenderer,mobile:boolean){
   const reach=(mobile?23:39)+Math.max(0,cam.position.y-4);
   const shore=(z>basin.near-reach&&Math.abs(x)<basin.x+reach)||(x-bounds.west<reach&&gaze.x<.26)||(bounds.east-x<reach&&gaze.x>-.26)||
    (z-bounds.north<reach&&gaze.z<.26)||(bounds.south-z<reach&&gaze.z>-.26);
-  const active=mirror&&cam.position.y>sea&&(shore||(distance<reach&&(inside||(47.2-z)*gaze.z>-2)));
+  const active=x<393&&mirror&&cam.position.y>sea&&(shore||(distance<reach&&(inside||(47.2-z)*gaze.z>-2)));
   uniforms.mirrored.value=active?1:0;
   if(active){
     // Reflector stores world-to-texture coordinates. Reuse that projection

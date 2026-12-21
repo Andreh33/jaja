@@ -1,5 +1,5 @@
 import type { Player, Pose } from './types';
-import { HORIZONTAL_LIMIT, MAX_TRACE, VERTICAL_LIMIT, type Peer, type PoseKey, type Trace } from './wire';
+import { onMap, HORIZONTAL_LIMIT, MAX_TRACE, VERTICAL_LIMIT, type Peer, type PoseKey, type Trace } from './wire';
 
 const fullTurn = Math.PI * 2;
 const wrap = (value: number) => value - Math.round(value / fullTurn) * fullTurn;
@@ -14,7 +14,7 @@ export function compactPose(pose: Pose): Pose {
 }
 
 export function validPose(pose: Pose | undefined): pose is Pose {
-  return !!pose && [pose.x, pose.z].every(n => Number.isFinite(n) && Math.abs(n) <= HORIZONTAL_LIMIT) &&
+  return !!pose && onMap(pose.x,pose.z) &&
     Number.isFinite(pose.y) && Math.abs(pose.y) <= VERTICAL_LIMIT &&
     [pose.yaw, pose.pitch].every(n => Number.isFinite(n) && Math.abs(n) <= fullTurn) &&
     Number.isInteger(pose.action) && pose.action >= 0 && pose.action < 256;

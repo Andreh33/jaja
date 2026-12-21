@@ -1,3 +1,4 @@
+import {shopLink} from './vega/data';
 import {powers} from './powers/catalog';
 import {Zap} from 'lucide-react';
 import type {CSSProperties,RefObject} from 'react';
@@ -31,9 +32,12 @@ export default function Boutique({current,api,back,map,notify}:{current:Exhibit;
  const lens=detail?ed.subject:ed.detail;
  async function copy(){
   try{
-   const url=new URL('/distrito/reflejo',location.origin);
-   url.searchParams.set('origen',id);
-   url.searchParams.set('visita','1');
+   const path=current.branch&&shopLink(current.branch);
+   const url=new URL(path??'/distrito/reflejo',location.origin);
+   if(!path){
+    url.searchParams.set('origen',id);
+    url.searchParams.set('visita','1');
+   }
    await navigator.clipboard.writeText(url.href);
    mark(true);notify('Enlace a '+shop!.name+' copiado');
   }catch{notify('No se pudo copiar el enlace')}
@@ -57,7 +61,7 @@ export default function Boutique({current,api,back,map,notify}:{current:Exhibit;
    <button onClick={back} className={css.stepOut} aria-label="Volver a la calle"><ArrowLeft/><span>Volver a la calle</span></button>
    <div className={css.storeIdentity}>
     <Logo id={id}/>
-    <div><h2>{shop.name}</h2><p>{shop.location}</p></div>
+    <div><h2>{shop.name}</h2><p>{current.branch?.hint??shop.location}</p></div>
    </div>
    <div className={css.tools}>
     <button aria-label="Copiar enlace al local" title="Copiar enlace al local" onClick={copy}>{copied?<Check/>:<Copy/>}</button>

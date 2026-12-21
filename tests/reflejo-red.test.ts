@@ -592,7 +592,7 @@ test('Reflejo · reject duplicate units, impossible coordinates, forged seats an
     { state: { ...army(), units: [army().units[0],army().units[0]] } },
     { state: { ...army(), units: [...army().units, army().units[0]] } },
     { state: { ...army(), ack: [0,0,0,-1,0] } },
-    { state: { ...army(), units: [[1,60001,0,0,0,0,0,0,0,0,0,0]] } },
+    { state: { ...army(), units: [[1,1220001,0,0,0,0,0,0,0,0,0,0]] } },
     { events: [{ ...event(1), seat: 3 }] },
     { events: [{ ...event(1), hits: [[1,5001]] }] },
     { events: [event(2),event(1)] },
@@ -641,7 +641,7 @@ test('Reflejo · last 16 impacts survive loss, reload, late joins, crane control
   assert.deepEqual(joining.snapshot?.cranes,first.snapshot?.cranes);
   assert.deepEqual(readWorld(joining)?.broken,['31']);
   assert.equal((await sync(id,3,1,{ revision:3 })).snapshot,undefined);
-  for (const bad of [{ key:0 },{ power:1.1 },{ kind:'arm' },{ x:601 }]) {
+  for (const bad of [{ key:0 },{ power:1.1 },{ kind:'arm' },{ x:12201 }]) {
     const invalid = { ...rocket, strike: { ...rocket.strike, ...bad } };
     await fails(sync(id,3,2,{command:{seq:1,changes:[invalid]}}),400);
   }

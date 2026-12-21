@@ -1,9 +1,10 @@
+import { onMap } from './wire';
 import type { SquadEvent, SquadState } from '../war/protocol';
 import type { SquadInput } from './wire';
 
 export const EVENT_LIMIT = 12;
 const int = (n: number, min = 0, max = 2147483647) => Number.isInteger(n) && n >= min && n <= max;
-const point = (x: number, y: number, z: number) => int(x,-60000,60000) && int(y,-18000,18000) && int(z,-60000,60000);
+const point = (x: number, y: number, z: number) => Number.isInteger(x) && int(y,-18000,18000) && Number.isInteger(z) && onMap(x/100,z/100);
 const record = (value: unknown, length: number) => !!value && typeof value === 'object' &&
   !Array.isArray(value) && Object.keys(value).length === length;
 

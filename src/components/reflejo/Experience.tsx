@@ -13,6 +13,7 @@ import { canResumeRoom, inviteFromHash, createRoom,joinRoom,resumeRoom,type Worl
 import { Salon,type Choice } from './Salon';
 import Postcard from './Postcard';
 import Atlas from './Atlas';
+import {getValley,addresses,localKey,towns,townKeys} from './vega/data';
 import Boutique, { Logo } from './Boutique';
 import type { Exhibit } from './controls';
 import Touch from './Touch';
@@ -148,7 +149,24 @@ export default function Experience(){
      weather(dark,wet){night.current=dark;setDark(dark);setRain(wet)},
      panel,notify,wardrobe(next){setPlayer(next);try{localStorage.setItem(keeper,JSON.stringify(next))}catch{}},switchLight:changeLight,fail:setError,
      progress(stage,fraction){if(!dead)setProgress({stage,fraction})},
-     loaded(places){if(dead)return;setResume(canResumeRoom());setPlaces(places);setReady(true);if(new URL(location.href).searchParams.get('visita')==='1')setDestination(places.find(p=>p.project===project)??null)}
+     loaded(places){
+      if(dead)return;
+      setResume(canResumeRoom());setPlaces(places);
+      const params=new URL(location.href).searchParams;
+      const town=townKeys.indexOf(params.get('pueblo')??'');
+      if(!project&&town>=0){
+       void getValley().then(data=>{
+        if(dead||mode.current!=='cover'||location.hash)return;
+        const list=addresses(data);
+        const shop=list.find(p=>p.zone===towns[town]&&p.project&&localKey(p)===params.get('local'));
+        api.current?.move(shop??list[town]);
+        setDestination(shop??{...list[town],name:towns[town]});
+       }).catch(()=>{if(!dead)notify('No se pudo cargar el pueblo. Reintenta desde el mapa.')}).finally(()=>{if(!dead)setReady(true)});
+       return;
+      }
+      if(params.get('visita')==='1')setDestination(places.find(p=>p.project===project)??null);
+      setReady(true);
+     }
     });
     const args=new URL(location.href).searchParams;
     if(args.get('luz')==='noche')changeLight();
@@ -248,7 +266,9 @@ export default function Experience(){
   listen(sound);
   void landscape.request();
   if(invite){history.replaceState(null,'',location.pathname+location.search);setInvite(null)}
+  if(destination?.id.startsWith('vega-local-')){setDestination(null);panel('play');return}
   if(destination?.project){entered.current=true;setHint(false);api.current?.shop(destination.project);setDestination(null);return}
+  if(destination?.id.startsWith('vega-plaza-'))setDestination(null);
   panel('play');
  }
  function select(next:Avatar){
@@ -305,7 +325,7 @@ export default function Experience(){
   <div className={css.hero}>
    <div className={css.brand}><Mark/><span>Distrito Latech<br/>Juegos de taller</span></div>
    <h1>Reflejo</h1>
-   <p>{destination?<>{destination.name}<br/>Entra en su espacio en el distrito.</>:<>Rompe la ciudad. Vuelve a levantarla.<br/>A tu aire o con cuatro amigos.</>}</p>
+   <p>{destination?<>{destination.name}<br/>{destination.id.startsWith('vega-local-')?destination.hint+' · '+destination.zone:destination.project?'Entra en su espacio en el distrito.':'Entra en la Plaza de España.'}</>:<>Rompe la ciudad. Vuelve a levantarla.<br/>A tu aire o con cuatro amigos.</>}</p>
    <div className={css.menu}>
     {invite||canResume?<button disabled={!ready} className={css.gold} onClick={()=>panel('social')}>{invite?'Ver invitación':'Recuperar sala'}<ChevronRight/></button>:null}
     <button disabled={!ready||busy} className={invite||canResume?css.light:css.gold} onClick={solo}>{destination?'Entrar':invite||canResume?'Jugar a solas':'Jugar'}<ArrowUpRight/></button>

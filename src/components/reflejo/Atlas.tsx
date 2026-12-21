@@ -1,3 +1,6 @@
+import {Guide,Switch} from './vega/Guide';
+import {towns} from './vega/data';
+import guide from './vega/Guide.module.css';
 import {armories,armoryName} from './war/lockers';
 import { useState } from 'react';
 import { Store, Search, ArrowUpRight, ChevronRight, MapPin, X, Navigation, LocateFixed } from 'lucide-react';
@@ -29,7 +32,7 @@ function coordinate(p:Place){
  return {x:p.x-12*Math.sin(p.yaw),z:p.z-12*Math.cos(p.yaw)};
 }
 const roads=[
- 'M-130 -160H130V144 M-130 144V-160 M-174 -76H216 M143 34H216 M143 -76V34 M216 -76V144',
+ 'M130 87H240 M-130 -160H130V144 M-130 144V-160 M-174 -76H216 M143 34H216 M143 -76V34 M216 -76V144',
  ...[-65,-25,25,65].map(x=>'M'+x+' -76V118'),
  ...[-31,12,35,62,87].map(z=>'M-130 '+z+'H130'),
  'M0 -3V86','M-92 -55 V26','M95 -55V40','M-118 109H118',
@@ -43,7 +46,8 @@ const fold=(s:string)=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]
 const searchTerms=new Map(shops.map(s=>[s.id,fold([s.location,s.hint,s.domain,s.sector,s.action,s.sign].join(' '))]));
 export default function Atlas({places,frame,go,back,shop}:{places:Place[];frame:Frame;go(p:Place):void;back():void;shop(id:string):void}){
  const [query,search]=useState('');
- const [chosen,setChosen]=useState(frame.place);
+ const [chosen,setChosen]=useState(frame.pose.x>222?places[0]:frame.place);
+ const [town,choose]=useState(frame.pose.x>222?frame.place.zone===towns[1]?1:0:-1);
  const [region,setRegion]=useState('');
  const [enlarge,setEnlarge]=useState(false);
  const zones=Array.from(new Set(places.map(p=>p.zone)));
@@ -58,9 +62,10 @@ export default function Atlas({places,frame,go,back,shop}:{places:Place[];frame:
  const venue=shops.find(o=>o.id===chosen.project);
  const distance=gap(chosen,frame);
  const travel=()=>go(chosen);
+ if(town!==-1)return <Guide town={town} choose={choose} back={back} frame={frame} go={go} home={places.find(p=>p.id==='estudio')??places[0]}/>;
  return <section className={css.atlas} aria-label="Plano del distrito">
  <header>
- <h2>El distrito</h2>
+ <h2 className={guide.title}>El distrito</h2><Switch town={town} choose={choose}/>
  <button className={css.close} onClick={back} aria-label="Cerrar mapa"><X/></button>
  </header>
  <div className={css.atlasBody}>
@@ -99,7 +104,7 @@ export default function Atlas({places,frame,go,back,shop}:{places:Place[];frame:
  <span className={css.me} style={{left:atlasX(frame.pose.x),top:atlasZ(frame.pose.z),transform:'translate(-50%, -50%) rotate('+(-degrees(frame.pose.yaw))+'deg)'}}><Navigation size={19} fill="currentColor"/></span>
  </div></div>
  <div className={css.legend}><span><Navigation size={14} fill="currentColor"/> Tú · {directions[z]}</span><button className={css.zoom} onClick={()=>setEnlarge(!enlarge)} aria-pressed={enlarge}>{enlarge?'Ver todo':'Ampliar'}</button><span className={css.state}>{frame.bridge?'Puente arriba':'Puente abajo'}</span>
- <button onClick={()=>{setRegion('');search('');setChosen(frame.place)}}><LocateFixed/> Mi zona</button></div>
+ <button onClick={()=>{setRegion('');search('');if(frame.pose.x>222)choose(frame.place.zone===towns[1]?1:0);else setChosen(frame.place)}}><LocateFixed/> Mi zona</button></div>
  </div>
  <aside className={css.venues}>
  <div className={css.address}>

@@ -8,7 +8,9 @@ export const MAX_VEHICLES = 32;
 export const ROOM_GRACE_MS = 45_000;
 export const BRIDGE_PER_MS = 0.00062;
 export const MAX_PARTS = 32768;
-export const HORIZONTAL_LIMIT = 600;
+export const HORIZONTAL_LIMIT = 15200;
+// The only extension lies east of the port. Keep the old guard on all other sides.
+export const onMap=(x:number,z:number)=>Number.isFinite(x)&&Number.isFinite(z)&&(Math.abs(x)<=600&&Math.abs(z)<=600 || x>=300&&x<=12200&&z>=-15100&&z<=5500);
 export const VERTICAL_LIMIT = 180;
 export const MAX_PATCH = 256;
 export const MAX_IMPACTS = 16;

@@ -63,6 +63,8 @@ export function horizon(scene: T.Scene, mobile: boolean, renderer?: T.WebGLRende
       if (leaf) trees.atlas(leaf);
     },
     update(_dt: number, time: number, cam: T.Camera, dusk: number, wet: number) {
+      root.visible=cam.position.x<760;
+      if(!root.visible)return;
       sun.update(time, dusk, wet);
       passers.move(time,cam);
       fleet.move(time, wet, cam);

@@ -1,7 +1,7 @@
 import {Vector3} from 'three'
 import type {VehiclePose} from '../network/types'
 import type {VehicleSpec} from './assembly'
-import {bounds,canal,waterAt} from '../geography'
+import {canal,waterAt} from '../geography'
 import {clamp,type Ground,type Piece} from '../ground'
 import {supportTop,rampOffset} from '../city/pavement'
 import {footprint,planarContact,type Contact} from '../contact'
@@ -108,6 +108,7 @@ export function vehiclePhysics(ground: Ground, spec: VehicleSpec, turbo=false,sm
   worst=0;obstacle=undefined
   const width=abs(c)*car.w+abs(s)*car.l
   const length=abs(s)*car.w+abs(c)*car.l
+  const bounds=ground.limits(x,z)
   deepest(bounds.west+width-x,1,0)
   deepest(x+width-bounds.east,-1,0)
   deepest(bounds.north+length-z,0,1)

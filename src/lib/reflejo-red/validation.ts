@@ -5,12 +5,13 @@ import type { SquadInput } from '../../components/reflejo/network/wire';
 import { z } from 'zod';
 import { onlyLocal } from '../../components/reflejo/network/local-sdp';
 import { validPiece } from '../../components/reflejo/network/changes';
-import { HORIZONTAL_LIMIT, MAX_IMPACTS, MAX_PARTS, MAX_PATCH, MAX_SEATS, MAX_TRACE, ROOM_VERSION, VERTICAL_LIMIT } from '../../components/reflejo/network/wire';
+import { onMap, HORIZONTAL_LIMIT, MAX_IMPACTS, MAX_PARTS, MAX_PATCH, MAX_SEATS, MAX_TRACE, ROOM_VERSION, VERTICAL_LIMIT } from '../../components/reflejo/network/wire';
 
 const token = z.string().regex(/^[0-9a-f]{24}$/);
 const hex64 = z.string().regex(/^[0-9a-f]{64}$/);
 const counter = z.int().min(0).max(2147483647);
 const position = z.number().min(-HORIZONTAL_LIMIT).max(HORIZONTAL_LIMIT);
+const mapped=({x,z}:{x:number;z:number})=>onMap(x,z);
 const altitude = z.number().min(-VERTICAL_LIMIT).max(VERTICAL_LIMIT);
 const angle = z.number().min(-Math.PI * 2).max(Math.PI * 2);
 const avatar = z.strictObject({
@@ -20,12 +21,12 @@ const avatar = z.strictObject({
 const pose = z.strictObject({
   x: position, y: altitude, z: position, yaw: angle, pitch: angle,
   action: z.int().min(0).max(255),
-});
+}).refine(mapped);
 
 const trace = z.strictObject({
   at: counter,
   frames: z.array(z.tuple([counter, position, altitude, position, angle, angle, z.int().min(0).max(255)])).max(MAX_TRACE),
-}).refine(({ at, frames }) => frames.every(([tick], i) =>
+}).refine(({ at, frames }) => frames.every(([tick,x,,z], i) => onMap(x,z) &&
   tick < at && at - tick <= 900 && (!i || tick > frames[i - 1][0])));
 const piece = z.string().refine(validPiece);
 const travel = z.number().min(-1).max(1);
@@ -38,13 +39,13 @@ const drive = z.strictObject({
     x: position, y: altitude, z: position, yaw: angle,
     speed: z.number().min(-22).max(72), steer: travel, lights: z.int().min(0).max(15),
       damage: z.number().min(0).max(1).optional(),
-  }),
+  }).refine(mapped),
 });
 const strike = z.strictObject({
   key: counter.min(1).max(2147483646),
   kind: z.enum(['hand', 'rocket', 'repair']),
   x: position, y: altitude, z: position, power: z.number().min(0).max(1),
-});
+}).refine(mapped);
 const sky = z.strictObject({ night:z.boolean().optional(), rain:z.boolean().optional() }).refine(validSky);
 const hit = z.strictObject({
   id:z.int(), x:position, y:altitude, z:position, yaw:angle,

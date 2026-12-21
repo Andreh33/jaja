@@ -1,0 +1,127 @@
+[
+  {
+    "project": "autos-rs-montijo",
+    "name": "Autos RS Montijo",
+    "town": 0,
+    "address": "Ronda del Valle, 70",
+    "edge": [
+      3041.58,
+      -707.095,
+      12.41
+    ]
+  },
+  {
+    "project": "gonzalez-del-viejo",
+    "name": "González del Viejo · Sánchez Rivera",
+    "town": 0,
+    "address": "Calle Sánchez Rivera, 11",
+    "edge": [
+      3588.31,
+      -755.26,
+      16.52
+    ]
+  },
+  {
+    "project": "gonzalez-del-viejo",
+    "name": "González del Viejo · Colón",
+    "town": 0,
+    "address": "Avenida de Colón, 24",
+    "edge": [
+      3166.76,
+      -130.38,
+      26.84
+    ]
+  },
+  {
+    "project": "05-maquinaria",
+    "name": "05 Maquinaria · Tienda",
+    "town": 0,
+    "address": "Calle Virgen de Barbaño, 2A",
+    "edge": [
+      3852.36,
+      -573.735,
+      6.74
+    ],
+    "offset": 0,
+    "span": 6.739,
+    "approx": true,
+    "wing": [
+      3842.94,
+      -564.9,
+      24.92
+    ]
+  },
+  {
+    "project": "05-maquinaria",
+    "name": "05 Maquinaria · Taller",
+    "town": 0,
+    "address": "Calle Antonio Reyes Huertas, 7",
+    "edge": [
+      3941.44,
+      -586.74,
+      7.25
+    ]
+  },
+  {
+    "project": "jdc-gallery",
+    "name": "JDC Gallery",
+    "town": 0,
+    "address": "Calle Castelar, 3",
+    "edge": [
+      3459.32,
+      -714.815,
+      20.45
+    ],
+    "offset": 5.975,
+    "span": 8.5,
+    "approx": true
+  },
+  {
+    "project": "zonasport",
+    "name": "Zona Sport",
+    "town": 1,
+    "address": "Calle Silos, 3",
+    "edge": [
+      2694.145,
+      942.23,
+      7.53
+    ]
+  },
+  {
+    "project": "panelex",
+    "name": "Panelex",
+    "town": 1,
+    "address": "Avenida Carmen Amigo, 62",
+    "edge": [
+      2505.73,
+      1221.525,
+      15.88
+    ]
+  },
+  {
+    "project": "autoescuela-agora",
+    "name": "Autoescuela Ágora",
+    "town": 1,
+    "address": "Calle Practicante Alfonso González, 2",
+    "edge": [
+      2750.6,
+      952.245,
+      13.65
+    ],
+    "offset": 0,
+    "span": 13.65,
+    "approx": true,
+    "aim": -3.45
+  },
+  {
+    "project": "precios-locos",
+    "name": "Precios Locos",
+    "town": 0,
+    "address": "Ronda del Valle, 64",
+    "edge": [
+      3061.955,
+      -727.735,
+      8.54
+    ]
+  }
+]

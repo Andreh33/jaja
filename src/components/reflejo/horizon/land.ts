@@ -89,7 +89,7 @@ function makeRange(edges: Edge, layer: number) {
     // Dry limestone spurs emerge in the final 3–8m. A second drainage
     // pattern splits their crests without perturbing the wider coastline.
     const wave = profile * (layer + 1) * (3.8 * Math.sin(2.34 * a + layer) + 3.4 * Math.cos(7.5 * a + layer));
-    return [x + dx, sea - 2.4 + (height + wave) * coast, z + dz];
+    return [x + dx, sea - 2.4 + (height + wave) * coast * (1-smooth(w-38,w+21,dx)), z + dz];
   }
   function vegetation(p: Point) {
     return value(p[0] * .041, p[2] * .036) * .68 + value(.113 * p[0], .113 * p[2]) * .32;

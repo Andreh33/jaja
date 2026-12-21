@@ -1,5 +1,5 @@
 import { planarContact } from '../contact';
-import { bounds, bedrock, waterAt } from '../geography';
+import { bedrock, waterAt } from '../geography';
 import { height, bodyAt, type Ground } from '../ground';
 import { supportTop } from '../city/pavement';
 import { underside } from '../city/ray';
@@ -15,6 +15,7 @@ export class Surface {
   constructor(readonly ground:Ground){}
 
   find(x:number,z:number,level:number,landing=false,r=.416) {
+    const bounds=this.ground.limits(x,z);
     if(x<=bounds.west+r||x>=bounds.east-r||z<=bounds.north+r||z>=bounds.south-r)return NaN;
     const at=this.at;
     at.x=x;at.y=level;at.z=z;
@@ -31,6 +32,7 @@ export class Surface {
     }
     if(floor>max||floor<min||floor<=bedrock+.05||(waterAt(x,z)&&floor<-.83))return NaN;
     at.y=floor;
+    if(x>350&&this.ground.extension?.blocked(x,z,floor))return NaN;
     for(let i=0;i<near.length;i++){
       const piece=near[i];
       if(piece.dead||piece.part.solid===false||piece.box.max.y<=floor+.005||piece.box.min.y>=floor+height-.005)continue;

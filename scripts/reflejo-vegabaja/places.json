@@ -1,0 +1,58 @@
+[
+  {
+    "name": "Teatro Nuevo Calderón",
+    "town": 0,
+    "x": 706580.71,
+    "n": 4309411.16,
+    "type": "cultural"
+  },
+  {
+    "name": "Bar B2",
+    "town": 0,
+    "x": 706566.52,
+    "n": 4309430.94,
+    "type": "bar"
+  },
+  {
+    "name": "Palacio del Marqués de la Vega",
+    "town": 1,
+    "x": 705761.07,
+    "n": 4307723.8,
+    "type": "cultural"
+  },
+  {
+    "name": "Restobar 19/91",
+    "town": 1,
+    "x": 706319.85,
+    "n": 4307811.95,
+    "type": "bar"
+  },
+  {
+    "name": "La Posada Gastro",
+    "town": 0,
+    "x": 706580.01,
+    "n": 4309318.65,
+    "type": "bar"
+  },
+  {
+    "name": "I&J Café Bar",
+    "town": 1,
+    "x": 706229.19,
+    "n": 4307456.86,
+    "type": "bar"
+  },
+  {
+    "name": "Casa de la Cultura",
+    "town": 0,
+    "x": 706545.99,
+    "n": 4309490.03,
+    "type": "cultural"
+  },
+  {
+    "name": "Ermita de la Inmaculada Concepción",
+    "town": 1,
+    "x": 706179.55,
+    "n": 4307297.01,
+    "type": "cultural"
+  }
+]

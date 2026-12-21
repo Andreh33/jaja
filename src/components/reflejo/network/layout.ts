@@ -1,3 +1,4 @@
+import { edition } from '../vega/edition';
 import { MAX_PARTS } from './wire';
 
 type LayoutPart = {
@@ -25,6 +26,7 @@ export function layoutKey(pieces: readonly { id: number; part: LayoutPart }[]) {
     put(s.length);
     for (let i = 0; i < s.length; i++) put(s.charCodeAt(i));
   }
+  label(edition);
   put(pieces.length);
   for (const { id, part: p } of pieces) {
     put(id);

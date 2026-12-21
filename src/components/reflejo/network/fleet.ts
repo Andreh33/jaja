@@ -1,5 +1,5 @@
 import type { Vehicle, VehiclePose } from './types';
-import { HORIZONTAL_LIMIT, MAX_PARTS, VERTICAL_LIMIT, type Drive, type FleetState, type Peer } from './wire';
+import { onMap, HORIZONTAL_LIMIT, MAX_PARTS, VERTICAL_LIMIT, type Drive, type FleetState, type Peer } from './wire';
 
 const full = Math.PI * 2;
 const wrap = (value: number) => value - Math.round(value / full) * full;
@@ -16,8 +16,7 @@ export function compactCar(v: VehiclePose): VehiclePose {
 
 export function validCar(v: VehiclePose) {
   return !!v && Number.isInteger(v.id) && v.id >= 0 && v.id < MAX_PARTS &&
-    Number.isFinite(v.x) && Math.abs(v.x) <= HORIZONTAL_LIMIT &&
-    Number.isFinite(v.z) && Math.abs(v.z) <= HORIZONTAL_LIMIT &&
+    onMap(v.x,v.z) &&
     Number.isFinite(v.y) && Math.abs(v.y) <= VERTICAL_LIMIT &&
     Number.isFinite(v.yaw) && Math.abs(v.yaw) <= full &&
     Number.isFinite(v.steer) && Math.abs(v.steer) <= 1 &&

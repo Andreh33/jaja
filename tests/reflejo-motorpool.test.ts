@@ -140,7 +140,7 @@ test('long drives and room corrections keep the spatial index exact across edge 
     let valid=false;
     for(let i=located(min.x);i<=located(max.x);i++)
      for(let j=located(min.z);j<=located(max.z);j++)
-      if(i*256+j===key)valid=true;
+      if(i*8192+j===key)valid=true;
     assert.ok(valid);
     counts.set(o.id,(counts.get(o.id)??0)+1);
    }
@@ -151,8 +151,8 @@ test('long drives and room corrections keep the spatial index exact across edge 
   }
  }
  for(let frame=0;frame<1180;frame++){
-  pose.x=frame%50===0?-194:24+12*Math.sin(frame*.025);
-  pose.z=frame%50===0?140:12+12*Math.sin(frame*.01);
+  pose.x=frame%121===0?8100:frame%50===0?-194:24+12*Math.sin(frame*.025);
+  pose.z=frame%121===0?-12350:frame%50===0?140:12+12*Math.sin(frame*.01);
   pose.steer=Math.sin(frame*.02);
   pose.yaw=frame*.017;
   apply(pose,.02,.031,frame*.13,true,0);

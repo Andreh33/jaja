@@ -102,7 +102,8 @@ test('Reflejo · angle interpolation crosses ±π by the short arc and map jumps
   assert.equal(validPose({ ...peer.pose, action: 256 }), false);
   assert.equal(validPose({ ...peer.pose, pitch: Number.NaN }), false);
   assert.equal(validPose({ ...peer.pose, x: 600, y: 180, z: -600 }), true);
-  assert.equal(validPose({ ...peer.pose, x: 601 }), false);
+  assert.equal(validPose({ ...peer.pose, x: 2450, z: -1723 }), true);
+  assert.equal(validPose({ ...peer.pose, x: 12201 }), false);
   assert.equal(validPose({ ...peer.pose, y: 181 }), false);
 });
 

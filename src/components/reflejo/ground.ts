@@ -59,10 +59,14 @@ function railing(pos:Pick<Body,'x'|'y'|'z'>,opening:number,r:number,tall:number,
  out.depth=r-gap;
  return true;
 }
+const outer={west:350,east:12000,north:-15000,south:5400};
+const connected={...outer,west:bounds.west};
+const crossing={...connected,north:80,south:94};
+const exit={...bounds,east:outer.east};
 const cell=6;
 const unit = new Box3(new Vector3(-.5,-.5,-.5),new Vector3(.5,.5,.5));
 const half=unit.clone();half.min.y=0;
-const cellIndex = (i:number,j:number)=>i*256+j;
+const cellIndex = (i:number,j:number)=>i*8192+j;
 const bin=(v:number)=> Math.floor(v/cell);
 const v=new Vector3(),p=new Vector3();
 const probe=new Ray();
@@ -124,6 +128,40 @@ export class Ground {
  readonly pieces:Piece[]=[];
  readonly broken=new Set<number>();
  readonly groups=new Map<string,Piece[]>();
+ // Streamed streets never consume a destructible room ID or enter the light atlas.
+ extension?:{roof(x:number,z:number,y:number):number;blocked(x:number,z:number,y:number):boolean};
+ limits(x:number,z:number){
+  if(!this.extension||x<202)return bounds;
+  if(x>=350&&Math.abs(z-87)>7)return outer;
+  if(x>222&&x<350)return crossing;
+  if(Math.abs(z-87)<=7)return x>=350?connected:exit;
+  return bounds;
+ }
+ fixtures(parts:Part[]){
+  const entries:Piece[]=[];
+  for(const part of parts){
+   const piece=pieceAt(part,-1);
+   entries.push(piece);
+   const {min,max}=piece.box;
+   for(let i=bin(min.x);i<=bin(max.x);i++)for(let j=bin(min.z);j<=bin(max.z);j++){
+    const key=cellIndex(i,j);
+    const list=this.grid.get(key);
+    if(list)list.push(piece);else this.grid.set(key,[piece]);
+   }
+  }
+  return ()=>{
+   for(const piece of entries){
+    const {min,max}=piece.box;
+    for(let i=bin(min.x);i<=bin(max.x);i++)for(let j=bin(min.z);j<=bin(max.z);j++){
+     const key=cellIndex(i,j),bucket=this.grid.get(key);
+     if(!bucket)continue;
+     const at=bucket.indexOf(piece);
+     if(at>=0){bucket[at]=bucket[bucket.length-1];bucket.pop()}
+     if(!bucket.length)this.grid.delete(key);
+    }
+   }
+  }
+ }
  private grid=new Map<number,Piece[]>();
  private seq=0;
  private scratch:Piece[]=[];
@@ -226,6 +264,7 @@ export class Ground {
  }
  local(x:number,z:number,r:number){return this.area(x-r,z-r,x+r,z+r)}
  floor(x:number,z:number,y=0){
+  if(x>350&&this.extension)return this.extension.roof(x,z,y);
   if(x < -135.2)return westHeight(x,z,y);
   if(underground(x,z,y))return bedrock;
   if(!waterAt(x,z))return 0;
@@ -383,6 +422,7 @@ export class Ground {
   return Array.from(ids);
  }
  safe(body:Pick<Body,'x'|'y'|'z'>,groundOnly=false){
+  if(body.x>350&&this.extension?.blocked(body.x,body.z,body.y))return false;
   if(railing(body,this.opening,radius,height))return false;
   if(groundOnly&&body.y<this.base(body)-.01)return false;
   return !this.local(body.x,body.z,radius).some(t=>solid(t)&&touching(body,t));
@@ -410,6 +450,7 @@ export class Ground {
  recover(body:Body,place?:Pick<Place,'x'|'z'|'y'>){
   this.climbing.delete(body);
   const x=place?.x??body.x,z=place?.z??body.z,y=place?(place.y??0):body.y;
+  const bounds=this.limits(x,z);
   for(let i=0;i<180;i++){
    const px=clamp(x+Math.cos(i*2.4)*Math.sqrt(i)*.56,bounds.west+radius,bounds.east-radius);
    const pz=clamp(z+Math.sin(i*2.4)*Math.sqrt(i)*.56,bounds.north+radius,bounds.south-radius);
@@ -434,6 +475,7 @@ export class Ground {
   // component keeps momentum along a wall, even at rotated shop entrances.
   for(let pass=0;pass<5;pass++){
    body.y=level;
+   const bounds=this.limits(px,pz);
    const x=clamp(body.x,bounds.west+radius,bounds.east-radius);
    const z=clamp(body.z,bounds.north+radius,bounds.south-radius);
    if(x!==body.x){body.x=x;body.vx=0}

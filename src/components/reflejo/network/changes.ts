@@ -1,7 +1,7 @@
 import { compactHit, MAX_HITS, validHit, validSky, type Sky } from './street';
 import type { CrowdHit } from '../paseantes';
 import type { Change, CraneId, CranePosition, Cranes, Strike, World } from './types';
-import { BRIDGE_PER_MS, MAX_PARTS, MAX_PATCH, MAX_IMPACTS, HORIZONTAL_LIMIT, VERTICAL_LIMIT, ROOM_VERSION, type RoomReply } from './wire';
+import { BRIDGE_PER_MS, MAX_PARTS, MAX_PATCH, MAX_IMPACTS, onMap, VERTICAL_LIMIT, ROOM_VERSION, type RoomReply } from './wire';
 
 export type PendingChanges = {
   sending?: { seq: number; changes: Change[] };
@@ -15,9 +15,8 @@ export type PendingChanges = {
 export function validStrike(s: Strike | undefined): s is Strike {
   return !!s && Number.isInteger(s.key) && s.key > 0 && s.key < 2147483647 &&
     Number.isFinite(s.power) && s.power >= 0 && s.power <= 1 &&
-    Number.isFinite(s.x) && Math.abs(s.x) <= HORIZONTAL_LIMIT &&
+    onMap(s.x,s.z) &&
     Number.isFinite(s.y) && Math.abs(s.y) <= VERTICAL_LIMIT &&
-    Number.isFinite(s.z) && Math.abs(s.z) <= HORIZONTAL_LIMIT &&
     (s.kind === 'hand' || s.kind === 'rocket' || s.kind === 'repair');
 }
 

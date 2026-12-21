@@ -1,0 +1,150 @@
+import type { Part } from '../city';
+import type { Ground } from '../ground';
+import { edge, field, inside, sector, segments, type Valley, type Shell } from './data';
+const stone = { color: '#c6b096', surface: 'stone', fixed: true } as const;
+const wall = (x: number, z: number, w: number, d: number, h: number, ry: number): Part => ({
+  ...stone,
+  x,
+  z,
+  y: h * 0.5,
+  w,
+  d,
+  h,
+  ry,
+});
+export function foundations(data: Valley, ground: Ground) {
+  const masonry: Part[] = [wall(286, 80.8, 129, 0.22, 1.14, 0), wall(286, 93.2, 129, 0.22, 1.14, 0)];
+  for (const plaza of data.plazas) {
+    for (const [x, z, r, h] of plaza.solids)
+      masonry.push({ ...wall(x, z, r * 2, r * 2, h, 0), shape: 'cylinder' });
+    for (const rect of plaza.walls) masonry.push(wall(...rect));
+  }
+  const clear = ground.fixtures(masonry);
+  const loaded = new Map<number, () => void>();
+  type Box = { minX: number; maxX: number; minZ: number; maxZ: number; row: Shell };
+  const buckets = new Map<number, Box[]>();
+  function covering(x: number, z: number) {
+    const found = buckets.get(sector(field(x), field(z)));
+    if (!found) return 0;
+    let h = 0;
+    for (const entry of found) {
+      if (x < entry.minX || x > entry.maxX || z < entry.minZ || z > entry.maxZ) continue;
+      if (inside(entry.row, x, z)) h = Math.max(h, entry.row[0] * 0.01);
+    }
+    return h;
+  }
+  function add(id: number, shells: Shell[]) {
+    const pieces: Part[] = [],
+      cleanup: (() => void)[] = [];
+    for (const row of shells) {
+      if (row[1] === 5) continue;
+      let minX = Infinity,
+        maxX = -Infinity,
+        minZ = Infinity,
+        maxZ = -Infinity;
+      segments(row, (a, b) => {
+        const { x, z, w, h, yaw } = edge(row, a, b);
+        if (w > 0.014) pieces.push(wall(x, z, w + 0.036, 0.158, h, yaw));
+        const sx = row[6][2 * a] * 0.01,
+          sz = row[6][2 * a + 1] * 0.01;
+        minX = Math.min(minX, sx);
+        maxX = Math.max(maxX, sx);
+        minZ = Math.min(minZ, sz);
+        maxZ = Math.max(maxZ, sz);
+      });
+      if (row[8].some(([, index]) => data.places[index]?.[0].startsWith('Ermita de'))) {
+        const j = row[8][0][0],
+          f = edge(row, j, (j + 1) % row[5][0]);
+        pieces.push(
+          wall(f.x + Math.sin(f.yaw) * 3.55, f.z + Math.cos(f.yaw) * 3.55, 5.31, 0.36, 7.3, f.yaw),
+        );
+        const c = Math.cos(f.yaw),
+          s = Math.sin(f.yaw);
+        for (const side of [-1, 1])
+          for (const [a, d, r, h] of [
+            [6.45 * side, 7.6, 0.25, 5.6],
+            [4.31 * side, 5.61, 0.078, 3.81],
+          ]) {
+            pieces.push({
+              ...wall(f.x + c * a + s * d, f.z - s * a + c * d, 2 * r, 2 * r, h, 0),
+              shape: 'cylinder',
+            });
+          }
+      }
+      if (row[8].some(([, index]) => data.places[index]?.[0] === 'Teatro Nuevo Calderón')) {
+        const f = edge(row, row[8][0][0], (row[8][0][0] + 1) % row[5][0]);
+        const c = Math.cos(f.yaw),
+          s = Math.sin(f.yaw);
+        for (const a of [-7.94, 7.94])
+          pieces.push(wall(f.x + c * a + s * 0.89, f.z - s * a + c * 0.89, 3.56, 1.78, 9.43, f.yaw));
+        for (const a of [-5.64, -1.88, 1.88, 5.64])
+          pieces.push({
+            ...wall(f.x + c * a + s * 2.62, f.z - s * a + c * 2.62, 0.6, 0.6, 9.5, 0),
+            shape: 'cylinder',
+          });
+        pieces.push(wall(f.x + c * 5.2 + s * 1.05, f.z - s * 5.2 + c * 1.05, 5.84, 2, 1.81, f.yaw));
+      }
+      const box = { minX, maxX, minZ, maxZ, row };
+      for (let i = field(minX); i <= field(maxX); i++)
+        for (let j = field(minZ); j <= field(maxZ); j++) {
+          const key = sector(i, j),
+            bucket = buckets.get(key) ?? [];
+          if (!bucket.length) buckets.set(key, bucket);
+          bucket.push(box);
+          cleanup.push(() => {
+            bucket.splice(bucket.indexOf(box), 1);
+            if (!bucket.length) buckets.delete(key);
+          });
+        }
+    }
+    const release = ground.fixtures(pieces);
+    loaded.set(id, () => {
+      release();
+      for (const drop of cleanup) drop();
+    });
+  }
+  let x0 = NaN,
+    z0 = NaN;
+  function focus(x: number, z: number) {
+    const cx = field(x),
+      cz = field(z);
+    if (cx === x0 && cz === z0) return;
+    x0 = cx;
+    z0 = cz;
+    const keep = new Set<number>();
+    if (x > 168)
+      for (let i = cx - 2; i <= cx + 2; i++)
+        for (let j = cz - 2; j <= cz + 2; j++) {
+          const id = sector(i, j),
+            shells = data.tiles[id]?.[0];
+          if (!shells?.length) continue;
+          keep.add(id);
+          if (!loaded.has(id)) add(id, shells);
+        }
+    for (const [key, remove] of loaded)
+      if (!keep.has(key)) {
+        remove();
+        loaded.delete(key);
+      }
+  }
+  ground.extension = {
+    blocked(x, z, y) {
+      return covering(x, z) > y + 0.006;
+    },
+    roof(x, z, y) {
+      if (y < 1.6) return 0;
+      const h = covering(x, z);
+      return y >= h - 0.18 ? h : 0;
+    },
+  };
+  return {
+    focus,
+    dispose() {
+      ground.extension = undefined;
+      clear();
+      for (const drop of loaded.values()) drop();
+      loaded.clear();
+      buckets.clear();
+    },
+  };
+}
