@@ -234,6 +234,7 @@ test('Fenfe · through ride, missed frames, off and back on at both stops and re
     assert.ok(train.passenger.cabin!.speed < .2);
     assert.ok(!use());
     tick(66);
+    assert.ok(train.passenger.inCoach(b));
     assert.ok(train.passenger.cabin!.speed > 30 && !train.passenger.cabin!.tunnel);
     assert.ok(b.x > 2000 && b.y > 0);
     for (const [age, id] of [
@@ -252,6 +253,7 @@ test('Fenfe · through ride, missed frames, off and back on at both stops and re
       assert.equal(b.y, 0.608);
       tick(age + 0.2);
       assert.equal(train.passenger.active, false);
+      assert.equal(train.passenger.inCoach(b), false);
       assert.ok(use());
       assert.equal(train.passenger.active, true);
     }

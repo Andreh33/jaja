@@ -127,6 +127,19 @@ export function railJourney(departure: Motion) {
     get active() {
       return index >= 0;
     },
+    // Remote poses are interpolated in world space. Check the carriage
+    // floor and centre aisle, leaving pedestrians on the platform alone.
+    inCoach(p: Pick<Body, 'x' | 'y' | 'z'>) {
+      const floor = (p.y < 0 ? tunnelLevel : 0) + 0.586;
+      if (abs(p.y - floor) > 0.025) return false;
+      for (let i = 0; i < lines.length; i++) {
+        const f = frame(i);
+        const dx = p.x - f.x, dz = p.z - f.z;
+        if (abs(dx * sin(f.a) + dz * cos(f.a)) < 1.18 &&
+            abs(dx * cos(f.a) - dz * sin(f.a)) < 29) return true;
+      }
+      return false;
+    },
     // Sample in track space. The underground and surface maps have
     // different origins, so world deltas would spike at the portals.
     get cabin() {

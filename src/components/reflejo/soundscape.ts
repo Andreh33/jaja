@@ -56,6 +56,7 @@ export function soundscape(c:AudioContext,master:AudioNode,ground:Ground){
  const wind=bed(85,775,.763),surf=bed(68,1761,.923),rain=bed(451,6478,1.33),tunnel=bed(46,156,.67);
  const road=bed(110,1452,1.09),tyre=bed(2270,7500,1.25);
  const coachLevel=c.createGain();coachLevel.connect(fx);
+ const exteriorTrain=c.createGain();exteriorTrain.connect(effects);
  let onboard=false,worldLevel=1,coach:ReturnType<typeof carriageAudio>|undefined;
  const engine=c.createGain(),exhaust=c.createBiquadFilter();
  engine.gain.value=0;exhaust.type='lowpass';exhaust.Q.value=.66;
@@ -138,7 +139,7 @@ export function soundscape(c:AudioContext,master:AudioNode,ground:Ground){
    sp.pan.linearRampToValueAtTime(p*(1-1.6*travel),mid+.29);
    sp.pan.linearRampToValueAtTime(p*(1-1.83*travel),mid+.73);
   }
-  entry.connect(h);h.connect(g);g.connect(sp);sp.connect(ambient?world:effects);
+  entry.connect(h);h.connect(g);g.connect(sp);sp.connect(type==='train'&&!ambient?exteriorTrain:ambient?world:effects);
   entry.onended=()=>{voices--;entry.disconnect();h.disconnect();g.disconnect();sp.disconnect()};
   voices++;
   entry.start(now+distance/343+delay);
@@ -210,6 +211,8 @@ export function soundscape(c:AudioContext,master:AudioNode,ground:Ground){
    lastMix=now;
    if(onboard!==!!cabin){
     onboard=!!cabin;
+    // Fade an arrival that began before boarding, including delayed tails.
+    slew(exteriorTrain.gain,onboard?0:1,.045);
     slew(beds.gain,worldLevel*(onboard?.09:1),.16);
     if(onboard)coach??=carriageAudio(c,coachLevel,air);
    }
@@ -277,7 +280,7 @@ export function soundscape(c:AudioContext,master:AudioNode,ground:Ground){
   },
   dispose(){
    for(const node of keep){node.stop();node.disconnect()}
-   keep.clear();coach?.dispose();coachLevel.disconnect();streets.dispose();west.dispose();cupboard.clear();hall.disconnect();hall.buffer=null;fx.disconnect();beds.disconnect();
+   keep.clear();coach?.dispose();coachLevel.disconnect();exteriorTrain.disconnect();streets.dispose();west.dispose();cupboard.clear();hall.disconnect();hall.buffer=null;fx.disconnect();beds.disconnect();
   }
  };
 }

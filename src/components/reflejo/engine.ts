@@ -28,7 +28,7 @@ import { mechanisms } from './city/motion';
 import { wing } from './figures/wing';
 import { figure, effects, glazes } from './figures';
 import { controlAt, lock } from './bridge';
-import {localPerformance,remotePerformance} from './figures/performance';
+import {localPerformance,passengerPerformance,remotePerformance} from './figures/performance';
 import {registerLayout} from './network/client';
 import {gantries} from './gantries';
 import {lockedMouse,lookKeys,viewSampler} from './gaze';
@@ -1059,7 +1059,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  }
  function playerView(dt:number){
   if(driver.pilot(local,dt,elapsed))return;
-  const motion=localPerformance(body,yaw,pitch,action,elapsed,bank,stance.level,ground,stance.x,stance.z);
+  const motion=passenger.active?passengerPerformance(pitch,elapsed):localPerformance(body,yaw,pitch,action,elapsed,bank,stance.level,ground,stance.x,stance.z);
   if(war)motion.posture=posture.posture;
   motion.wet=drizzle.exposure(stance.x,stance.level,stance.z);
   trails.swim(sole,stance.x,stance.y,stance.z,elapsed,coastLine.splash);
@@ -1098,7 +1098,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    }
    const remoteY=ground.peerHeight(v.x,v.z,v.y,!(v.action&1));
    model.root.position.set(v.x,remoteY,v.z);model.root.rotation.y=v.yaw;
-   const motion=remotePerformance(v,last,dt,elapsed,remoteY,ground);
+   const motion=passenger.inCoach(v)?passengerPerformance(v.pitch,elapsed):remotePerformance(v,last,dt,elapsed,remoteY,ground);
    if(war){motion.posture=combatPosture(v.action);motion.action&=~postureMask}
    motion.wet=drizzle.exposure(v.x,remoteY,v.z);
    unit.wing.root.position.copy(model.root.position);

@@ -19,7 +19,7 @@ const voices:Record<Sound,Recipe>={
 export function instrument(ground:Ground){
  let orchestra:ReturnType<typeof soundscape>|undefined,master:GainNode;
  let values=defaultMix,paused=false;
- let lastDrive=0,driving=false;
+ let lastDrive=0,driving=false,onboard=false;
  function levels(){
   if(!context||!orchestra)return;
   master.gain.setTargetAtTime(active&&!muted?.86*(values.main/100)**1.43:0,context.currentTime,.018);
@@ -117,6 +117,7 @@ export function instrument(ground:Ground){
   mix(value:Mix){values=value;levels()},
   pause(value:boolean){paused=value;orchestra?.duck(value)},
   update(at:Point,dir:Point,time:number,wet:number,dusk:number,ride:boolean,flight:number,cabin?:Cabin){
+   onboard=!!cabin;
    if(active&&!muted)orchestra?.update(at,dir,time,wet,dusk,ride,flight,cabin);
   },
   road(id:number,p:Point,speed:number,bus:boolean){
@@ -139,7 +140,7 @@ export function instrument(ground:Ground){
   },
   get enabled(){return active&&!muted},
   step(floor:Floor,weight:number,side:number,pan:number,distance:number,wet:boolean,blocked=false){
-   if(!active||!context||muted||distance>21)return;
+   if(!active||!context||muted||onboard||distance>21)return;
    const c=context;
    // Alternate takes per shoe so a straight run doesn't loop a heel click.
    const take=(stepCount++%5)+(side<0?5:0);

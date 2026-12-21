@@ -34,6 +34,12 @@ export type Gait={
  readonly travel?:number
 }
 
+// A passenger is still relative to the carriage. Omitting world placement
+// also releases both planted feet before the next platform or tunnel cut.
+export function passengerPerformance(aim:number,time:number):Motion{
+ return {speed:0,grounded:true,vy:0,action:0,aim,time}
+}
+
 export function localPerformance(body:Body,yaw:number,pitch:number,action:number,time:number,bank:number,
  y:number,surface:GroundProbe,x=body.x,z=body.z):Motion{
  const a=Math.sin(yaw),b=Math.cos(yaw)

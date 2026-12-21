@@ -4,7 +4,7 @@ import {Vector3} from 'three'
 import {figure,type Motion} from '../src/components/reflejo/figures'
 import {strides} from '../src/components/reflejo/figures/stride'
 import {ankle} from '../src/components/reflejo/figures/chassis'
-import {localPerformance,remotePerformance} from '../src/components/reflejo/figures/performance'
+import {localPerformance,passengerPerformance,remotePerformance} from '../src/components/reflejo/figures/performance'
 import {bodyAt,Ground,RUN_SPEED,sea,WALK_SPEED} from '../src/components/reflejo/ground'
 import {walkingClock} from '../src/components/reflejo/locomotion'
 import type {Pose} from '../src/components/reflejo/network/types'
@@ -240,4 +240,27 @@ test('a breaststroke puts the pelvis below water and alternates a wide catch, ki
   assert.ok(joint('Cabeza').y>sea+.154&&joint('Cadera').y<sea-.305)
   model.dispose()
  }
+})
+
+test('Fenfe · train travel produces no footfalls and walking resumes on the platform',()=>{
+ const model=figure(avatar,0,true),dt=1/60
+ const body=bodyAt(0,0)
+ const walk=(start:number)=>{
+  let steps=0
+  body.vx=WALK_SPEED
+  for(let i=0;i<100;i++){
+   body.x+=dt*body.vx
+   if(model.animate(dt,localPerformance(body,0,0,0,start+i*dt,0,0,flat)))steps++
+  }
+  return steps
+ }
+ assert.ok(walk(0)>1)
+ for(let i=0;i<180;i++){
+  body.x+=44.88*dt
+  model.root.position.x=body.x
+  assert.equal(model.animate(dt,passengerPerformance(0,2+i*dt)),false)
+ }
+ assert.ok(model.gait().pace<.001)
+ assert.ok(walk(6)>1)
+ model.dispose()
 })
