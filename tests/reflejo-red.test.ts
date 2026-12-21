@@ -137,7 +137,7 @@ test('Reflejo · departing connections cannot reclaim a resumed seat and its 45-
 test('Reflejo · schema creation is repeatable and clean-up is confined to the room tables', async t => {
   const { connect, wait, client } = fixture(t);
   const file = readFileSync('scripts/sql/reflejo.sql', 'utf8');
-  assert.deepEqual(file.split(';').map(s => s.trim()).filter(Boolean), roomTables);
+  assert.deepEqual(file.replaceAll('\r\n', '\n').split(';').map(s => s.trim()).filter(Boolean), roomTables);
   await client.executeMultiple(file);
   await client.executeMultiple(file);
   const generated = await generateSQLiteMigration(
