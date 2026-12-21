@@ -402,13 +402,14 @@ function displayMaterial() {
   return mat;
 }
 
-export function showWindows(fronts: Front[], mobile: boolean, masks?: Masking) {
+export function showWindows(fronts: Front[], mobile: boolean, masks?: Masking, keep?:(f:Front,x:number,y:number,w:number,h:number)=>boolean) {
   const root = new T.Group();
   root.name = 'Autos RS · Ronda del Valle';
   const mat = displayMaterial();
   for (const f of fronts) {
     if (f.project !== 'autos-rs-montijo') continue;
     for (const s of sides) {
+      if(keep&&!keep(f,f.w*.324*s,1.42,3.98,2.7))continue;
       const parts =
         s < 0
           ? [stock(0, 0xaf2631, -0.972, 0.027, mobile), stock(1, 0xdddcd5, 0.968, -0.041, mobile)]

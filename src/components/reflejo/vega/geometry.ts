@@ -150,13 +150,17 @@ export class Batch {
     map = 0,
     bottom = 0.55,
     light = 1,
+    along = 0,
+    rise = 0,
   ) {
     const k = this.pts.length / 3,
-      l = Math.hypot(u - x, v - z) / (map === 2 ? 1.12 : 2.2);
-    this.point(x, y, z, col, 0, 0, map, bottom);
-    this.point(u, y, v, col, l, 0, map, bottom);
-    this.point(u, top, v, col, l, (top - y) / 2, map, light);
-    this.point(x, top, z, col, 0, (top - y) / 2, map, light);
+      scale=map===2?1.12:2.2,
+      start=along/scale,end=(along+Math.hypot(u-x,v-z))/scale,
+      low=rise*.5,high=(rise+top-y)*.5;
+    this.point(x, y, z, col, start, low, map, bottom);
+    this.point(u, y, v, col, end, low, map, bottom);
+    this.point(u, top, v, col, end, high, map, light);
+    this.point(x, top, z, col, start, high, map, light);
     this.ids.push(k, k + 1, k + 2, k, k + 2, k + 3);
   }
   column(

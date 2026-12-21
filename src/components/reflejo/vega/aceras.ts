@@ -187,6 +187,7 @@ const squares = [
 ]
 function protectedAt(x: number, z: number) {
   return (
+    (x - 6172) ** 2 + (z - 3040) ** 2 < 30 ** 2 ||
     onMarket(x, z) ||
     enGlorieta(x, z) ||
     squares.some(([u, v]) => (x - u) ** 2 + (z - v) ** 2 < 18 ** 2) ||
@@ -301,6 +302,7 @@ export function sidewalk(b: Batch, row: Lane, trees: number[][], places: Valley[
     foot = k === 2,
     dirt = k === 3
   const name = data?.names[s.i] ?? ''
+  if (name === 'Plaza de España (Barbaño)' && (mx-6172)**2+(mz-3040)**2 < 30**2) return
   const avenue = /Avenida|Ronda|Paseo|Bulevar/.test(name)
   const width = s.town === 2 ? 1.85 : avenue ? 15.72 : highway ? 3.77 : foot ? 3.2 : s.i < 0 ? 4.3 : 7.6
   const nearRoads: Street[] = [],

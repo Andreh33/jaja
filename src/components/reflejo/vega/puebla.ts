@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { crown } from '../orchard';
+import { churchDoor, fountainSides, plazaLift, plazaPaving, thresholdSteps, townHall } from './puebla-suelo';
 import { beds, flowerRing, magnolia, palmStem } from './puebla-jardines';
 import { bench, fountainFence, gardenFence, rail } from './puebla-hierro';
 
@@ -19,8 +20,7 @@ const stone = 0x938776,
   shade = 0x433f37,
   frame = 0x574034,
   glass = 0x314749;
-const granite = 0xb7afa2,
-  terra = 0xb7856e;
+const granite = 0xb7afa2;
 const lr = [-1, 1];
 const plaster = 1,
   tile = 2,
@@ -28,7 +28,6 @@ const plaster = 1,
   reflect = 4,
   blind = 5,
   marble = 6,
-  paver = 7,
   water = 8,
   spray = 9,
   bulb = 10,
@@ -76,15 +75,54 @@ if(k==1||k==3||k==6||k==7||k==2){
   diffuseColor.rgb*=(.937+.178*dust(floor(q)))*(1.+flute*.22*(1.-smoothstep(.17,.57,fwidth(q.x)))-.26*joint(q,.066));
  }
  if(k==7){
+  // Pink cast paving visible in the SER 2022 photograph. Three engraved
+  // circles per tile and diagonal cuts are filtered in screen space.
   vec2 q=vec2(dot(face,vec2(.993,.118)),dot(face,vec2(-.118,.993)))*1.66667;
   vec2 st=fract(q)-.5;
+  float px=max(fwidth(q.x),fwidth(q.y));
   float r=length(st);
-  float arc=abs(fract(r*4.+.5)-.5);
-  float rings=(1.-smoothstep(.018,.04+min(.08,fwidth(r)),arc))*(1.-smoothstep(.01,.056,fwidth(r)));
-  diffuseColor.rgb*=.91+.15*dust(floor(q))-.263*joint(q,.009)-.196*rings;
+  float groove=min(abs(r-.465),min(abs(r-.324),abs(r-.181)));
+  float crosscut=abs(abs(st.x)-abs(st.y))*.7071;
+  float curve=min(groove,crosscut);
+  float filterWidth=.0001+px*.57;
+  float line=(1.-smoothstep(.004-filterWidth,.004+filterWidth,curve))*min(1.,.009/filterWidth);
+  float seam=joint(q,.0075);
+  float worn=dust(floor(q))-.5;
+  float coarse=1.-smoothstep(.17,.6,px);
+  float grainy=chip(face*55.)-.5;
+  float flecks=(dust(floor(face*268.))-.5)*(1.-smoothstep(.001,.006,px));
+  diffuseColor.rgb*=1.08+coarse*(.145*worn-.53*line-.3*seam)+.19*grainy*(1.-smoothstep(.012,.06,px))+.4*flecks;
+  diffuseColor.rgb+=vec3(.014,.017,.024)*coarse*worn;
+  roughnessFactor=.69+.13*grainy+.14*line;
  }
  if(k==6) diffuseColor.rgb*=1.039-.176*joint(face*vec2(1.82,3.88),.012);
  if(k==1) diffuseColor.rgb*=1.-.079*chip(vec2(face.x*6.,face.y*.44))-.079*splash;
+}
+if(k>=16&&k<=20){
+ vec2 p=face;
+ float px=max(fwidth(p.x),fwidth(p.y));
+ float coarse=1.-smoothstep(.03,.16,px);
+ float relief=chip(p*4.3)-.5;
+ float chips=(chip(p*43.)-.5)*(1.-smoothstep(.007,.039,px));
+ float flecks=(dust(floor(p*191.))-.5)*(1.-smoothstep(.001,.006,px));
+ diffuseColor.rgb*=1.+.17*relief+.245*chips+.51*flecks;
+ if(k==16){
+  // Stagger the rough-hewn courses on the retaining wall.
+  vec2 block=p*vec2(2.62,5.45);
+  block.x+=.43*mod(floor(block.y),2.);
+  block+=.072*vec2(chips,relief);
+  float line=joint(block,.027);
+  diffuseColor.rgb*=.888+(.31*(dust(floor(block))-.5)-.462*line)*coarse;
+  roughnessFactor=.927;
+ }else if(k==20){
+  diffuseColor.rgb*=.87+chips*.36+.18*relief;
+ }else{
+  vec2 q=p/(k==17?vec2(1.02,1.18):k==19?vec2(.36,.176):vec2(.61,.312));
+  if(k==18)q.x+=.5*mod(floor(q.y),2.);
+  float seam=joint(q,.009);
+  diffuseColor.rgb*=1.016+coarse*(.125*(dust(floor(q))-.5)-.322*seam);
+  roughnessFactor=.731+.14*chips;
+ }
 }
 if(k==4){
  vec3 ray=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
@@ -97,6 +135,16 @@ if(k==4){
 if(k==5){
  float l=fract(face.y*15.);
  diffuseColor.rgb*=.76+.24*smoothstep(.11,.29,l)-.10*smoothstep(.59,.98,l);
+}
+if(k==21){
+ // Tapered granite segments following the coping. One shading pass keeps
+ // the fine radial seams on the actual stone, even in distant views.
+ float phi=atan(vSite.z,vSite.x)*6.68450761;
+ float jointWidth=min(fwidth(phi),.36)+.0001;
+ float groove=abs(fract(phi+.5)-.5);
+ float seam=(1.-smoothstep(.007-jointWidth,.007+jointWidth,groove))*min(1.,.017/jointWidth);
+ diffuseColor.rgb*=.963+.125*(dust(vec2(floor(phi),0.))-.5)-.33*seam;
+ roughnessFactor=.67;
 }
 if(k==8){
  vec2 q=vSite.xz;
@@ -147,6 +195,7 @@ if(k==13) diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.794,.701,.588),.81*step(.4
 // The principal plane of each facade is its local XY, with +Z outwards.
 // Bake all masonry, metalwork, trees, water and furniture in a shared mesh.
 export class Yard {
+  lift = 0;
   pos: number[] = [];
   normal: number[] = [];
   tone: number[] = [];
@@ -175,10 +224,10 @@ export class Yard {
     return this.w;
   }
   point(x: number, y: number, z: number): Point {
-    return [this.x + this.c * x - this.s * z, y, this.z + this.s * x + this.c * z];
+    return [this.x + this.c * x - this.s * z, y + this.lift, this.z + this.s * x + this.c * z];
   }
   private put(x: number, y: number, z: number, nx: number, ny: number, nz: number, t: number, k: number) {
-    this.pos.push(this.x + this.c * x - this.s * z, y, this.z + this.s * x + this.c * z);
+    this.pos.push(this.x + this.c * x - this.s * z, y + this.lift, this.z + this.s * x + this.c * z);
     this.normal.push(this.c * nx - this.s * nz, ny, this.c * nz + this.s * nx);
     const { r, g, b } = this.ink;
     this.tone.push(t * r, t * g, t * b);
@@ -573,26 +622,10 @@ function flag(f: Yard, x: number, y: number, colors: number[], height: number) {
     }
 }
 // Preserve the tread heights and footprints used by the collision map.
-// A darker rebate, beveled nose and expansion joints pick out the steps.
-function tread(f: Yard, w: number, front: number, top: number, bottom: number) {
-  const x = w * 0.5;
-  f.box(0, (top + bottom) * 0.5, front * 0.5, w, top - bottom, front - 0.022, granite, marble);
-  f.panel(0, top - 0.046, front - 0.01, w - 0.014, 0.014, 0x746956);
-  f.box(0, top - 0.024, front - 0.013, w + 0.006, 0.021, 0.034, 0xcebfa5, marble);
-  f.quad([-x, top - 0.014, front + 0.004], [x, top - 0.014, front + 0.004], [x, top, front - 0.011],
-    [-x, top, front - 0.011], 0xd4c9b5);
-  for (const s of lr) {
-    const u = s * w / 6;
-    f.panel(u, (bottom + top) * 0.5, front - 0.009, 0.008, top - bottom, 0x897e69);
-    f.quad([u - 0.004, top + 0.001, front], [u + 0.004, top + 0.001, front],
-      [u + 0.004, top + 0.001, 0.05], [u - 0.004, top + 0.001, 0.05], 0x8e8472);
-  }
-}
-
 function hall(f: Yard, sign: Labels) {
   // Five-bay saffron facade. The single continuous wrought-iron balcony
   // clears the three central doorways, below a small clock and open bell cage.
-  const w = f.face(-29.21, 27.85, -26.44, 8.86);
+  const w = f.face(...townHall.face);
   for (const [y, h, d] of [
     [0.72, 0.13, 0.16],
     [4.312, 0.13, 0.2],
@@ -629,8 +662,7 @@ function hall(f: Yard, sign: Labels) {
         f.rod([s * 0.098, 1.224, 0.17], [s * 0.098, 1.224, 0.231], 0.042, 0xb9975a, bronze, 0.031, 7);
         f.rod([s * 0.098, 1.224, 0.229], [s * 0.098, 1.451, 0.23], 0.017, 0x976937, bronze);
       }
-      tread(f, 2.81, 1.269, 0.2075, 0.0665);
-      tread(f, 2.67, 0.789, 0.3225, 0.1915);
+      thresholdSteps(f, townHall);
       // The recessed arch returns over the two pilasters. Reveal the
       // lower part of the fanlight through a fan of fine ribs.
       f.arch(0, 2.875, 0.333, 2.35, 1.21, 0.078, shell, marble);
@@ -752,7 +784,7 @@ function school(f: Yard, signs: Labels) {
 function church(f: Yard, sign: Labels) {
   const trim = 0xe0ceb3;
   // Bell tower stands on the projecting bay, on the western edge of the nave.
-  f.face(46.605, 7.389, 48.456, 13.088);
+  f.face(...churchDoor.face);
   const w = 5.988;
   f.box(0, 11.23, -3, w, 22.46, 6, white, plaster);
   for (const y of [11.06, 16.913, 22.32]) {
@@ -777,7 +809,7 @@ function church(f: Yard, sign: Labels) {
   f.panel(0, 1.237, 0.109, 2.193, 2.322, 0x50251d);
   for (let i = -5; i <= 5; i++) f.panel(i * 0.189, 1.286, 0.122, 0.016, 2.301, dark);
   for (const y of [1.124, 2.264]) f.panel(0, y, 0.124, 2.151, 0.053, 0x2b221c);
-  tread(f, 3.607, 0.768, 0.1825, 0.0095);
+  thresholdSteps(f, churchDoor);
   for (let i = 0; i < 13; i++) {
     const a = PI * i / 13 + 0.012, b = PI * (i + 1) / 13 - 0.012;
     const edge = (t: number, outer: boolean): Point => [(outer ? 1.45 : 1.101) * cos(t),
@@ -1041,7 +1073,7 @@ function storefront(f: Yard, sign: Labels) {
 }
 function fountain(f: Yard, mobile: boolean) {
   f.place();
-  const n = mobile ? 48 : 84;
+  const n = fountainSides(mobile);
   const rim = (r: number, y: number, t: number, h: number, col: number, k = marble) => {
     const at = (i: number, d: number, a: number): Point => [
       d * cos((tau * i) / n),
@@ -1054,24 +1086,14 @@ function fountain(f: Yard, mobile: boolean) {
     }
     f.ring(0, y + h, 0, r, t, col, k, n);
   };
-  f.ring(0, 0.075, 0, 5.08, 0.94, 0xdec697, marble, n);
-  f.ring(0, 0.078, 0, 4.76, 0.41, 0x687d43, 15, n);
-  rim(4.46, 0.079, 0.26, 0.18, stone);
+  rim(5.08, 0.065, 0.22, 0.084, 0xc9beab, 21);
+  f.ring(0, 0.136, 0, 4.86, 0.4, 0x978573, 15, n);
+  rim(4.46, 0.067, 0.26, 0.192, stone);
   rim(4.3, 0.259, 0.22, 0.33, granite);
-  rim(4.38, 0.589, 0.43, 0.09, shell);
+  rim(4.38, 0.589, 0.43, 0.09, shell, 21);
   rim(4.33, 0.429, 0.026, 0.057, 0x776a57);
   fountainFence(f, mobile);
   flowerRing(f, mobile);
-  for (let i = 0; i < 42; i++) {
-    const a = (i * tau) / 42;
-    f.quad(
-      [3.95 * cos(a), 0.681, 3.95 * sin(a)],
-      [4.38 * cos(a), 0.681, 4.38 * sin(a)],
-      [4.38 * cos(a + 0.002), 0.681, 4.38 * sin(a + 0.002)],
-      [3.95 * cos(a + 0.002), 0.681, 3.95 * sin(a + 0.002)],
-      0xa7947b,
-    );
-  }
   f.ground(
     Array.from({ length: n }, (_, i) => [4.06 * cos((tau * i) / n), 4.06 * sin((tau * i) / n)]).flat(),
     0.563,
@@ -1139,43 +1161,6 @@ function lamp(f: Yard, x: number, z: number) {
   line(4.51, 0.29, 4.672, 0.069, coat, bronze, 6);
   line(4.672, 0.051, 4.798, 0.006);
 }
-function pavement(f: Yard) {
-  f.place();
-  const walks = [
-    [
-      -53.43, 8.979, -53.43, 7.523, -26.44, 7.295, -25.03, 8.902, -27.871, 27.991, -29.46, 29.194, -36.817,
-      28.234, -36.722, 27.078, -29.27, 27.899, -26.51, 8.995,
-    ],
-    [
-      -27.77, 61.234, -28.739, 61.082, -24.713, 26.957, -23.433, 25.573, -15.521, 25.605, -9.655, 27.121,
-      -0.637, 27.817, 7.412, 27.331, 8.565, 28.846, 9.306, 36.191, 7.917, 36.316, 7.446, 28.879, -0.638,
-      29.571, -9.613, 28.712, -23.445, 27.133,
-    ],
-    [
-      17.618, 28.145, 16.228, 28.133, 16.546, 22.415, 19.67, 19.057, 35.105, 20.358, 36.219, 21.905, 35.545,
-      28.912, 34.442, 28.922, 34.882, 21.928, 20.456, 20.649, 17.868, 23.109,
-    ],
-    [
-      38.23, 29.045, 36.997, 29.088, 37.75, 22.239, 39.136, 20.982, 49.234, 21.968, 52.528, 24.734, 51.611,
-      25.568, 49.181, 23.449, 39.174, 22.481,
-    ],
-    [
-      54.363, 16.033, 52.177, 17.345, 42.92, 16.458, 34.83, 11.449, 31.623, 9.33, 30.284, -3.907, 28.087,
-      -17.057, 29.598, -17.265, 31.837, -4.19, 33.8, 8.125, 39.287, 7.578, 39.277, 8.292, 44.811, 7.457,
-      46.552, 7.153, 48.441, 12.973, 50.066, 12.417, 51.122, 16.402,
-    ],
-    [
-      -14.443, -40.87, -15.724, -26.931, 3.442, -25.289, 25.779, -22.422, 42.878, -22.345, 42.906, -20.806,
-      25.729, -20.899, 3.353, -23.622, -15.985, -25.283, -17.014, -26.817, -15.763, -41.023,
-    ],
-    [
-      -57.891, 2.354, -30.464, 2.033, -28.277, 1.362, -27.632, 0.008, -27.728, -4.72, -25.571, -17.703,
-      -22.132, -33.145, -20.695, -32.953, -24.186, -17.483, -26.21, -4.633, -26.121, 0.189, -27.107, 2.307,
-      -30.306, 3.399, -57.899, 3.773,
-    ],
-  ];
-  for (const w of walks) f.prism(w, 0.009, 0.045, 0xc9bca6, marble);
-}
 // S-18 marker on the garden edge. Its exact position is an estimate.
 // Keep the post inside the existing bed so the crossing remains open.
 function taxi(f: Yard, sign: Labels) {
@@ -1193,25 +1178,8 @@ function taxi(f: Yard, sign: Labels) {
 }
 
 function square(f: Yard, mobile: boolean, sign: Labels) {
-  pavement(f);
-  const island = [
-    -13.7, -20.4, 15.3, -17.2, 19.1, -13.1, 16.3, 14.4, 12.3, 18.75, -15.1, 15.8, -19.7, 10.8, -16.81,
-    -16.87,
-  ];
-  f.prism(island, 0.012, 0.07, terra, paver);
-  const inside = island.map((v) => v * 0.977);
-  f.ground(island, 0.073, 0xcfc1a8, marble, [inside]);
-  for (const [x, z, r, w] of [
-    [-13.64, -20.52, 1.73, 9.3],
-    [20.7, -16.24, -0.71, 9.16],
-    [14.78, 18.6, -0.72, 6.4],
-    [-20.39, 12.7, 0.194, 9.32],
-    [-32.08, 4.52, 1.566, 4.65],
-    [33.74, 16.19, 1.823, 6.26],
-  ]) {
-    f.place(x, z, r);
-    for (let i = 0.47; i < w; i += 0.872) f.box(i - w * 0.5, 0.029, 0, 0.427, 0.005, 3.99, 0xf1eddd);
-  }
+  plazaPaving(f, mobile);
+  f.lift = plazaLift;
   fountain(f, mobile);
   garden(f, -13.86, -18.54, 10.48, -15.73, mobile);
   garden(f, 16.75, -10.51, 14.02, 12.12, mobile);
@@ -1284,7 +1252,7 @@ function plantings(
       const r = palm ? (i === 2 ? 5.4 : 6.25) : 4.53 + 0.46 * cos(7.43 * i);
       matrix.makeRotationY(i * 2.39);
       matrix.scale(v.set(r, palm ? 4.71 : 3.1 + 0.21 * cos(i * 2.57), palm ? r : r * 0.939));
-      matrix.setPosition(x, palm ? h + 0.29 : h, z);
+      matrix.setPosition(x, (palm ? h + 0.29 : h) + plazaLift, z);
       mesh.setMatrixAt(i, matrix);
     }
     mesh.castShadow = mesh.receiveShadow = true;
@@ -1356,6 +1324,7 @@ function mist(f: Yard, root: T.Group, mobile: boolean, clock: T.IUniform<T.Vecto
   geo.setAttribute('position', new T.Float32BufferAttribute(data, 3));
   geo.boundingSphere = new T.Sphere(new T.Vector3(0, 2.6, 0), 3.7);
   const ps = new T.Points(geo, mat);
+  ps.position.y = plazaLift;
   ps.name = 'Rocío de la fuente';
   root.add(ps);
 }
@@ -1376,7 +1345,7 @@ export function puebla(mobile: boolean, texture?: T.Texture): T.Group {
   plantings(f, root, mobile, texture, clock);
   const mat = new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: 0.833 });
   mat.userData.vegaPaving = true;
-  mat.customProgramCacheKey = () => 'puebla-3';
+  mat.customProgramCacheKey = () => 'puebla-4';
   mat.onBeforeCompile = (s) => {
     s.uniforms.uPuebla = clock;
     s.vertexShader =

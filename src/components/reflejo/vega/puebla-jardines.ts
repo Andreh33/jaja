@@ -41,10 +41,15 @@ export function beds(f: Yard, half: number, mobile: boolean) {
   const border = (a: number, b: number, r: number) => [
     -a + r, -b, a - r, -b, a, -b + r, a, b - r, a - r, b, -a + r, b, -a, b - r, -a, -b + r
   ];
-  f.prism(border(half - 0.03, 1.385, 0.145), 0.068, 0.183, 0x877d6a, 6);
-  f.prism(border(half, 1.415, 0.14), 0.183, 0.223, 0xbfb5a4, 6);
-  f.prism(border(half - 0.145, 1.262, 0.12), 0.223, 0.248, 0x69573c);
-  f.ground(border(half - 0.203, 1.197, 0.153), 0.25, 0x738840, 15);
+  const cap=border(half, 1.415, 0.14);
+  const soil=border(half - 0.145, 1.262, 0.12);
+  const lawn=border(half - 0.203, 1.197, 0.153);
+  f.wall(border(half - 0.03, 1.385, 0.145), 0.068, 0.183, 0x877d6a, 6);
+  f.wall(cap, 0.183, 0.223, 0xbfb5a4, 6);
+  f.ground(cap, 0.223, 0xbfb5a4, 6, [soil]);
+  f.wall(soil, 0.223, 0.248, 0x69573c);
+  f.ground(soil, 0.248, 0x69573c, 0, [lawn]);
+  f.ground(lawn, 0.248, 0x738840, 15);
   for (let j = 0; j < 5; j++) {
     const u = (j / 4 - 0.5) * (2 * half - 1.6);
     const v = (j % 2 ? -0.68 : 0.67) + (f.random() - 0.5) * 0.24;
@@ -62,11 +67,11 @@ export function beds(f: Yard, half: number, mobile: boolean) {
 }
 
 export function flowerRing(f: Yard, mobile: boolean) {
-  const groups = 16;
+  const groups = 28;
   for (let j = 0; j < groups; j++) {
     for (let i = 0; i < (mobile ? 3 : 6); i++) {
-      const a = tau * j / groups + 0.038 * i;
-      rosette(f, 4.619 * cos(a), 0.078, 4.619 * sin(a), 5, 0.103 + f.random() * 0.039,
+      const a = tau * j / groups + 0.034 * i;
+      rosette(f, 4.657 * cos(a), 0.136, 4.657 * sin(a), 6, 0.148 + f.random() * 0.09,
         i % 3 ? 0 : (j % 3 ? 0xf3b932 : 0xe6dabc));
     }
   }

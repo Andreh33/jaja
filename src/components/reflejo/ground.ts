@@ -134,7 +134,7 @@ export class Ground {
  readonly broken=new Set<number>();
  readonly groups=new Map<string,Piece[]>();
  // Streamed colliders use separate damage IDs and stay out of the district light atlas.
- extension?:{roof(x:number,z:number,y:number):number;blocked(x:number,z:number,y:number):boolean;roofRay?(from:Vector3,dir:Vector3,limit:number):number};
+ extension?:{paving?(x:number,z:number):number;roof(x:number,z:number,y:number):number;blocked(x:number,z:number,y:number):boolean;roofRay?(from:Vector3,dir:Vector3,limit:number):number};
  limits(x:number,z:number){
   if(!this.extension)return bounds;
   if(rural(x,z)){
@@ -288,7 +288,7 @@ export class Ground {
   return y;
  }
  private paving(x:number,z:number,y:number){
-  const base=this.pavement.at(x,z);
+  const base=x>350&&this.extension?.paving ? this.extension.paving(x,z) : this.pavement.at(x,z);
   return x < -135.2&&!rural(x,z)?Math.max(base,westHeight(x,z,y)):base;
  }
  surfaceHeight(x:number,z:number,bodyY:number){

@@ -1,3 +1,4 @@
+import type { Rect } from './revestimiento'
 import { cafes } from './hosteleria'
 import { roomFor } from './access'
 import * as T from 'three'
@@ -30,6 +31,9 @@ const side=[-1,1]
 const low=(a:number,b:number,x:number)=>max(a,min(b,x))
 const vertex=`
 attribute vec4 finish;
+#ifdef PRESERVE_PANEL
+attribute vec4 intactPanel;
+#endif
 varying vec3 vHousePoint;
 varying vec3 vHouseAxis;
 varying vec4 vField;
@@ -46,6 +50,17 @@ const setup=`
  if(abs(normal.x)>.5){panel=vec2(-position.z*normal.x,position.y);panelSize=span.zy;}
  if(abs(normal.y)>.5){panel=vec2(position.x,-position.z*normal.y);panelSize=span.xz;}
  vPanel=vec4((panel+.5)*panelSize,panelSize);
+ float within=position.y+.5;
+ #ifdef PRESERVE_PANEL
+ // The tile, streaks, painted edges and ambient shading all use the
+ // original uncut dimensions. A new cut must not restart the pattern.
+ if(intactPanel.z>0.){
+   within=(intactPanel.y+within*span.y)/intactPanel.w;
+   if(abs(normal.z)>.5)vPanel=vec4(vPanel.xy+intactPanel.xy,intactPanel.zw);
+   if(abs(normal.x)>.5)vPanel.yw=vec2(vPanel.y+intactPanel.y,intactPanel.w);
+   if(abs(normal.y)>.5)vPanel.xz=vec2(vPanel.x+intactPanel.x,intactPanel.z);
+ }
+ #endif
  vSide=vec4(position.z,normal.z,0.,0.);
  vec3 pt=(modelMatrix*instanceMatrix*vec4(position,1.)).xyz;
  vHousePoint=pt;
@@ -54,7 +69,7 @@ const setup=`
  vSide.z=dot(from,normalize(instanceMatrix[0].xyz));
  vSide.w=from.y;
  // Diffuse falloff at ground level, behind ledges and inside mouldings.
- float lowJoint=mix(finish.z,finish.w,position.y+.5);
+ float lowJoint=mix(finish.z,finish.w,within);
  float tucked=1.-.296*max(0.,-position.z+.5)*(1.-max(0.,normal.z));
  vColor.rgb*=lowJoint*tucked*(1.+min(0.,normal.y)*.19);
 `
@@ -799,8 +814,8 @@ function randomFor(seed:number){
  }
 }
 
-type Keep=(front:Front,x:number,y:number,w:number,h:number,roof:boolean)=>boolean
-type Batch={matrices:number[];finishes:number[];colours:number[];slices:Slice[]}
+type Keep=(front:Front,x:number,y:number,w:number,h:number,roof:boolean,split:boolean)=>boolean|Rect[]
+type Batch={original?:number[];matrices:number[];finishes:number[];colours:number[];slices:Slice[]}
 const batch=():Batch=>({matrices:[],finishes:[],colours:[],slices:[]})
 function collection(weather:Weather,mobile:boolean,skyline?:Skyline,masks?:Masking,keep?:Keep){
  const wall=batch(),skin=batch(),letters=batch(),glass=batch(),names:Lettering[]=[]
@@ -811,9 +826,13 @@ function collection(weather:Weather,mobile:boolean,skyline?:Skyline,masks?:Maski
   placement.makeRotationY(f.yaw).setPosition(f.x,0,f.z)
   const wallStart=wall.matrices.length,skinStart=skin.matrices.length
   const glassStart=glass.matrices.length,signStart=letters.matrices.length
-  for(const p of parts){
-   if(keep&&!keep(f,p.x,p.y,p.w,p.h,!!p.roof))continue
+  function append(p:Part,source?:Part){
    const b=p.label?letters:p.code===30?glass:p.d?wall:skin
+   if(source&&!b.original)b.original=new Array(b.finishes.length).fill(0)
+   if(b.original){
+    if(source)b.original.push(p.x-source.x+(source.w-p.w)*.5,p.y-source.y+(source.h-p.h)*.5,source.w,source.h)
+    else b.original.push(0,0,0,0)
+   }
    if(p.label)names.push(p.label)
    const c=palette.get(p.colour)??new T.Color(p.colour)
    palette.set(p.colour,c)
@@ -824,6 +843,12 @@ function collection(weather:Weather,mobile:boolean,skyline?:Skyline,masks?:Maski
    compose.multiplyMatrices(placement,local).toArray(b.matrices,b.matrices.length)
    b.colours.push(c.r,c.g,c.b)
    b.finishes.push(p.code,p.seed,p.bottom,p.top)
+  }
+  for(const p of parts){
+   const keepPart=keep?.(f,p.x,p.y,p.w,p.h,!!p.roof,!(p.rx||p.ry||p.rz||p.label))??true
+   if(keepPart===true)append(p)
+   else if(keepPart)for(const {left,right,bottom,top} of keepPart)
+    append({...p,x:(left+right)*.5,y:(bottom+top)*.5,w:right-left,h:top-bottom},p)
   }
   if(masks){
    claim(wall.slices,f.shellId,wallStart,wall.matrices.length)
@@ -842,6 +867,12 @@ function collection(weather:Weather,mobile:boolean,skyline?:Skyline,masks?:Maski
    g.clearGroups()
    g.setAttribute('finish',new T.InstancedBufferAttribute(new Float32Array(b.finishes),4))
    const m=finish(weather,mobile,skyline)
+   if(b.original){
+    g.setAttribute('intactPanel',new T.InstancedBufferAttribute(new Float32Array(b.original),4))
+    m.defines={...m.defines,PRESERVE_PANEL:1}
+    const key=m.customProgramCacheKey()+'-cut'
+    m.customProgramCacheKey=()=>key
+   }
    if(!volume){
     m.side=T.DoubleSide
     m.polygonOffset=true

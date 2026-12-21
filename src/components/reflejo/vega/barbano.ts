@@ -4,13 +4,14 @@ import type { Place } from '../city';
 import { civic, parishFurniture } from './barbano-civic';
 import { Yard } from './puebla';
 import { crown } from '../orchard';
+import { giroBarbano, monolito, plazaPaving } from './barbano-suelo';
 
 // PNOA Máxima Actualidad, ETRS89 29N, E709372 N4305593. The light-paved
 // island runs 19.65° south of east. The IGN approach road passes on the
 // north side. Four shells are replaced by the civic models.
 // Planting and street furniture interpreted from the Diputación de Badajoz
 // programme for Barbaño (26 Nov 2026) and Cuadernos de viaje, p. 170.
-const angle = 0.343,
+const angle = giroBarbano,
   c = Math.cos(angle),
   s = Math.sin(angle);
 const at: [number, number] = [6172, 3040];
@@ -84,10 +85,10 @@ const gardens: Pair[] = [
 ];
 const solids: Plaza['solids'] = [
   [...at, 2.2, 0.56],
-  [6187.4, 3034.39, 0.87, 3.19],
   ...[...palms, ...trees, ...lights].map(([x, z]): Plaza['solids'][number] => [...world(x, z), 0.19, 3.54]),
 ];
 const walls: Plaza['walls'] = seats.map(([x, z]) => [...world(x, z), 1.85, 0.56, 0.89, -angle]);
+walls.push([at[0] + monolito.x, at[1] + monolito.z, 1.128, 1.128, 3.196, -0.332]);
 for (const [x, z] of gardens) walls.push([...world(x, z), 6.6, 1.8, 0.59, -angle]);
 export const plazaBarbano: Plaza = { at, arrival: [6179.52, 3033.6, 2.49], solids, walls };
 parishFurniture(plazaBarbano);
@@ -95,8 +96,7 @@ parishFurniture(plazaBarbano);
 const iron = 0x304042,
   wood = 0x955d3b,
   granite = 0xbeb9ad,
-  limestone = 0xe6dbca,
-  ochre = 0xb66851;
+  limestone = 0xe6dbca;
 type Species = 'palm' | 'orange' | 'bush';
 type Plant = [number, number, number, number, number, number, number];
 const tau = Math.PI * 2;
@@ -104,7 +104,7 @@ function finish() {
   const dark = { value: 0 };
   const mat = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.83, side: T.DoubleSide });
   mat.userData.vegaPaving = true;
-  mat.customProgramCacheKey = () => 'barbano-1';
+  mat.customProgramCacheKey = () => 'barbano-2';
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.squareDark = dark;
     const header = 'varying vec3 squareSite;varying float squareCoat;\n';
@@ -122,27 +122,85 @@ function finish() {
         '#include <color_fragment>',
         `
  #include <color_fragment>
- if(squareCoat==1.){
-   vec2 p=squareSite.xz*vec2(1.69,3.38);
-   p.x+=.5*mod(floor(p.y),2.);
-   vec2 a=fwidth(p)*.72+.001;
-   vec2 edge=(1.-smoothstep(.017-a,.017+a,abs(fract(p+.5)-.5)))*(1.-smoothstep(.15,.43,a));
-   float dust=fract(sin(dot(floor(p),vec2(12.991,79.121)))*2712.36);
-   vec2 fleck=floor(squareSite.xz*137.);
+ float layer=floor(squareCoat+.5);
+ if(layer==1.||layer>=4.){
+   vec2 q=squareSite.xz;
+   vec2 delta=fwidth(q);
+   float aa=length(delta)*.5+.0008;
+   float lane=length(vec2(max(0.,abs(q.x)-9.18),q.y));
+   vec2 fleck=floor(q*118.);
    vec3 grains=fract(fleck.xyx*vec3(.113,.173,.153));
    grains+=dot(grains,grains.yxz+25.711);
    float chip=fract((grains.x+grains.y)*grains.z);
-   float fade=1.-smoothstep(.54,1.3,length(fwidth(squareSite.xz*80.)));
-   diffuseColor.rgb*=.9+.17*dust-.31*max(edge.x,edge.y)+fade*(chip-.5)*.24;
-   vec2 edgeOfBench=abs(abs(squareSite.xz)-vec2(squareSite.x<0.?7.72:7.09,2.89));
-   float beneath=length(max(edgeOfBench-vec2(.77,.15),vec2(0.)));
-   float base=abs(length(squareSite.xz)-2.4);
-   diffuseColor.rgb*=1.-.26*(1.-smoothstep(.02,.62,beneath))-.19*(1.-smoothstep(.01,.21,base));
-   float lane=length(vec2(max(0.,abs(squareSite.x)-9.18),squareSite.z));
-   diffuseColor.rgb*=1.-.22*(1.-smoothstep(.018,.19,abs(lane-3.88)));
+   float fade=1.-smoothstep(.004,.012,aa);
+   float closeUp=1.-smoothstep(.048,.29,aa);
+   if(layer==5.){
+     // Paint follows the two crossings in the aerial survey, without
+     // putting a second surface across the slopes of the lane.
+     float north=max(abs(q.x-(1.12-.45*(q.y+4.)))-1.34,abs(q.y+7.61)-3.36);
+     float south=max(abs(q.x)-1.39,abs(q.y-7.19)-3.02);
+     float stripes=abs(fract((q.y+7.61)/.93+.5)-.5)*.93-.224;
+     float paint=1.-smoothstep(-aa,aa,max(min(north,south),stripes));
+     float weather=sin(q.x*.68+cos(q.y*1.14))+cos(q.y*.91+sin(q.x*2.39))+.26*sin(q.x*4.8+q.y*9.471);
+     float apron=1.-smoothstep(.17-aa,.17+aa,abs(lane-4.05));
+     float streak=abs(abs(lane-7.13)-.84);
+     float ruts=(1.-smoothstep(.04,.65,streak))*(1.-smoothstep(10.,17.,q.x));
+     float joist=abs(fract(q.x*.9+.5)-.5);
+     float slot=1.-smoothstep(.012-aa,.012+aa,joist);
+     diffuseColor.rgb*=.866+.045*weather-.078*ruts-.257*(1.-smoothstep(.06,.68,lane-3.88))
+           +apron*(.78-.38*slot*closeUp);
+     float joins=min(min(length(q-vec2(-16.27,12.51)),length(q-vec2(-15.24,-7.89))),
+             min(length(q-vec2(7.05,12.89)),length(q-vec2(25.1,-9.22))));
+     diffuseColor.rgb=mix(vec3(.091,.091,.100),diffuseColor.rgb,smoothstep(3.21,6.83,joins));
+     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.714,.685,.602),paint*(.91-.17*ruts+.026*weather+.14*(chip-.5)*fade));
+     vec2 raster=fract(q*vec2(7.7,8.3));
+     vec2 noise=floor(q*vec2(7.7,8.3));
+     float sand=fract(sin(dot(noise,vec2(5.589,86.21)))*3917.1);
+     diffuseColor.rgb*=1.+fade*(chip-.5)*.43+(.126*sand-.063)*closeUp*sin(3.14159*raster.x)*sin(3.14159*raster.y);
+     vec2 gully=abs(vec2(abs(q.x)-6.12,abs(q.y)-4.32));
+     float grate=1.-smoothstep(-aa,aa,max(gully.x-.356,gully.y-.216));
+     float bars=1.-smoothstep(.14-aa*14.,.14+aa*14.,abs(fract(q.x*14.+.5)-.5));
+     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.055,.058,.054)*(.89-bars*.73*closeUp),grate);
+   }else{
+     float curb=1.-smoothstep(.237-aa,.237+aa,abs(lane-3.88));
+     if(layer==4.){
+       float rim=1.-smoothstep(.085-aa,.085+aa,abs(lane-3.01));
+       float brick=1.-smoothstep(.595-aa,.595+aa,max(abs(q.y),abs(q.x)-10.36));
+       float trim=1.-smoothstep(.038-aa,.038+aa,abs(abs(q.y)-.704));
+       float side=1.-smoothstep(.104-aa,.104+aa,max(abs(abs(q.x)-7.62),abs(abs(q.y)-1.891)-1.03));
+       float sweep=1.-smoothstep(.303-aa,.303+aa,abs(abs(q.y)-3.278));
+       float cut=1.-smoothstep(1.39-aa,1.39+aa,abs(q.x-(q.y<0.?1.12:0.)));
+       vec2 studs=fract(q*16.+.5)-.5;
+       float raised=(1.-smoothstep(.162,.24,length(studs)))*(1.-smoothstep(.012,.036,aa));
+       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.435,.139,.081),max(rim,brick));
+       diffuseColor.rgb*=1.-.5*trim*(1.-smoothstep(9.43,10.32,abs(q.x)))-.27*side-.25*curb;
+       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.506,.284,.111)*(1.+raised*.42),sweep*cut);
+       vec2 under=abs(abs(q)-vec2(q.x<0.?7.72:7.09,2.89));
+       float shade=length(max(under-vec2(.77,.15),vec2(0.)));
+       diffuseColor.rgb*=1.-.33*(1.-smoothstep(.02,.68,shade))-.24*(1.-smoothstep(.01,.28,abs(length(q)-2.94)));
+     }
+     if(layer==1.&&squareSite.y>.153&&squareSite.y<.156)
+       diffuseColor.rgb*=1.-.41*(1.-smoothstep(.099-aa,.099+aa,abs(length(q)-2.713)));
+     if(layer==6.){
+       float seam=abs(q.y+11.59);
+       float inset=1.-smoothstep(.139-aa,.139+aa,seam);
+       float slabs=abs(fract(q.x*.992+.5)-.5);
+       diffuseColor.rgb*=1.-inset*(.174+.173*(1.-smoothstep(.01-aa,.01+aa,slabs))*closeUp);
+       float podium=max(abs(q.x-12.166),abs(q.y+10.281));
+       diffuseColor.rgb*=.74+.26*smoothstep(1.33,1.97,podium);
+     }
+     vec2 p=q*vec2(1.72,3.44);
+     if(layer==6.)p=q*2.52;
+     else if(layer==7.||curb>.5)p=vec2(q.x+.52*q.y,squareSite.y)*1.32;
+     vec2 a=fwidth(p)*.61+.0007;
+     p.x+=.5*mod(floor(p.y),2.);
+     vec2 edge=(1.-smoothstep(.011-a,.011+a,abs(fract(p+.5)-.5)))*(1.-smoothstep(.17,.5,a));
+     float dust=fract(sin(dot(floor(p),vec2(12.991,79.121)))*2712.36);
+     diffuseColor.rgb*=1.+(.118*dust-.059)*closeUp-.33*max(edge.x,edge.y)+fade*(chip-.5)*.235;
+   }
  }
- if(squareCoat==2.) totalEmissiveRadiance+=vec3(1.,.71,.42)*(.21+squareDark*2.9);
- if(squareCoat==3.)diffuseColor.rgb*=.87+.09*sin(squareSite.y*128.+sin(squareSite.x*5.))+.07*sin(squareSite.x*73.634+squareSite.z*312.25);
+ if(layer==2.) totalEmissiveRadiance+=vec3(1.,.71,.42)*(.21+squareDark*2.9);
+ if(layer==3.)diffuseColor.rgb*=.87+.09*sin(squareSite.y*128.+sin(squareSite.x*5.))+.07*sin(squareSite.x*73.634+squareSite.z*312.25);
  `,
       );
   };
@@ -179,32 +237,8 @@ export function barbano(mobile: boolean, foliage: T.Texture) {
       ]);
     }
   };
-  // Retain every existing through-lane, cul-de-sac, crossing and lamp. Cover
-  // the bare gaps between their aprons with a single uninterrupted granite bed.
-  surface(6, 0.5, 47, 24.5, 0.0175, 0xaaa79b);
-  surface(22, 12, 21, 10, 0.017, 0xaaa79b);
-  surface(29, 0, 7, 20, 0.0165, 0xaaa79b);
-  surface(-4, -12, 24, 3.15, 0.016, granite);
-  const island = (r: number) => {
-    const path: number[] = [];
-    for (const sign of [1, -1])
-      for (let i = 0; i <= 12; i++) {
-        const a = Math.PI * (i / 12 - 0.5);
-        path.push(sign * (9.18 + Math.cos(a) * r), sign * Math.sin(a) * r);
-      }
-    return path;
-  };
-  yard.prism(island(3.88), 0, 0.104, granite, 1);
-  yard.ground(island(3.64), 0.106, limestone, 1);
-  yard.ground(island(3.08), 0.108, 0xb55e49, 1);
-  yard.ground(island(2.93), 0.11, 0xe5ddd1, 1);
-  surface(0, 0, 21.5, 1.21, 0.113, ochre);
-  for (const side of [-1, 1]) {
-    surface(0, side * 0.73, 21.55, 0.085, 0.115, 0x80776e);
-    for (const x of [-7.8, 7.8]) surface(x, side * 1.72, 0.21, 1.96, 0.115, 0xb7a58d);
-  }
-  post(0, 0, 0.112, 0.155, 2.96, granite, 2.96, 1, 48);
-  yard.ring(0, 0.157, 0, 2.82, 0.21, 0x977861, 0, 48);
+  plazaPaving(yard);
+  post(0, 0, 0.105, 0.155, 2.96, granite, 2.96, 1, 48);
   post(0, 0, 0.155, 0.31, 2.41, limestone, 2.35, 1, 44);
   post(0, 0, 0.31, 0.324, 2.18, 0x846347, 2.18, 0, 42);
   // Sectioned granite coping, with mortar visible in the radial joints.
@@ -240,8 +274,7 @@ export function barbano(mobile: boolean, foliage: T.Texture) {
   post(0, 0, 0.43, 0.81, 0.82, limestone, 0.55, 1, 32);
   post(0, 0, 0.81, 0.91, 0.59, granite, 0.59, 1, 32);
   for (const [x, z] of gardens) {
-    surface(x, z, 7, 2.2, 0.087, granite);
-    surface(x, z, 6.6, 1.86, 0.091, 0x728244, 0);
+    surface(x, z, 6.6, 1.86, 0.119, 0x728244, 0);
     for (const sign of [-1, 1]) {
       hedge(x, z + sign * 0.69, 6.52, 0.38);
       hedge(x + sign * 3.07, z, 0.38, 1.12);
@@ -254,15 +287,8 @@ export function barbano(mobile: boolean, foliage: T.Texture) {
     [30.7, 5.7],
   ]) {
     const across = z > 12;
-    surface(x, z, across ? 9 : 3.72, across ? 3.2 : 7, 0.089, granite);
-    surface(x, z, across ? 8.51 : 3.28, across ? 2.8 : 6.62, 0.092, 0x5e733f, 0);
+    surface(x, z, across ? 8.12 : 3.28, across ? 2.4 : 6.62, 0.103, 0x5e733f, 0);
   }
-  // The two pedestrian crossings connect the south pavement and the
-  // northern gardens to the footpaths on the central island.
-  for (let i = 0; i < 7; i++) surface(-0.75, 5.1 + i * 0.89, 2.81, 0.42, 0.043, 0xece6d6, 0);
-  yard.place(4.21, -7.65, 0.61);
-  for (let i = 0; i < 7; i++) surface(0, (i - 3) * 0.94, 2.55, 0.44, 0.042, 0xece7da, 0);
-  yard.place();
   for (const [x, z] of palms) {
     const h = 5.1 + yard.random() * 0.87;
     post(x, z, 0.095, 0.16, 0.76, granite, 0.76, 1, 20);

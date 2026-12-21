@@ -49,7 +49,7 @@ export function rail(
 }
 
 export function fountainFence(f: Yard, mobile: boolean) {
-  const bays = 54, radius = 4.465, step = 2 * PI / bays;
+  const bays = 54, radius = 4.941, step = 2 * PI / bays;
   // A scalloped white guard sits just outside the lip. The same weld
   // joins neighbouring arches at the top of each vertical picket.
   for (let i = 0; i < bays; i++) {

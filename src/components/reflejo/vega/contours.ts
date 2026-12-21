@@ -8,6 +8,26 @@ const step = 10, radius = 108, width = 2*radius+1;
 const offset = 189;
 const smooth = (n:number) => n<=0 ? 0 : n>=1 ? 1 : n*n*(3-2*n);
 
+// Local road datums in metres, followed by grade east/south and fit radius.
+// Keep the survey untouched. The Puebla plinth is already modelled above
+// its carriageway, so the survey bump must not lift its staircases twice.
+const squares = [
+  [3469.19, -675.32, 193.92, -0.00335, -0.01158, 42],
+  [2722.25, 876.75, 191, 0, 0, 38],
+  [6172, 3040, 191, 0, 0, 34],
+] as const;
+function plazaGrade(x: number, z: number, base: number) {
+  for (const [cx, cz, level, dx, dz, reach] of squares) {
+    const u = x - cx, v = z - cz;
+    if (abs(u) >= reach + 55 || abs(v) >= reach + 55) continue;
+    const d = Math.hypot(u, v);
+    if (d >= reach + 55) continue;
+    const plane = level + dx * u + dz * v;
+    return plane + (base - plane) * smooth((d - reach) / 55);
+  }
+  return base;
+}
+
 // Keep original metre coordinates and simulation transforms. The same
 // world-space offset is applied to regular, instanced and skinned geometry
 // in both colour and shadow passes. Camera children are never modified.
@@ -86,7 +106,8 @@ export function heightWindow() {
     for(let j=0;j<length;j++)for(let i=0;i<width;i++)
       scratch[j*width+i]=average(raw,j*length+i+halo,1);
     for(let k=0;k<values.length;k++) {
-      const cm=round(100*average(scratch,k+halo*width,width));
+      const u=cx+(k%width-radius)*step, v=cz+(floor(k/width)-radius)*step;
+      const cm=round(100*plazaGrade(u,v,average(scratch,k+halo*width,width)));
       values[k]=cm;
       bytes[k*2]=cm>>>8;
       bytes[k*2+1]=cm&255;

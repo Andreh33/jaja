@@ -1,3 +1,5 @@
+import { cutsFor, retained } from './revestimiento';
+import type { Bay } from './fracture';
 import { opening } from './access';
 import type { Batch } from './geometry';
 import { edge, valleyReady, type Lane, type Shell } from './data';
@@ -101,14 +103,14 @@ export function ironwork(b: Batch, road: Lane) {
 // and windows here would place them against the neighbouring house. These
 // are short courses of render, zinc caps and pilasters no thicker than 9 cm.
 // Bake them in the existing static tile, not one draw per roof or gutter.
-export function returns(b: Batch, row: Shell) {
+export function returns(b: Batch, row: Shell, lost?: readonly Bay[], noRoof = false) {
   const [height, kind, , , seed, ends, , , fronts] = row;
   if (kind >= 4 || !fronts.length || height < 290) return;
   const n = ends[0],
     h = height * 0.01;
   const industrial = kind === 1;
   for (let i = 0; i < n; i++) {
-    if (opening(row,i) || fronts.some(([j]) => j === i)) continue;
+    if (opening(row, i) || fronts.some(([j]) => j === i)) continue;
     const adjacent = fronts.some(([j]) => (j + 1) % n === i || (i + 1) % n === j);
     if (!adjacent && !industrial) continue;
     const face = edge(row, i, (i + 1) % n);
@@ -117,6 +119,7 @@ export function returns(b: Batch, row: Shell) {
     const nx = Math.sin(face.yaw),
       nz = Math.cos(face.yaw);
     const half = face.w * 0.5 - 0.024;
+    const cuts = lost ? cutsFor({ ...face, edgeId: i }, lost) : [];
     const course = (
       at: number,
       width: number,
@@ -132,7 +135,28 @@ export function returns(b: Batch, row: Shell) {
         z = face.z + nz * offset;
       const a = at - width * 0.5,
         q = at + width * 0.5;
-      b.wall(x + a * nz, z - a * nx, x + q * nz, z - q * nx, y, top, col, material, shade, light);
+      if (noRoof && y >= h - 0.227) return;
+      const parts = cuts.length ? retained(cuts, at, (top + y) * 0.5, width, top - y, true) : true;
+      if (parts === true)
+        b.wall(x + a * nz, z - a * nx, x + q * nz, z - q * nx, y, top, col, material, shade, light);
+      else if (parts)
+        for (const p of parts) {
+          const ao = (v: number) => shade + ((light - shade) * (v - y)) / (top - y);
+          b.wall(
+            x + p.left * nz,
+            z - p.left * nx,
+            x + p.right * nz,
+            z - p.right * nx,
+            p.bottom,
+            p.top,
+            col,
+            material,
+            ao(p.bottom),
+            ao(p.top),
+            p.left - a,
+            p.bottom - y,
+          );
+        }
     };
     const zinc = industrial ? 0x797e7a : 0x948476;
     const stone = industrial ? 0xa39e90 : hash & 1 ? 0xa29483 : 0xa9a499;
@@ -152,17 +176,18 @@ export function returns(b: Batch, row: Shell) {
       }
     } else if (width > 9.17 && h > 4.12) {
       const x = (hash & 4 ? -1 : 1) * (half - 0.262);
-      b.column(
-        face.x + nx * 0.071 + x * nz,
-        face.z + nz * 0.071 - x * nx,
-        0.105,
-        h - 0.213,
-        0.047,
-        0.041,
-        zinc,
-        5,
-        5,
-      );
+      if (!noRoof && retained(cuts, x, h * 0.5, 0.1, h, false))
+        b.column(
+          face.x + nx * 0.071 + x * nz,
+          face.z + nz * 0.071 - x * nx,
+          0.105,
+          h - 0.213,
+          0.047,
+          0.041,
+          zinc,
+          5,
+          5,
+        );
       if (h > 7.8 && hash % 3 !== 0) {
         const band = h / Math.max(2, row[3]);
         course(0, width, band - 0.088, band + 0.062, 0.019, 0xbbae9d, 6, 0.645, 0.959);

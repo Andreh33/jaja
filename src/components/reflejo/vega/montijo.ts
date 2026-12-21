@@ -1,4 +1,103 @@
 import * as T from 'three'
+import { angle, arcade as porchRing, gardens, localPoint, outerRing, paving as grade, sueloMontijo } from './montijo-suelo'
+
+// A single filtered stone surface, including hairline joints. No stacked
+// stripe geometry, narrow floating drain slots or texture-sized depth bias.
+function graniteFinish(map:T.Texture) {
+  const mat = new T.MeshStandardMaterial({
+    map,vertexColors:true,roughness:.805,side:T.DoubleSide,
+    polygonOffset:true,polygonOffsetFactor:0,polygonOffsetUnits:-1,
+  })
+  mat.userData.vegaPaving=true
+  mat.customProgramCacheKey=()=> 'montijo-pavement-1'
+  mat.onBeforeCompile=shader=>{
+    shader.vertexShader='attribute float pavingId; varying vec4 vStone;\n'+shader.vertexShader
+      .replace('#include <begin_vertex>',`#include <begin_vertex>
+        vStone=vec4(uv/.82,position.y,pavingId);`)
+    shader.fragmentShader=`
+      varying vec4 vStone;
+      float stoneRandom(vec2 cell) {
+        vec3 p=fract(vec3(cell.xyx)*vec3(.1031,.11369,.13787));
+        p+=dot(p,p.yzx+19.19);
+        return fract((p.x+p.y)*p.z);
+      }
+      float stoneMark(float d,float radius,float pixel) {
+        return 1.-smoothstep(radius-pixel*.54,radius+pixel*.54,d);
+      }
+    `+shader.fragmentShader
+      .replace('#include <color_fragment>',`
+        #include <color_fragment>
+        vec2 st=vStone.xy, p=st;
+        vec2 metre=max(fwidth(st),vec2(.0002));
+        float pixel=max(metre.x,metre.y);
+        float type=vStone.w;
+        vec2 pitch=vec2(.79,.385);
+        float edge=.0038, grain=.116, cut=.0, grate=0.;
+        vec2 seam=metre;
+        if(type<.5){
+          // Pale staggered setts, small brass drain strainers by each edge.
+          p+=vec2(.19,.084);
+          float ax=abs(st.x),az=abs(st.y);
+          bool across=${grade.halfDepth.toFixed(3)}-az<${grade.halfWidth.toFixed(3)}-ax;
+          float d=across?${grade.halfDepth.toFixed(3)}-az:${grade.halfWidth.toFixed(3)}-ax;
+          float q=across?ax:az;
+          float u=abs(q-(across?8.23:6.44));
+          vec2 off=vec2(u,abs(d-.228));
+          float r=max(off.x-.291,off.y-.093);
+          float rim=stoneMark(r,.018,pixel);
+          grate=stoneMark(r,0.,pixel);
+          float slots=step(.49,fract(u*23.))*(1.-smoothstep(.007,.036,pixel));
+          float bars=slots*stoneMark(off.y,.078,pixel);
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.083,.074,.063),rim);
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.115-.098*bars),grate);
+          cut=stoneMark(abs(d-.409),.017,pixel);
+        }else if(type<1.5){
+          // Narrow running bond in the lanes beyond the main promenade.
+          pitch=vec2(.211,.112);
+          edge=.0049; grain=.313;
+        }else if(type<2.5){
+          if(abs(p.x)>${grade.halfWidth.toFixed(3)}){p=p.yx;seam=metre.yx;}
+          pitch=vec2(.971,48.);
+          p.y+=23.;
+          edge=.0036;
+        }else if(type<3.5){
+          p=st.yx;
+          seam=metre.yx;
+          pitch=vec2(.769,.333);
+          edge=.002;
+        }else if(type<4.5){
+          pitch=vec2(.716,.36);
+          edge=.0021;
+        }else{
+          if(abs(p.x)>abs(p.y)){p=p.yx;seam=metre.yx;}
+          pitch=vec2(.543,48.);
+          p.y+=22.;
+          edge=.002;
+          float t=abs(p.y-22.)-4.128;
+          float grooves=abs(fract((t-.076)/.302)-.5);
+          cut=max(stoneMark(abs(grooves-.041)*.302,.003,pixel),cut);
+        }
+        vec2 tile=p/pitch;
+        tile.x+=.5*mod(floor(tile.y),2.);
+        vec2 cell=floor(tile);
+        vec2 gap=(.5-abs(fract(tile)-.5))*pitch;
+        vec2 fade=1.-smoothstep(.12*pitch,.7*pitch,seam);
+        vec2 joint=(1.-smoothstep(vec2(edge)-.52*seam,vec2(edge)+.52*seam,gap))*fade;
+        joint*=clamp(vec2(2.1*edge)/seam,0.,1.);
+        float lip=max(joint.x,joint.y)*(1.-grate);
+        float bevel=stoneMark(min(gap.x,gap.y),edge+.0047,pixel)*(1.-smoothstep(.004,.03,pixel));
+        float tone=stoneRandom(cell)-.5;
+        float warmth=stoneRandom(cell.yx+1.241)-.5;
+        vec3 tint=vec3(1.+grain*tone)+warmth*vec3(.053,.014,-.029);
+        diffuseColor.rgb*=mix(vec3(1.),tint,fade.x*fade.y);
+        diffuseColor.rgb*=1.+.076*bevel-.58*lip-.342*cut*(1.-smoothstep(.021,.11,pixel));
+      `)
+      .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+        roughnessFactor=clamp(.801+lip*.163+.068*tone*fade.x*fade.y-.362*grate,.34,1.);
+      `)
+  }
+  return mat
+}
 
 // Plaza de España · Montijo. ETRS89 29N [706669.19,4309308.32]. +X east, +Z south.
 // Ground plans from Catastro INSPIRE (BU). Edges index the surveyed street frontage.
@@ -360,12 +459,12 @@ export function montijo(mobile: boolean, foliage?: T.Texture): T.Group {
   }
   function arcade() {
     // At ground level the municipal porch is open, including its side entrances.
-    box(0,.084,.08,14.61,.062,3.54,ash)
-    for(let i=-14;i<=14;i++)box(i*.49,.116,.08,.008,.003,3.32,stone,detail)
+    // The stone laid below all six bays is continuous with the side lanes.
     box(0,2.1,-1.62,14.66,4.2,.26,0xa46238)
     box(0,.43,-1.466,14.66,.67,.085,0x897864)
     for (const x of [-4.6,4.6])opening(x,.31,-1.405,1.23,2.19,0,0x815132,true)
     opening(-.82,.199,-1.398,1.72,2.6,0,0x885532)
+    box(-.82,.141,-1.13,1.91,.116,.36,0x776b61)
     for(const i of [-1,1])for(const y of [.64,1.52,2.36]){
       box(-.82+i*.419,y,-1.263,.756,.77,.056,wood)
       box(-.82+i*.419,y,-1.224,.612,.62,.034,y<1?0x704326:0x242625)
@@ -695,49 +794,78 @@ export function montijo(mobile: boolean, foliage?: T.Texture): T.Group {
     })
   }
 
-  // Staggered granite pavers with a narrow, darker perimeter course.
-  poly([[-24,-10],[-20,-16],[14,-22],[23,-21],[27,-5],[27,14],[18,17],[14,20],[-14,21],[-22,16],[-24,9]],.055,0x908981)
+  // Carve the promenade and the covered porch out of the sett field.
+  // Joints, grates and inlay live in the stone shader so their depth is
+  // identical to the walking surface at every distance.
   const paving = new Layer()
-  function squareFloor() {
-    // staggered courses of granite, veins, curbs and recessed drain gratings
-    const a=20.12,b=13.991
-    const shades=[0xc7c3bb,0xbdbab6,0xc5c2bb,0xbdbcb8,0xb8b7b2,0xc1beba,0xc7c5c2]
-    for(let i=0;i<42;i++){
-      const d=-b+i*b/21
-      let x=-a
-      while(x<a){
-        const w=Math.min(a-x,x===-a&&i%2===1?.715:1.381)
-        paving.quad(pt(x,.0704,d),pt(x,.0704,d+b/21-.006),pt(x+w-.006,.0704,d+b/21-.006),pt(x+w-.006,.0704,d),shades[Math.floor(random()*shades.length)],.99)
-        // Vary the cut of each slab while keeping mineral flecks at the
-        // same real scale on the half pieces and under the afternoon sun.
-        const u=(i*.373+x*.293)%1,v=(x*.281+i*.674)%1
-        const end=u+w*.713*(i%3===0?-1:1)
-        paving.uv.push(u,v,u,v+.48,end,v+.48,end,v)
-        x+=w
+  const pavingIds:number[] = []
+  function paver(p:Point,type:number,color:number) {
+    const [x,y,z]=p
+    const u=x*cos(angle)-z*sin(angle),v=x*sin(angle)+z*cos(angle)
+    paving.uv.push(u*.82,v*.82)
+    pavingIds.push(type)
+    return paving.vertex([x,y,z],color)
+  }
+  function plain(path:Pair[],holes:Pair[][],height:number,type:number,col:number) {
+    const ring=(p:Pair[])=>p.map(([x,z])=>new T.Vector2(x,z))
+    const faces=T.ShapeUtils.triangulateShape(ring(path),holes.map(ring))
+    const first=paving.positions.length/3
+    for(const points of [path,...holes])
+      for(const [x,z] of points)paver([x,height,z],type,col)
+    for(const [u,v,w] of faces)paving.indices.push(first+u,first+w,first+v)
+  }
+  function slab(a:Point,b:Point,q:Point,d:Point,type:number,col:number) {
+    const j=paver(a,type,col)
+    paver(b,type,col); paver(q,type,col); paver(d,type,col)
+    paving.indices.push(j,j+1,j+2,j,j+2,j+3)
+  }
+  const {halfWidth:a,halfDepth:b,kerb,walk,cobbles,coping,porch,dropLength} = grade
+  const gap = 1.6
+  const core:Pair[]=[localPoint(-a,-b),localPoint(a,-b),localPoint(a,b),localPoint(-a,b)]
+  const fieldEdge:Pair[]=[]
+  plain(core,[],walk,0,0xcac0b4)
+  for(let i=0;i<4;i++) {
+    const across=i%2===0
+    const half=across?a:b, dist=across?b:a
+    at(0,0,angle+i*pi/2,()=>{
+      const u=half+kerb,w=dist+kerb,r=w+dropLength
+      const edge=(x:number,z:number,y:number)=>pt(x,y,z)
+      for(const [x,z] of [[-u,w],[-gap,w],[-gap,r],[gap,r],[gap,w]]) {
+        const p=edge(x,z,0)
+        fieldEdge.push([p[0],p[2]])
       }
-    }
-    const curb=(w:number)=>{
-      for(let j=0;j<w-.001;j+=1.006){
-        const len=Math.min(1.006,w-j)
-        box(j+len/2-w/2,.068,0,len-.011,.049,.368,j%3<1?0xb7ada2:0xbdb6a9)
+      const ramp=edge(-gap,r,cobbles),lip=edge(gap,r,cobbles)
+      slab(edge(-gap,dist,walk),ramp,lip,edge(gap,dist,walk),2,0xb4a692)
+      for(const k of [-1,1]){
+        const left=gap*k
+        slab(edge(left,dist,coping),edge(left,w,coping),edge(u*k,w,coping),edge(half*k,dist,coping),2,0xb4a692)
+        slab(edge(left,w,cobbles),edge(u*k,w,cobbles),edge(u*k,w,coping),edge(left,w,coping),2,0x897d70)
+        slab(edge(left,dist,walk),edge(half*k,dist,walk),edge(half*k,dist,coping),edge(left,dist,coping),2,0x92867f)
+        slab(edge(left,dist,walk),edge(left,w,cobbles+(walk-cobbles)*dropLength/(kerb+dropLength)),edge(left,w,coping),edge(left,dist,coping),2,0x817366)
+        const m=paver(edge(left,w,cobbles+(walk-cobbles)*dropLength/(kerb+dropLength)),2,0x817366)
+        paver(edge(left,w,cobbles),2,0x817366)
+        paver(edge(left,r,cobbles),2,0x817366)
+        paving.indices.push(m,m+1,m+2)
       }
-      for(let i=-1;i<=1;i++) {
-        const x=i*w*.35
-        box(x,.082,-.496,.68,.019,.287,0x615d58)
-        for(let l=-6;l<=6;l++){
-          const a=x+l*.048-.0115,b=a+.023
-          detail.quad(pt(a,.095,-.615),pt(a,.095,-.377),pt(b,.095,-.377),pt(b,.095,-.615),0x332d2a)
-        }
-      }
-    }
-    for (const j of [-1,1]) {
-      at(0,j*b,j===1?0:pi,()=>curb(a*2))
-      at(a*j,0,j*pi/2,()=>curb(b*2))
-      for(const d of [4.78,10.641])box(0,.0719,j*d,a*2,.002,.117,0xa99c92)
-      for(const d of [5.117,16.67])box(j*d,.0723,0,.112,.002,b*2,0xa9998c)
+    })
+  }
+  // The colonnade replaces a section of the western outline, with the
+  // tall side facing the old town hall, and no overlapping ground faces.
+  const ring=outerRing
+  plain(ring,[fieldEdge],cobbles,1,0x988e87)
+  plain(porchRing,[],porch,3,0x898581)
+  function skirt(path:Pair[],level:number) {
+    for(let i=0;i<path.length;i++){
+      const [x,z]=path[i],[u,v]=path[(i+1)%path.length]
+      slab([x,-.018,z],[u,-.018,v],[u,level,v],[x,level,z],2,0x867c74)
     }
   }
-  at(0,0,.22,squareFloor)
+  for(let i=0;i<ring.length;i++){
+    const [x,z]=ring[i],[u,v]=ring[(i+1)%ring.length]
+    if(porchRing.includes(ring[i])&&porchRing.includes(ring[(i+1)%ring.length]))continue
+    slab([x,-.018,z],[u,-.018,v],[u,cobbles,v],[x,cobbles,z],2,0x867c74)
+  }
+  skirt(porchRing,porch)
   const glows:[Point,number][]=[]
   // A shallow catenary between steel ties. Cable vertices coincide with
   // socket positions so the pendants stay attached at both detail levels.
@@ -768,51 +896,95 @@ export function montijo(mobile: boolean, foliage?: T.Texture): T.Group {
     }
   }
   function bandstand(){
-    const r=4.462
-    post(0,.065,0,r,.585,0xb8b7b1,r,8,solid,pi/8)
-    post(0,.65,0,r+.052,.11,0xd0cec7,r+.052,8,solid,pi/8)
-    poly(Array.from({length:8},(_,i):Pair=>[r*sin(pi/8+i*pi/4),r*cos(pi/8+i*pi/4)]),.762,0xbebdb8)
-    const w=2*r*sin(pi/8),d=r*cos(pi/8)
+    const d=4.122,half=d*Math.tan(pi/8)
+    const levels=[.767,.593,.420,.246]
+    const path:Pair[]=[]
+    for(let i=0;i<8;i++){
+      const t=angle+pi/8+i*pi/4
+      path.push([d*sin(t)/cos(pi/8),d*cos(t)/cos(pi/8)])
+    }
+    plain(path,[],.76,4,0xc3bfb9)
     for(let j=0;j<8;j++){
       at(0,0,j*pi/4,()=>{
-        for(const y of [.265,.474])box(0,y,d,w,.011,.009,ash,detail)
-        for(let k=0;k<3;k++){
-          for(let l=-1;l<=1;l++)box(l*.98+.348*(k%2),.162+k*.202,d,.009,.194,.009,ash,detail)
-        }
-        for(const y of [.128,.607])box(0,y,d+.013,w,.092,.055,0xb3b2ac)
-        const rail=(x:number,width:number)=>{
-          ironwork(x,.769,d-.068,width,.948,true)
-          for(const k of [-1,1]){
-            const u=x+k*(width*.5-.045)
-            post(u,.744,d-.068,.052,1.027,iron)
-            post(u,1.771,d-.068,.069,.096,iron,.019)
+        const width=1.62, entrance=j===2||j===6
+        const panel=(start:number,end:number)=>{
+          for(let row=0;row<2;row++){
+            const lower=row===0?walk:.413,upper=row===0?.413:.723
+            const count=Math.ceil((end-start)/.91)
+            for(let k=0;k<count;k++){
+              const a=start+k*(end-start)/count, b=start+(k+1)*(end-start)/count
+              const colour=(k+row)%2===0?0xc1bfb9:0xb6b5b1
+              solid.quad(pt(a,lower,d),pt(b-.007,lower,d),pt(b-.007,upper-.006,d),pt(a,upper-.006,d),colour,.873)
+              solid.quad(pt(b-.007,lower,d),pt(b,lower,d),pt(b,upper-.006,d),pt(b-.007,upper-.006,d),0x726c61)
+            }
+            solid.quad(pt(start,upper-.006,d),pt(end,upper-.006,d),pt(end,upper,d),pt(start,upper,d),0x777069)
           }
-          box(x,1.74,d-.068,width,.047,.065,iron)
-          for(const k of [-1,1])line([x,.88,d-.077],[x+k*width*.373,1.672,d-.077],.014)
-        }
-        if(j===2||j===6){
-          const width=1.624
-          // These are the four existing collision tops in the local plaza
-          // data. The dressed nosing is included in each rise.
-          const levels=[.767,.593,.420,.246]
-          for(let k=0;k<levels.length;k++){
-            const top=levels[k],z=d+.161+k*.302
-            box(0,(top+.019)/2,z,width,top-.121,.301,k%2?0xb6b5b0:0xc2c0bb)
-            box(0,top-.0255,z+.01,width+.018,.051,.319,0xd1d0ca)
-            box(0,top-.055,z+.152,width-.004,.009,.009,0x787777,detail)
-            for(const offset of [.089,.111]){
-              box(0,top+.001,z+offset,width-.117,.002,.006,0x797771,detail)
+          solid.quad(pt(start,.723,d),pt(end,.723,d),pt(end,.76,d),pt(start,.76,d),0xd6d2cd)
+          const u=(start+end)/2,w=end-start-.027
+          const v=d-.068,h=1.697
+          for(const y of [.824,h])box(u,y,v,w,.032,.048,iron,detail)
+          for(const k of [-1,1]){
+            const a=u+k*(w*.5-.034)
+            post(a,.76,v,.047,.968,iron)
+            post(a,1.724,v,.066,.059,iron,.052)
+            post(a,1.783,v,.052,.04,iron,.013)
+          }
+          if(w<1.6){
+            const n=Math.floor(w/.121)
+            for(let k=1;k<n;k++){
+              const a=u+(k/n-.5)*w
+              line([a,.766,v],[a,h,v],.009)
+            }
+          }else{
+            // Wrought-iron circular medallions in a crossed frame.
+            for(let k=0;k<4;k++){
+              const mid=u+((k+.5)/4-.5)*w
+              const bars=mobile?12:21
+              for(const i of [-1,1]){
+                const a=mid+i*w/8
+                if(i>0||k===0)line([a,.76,v],[a,h,v],.016)
+                line([a,.833,v],[mid-.043*i,1.26,v],.011)
+                line([a,h,v],[mid-.043*i,1.26,v],.011)
+              }
+              for(const radius of [0.252,0.193]){
+                if(mobile&&radius<.2)continue
+                for(let l=0;l<bars;l++){
+                  const t=l*2*pi/bars,q=(l+1)*2*pi/bars
+                  line([mid+radius*sin(t),1.26+radius*cos(t),v+.012],
+                    [mid+radius*sin(q),1.26+radius*cos(q),v+.012],.012)
+                }
+              }
+              post(mid,1.21,v+.013,.046,.078,iron)
             }
           }
+        }
+        if(!entrance){panel(-half,half);return}
+        panel(-half,-width/2); panel(width/2,half)
+        // Four exposed stone risers. The front edge of each tread meets
+        // the next riser directly. No hidden lid behind the entrance.
+        solid.quad(pt(-width/2,.76,d),pt(width/2,.76,d),pt(width/2,levels[0],d),pt(-width/2,levels[0],d),0xb9b5b1)
+        for(let i=0;i<4;i++){
+          const top=levels[i],bottom=levels[i+1]??walk
+          const a=d+i*.302, b=a+.302, w=width/2
+          slab(pt(-w,top,a),pt(-w,top,b-.012),pt(w,top,b-.012),pt(w,top,a),5,0xd1cdc7)
+          slab(pt(-w,top,b-.012),pt(-w,top-.012,b),pt(w,top-.012,b),pt(w,top,b-.012),5,0xe5e1d8)
+          solid.quad(pt(-w,bottom,b),pt(w,bottom,b),pt(w,top-.012,b),pt(-w,top-.012,b),0xc7c5c0,.765)
           for(const k of [-1,1]){
-            rail(k*(w+width)/4,(w-width)/2)
-            line([k*width*.5,1.704,d-.068],[k*width*.5,1.193,d+1.191],.025)
-            post(k*width*.5,.078,d+1.191,.031,1.116,iron)
+            solid.quad(pt(w*k,walk,a),pt(w*k,walk,b),pt(w*k,top-.012,b),pt(w*k,top,a),0xb9b5b1,.787)
           }
-          box(-1.136,.439,d+.044,.516,.227,.029,iron)
-        }else rail(0,w-.032)
-        for(let k=1;k<=2;k++)box(0,.764,d*k/3,w*k/3,.002,.011,0x95938e,detail)
-        line([0,.763,0],[w*.5,.763,d],.004,0x95938e)
+        }
+        for(const k of [-1,1]){
+          const u=k*width*.5
+          line([u,1.717,d-.068],[u,1.193,d+1.191],.019)
+          post(u,.071,d+1.191,.026,1.122,iron)
+          for(let i=0;i<4;i++){
+            const z=d+.18+i*.302
+            line([u,levels[i],z],[u,1.613-i*.126,z],.007)
+          }
+        }
+        box(-1.215,.483,d+.021,.44,.247,.037,iron)
+        for(const k of [-1,1])for(const l of [-1,1])
+          box(-1.215+k*.186,.483+l*.094,d+.047,.013,.013,.016,0xb29571,detail)
       })
     }
     // The central frame remains open to the sky. Long strings span it
@@ -1086,10 +1258,7 @@ export function montijo(mobile: boolean, foliage?: T.Texture): T.Group {
       post(x,.479,0,.134,h,i%2?0x475834:0x526539,.166,5)
     }
   }
-  at(7.31,15.731,.154,()=>planter(11.13))
-  at(-11.82,16.524,.043,()=>planter(8.7))
-  at(22.282,-11.621,1.514,()=>planter(8.33))
-  at(-18.866,-8.633,1.893,()=>planter(6.31))
+  for(const [x,z,yaw,length] of gardens)at(x,z,yaw,()=>planter(length))
   for(const [x,z,a] of [[-8.213,-12.46,.267],[-2.612,13.114,pi],[19.899,5.314,-1.23],[-16.4,8.514,1.866]]){
     at(x,z,a,()=>{
       for(let j=0;j<4;j++){
@@ -1121,8 +1290,8 @@ export function montijo(mobile: boolean, foliage?: T.Texture): T.Group {
   for(let y=0;y<side;y++)for(let x=0;x<side;x++){
     const i=4*(x+y*side), salt=random(), grain=mineral(x,y)
     const rose=vein(x,y)*17, quartz=grain>.21?22:0
-    const mica=salt<.047||grain<-.32?72:0
-    const v=218+42*grain+23*salt+quartz-mica
+    const mica=salt<.034||grain<-.357?52:0
+    const v=207+42*grain+23*salt+quartz-mica
     pixels[i]=v+rose;pixels[i+1]=v;pixels[i+2]=v-rose*.57;pixels[i+3]=255
   }
   const granite=new T.DataTexture(new Uint8Array(pixels.buffer),side,side)
@@ -1132,9 +1301,8 @@ export function montijo(mobile: boolean, foliage?: T.Texture): T.Group {
   granite.magFilter=T.LinearFilter
   granite.anisotropy=4
   granite.needsUpdate=true
-  const pavingMaterial=new T.MeshStandardMaterial({map:granite,vertexColors:true,roughness:.756})
-  pavingMaterial.userData.vegaPaving=true
-  paving.bake(town,'Solería',pavingMaterial)
+  const floor=paving.bake(town,'Solería',graniteFinish(granite))
+  floor.geometry.setAttribute('pavingId',new T.Float32BufferAttribute(pavingIds,1))
   const finish = {vertexColors:true,side:T.DoubleSide}
   solid.bake(town,'Casas de la plaza',plaster(smooth),true)
   detail.bake(town,'Forja y mobiliario',new T.MeshStandardMaterial({...finish,roughness:.712,metalness:.129}),!mobile)
@@ -1150,7 +1318,7 @@ export function montijo(mobile: boolean, foliage?: T.Texture): T.Group {
     map.colorSpace=T.SRGBColorSpace;map.anisotropy=4
     sign.bake(town,'Rótulos locales',new T.MeshLambertMaterial({map}))
   }
-  const shadowMat=new T.MeshBasicMaterial({transparent:true,vertexColors:true,color:0x32291f,depthWrite:false,side:T.DoubleSide})
+  const shadowMat=new T.MeshBasicMaterial({transparent:true,vertexColors:true,color:0x32291f,depthWrite:false,side:T.DoubleSide,polygonOffset:true,polygonOffsetUnits:-3})
   const alpha=new Float32Array(shade.positions.length/3*4)
   for(let i=0;i<alpha.length/4;i++)alpha.set([1,1,1,shade.uv[i*2]],i*4)
   shade.bake(town,'Contacto',shadowMat).geometry.setAttribute('color',new T.Float32BufferAttribute(alpha,4))
@@ -1158,10 +1326,11 @@ export function montijo(mobile: boolean, foliage?: T.Texture): T.Group {
   const lightPool = new Layer()
   for (const [x,z] of lamps) {
     const n=20
-    const centre=lightPool.vertex(pt(x,.088,z),0xffb762)
+    const centre=lightPool.vertex(pt(x,sueloMontijo(x,z)+.013,z),0xffb762)
     for(let i=0;i<n;i++){
       const a=i*2*pi/n
-      lightPool.vertex(pt(x+5.164*sin(a),.088,z+5.164*cos(a)),0)
+      const u=x+5.164*sin(a),v=z+5.164*cos(a)
+      lightPool.vertex(pt(u,sueloMontijo(u,v)+.013,v),0)
       lightPool.indices.push(centre,centre+i+1,centre+(i+1)%n+1)
     }
   }
@@ -1184,7 +1353,8 @@ export function montijo(mobile: boolean, foliage?: T.Texture): T.Group {
   lampMat.customProgramCacheKey=()=> 'montijo-evening-1'
   lampMat.onBeforeCompile=shader=>{
     shader.vertexShader='attribute vec3 diffusion;\n'+shader.vertexShader.replace('#include <project_vertex>',`
-      vec4 mvPosition=modelViewMatrix*vec4(transformed-vec3(diffusion.xy,0.),1.);
+      transformed.xy-=diffusion.xy;
+      #include <project_vertex>
       mvPosition.xyz+=diffusion;
       gl_Position=projectionMatrix*mvPosition;
     `)

@@ -1,4 +1,7 @@
-import { barbanoPlaces } from './barbano';
+import { sueloPuebla } from './puebla-suelo';
+import { sueloMontijo } from './montijo-suelo';
+import { sueloBarbano } from './barbano-suelo';
+import { barbanoPlaces, plazaBarbano } from './barbano';
 import { cafePlaces } from './hosteleria';
 import { supplement } from './supplement';
 import { loadTerrain } from './altimetry';
@@ -139,6 +142,18 @@ export const marketPlot: Plaza = {
 };
 export const onMarket = (x: number, z: number) =>
   Math.abs(x - marketPlot.at[0]) < 64 && Math.abs(z - marketPlot.at[1]) < 46;
+export function plazaPaving(data: Valley) {
+  const [mx, mz] = data.plazas[0].at,
+    [px, pz] = data.plazas[1].at,
+    [bx, bz] = plazaBarbano.at;
+  return (x: number, z: number) => {
+    if (Math.abs(x - px) < 60 && Math.abs(z - pz) < 65) return sueloPuebla(x - px, z - pz);
+    if (Math.abs(x - mx) < 70 && Math.abs(z - mz) < 70) return sueloMontijo(x - mx, z - mz);
+    if (Math.abs(x - bx) < 42 && Math.abs(z - bz) < 36) return sueloBarbano(x - bx, z - bz);
+    return 0;
+  };
+}
+
 export function addresses(data: Valley) {
   const result: Place[] = data.plazas.slice(0, 2).map(({ arrival: [x, z, yaw] }, i) => ({
     id: 'vega-plaza-' + i,
@@ -158,7 +173,8 @@ export function addresses(data: Valley) {
       zone: towns[t],
       name,
       x,
-      z,
+      // Leave standing room between the arrival point and the new south retaining wall.
+      z: name === 'Hogar Adela Cupido' ? z + 0.6 : z,
       yaw,
       hint: branch
         ? branch.address + (branch.approx ? ' · Portal aproximado' : '')
@@ -199,7 +215,11 @@ export function addresses(data: Valley) {
       hint: park ? 'Plaza y jardines' : length + ' m de trazado cartografiado',
     });
   }
-  return result;
+  const level = plazaPaving(data);
+  return result.map((p) => {
+    const y = level(p.x, p.z);
+    return y > 0 && p.y == null ? { ...p, y } : p;
+  });
 }
 export const cellSize = 80;
 export const sector = (i: number, j: number) => i * 1000 + j + 500;

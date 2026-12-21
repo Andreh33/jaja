@@ -239,14 +239,16 @@ const wetStone = `
  float valleyBlur=clamp(max(valleyRate.x,valleyRate.y),.002,.7);
  #ifdef VEGA_STREET
  float valleyRoad=1.-step(.5,abs(pattern-3.));
- bool valleyPaving=pattern==1.||pattern==8.||pattern==14.||valleyRoad>.5;
+ bool valleyPaving=vRainSite.y<.133&&(pattern==1.||pattern==8.||pattern==14.||valleyRoad>.5);
  float valleyGutter=valleyRoad*smoothstep(.21,.426,abs(vRegion.z-3.));
  #else
  float valleyRoad=0.;
- bool valleyPaving=vRainSite.y>.018;
+ bool raisedPaving=distance(valleyPos,vec2(2722.25,876.75))<25. && vRainSite.y<=.642;
+ bool islandRoad=distance(valleyPos,vec2(6172.,3040.))<34. && vRainSite.y>=0.;
+ bool valleyPaving=(vRainSite.y>.018||islandRoad)&&(vRainSite.y<.133||raisedPaving);
  float valleyGutter=0.;
  #endif
- if(valleyPaving&&vRainSite.y<.133&&abs(vRainSite.w)>.99&&valleyFade>.001){
+ if(valleyPaving&&abs(vRainSite.w)>.99&&valleyFade>.001){
   vec3 sand=textureLod(uNoise,valleyPos*.143,clamp(log2(1.+27.*valleyBlur),0.,4.)).rgb-.5;
   vec2 uv=valleyPos/${period.toFixed(5)}+.5/${side.toFixed(1)};
   float relief=textureLod(basins,uv+sand.xy*.00086,clamp(log2(1.+12.*valleyBlur),0.,3.5)).r;

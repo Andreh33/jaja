@@ -87,7 +87,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  const coastLine=coast(scene,renderer,mobile);
  const dressing=fittingRoom(scene);
  const city=district();
- const start=city.places.find(o=>o.project===origin)??city.places.find(o=>o.id==='estudio')??city.places[0];
+ let start=city.places.find(o=>o.project===origin)??city.places.find(o=>o.id==='estudio')??city.places[0];
  const directory=addresses(city);
  let gallery:Showcase|undefined,request=0;
  let exhibit:Exhibit={id:'',active:false,detail:false,ready:false};
@@ -1336,6 +1336,11 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   action:act,
   look:turn,steer(forward,strafe,at=performance.now()){if(view==='play')travel.thumb(forward,strafe,at)},
   reset(){if(!room){valley.sync([]);gadgets.clear();undress();driver.reset();movie.reset();trails.reset();gantry.reset();crowd.reset();visitors.reset();fare.reset();workshopView.reset();ground.opening=opening=0;move(start);hooks.notify('Distrito restaurado')}},
+  beginAt(place){
+   if(view!=='cover'||room)return;
+   start=place;
+   move(place);stamp=0;
+  },
   move(place){
    fare.reset();
    if(room&&seat>0&&place.id.startsWith('vega-')){
@@ -1358,7 +1363,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
     buoyancy=body.swimming?.646:0;Object.assign(sole,boots());
     flying=!!(spawn.action&128);
    }else if(id&&!meet()){
-    const landing={...start,x:start.x+(id%2?1:-1)*Math.ceil(id/2)*.98};
+    const landing=start.id.startsWith('vega-')?mapArrival(ground,start,id):{...start,x:start.x+(id%2?1:-1)*Math.ceil(id/2)*.98};
     move(landing);
     if(start.id==='estudio')yaw=between(start.yaw+Math.atan2(body.x-start.x,16.5));
    }

@@ -43,3 +43,9 @@ Se mantienen los identificadores de cuatro huellas catastrales. El ayuntamiento 
 - [La Casa de la Arquitectura, poblado de Barbaño](https://lacasadelaarquitectura.es/recurso/poblado-de-colonizacion-de-barbao/171874f9-5f93-445f-9785-ed265ebd79d6).
 - [Diputación de Badajoz, monumentos de Montijo](https://www.dip-badajoz.es/municipios/municipio_dinamico/monumentos/index_monumentos.php?codigo=103) y [Cuadernos de viaje, página 171](https://cdiex.es/storage/files/2025_10/jdtAyEgJwl8oAiY71ysSWmTEACXRYIzMSF3zcENn.pdf#page=171). El pórtico de siete arcos, balcón, espadaña, pozo y palmeras pertenecen al santuario.
 - [Ayuntamiento de Barbaño, bandera](https://barbano.es/plantilla.php?enlace=bandera).
+
+## Rasantes de las plazas
+
+La ventana de presentación conserva el MDT original y mezcla el plano de cada plaza con el relieve comarcal a lo largo de 55 m. En Montijo la pendiente aproximada del entorno del quiosco es de −0,34 % hacia el este y −1,16 % hacia el sur. En Puebla y Barbaño se usa una calzada de referencia de 191 m. La plataforma de Puebla se construye por separado para evitar duplicar el desnivel que muestra la cuadrícula del IGN.
+
+Los suelos transitables, las llegadas a pie y los peatones comparten las cotas locales del modelo. La ortofoto y las fotografías orientan la forma del pavimento. Las alturas de contrahuellas, bordillos, rampas y tarimas se han estimado porque su escala es inferior al paso del MDT05.

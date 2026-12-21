@@ -1,11 +1,14 @@
-import { exposed } from './access';
+import { cutsFor, retained } from './revestimiento';
+import type { Front } from './facades';
+import { returns } from './ironwork';
+import { exposed, walls } from './access';
 import { hogar, caidas } from './hogar';
 import { reveal, soffit } from './reveal';
 import * as T from 'three';
 import { Batch, building, wallPaint, frontage, type Textures } from './geometry';
 import { facades } from './facades';
 import type { Plan, Failure, Bay } from './fracture';
-import type { Valley } from './data';
+import { edge, segments, type Valley } from './data';
 import type { streetscape } from './after-rain';
 import { windowPrints } from './window-prints';
 import { showWindows } from './dealership';
@@ -229,6 +232,44 @@ function remaining(plan: Plan, state: Failure, batch: Batch) {
     soffit(batch, plan);
   }
   flooring(batch, row, state.roof);
+  const lost = cells.filter((c) => state.gone.has(c.key));
+  returns(batch, row, lost, state.roof);
+  // Cut the original wall runs, including their separate lintel UV origins.
+  // A single upper bay can overlap all three runs of an entrance.
+  segments(row, (i, j) => {
+    const frame = { ...edge(row, i, j), edgeId: i };
+    const holes = cutsFor(frame, lost);
+    const c = cos(frame.yaw),
+      s = sin(frame.yaw);
+    walls(row, i, j, (x, z, u, v, base, top) => {
+      const w = hypot(u - x, v - z);
+      const start = (x - frame.x) * c - (z - frame.z) * s;
+      const pieces = retained(holes, start - w * 0.5, (base + top) * 0.5, w, top - base, true);
+      if (pieces === true) {
+        batch.wall(x, z, u, v, base, top, col, brick ? 2 : 0, 0.51, 1.08);
+      } else if (pieces) {
+        const light = (y: number) => 0.51 + (0.57 * (y - base)) / (top - base);
+        for (const p of pieces) {
+          const a = start - p.right,
+            b = start - p.left;
+          batch.wall(
+            x - c * a,
+            z + s * a,
+            x - c * b,
+            z + s * b,
+            p.bottom,
+            p.top,
+            col,
+            brick ? 2 : 0,
+            light(p.bottom),
+            light(p.top),
+            a,
+            p.bottom - base,
+          );
+        }
+      }
+    });
+  });
   for (const c of cells.filter((cell) => !state.gone.has(cell.key)).flatMap((cell) => exposed(row, cell))) {
     reveal(batch, c, plan, state, col);
     const dx = cos(c.ry) * c.w * 0.5,
@@ -241,9 +282,8 @@ function remaining(plan: Plan, state: Failure, batch: Batch) {
       v = c.z - dz,
       y = c.y - 0.5 * c.h,
       t = y + c.h;
-    const a = 0.5 + (0.58 * y) / h,
-      b = 0.5 + (0.58 * t) / h;
-    batch.wall(x, z, u, v, y, t, col, brick ? 2 : 0, a, b);
+    const a = 0.51 + (0.57 * y) / h,
+      b = 0.51 + (0.57 * t) / h;
     batch.wall(u - nx, v - nz, x - nx, z - nz, y, t, 0xb6a48b, 0, a * 0.6, b * 0.66);
     batch.wall(x - nx, z - nz, x, z, y, t, 0x9e593e, 2, 0.56, 0.81);
     batch.wall(u, v, u - nx, v - nz, y, t, 0xb26b4d, 2, 0.68, 0.84);
@@ -285,24 +325,30 @@ export function ruins(
     group.add(standing);
     const holes = plan.cells.filter((c) => state.gone.has(c.key));
     const fronts = frontage([row], data);
-    const missing = new Set(holes.map((c) => c.face));
+    const cuts = new Map(fronts.map((f) => [f, cutsFor(f, holes)] as const));
     const supported = new Set(plan.cells.filter((c) => !state.gone.has(c.key)).map((c) => c.face));
-    const decoration = facades(fronts, mobile, textures, skyline, undefined, (f, x, y, w, h, onRoof) => {
+    const keep = (
+      f: Front,
+      x: number,
+      y: number,
+      w: number,
+      h: number,
+      onRoof: boolean,
+      split: boolean,
+    ) => {
       if (onRoof) return !state.roof;
       if (!supported.has(f.edgeId!) || (state.roof && y >= f.h)) return false;
-      if (!missing.has(f.edgeId!)) return true;
-      const dx = cos(f.yaw),
-        dz = -sin(f.yaw);
-      for (const c of holes) {
-        if (c.face !== f.edgeId || abs(y - c.y) >= (h + c.h) * 0.5 - 0.003) continue;
-        if (abs((c.x - f.x) * dx + (c.z - f.z) * dz - x) < (w + c.w) * 0.5 - 0.003) return false;
-      }
-      return true;
-    });
-    const intact = fronts.filter((f) => f.project && !missing.has(f.edgeId!));
-    if (intact.some((f) => f.project === 'autos-rs-montijo')) decoration.add(showWindows(intact, mobile));
-    if (intact.length) {
-      const showcase = windowPrints(intact, mobile, textures.sunset);
+      const openings = cuts.get(f)!;
+      return !openings.length || retained(openings, x, y, w, h, split);
+    };
+    const decoration = facades(fronts, mobile, textures, skyline, undefined, keep);
+    const stands = (f: Front, x: number, y: number, w: number, h: number) =>
+      keep(f, x, y, w, h, false, false) === true;
+    const stores = fronts.filter((f) => f.project && supported.has(f.edgeId!));
+    if (stores.some((f) => f.project === 'autos-rs-montijo'))
+      decoration.add(showWindows(stores, mobile, undefined, stands));
+    if (stores.length) {
+      const showcase = windowPrints(stores, mobile, textures.sunset, undefined, stands);
       if (showcase) decoration.add(showcase);
     }
     group.add(decoration);

@@ -86,3 +86,19 @@ test('Concurrent requests share one download and transient fetch failures are re
   assert.equal(a,terrainReady());
   assert.equal(count,2);
 });
+
+test('The three plazas keep their road grade without double-counting modelled steps', async () => {
+  const grid = heightWindow();
+  const terrain = await decoded;
+  for (const [x, z, y, dx, dz] of [
+    [3469.19, -675.32, 193.92, -0.00335, -0.01158],
+    [2722.25, 876.75, 191, 0, 0],
+    [6172, 3040, 191, 0, 0],
+  ]) {
+    grid.fill(terrain, x, z);
+    for (let u = -16; u <= 16; u += 2)
+      for (let v = -16; v <= 16; v += 2)
+        assert.ok(Math.abs(grid.sample(x+u, z+v) - (y + dx*u + dz*v)) <= .006);
+  }
+  grid.texture.dispose();
+});

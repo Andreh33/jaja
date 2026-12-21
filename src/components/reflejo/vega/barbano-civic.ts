@@ -3,6 +3,7 @@ import { Yard } from './puebla';
 import type { Plaza } from './data';
 import type { Part } from '../city';
 import { crown } from '../orchard';
+import { monolito } from './barbano-suelo';
 
 type Site = [number, number, number];
 type Point = [number, number, number];
@@ -574,8 +575,11 @@ function council(f: Yard, root: T.Group) {
       );
   f.rod([t, 2.88, 0.148], [t, 2.88, 0.164], 0.266, 0x136340, 0, 0.266, 16);
   f.box(t, 3.55, 0.088, 1.028, 0.116, 0.127, 0xc29d3b);
-  f.box(7.8, 0.115, 3.85, 1.72, 0.218, 1.72, granite, 1);
-  f.box(7.8, 0.298, 3.85, 1.4, 0.15, 1.4, trim, 1);
+  for (const [w, h] of monolito.escalones) {
+    const bottom = h === monolito.escalones[0][1] ? 0.004 : 0.218;
+    f.box(7.8, (h + bottom - 0.036) * 0.5, 3.85, w - 0.047, h - bottom - 0.036, w - 0.047, granite, 1);
+    f.box(7.8, h - 0.018, 3.85, w, 0.036, w, trim, 1);
+  }
   f.box(7.8, 0.603, 3.85, 1.072, 0.484, 1.072, granite, 1);
   f.box(7.8, 0.86, 3.85, 1.128, 0.106, 1.128, trim, 1);
   for (let i = 0; i < 4; i++) {
@@ -756,9 +760,9 @@ function parish(f: Yard, root: T.Group) {
 export function civic(group: T.Group, at: [number, number], mobile: boolean, foliage: T.Texture) {
   const material = new T.MeshStandardMaterial({ side: T.DoubleSide, roughness: 0.817, vertexColors: true });
   const state = { value: new T.Vector2() };
-  material.customProgramCacheKey = () => 'barbano-civic-3';
+  material.customProgramCacheKey = () => 'barbano-civic-4';
   material.onBeforeCompile = (shader) => {
-    const header = 'uniform vec2 civic; varying vec3 localSite; varying float coating;\n';
+    const header = 'uniform vec2 civic; varying vec3 localSite; varying float civicLayer;\n';
     shader.uniforms.civic = state;
     shader.vertexShader =
       header +
@@ -767,7 +771,7 @@ export function civic(group: T.Group, at: [number, number], mobile: boolean, fol
         '#include <begin_vertex>',
         `
    #include <begin_vertex>
-   localSite=position;coating=coat;
+   localSite=position;civicLayer=coat;
    if(coat==5.)transformed.z+=.048*sin(civic.x*3.1+position.x*5.-position.y);
    `,
       );
@@ -777,6 +781,7 @@ export function civic(group: T.Group, at: [number, number], mobile: boolean, fol
         '#include <color_fragment>',
         `
    #include <color_fragment>
+   float coating=floor(civicLayer+.5);
    vec2 surface=vec2(localSite.x+localSite.z,localSite.y);
    if(coating==1. || coating==2. || coating==4. || coating>=6.) {
       vec3 fleck=fract(floor(localSite.xyz*76.)*vec3(.141,.122,.106));

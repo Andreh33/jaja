@@ -147,6 +147,9 @@ export default function Experience(){
     const avatar=readAvatar();
     const refer=new URL(location.href).searchParams.get('origen')??'';
     const project=/^[a-z0-9-]{1,60}$/.test(refer)?refer:'';
+    // Load the town in parallel with the engine so the first frame of a
+    // new game already has the platform height and a safe spawn.
+    if(!project)void getValley().catch(()=>{});
     if(project)setLink('/distrito#'+project);
     setTouch(navigator.maxTouchPoints>0||window.matchMedia('(pointer:coarse)').matches);
     setWide(!!document.fullscreenEnabled);
@@ -167,20 +170,26 @@ export default function Experience(){
       const params=new URL(location.href).searchParams;
       const barbano=/^barba[ñn]o$/i.test(params.get('pueblo')??'');
       const town=barbano?0:townKeys.indexOf(params.get('pueblo')??'');
-      if(!project&&town>=0){
+      const standard=!project&&!params.has('pueblo')&&params.get('visita')!=='1';
+      if(standard||(!project&&town>=0)){
        void getValley().then(data=>{
-        if(dead||mode.current!=='cover'||location.hash)return;
+        if(dead||mode.current!=='cover'||(!standard&&location.hash))return;
         const list=addresses(data);
+        if(standard){
+         const plaza=list.find(p=>p.id==='vega-plaza-1');
+         if(plaza)api.current?.beginAt(plaza);
+         return;
+        }
         if(barbano){
          const key=params.get('lugar');
          const selected=key&&list.find(p=>p.id==='vega-barbano-'+key||p.id==='vega-local-bar-'+(key==='argentina'?'13786':key==='portu'?'13483':''));
-         if(selected){api.current?.move(selected);setDestination(selected);return}
+         if(selected){api.current?.beginAt(selected);setDestination(selected);return}
          const plaza=list.find(p=>p.name==='Plaza de España (Barbaño)');
-         if(plaza){const destination={...plaza,name:'Plaza de España',zone:'Barbaño',yaw:2.49};api.current?.move(destination);setDestination({...destination,name:'Barbaño'});return}
+         if(plaza){const destination={...plaza,name:'Plaza de España',zone:'Barbaño',yaw:2.49};api.current?.beginAt(destination);setDestination({...destination,name:'Barbaño'});return}
         }
         const shop=list.find(p=>p.zone===towns[town]&&p.project&&localKey(p)===params.get('local'));
         const hall=params.get('lugar')==='puente'?list.find(p=>p.id==='vega-local-puente-cabrillas'):params.get('lugar')==='mercadona'&&town===0?list.find(p=>p.id==='vega-local-mercadona'):params.get('lugar')==='ayuntamiento'?list.find(p=>p.zone===towns[town]&&p.name.startsWith('Ayuntamiento de ')):undefined;
-        api.current?.move(shop??hall??list[town]);
+        api.current?.beginAt(shop??hall??list[town]);
         setDestination(shop??hall??{...list[town],name:towns[town]});
        }).catch(()=>{if(!dead)notify('No se pudo cargar el pueblo. Reintenta desde el mapa.')}).finally(()=>{if(!dead)setReady(true)});
        return;

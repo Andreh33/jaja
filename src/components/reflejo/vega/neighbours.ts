@@ -209,28 +209,20 @@ function sample(town: number, plan: Plan) {
   return { count, at };
 }
 
-// Pavement is a visual overlay in this part of the world. Sample the walking
-// surface at each ankle, including the two different slopes of the kerbs.
-function localFloor(x: number, z: number) {
-  if (z > 2500) return .113;
-  const town = z > 0 ? 1 : z < -764 ? 2 : 0;
-  const a = x - locations[town][0],
-    b = z - locations[town][1];
-  if (town === 2) {
-    if (b > 50) return b > 57 ? 0.05 : 0.028;
-    if ((a < -29 && b < 5) || b < 0) return 0.036;
-    return 0.071;
-  }
-  const angle = town ? 0.114 : 0.22;
-  const u = Math.abs(a * cos(angle) + b * sin(angle));
-  const v = Math.abs(b * cos(angle) - a * sin(angle));
-  if (!town) return max(0.028, 0.071 - 0.13 * max(0, u - 20.12, v - 13.99));
-  return max(0.022, 0.071 - 0.13 * max(0, u - 17.28, v - 17.79, u + v - 30.5));
-}
-
 export function neighbours(scene: T.Scene, ground: Ground, mobile: boolean, sound?:ReturnType<typeof instrument>) {
   const root = new T.Group();
   root.name = 'Vecinos de las Vegas Bajas';
+  // Resolve soles, shadows and walking rigs against the very same treads as the player.
+  function localFloor(x: number,z: number){
+    const base=ground.extension?.paving?.(x,z)??0;
+    if(base>0)return base;
+    if(z< -764){
+      const a=x-locations[2][0],b=z-locations[2][1];
+      if(b>50)return b>57?.05:.028;
+      return (a< -29&&b<5)||b<0?.036:.071;
+    }
+    return .024;
+  }
   root.visible = false;
   scene.add(root);
   const cast: Person[] = [];
@@ -439,6 +431,7 @@ export function neighbours(scene: T.Scene, ground: Ground, mobile: boolean, soun
       }
       if (path) {
         stroll(path, seconds - waited[id], person);
+        body.y=max(body.y,ground.extension?.paving?.(body.x,body.z)??0);
       } else if(visit){
         const {shop}=visit;
         if(Math.abs(viewer.x-shop.x)>far+11||Math.abs(viewer.z-shop.z)>far+11){
@@ -543,7 +536,7 @@ export function neighbours(scene: T.Scene, ground: Ground, mobile: boolean, soun
       const level: Detail = d < close ? 0 : d < mid ? 1 : 2;
       const age = (epochMs - seen[id]) * 0.001;
       const figure = figures[id];
-      streetHeight = visit||returning[id]?body.y:path?.y;
+      streetHeight = visit||returning[id]||path?body.y:undefined;
       if (age > 0.38 || age < 0) figure.reset();
       if (level !== levels[id] || level < 2 || age > 0.055 || age < 0) {
         figure.update(age > 0.38 || age <= 0 ? dt : age, seconds, level);

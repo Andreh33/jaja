@@ -1,3 +1,5 @@
+import { murosMontijo } from './montijo-suelo';
+import { plazaLift, murosPuebla } from './puebla-suelo';
 import { bridgeSolids } from './cauces';
 import { landmarks, entry as doorway, walls, portals, containsShop, shopFixtures, exposed } from './access';
 import { muebles } from './hogar';
@@ -5,7 +7,7 @@ import { plazaBarbano } from './barbano';
 import { civicFixtures, civicFront, civicInterior } from './barbano-civic';
 import { breakable, type Plan, type Failure } from './fracture';
 import { rotondas } from './glorietas';
-import { marketPlot } from './data';
+import { marketPlot, plazaPaving } from './data';
 import { insideHall, civicLevel } from './council';
 import type { Part } from '../city';
 import type { Ground } from '../ground';
@@ -23,12 +25,21 @@ const wall = (x: number, z: number, w: number, d: number, h: number, ry: number)
 });
 export function foundations(data: Valley, ground: Ground) {
   const masonry: Part[] = [wall(286, 80.8, 129, 0.22, 1.14, 0), wall(286, 93.2, 129, 0.22, 1.14, 0)];
+  const [mx, mz] = data.plazas[0].at,
+    [px, pz] = data.plazas[1].at;
+  const paving = plazaPaving(data);
+  masonry.push(...murosMontijo(mx, mz), ...murosPuebla(px, pz));
   for (const plaza of [...data.plazas, marketPlot, plazaBarbano]) {
-    for (const [x, z, r, h] of plaza.solids)
-      masonry.push({ ...wall(x, z, r * 2, r * 2, h, 0), shape: 'cylinder' });
-    for (const rect of plaza.walls) masonry.push(wall(...rect));
+    const lift = plaza === data.plazas[1] ? plazaLift : 0;
+    for (const [x, z, r, h] of plaza.solids) {
+      // The new wrought-iron fence extends beyond the stone basin.
+      const radius = plaza === data.plazas[1] && x === px && z === pz ? 4.94 : r;
+      masonry.push({ ...wall(x, z, radius * 2, radius * 2, h + lift, 0), shape: 'cylinder' });
+    }
+    for (const [x, z, w, d, h, angle] of plaza.walls) masonry.push(wall(x, z, w, d, h + lift, angle));
   }
-  for (const [x, z, r, h] of rotondas) masonry.push({ ...wall(x, z, 2 * r, 2 * r, h, 0), shape: 'cylinder' });
+  for (const [x, z, r, h] of rotondas)
+    masonry.push({ ...wall(x, z, 2 * r, 2 * r, h, 0), shape: 'cylinder' });
   masonry.push(...bridgeSolids());
   const shops = portals(data);
   const clear = ground.fixtures(masonry);
@@ -86,7 +97,14 @@ export function foundations(data: Valley, ground: Ground) {
             const w = Math.hypot(u - x, v - z);
             if (w > 0.014)
               pieces.push({
-                ...wall((x + u) * 0.5, (z + v) * 0.5, w + 0.036, 0.158, top - base, Math.atan2(v - z, x - u)),
+                ...wall(
+                  (x + u) * 0.5,
+                  (z + v) * 0.5,
+                  w + 0.036,
+                  0.158,
+                  top - base,
+                  Math.atan2(v - z, x - u),
+                ),
                 y: (top + base) * 0.5,
               });
           });
@@ -100,7 +118,9 @@ export function foundations(data: Valley, ground: Ground) {
       if (row[8].some(([, index]) => data.places[index]?.[0].startsWith('Ermita de'))) {
         const j = row[8][0][0],
           f = edge(row, j, (j + 1) % row[5][0]);
-        pieces.push(wall(f.x + Math.sin(f.yaw) * 3.55, f.z + Math.cos(f.yaw) * 3.55, 5.31, 0.36, 7.3, f.yaw));
+        pieces.push(
+          wall(f.x + Math.sin(f.yaw) * 3.55, f.z + Math.cos(f.yaw) * 3.55, 5.31, 0.36, 7.3, f.yaw),
+        );
         const c = Math.cos(f.yaw),
           s = Math.sin(f.yaw);
         for (const side of [-1, 1])
@@ -194,6 +214,7 @@ export function foundations(data: Valley, ground: Ground) {
       }
   }
   ground.extension = {
+    paving,
     blocked(x, z, y) {
       if (insideHall(x, z, y)) return false;
       return covering(x, z, true) > y + 0.006;
@@ -229,9 +250,9 @@ export function foundations(data: Valley, ground: Ground) {
     },
     roof(x, z, y) {
       if (insideHall(x, z, y)) return civicLevel;
-      if (y < 1.6) return 0;
+      if (y < 1.6) return paving(x, z);
       const h = covering(x, z);
-      return y >= h - 0.18 ? h : 0;
+      return h > 0 && y >= h - 0.18 ? h : paving(x, z);
     },
   };
   return {

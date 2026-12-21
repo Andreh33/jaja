@@ -7,7 +7,7 @@ type Cut = readonly [number, number, number, number];
 const whole: Cut = [0, 0, 1, 1];
 // Source rectangles are expressed in the existing brand artwork, which
 // doubles as a contact sheet. No separate texture is needed per SKU.
-export function windowPrints(fronts: Front[], mobile: boolean, night: T.IUniform<number>, masks?: Masking) {
+export function windowPrints(fronts: Front[], mobile: boolean, night: T.IUniform<number>, masks?: Masking, keep?:(f:Front,x:number,y:number,w:number,h:number)=>boolean) {
   if (typeof document === 'undefined' || typeof Image === 'undefined') return;
   const quad: T.Vector3 = new T.Vector3(),
     slices: Slice[] = [],
@@ -33,6 +33,7 @@ export function windowPrints(fronts: Front[], mobile: boolean, night: T.IUniform
       cut: Cut = whole,
       rot = false,
     ) {
+      if(keep&&!keep(f,x,y,w,h))return;
       const room=roomFor(f);
       if(room && Math.abs(x-room[0])<w*.5+1 && y-h*.5<2.36)return;
       const n = cells.length;
