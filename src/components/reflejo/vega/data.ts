@@ -2,6 +2,7 @@ import { sueloPuebla } from './puebla-suelo';
 import { sueloMontijo } from './montijo-suelo';
 import { sueloBarbano } from './barbano-suelo';
 import { barbanoPlaces, plazaBarbano } from './barbano';
+import { railPlaces } from './rail-stops';
 import { cafePlaces } from './hosteleria';
 import { supplement } from './supplement';
 import { loadTerrain } from './altimetry';
@@ -192,7 +193,7 @@ export function addresses(data: Valley) {
                     ? 'Plaza de España'
                     : 'Patrimonio y cultura',
     });
-  result.push(...barbanoPlaces, ...cafePlaces, market, {
+  result.push(...railPlaces(), ...barbanoPlaces, ...cafePlaces, market, {
     id: 'vega-local-puente-cabrillas',
     zone: towns[1],
     name: 'Puente del arroyo de las Cabrillas',

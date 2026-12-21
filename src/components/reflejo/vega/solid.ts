@@ -1,8 +1,9 @@
+import { railFixtures } from './rail-stops';
 import { murosMontijo } from './montijo-suelo';
 import { plazaLift, murosPuebla } from './puebla-suelo';
 import { streetPaving } from './aceras';
 import { bridgeSolids } from './cauces';
-import { landmarks, entry as doorway, walls, portals, containsShop, shopFixtures, exposed } from './access';
+import { stationShells, landmarks, entry as doorway, walls, portals, containsShop, shopFixtures, exposed } from './access';
 import { muebles } from './hogar';
 import { floorY, soffitDepth } from './hogar-pisos';
 import { roofHeight, roofDistance } from './cubiertas';
@@ -44,7 +45,7 @@ export function foundations(data: Valley, ground: Ground) {
   }
   for (const [x, z, r, h] of rotondas)
     masonry.push({ ...wall(x, z, 2 * r, 2 * r, h, 0), shape: 'cylinder' });
-  masonry.push(...bridgeSolids());
+  masonry.push(...bridgeSolids(), ...railFixtures());
   const shops = portals(data);
   const clear = ground.fixtures(masonry);
   const loaded = new Map<number, () => void>();
@@ -111,7 +112,7 @@ export function foundations(data: Valley, ground: Ground) {
   function add(id: number, shells: Shell[]) {
     const cleanup: (() => void)[] = [];
     for (const row of shells) {
-      if (row[1] === 5) continue;
+      if (row[1] === 5 || stationShells.has(row[4])) continue;
       const pieces: Part[] = landmarks.has(row[4]) ? civicFixtures(row[4]) : [];
       let minX = Infinity,
         maxX = -Infinity,

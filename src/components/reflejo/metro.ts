@@ -4,6 +4,7 @@ import type {structures} from './materials';
 import {tunnelLevel as service} from './geography';
 import {lines,subwayCar,timetable,visitMs,dwell,run,turnback} from './metro-tags';
 import {boreFixtures,railLights} from './railway';
+import {railJourney} from './rail-journey';
 import type {Scene} from 'three';
 
 const smooth=(t:number)=>t*t*(3-2*t);
@@ -34,11 +35,14 @@ export function metro(ground:Ground,blocks:Pick<ReturnType<typeof structures>,'u
   return {line,index,pieces,x:line.origin as number,open:1,stage:-1};
  });
  const source={x:0,y:service+1.85,z:0};
+ const passenger=railJourney(departure);
  let below=false;
  return {
+  passenger,
   dispose(){remove();lamps?.dispose()},
-  update(epochMs:number,body:Body){
+  update(epochMs:number,body:Body,allow=true,seat=0){
    if(!Number.isFinite(epochMs))return;
+   passenger.update(epochMs,body,allow,seat,tracks);
    const continuing=below;
    below=body.y<=-.11;
    if(lamps){
@@ -55,7 +59,9 @@ export function metro(ground:Ground,blocks:Pick<ReturnType<typeof structures>,'u
     const closing=open<train.open;
     // The underground shell completely occludes the platform above ground.
     // Rejoin the current schedule on the first frame descending the stairs.
-    if(!below&&train.stage>=0)continue;
+    if(!below&&train.stage>=0&&!passenger.active)continue;
+    const hidden=stage===4,wasHidden=train.stage===4;
+    if(hidden&&wasHidden&&!shift)continue;
     if(continuing&&distance<21&&body.y< -4.7&&stage===5&&Math.abs(x)<=99&&Math.abs(train.x)>99){
      source.x=Math.sign(x)*73;source.z=line.z;sound.emit('train',source,.72,.81);
     }
@@ -64,18 +70,22 @@ export function metro(ground:Ground,blocks:Pick<ReturnType<typeof structures>,'u
      if(stage===1||stage===2)sound.emit('door',source,.64,index?.8:.88);
      else sound.emit('train',source,stage===3?.48:.29,stage===3?1.07:.77);
     }
-    const aboard=continuing&&body.y>service+.4&&body.y<service+4.82&&distance<1.46&&Math.abs(body.x-train.x)<26.69;
-    if(!shift&&open===train.open){train.stage=stage;continue}
+    const aboard=!passenger.active&&!wasHidden&&continuing&&body.y>service+.4&&body.y<service+4.82&&distance<1.46&&Math.abs(body.x-train.x)<26.69;
+    if(!shift&&open===train.open&&hidden===wasHidden){train.stage=stage;continue}
     const delta=x-line.origin;
     for(const {piece,leaf} of pieces){
-     if(!shift&&!leaf)continue;
+     if(!shift&&!leaf&&hidden===wasHidden)continue;
      const m=piece.matrix;
      m.elements[12]=piece.part.x+delta+leaf*(1-open);
+     // The train is now represented by the outdoor consist. Park both the
+     // instance and the collision hull below the world, retaining damage IDs.
+     m.elements[13]=piece.part.y-(hidden?100:0);
      ground.moveVehicle(piece,m);
      if(!piece.dead)blocks.update(piece,m);
     }
     train.x=x;train.open=open;train.stage=stage;
 
+    if(passenger.active||hidden)continue;
     // Ride the moving floor, including jumps and walks between coaches.
     // Resolve a closing threshold toward the side the passenger chose.
     if(distance>2.05||body.y<service-.3||body.y>service+4.82)continue;

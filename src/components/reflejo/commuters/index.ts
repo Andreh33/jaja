@@ -4,6 +4,7 @@ import {motion} from '../paseantes/motion';
 import {wardrobe} from '../paseantes/wardrobe';
 import {contact} from '../paseantes/contact';
 import type {Person} from '../paseantes/rig';
+import {departure} from '../metro';
 import {passenger,passengerCount} from './route';
 
 export function commuters(scene:T.Scene,ground:Ground,mobile:boolean){
@@ -31,9 +32,11 @@ export function commuters(scene:T.Scene,ground:Ground,mobile:boolean){
   frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
   const seconds=epochMs*.001;
   shadows.begin(0,seconds);
+  const away=[0,1].map(i=>departure(epochMs,i).stage===4);
   for(const person of people){
    const {id,body}=person;
    const at=passenger(id,epochMs);
+   if(at.carrier&&away[at.line]){wardrobeView.show(id,-1);continue}
    sphere.center.set(at.x,at.y+.94,at.z);
    const range=sphere.center.distanceTo(eye);
    if(range>far||!frustum.intersectsSphere(sphere)){

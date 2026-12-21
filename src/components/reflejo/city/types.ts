@@ -78,6 +78,7 @@ export type Place = {
   id: string;
   name: string;
   zone: string;
+  railTime?: string;
   x: number;
   z: number;
   yaw: number;

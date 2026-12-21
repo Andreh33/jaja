@@ -11,6 +11,29 @@ import { timetable } from '../src/components/reflejo/metro-tags';
 import { checkpoint, readBookmark } from '../src/components/reflejo/checkpoint';
 import { stationOriginals } from '../src/components/reflejo/metro-tags';
 import { registerLayout, activeLayout, compatibleSave } from '../src/components/reflejo/network/layout';
+import { Box3, Scene } from 'three';
+import { service, trainPoint } from '../src/components/reflejo/vega/rail-service';
+import { stops } from '../src/components/reflejo/vega/rail-corridor';
+import { railFixtures, railPlaces } from '../src/components/reflejo/vega/rail-stops';
+import { fenfeTrain } from '../src/components/reflejo/fenfe';
+
+test('fenfe · the surface train stays centred, rides the rail heads and opens both leaves', () => {
+  const scene = new Scene();
+  const { root, update, dispose } = fenfeTrain();
+  scene.add(root);
+  const { min, max } = new Box3().setFromObject(root);
+  assert.ok(Math.abs(min.x + max.x) < 0.001 && Math.abs(max.x - 28.95) < 0.05);
+  assert.ok(Math.abs(min.z + max.z) < 0.001 && max.z < 1.8);
+  assert.ok(Math.abs(min.y - 0.245) < 0.015 && max.y < 3.5);
+  const leaves = root.children.filter((c) => Math.abs(c.position.x) === 0.85);
+  assert.deepEqual(new Set(leaves.map((c) => c.position.x)), new Set([-0.85, 0.85]));
+  update(1, -1);
+  assert.ok(leaves.every((c) => c.position.x === 0));
+  update(0.5, 1);
+  assert.ok(leaves.every((c) => Math.abs(c.position.x) === 0.425));
+  dispose();
+  assert.equal(scene.children.length, 0);
+});
 
 test('A pre-tunnel solo save keeps its damage mask, garage and location in the new station', (t) => {
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
@@ -171,7 +194,11 @@ test('Closing doors do not pin passengers or drag people waiting on the platform
       ground.advance(b, 1 / 60);
       assert.ok(ground.safe(b), JSON.stringify({ delta, t, b }));
     }
-    assert.ok(Math.abs(b.x - (delta < 1.46 ? 5.35 + turnback : 5.35)) < 0.001, JSON.stringify({ delta, b }));
+    assert.equal(train.passenger.active, delta < 1.46);
+    const p = trainPoint(service(62000));
+    if (delta < 1.46)
+      assert.ok(Math.hypot(b.x - p.x - 5.35 * Math.sin(p.yaw), b.z - p.z - 5.35 * Math.cos(p.yaw)) < 0.001);
+    else assert.ok(Math.abs(b.x - 5.35) < 0.001);
   }
 });
 
@@ -186,5 +213,67 @@ test('A late arrival inside a carriage keeps the room position and rides back on
     train.update(t, b);
     assert.ok(ground.safe(b, true));
   }
-  assert.ok(Math.abs(b.x + turnback) < 0.001, JSON.stringify(b));
+  const p = trainPoint(service(212000, 1));
+  assert.ok(train.passenger.active && Math.hypot(b.x - p.x, b.z - p.z) < 0.001, JSON.stringify(b));
+});
+
+test('Fenfe · through ride, missed frames, off and back on at both stops and return to Central', () => {
+  for (const i of [0, 1]) {
+    const { ground, train } = setup();
+    ground.fixtures(railFixtures());
+    const b = bodyAt(5.35, lines[i].z + 2.83, -10.544);
+    const tick = (age: number) => train.update(firstStopMs + 150000 * i + age * 1000, b, true, 3);
+    const use = () => train.passenger.use(b, 3);
+    tick(4);
+    assert.equal(train.passenger.cue(b), 'Subir al tren');
+    assert.ok(use());
+    tick(34);
+    assert.ok(!use());
+    tick(66);
+    assert.ok(b.x > 2000 && b.y > 0);
+    for (const [age, id] of [
+      [96, 0],
+      [158, 1],
+      [224, 0],
+    ] as const) {
+      tick(age);
+      const stop = stops[id];
+      assert.ok(Math.hypot(b.x - stop.x, b.z - stop.z) < 4);
+      assert.equal(train.passenger.cue(b), 'Bajar del tren');
+      assert.ok(use());
+      assert.ok(ground.safe(b));
+      assert.equal(b.y, 0.608);
+      tick(age + 0.2);
+      assert.equal(train.passenger.active, false);
+      assert.ok(use());
+      assert.equal(train.passenger.active, true);
+    }
+    tick(290);
+    assert.ok(b.y < -9);
+    tick(304);
+    assert.ok(use());
+    assert.ok(ground.safe(b));
+    assert.ok(Math.abs(b.z - lines[i].z - 2.83) < 0.001);
+  }
+});
+test('Fenfe · station links start in reach and a waiting player stays on the platform', () => {
+  for (const [i, p] of railPlaces().entries()) {
+    const { train } = setup();
+    const body = bodyAt(p.x, p.z, p.y);
+    train.update(firstStopMs + (i ? 154000 : 96000), body);
+    assert.equal(train.passenger.active, false);
+    assert.equal(train.passenger.cue(body), 'Subir al tren');
+    assert.ok(train.passenger.use(body, 0));
+  }
+});
+test('Fenfe · opposing consists clear each other through the passing loop', () => {
+  for (let t = 0; t < 150000; t += 50) {
+    const a = service(firstStopMs + t),
+      b = service(firstStopMs + t, 1);
+    if (!a.visible || !b.visible || Math.abs(a.d - b.d) > 59) continue;
+    const p = trainPoint(a),
+      q = trainPoint(b);
+    const separation = Math.abs((p.x - q.x) * Math.cos(p.yaw) - (p.z - q.z) * Math.sin(p.yaw));
+    assert.ok(separation > 3.5, JSON.stringify({ t, separation }));
+  }
 });

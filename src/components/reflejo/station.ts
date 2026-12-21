@@ -1,4 +1,4 @@
-import {lines,tagCoach,reshape} from './metro-tags';
+import {lines,tagCoach,reshape,stationHands} from './metro-tags';
 import {bore} from './railway';
 import {Frame,p,Q,sides,trim,type Paint} from './city/kit';
 import {throughArch} from './city/arcades';
@@ -379,11 +379,11 @@ function permanentWay(f:Frame){
  }
 }
 
-const ivory:Paint=['steel','#e9eced'];
-const carriageGreen:Paint=['steel','#f3f5f4'];
-const plum:Paint=['steel','#922555'];
-const orange:Paint=['steel','#f38628'];
-const windowBand:Paint=['steel','#192430'];
+const ivory:Paint=['steel','#f8f6f1'];
+const carriageGreen:Paint=['steel','#fffdf8'];
+const plum:Paint=['steel','#861341'];
+const orange:Paint=['steel','#ed720b'];
+const windowBand:Paint=['steel','#30353c'];
 const enamel={map:'esmalte'} as const;
 
 function frameSide(bay:Frame,index:number){
@@ -391,9 +391,11 @@ function frameSide(bay:Frame,index:number){
  const door=index===1||index===6;
  if(door){
   for(const a of sides){
-   const upright=bay.box(.97*a,1.746,0,.186,2.31,.149,signal,{...enamel,group});
+   const upright=bay.box(.97*a,1.746,0,.186,2.31,.149,ivory,{...enamel,group});
    const t=bay.trimOn(upright,'medium');
-   t.box(.865*a,1.758,0,.057,2.383,.15,p.rubber);
+   t.box(.865*a,1.758,0,.026,2.383,.15,p.steel);
+   t.box(.974*a,.923,.083,.194,.101,.031,plum);
+   t.box(.974*a,1.045,.083,.194,.053,.031,orange);
    t.pole(.787*a,1.712,-.061,.049,1.671,p.brass);
    for(const b of sides)t.box(.855*a,1.712+b*.806,-.061,.143,.063,.071,p.brass);
    t.box(.981*a,1.546,.09,.156,.264,.039,p.bronzeDark);
@@ -401,26 +403,26 @@ function frameSide(bay:Frame,index:number){
   }
   const sill=bay.box(0,.433,.12,1.876,.129,.451,p.iron);
   bay.trimOn(sill).box(0,.488,.33,1.861,.045,.049,p.sun);
-  const arch=bay.box(0,2.961,0,2.146,.223,.181,signal,enamel);
+  const arch=bay.box(0,2.961,0,2.146,.223,.181,ivory,enamel);
   bay.trimOn(arch).box(0,2.838,.029,1.814,.042,.127,opal);
   return;
  }
  const body=bay.box(0,1.043,0,2.139,.981,.18,carriageGreen,enamel);
  const mould=bay.trimOn(body);
- mould.box(0,.704,.091,2.14,.115,.034,plum);
- mould.box(0,.796,.097,2.141,.041,.041,orange);
- mould.box(0,1.511,.079,2.141,.084,.084,windowBand);
+ mould.box(0,.923,.091,2.14,.101,.034,plum);
+ mould.box(0,1.045,.097,2.141,.053,.041,orange);
+ mould.box(0,1.623,.079,2.141,.241,.084,ivory);
  mould.box(0,1.105,-.099,2.135,.811,.066,p.oak);
  const glass=bay.box(0,2.193,0,1.923,1.29,.043,p.sea);
  const trim=bay.trimOn(glass,'medium');
  for(const a of sides){
-  trim.box(a*.984,2.2,.024,.178,1.416,.142,windowBand);
-  trim.box(a*.894,2.2,0,.045,1.327,.071,p.rubber);
-  trim.box(0,2.2+a*.616,0,1.795,.053,.071,p.rubber);
-  trim.box(a*.86,2.2,.06,.02,1.211,.031,p.nickel);
+  trim.box(a*.984,2.2,.024,.178,.962,.142,windowBand);
+  trim.box(a*.894,2.2,0,.045,.953,.071,p.rubber);
+  trim.box(0,2.2+a*.466,.061,2.14,.052,.045,p.rubber);
+  trim.box(a*.86,2.2,.06,.02,.946,.031,p.lead);
  }
- trim.box(0,2.762,0,1.833,.088,.079,windowBand);
- trim.box(0,2.788,.044,1.836,.015,.018,p.nickel);
+ trim.box(0,2.789,.073,2.14,.216,.062,ivory);
+ trim.box(0,2.2,.041,2.136,.94,.021,['glass','#233844']);
  bay.box(0,2.923,0,2.14,.234,.14,ivory,enamel);
  const couch=bay.box(0,.942,-.44,1.933,.247,.569,p.russet,{shape:'subwayBench'});
  const upholstery=bay.trimOn(couch,'near');
@@ -434,22 +436,32 @@ function frameSide(bay:Frame,index:number){
 }
 
 function cabShell(g:Frame) {
- const black:Paint=['steel','#111b24'];
- g.box(9.68,1.08,0,2.52,1.449,2.98,carriageGreen,{shape:'carNose',map:'esmalte'});
- g.box(9.69,.693,0,2.56,.166,2.997,plum,{shape:'carNose'});
- g.box(9.71,.512,0,2.44,.274,2.953,p.iron,{shape:'carNose'});
- g.box(9.48,2.164,0,2.14,1.396,2.933,black,{shape:'carNose',rz:.34});
- g.box(9.067,3.073,0,1.399,.711,2.95,carriageGreen,{shape:'carNose'});
- g.box(10.518,2.309,0,.117,1.27,2.398,['steel','#284055'],{shape:'carNose',rz:.418,map:'esmalte'});
- g.box(10.85,.68,0,.542,.297,.433,p.rubber,{shape:'carApron'});
- g.box(11.02,.656,0,.23,.184,.284,p.zinc);
+ const black:Paint=['steel','#11171f'];
+ g.box(9.7435,1.9105,0,2.507,3.125,2.998,['steel','#ffffff'],{shape:'regionalCab',map:'esmalte'});
+ g.box(9.196,2.388,0,1.34,1.356,2.561,black,{shape:'carNose'});
+ g.box(10.04,3.169,0,.108,.205,.706,black,{shape:'carNose',rz:.491});
+ g.box(10.171,2.94,0,.059,.127,2.034,black,{shape:'carNose',rz:.501});
+ g.box(10.906,.604,0,.081,.235,.167,black,{shape:'carNose',rz:-.48});
+ g.box(11.029,.609,0,.204,.027,.039,['steel','#ae3723'],{rz:-.47});
  for(const d of sides){
-  g.box(10.58,2.289,.63*d,.064,1.106,.037,p.rubber,{rz:.418,rx:.314*d});
-  g.box(10.74,1.241,.823*d,.219,.31,.674,black,{shape:'carNose'});
-  g.box(10.87,1.238,.805*d,.087,.194,.44,p.nickel,{shape:'carNose'});
-  g.box(9.177,2.23,d*1.443,1.091,1.084,.089,windowBand,{shape:'carNose'});
-  g.box(9.53,1.462,d*1.464,1.462,.09,.052,orange,{rz:-.137});
-  g.box(8.823,1.098,d*1.483,.049,.551,.024,p.lead);
+  g.box(10.692,1.846,.786*d,.113,.304,.456,black,{shape:'carNose',rz:.49});
+  g.pole(10.739,1.842,d*.761,.218,.088,p.nickel,{rz:-Q,shape:'trainLamp'});
+  g.pole(10.751,1.842,d*.761,.173,.086,p.rubber,{rz:-Q,shape:'trainLamp'});
+  g.pole(10.079,3.18,d*.086,.16,.082,p.nickel,{rz:-Q,shape:'trainLamp'});
+  g.box(10.322,.984,d*1.382,.628,.321,.212,ivory,{shape:'carNose',ry:.405*d});
+  g.box(8.865,1.988,d*1.500,.518,1.820,.014,p.zinc);
+  g.box(8.865,1.988,d*1.508,.492,1.799,.019,ivory);
+  g.box(8.865,2.358,d*1.519,.338,.733,.014,windowBand);
+  g.box(8.865,2.358,d*1.527,.308,.707,.015,['steel','#46525c']);
+  g.box(9.034,1.792,d*1.535,.025,.113,.028,p.steel);
+ }
+ // Paired linkage of the single windscreen wiper.
+ for(const d of sides)g.box(10.56,2.254,.397+.023*d,.018,.98,.019,black,{rx:.913,rz:.30});
+ g.box(10.447,2.453,.786,.032,.548,.036,p.rubber,{rz:.498});
+ g.box(10.996,1.263,0,1.236,.284,.013,plum,{shape:'fenfeMark',ry:Q});
+ for(const side of sides){
+  const s=g.at(0,0,0,side>0?0:2);
+  s.box(side*7.881,1.373,1.51,.807,.179,.012,plum,{shape:'fenfeMark'});
  }
 }
 
@@ -463,8 +475,10 @@ function coach(f:Frame,cab:boolean,tail:boolean){
    const beam=f.box(x,.331,0,.23,.192,2.63,p.iron);
    const g=f.trimOn(beam);
    for(const side of sides){
-    g.pole(x,.302,side*1.266,.537,.266,p.zinc,{rx:Q,shape:'railRim'});
-    g.box(x,.357,side*1.37,.822,.097,.172,p.steel);
+    g.pole(x,.505,side*.874,.52,.167,p.zinc,{rx:Q,shape:'railRim'});
+    g.box(x,.391,side*1.07,.865,.162,.369,p.iron);
+    g.box(x,.451,side*1.297,.881,.123,.119,p.steel);
+    g.pole(x,.457,side*1.36,.222,.168,p.lead,{rx:Q,shape:'railRim'});
    }
   }
  }
@@ -478,8 +492,8 @@ function coach(f:Frame,cab:boolean,tail:boolean){
   for(const s of sides){
    rack.box(x,2.807,s*.855,.047,2.14,.047,p.nickel,{shape:'dowel',rz:Q});
    rack.pole(x,2.884,s*.855,.037,.239,p.nickel);
-   rack.box(x,2.98,s*1.51,2.14,.079,.049,orange);
-   rack.box(x,3.051,s*1.505,2.14,.039,.037,plum);
+   rack.box(x,2.988,s*1.486,2.14,.235,.062,ivory);
+   rack.box(x,3.13,s*1.505,2.14,.064,.037,ivory);
    for(const j of sides)rack.box(x+j*.565,3.437,s*.66,.32,.034,1.16,p.lead);
   }
  }
@@ -507,7 +521,7 @@ function coach(f:Frame,cab:boolean,tail:boolean){
   end.trimOn(trim).box(0,2.84,.337,2.864,.129,.87,p.iron);
   const cap=f.box(9.004,3.147,0,1.071,.65,2.941,carriageGreen,{shape:'carNose',map:'esmalte'});
   f.trimOn(cap).box(9.528,3.067,0,.046,.388,1.791,p.shadow,{shape:'destination'});
-  const display=end.sign(0,3.092,1.023,1.84,.363,'MD   CENTRAL',p.soot,cove);
+  const display=end.sign(0,3.092,1.023,1.84,.363,'',windowBand,cove);
   reshape(display,{x:display.x+(f.yaw===0?.36:-.36)});
  }
 }
@@ -526,7 +540,9 @@ function clock(f:Frame,scale:number){
  for(const [angle,speed,h,width,paint] of hands){
   const z=.134+i*.021;
   const hand=f.box(0,scale*(h*.5-.041),z,width*scale,h*scale,.019,paint);
-  f.animate(hand,0,0,z,'z',speed*Math.round(Math.cos(f.yaw)),undefined,angle*Math.round(Math.cos(f.yaw)));
+  const sign=Math.round(Math.cos(f.yaw));
+  f.animate(hand,0,0,z,'z',0,undefined,angle*sign);
+  stationHands.set(hand,speed*sign);
   i++;
  }
  t.pole(0,0,.19,.075*scale,.095,p.brass,{rx:Q});
@@ -644,11 +660,8 @@ function furniture(f:Frame){
  }
 }
 
-export function undergroundStation(f:Frame){
- shell(f);hall(f);shed(f);furniture(f);
- for(const z of [-120.88,-140.41])permanentWay(f.at(0,service,z));
- for(const [x,z,s] of [[-12,-120.88,0],[32,-140.41,2]]){
-  const train=f.at(x,service,z,s);
+export function trainSet(f:Frame,x:number,z:number,s:number,level:number){
+  const train=f.at(x,level,z,s);
   const first=f.city.parts.length;
   for(let i=0;i<3;i++){
    coach(train.at(-i*17.82,0,0),i===0,i===2);
@@ -660,6 +673,12 @@ export function undergroundStation(f:Frame){
    }
   }
   for(let n=first;n<f.city.parts.length;n++)tagCoach(f.city.parts[n],s/2);
+}
+export function undergroundStation(f:Frame){
+ shell(f);hall(f);shed(f);furniture(f);
+ for(const z of [-120.88,-140.41])permanentWay(f.at(0,service,z));
+ for(const [x,z,s] of [[-12,-120.88,0],[32,-140.41,2]]){
+  trainSet(f,x,z,s,service);
  }
  for(const x of [-48,0,48])lowerStair(f.at(x,concourse,-96));
  for(const [a,b] of [[-75.5,-51.49],[-44.51,-3.49],[3.49,44.51],[51.49,75.5]]){
@@ -670,26 +689,29 @@ export function undergroundStation(f:Frame){
   entrance(f,s,false);entrance(f,s,true);
  }
  // Append after the station shell to preserve the established damage IDs.
- for(const [index,line] of lines.entries())for(const k of [-1,0,1]){
-  const centre=line.origin+k*17.82;
+ for(const [index,line] of lines.entries())trainDoors(f,index,line.origin,line.z,service);
+ f.at(0,concourse,-80,0).visit('intercambiador','Estación Central','Subsuelo','Dos galerías bajo la plaza. Busca los azulejos verdes para volver a la calle.',undefined,0,0).y=concourse;
+}
+export function trainDoors(f:Frame,index:number,origin:number,z:number,level:number){
+ for(const k of [-1,0,1]){
+  const centre=origin+k*17.82;
   for(const off of sides)for(const side of sides)for(const sign of sides){
-   const door=f.at(centre+off*5.35,service,line.z+side*1.548,side>0?0:2);
+   const door=f.at(centre+off*5.35,level,z+side*1.548,side>0?0:2);
    const x=sign*1.263;
    const panel=door.box(x,1.707,0,.828,2.25,.029,p.sea);
    const g=door.trimOn(panel);
-   g.box(x,1.108,0,.827,1.05,.069,orange,enamel);
-   g.box(x,2.734,0,.827,.196,.069,orange,enamel);
+   g.box(x,1.108,0,.827,1.05,.069,ivory,enamel);
+   g.box(x,2.734,0,.827,.196,.069,ivory,enamel);
    for(const d of sides){
     g.box(x+d*.364,2.132,0,.098,1.014,.069,carriageGreen,enamel);
     g.box(x+d*.313,2.132,0,.033,1.007,.056,p.rubber);
     g.box(x,2.132+d*.49,0,.628,.034,.057,p.rubber);
    }
-   g.box(x,1.474,.042,.82,.039,.021,p.brass);
-   g.box(x,1.238,.042,.827,.088,.023,p.coral);
-   g.box(x-sign*.389,1.707,0,.048,2.243,.094,p.rubber);
-   g.pole(x-sign*.236,1.168,.068,.035,.416,p.brass);
+   g.box(x,1.045,.042,.82,.053,.021,orange);
+   g.box(x,.923,.042,.827,.101,.023,plum);
+   g.box(x-sign*.404,1.707,0,.018,2.243,.094,p.rubber);
+   g.pole(x-sign*.236,1.313,.068,.029,.264,p.nickel);
    tagCoach(panel,index,-side*sign*.85);
   }
  }
- f.at(0,concourse,-80,0).visit('intercambiador','Estación Central','Subsuelo','Dos galerías bajo la plaza. Busca los azulejos verdes para volver a la calle.',undefined,0,0).y=concourse;
 }

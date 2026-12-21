@@ -177,6 +177,11 @@ export default function Experience(){
         if(dead||mode.current!=='cover'||(!standard&&location.hash))return;
         const list=addresses(data);
         if(standard){
+         const central=params.get('lugar')==='central'&&places.find(p=>p.id==='intercambiador');
+         if(central){
+          const here={...central,x:5.35,z:-118.1,y:-10.544,yaw:0};
+          api.current?.beginAt(here);setDestination(here);return;
+         }
          const plaza=list.find(p=>p.id==='vega-plaza-1');
          if(plaza)api.current?.beginAt(plaza);
          return;
@@ -189,7 +194,8 @@ export default function Experience(){
          if(plaza){const destination={...plaza,name:'Plaza de España',zone:'Barbaño',yaw:2.49};api.current?.beginAt(destination);setDestination({...destination,name:'Barbaño'});return}
         }
         const shop=list.find(p=>p.zone===towns[town]&&p.project&&localKey(p)===params.get('local'));
-        const hall=params.get('lugar')==='puente'?list.find(p=>p.id==='vega-local-puente-cabrillas'):params.get('lugar')==='mercadona'&&town===0?list.find(p=>p.id==='vega-local-mercadona'):params.get('lugar')==='ayuntamiento'?list.find(p=>p.zone===towns[town]&&p.name.startsWith('Ayuntamiento de ')):undefined;
+        const rail=town===0&&list.find(p=>p.id==='vega-tren-'+params.get('lugar'));
+        const hall=rail||(params.get('lugar')==='puente'?list.find(p=>p.id==='vega-local-puente-cabrillas'):params.get('lugar')==='mercadona'&&town===0?list.find(p=>p.id==='vega-local-mercadona'):params.get('lugar')==='ayuntamiento'?list.find(p=>p.zone===towns[town]&&p.name.startsWith('Ayuntamiento de ')):undefined);
         api.current?.beginAt(shop??hall??list[town]);
         setDestination(shop??hall??{...list[town],name:towns[town]});
        }).catch(()=>{if(!dead)notify('No se pudo cargar el pueblo. Reintenta desde el mapa.')}).finally(()=>{if(!dead)setReady(true)});
@@ -381,9 +387,9 @@ export default function Experience(){
   {!war?.dead&&<div className={css.hud}>
    <div className={css.navigator}>
    <button className={css.location} aria-label="Abrir mapa" onClick={()=>panel('map')}>
-    {!war&&frame?.place.project?<Logo id={frame.place.project}/>:<Paper/>}<span><small>{frame?.place.zone??'Distrito'}</small><strong>{frame?.place.name??'Reflejo'}</strong></span>
+    {!war&&frame?.place.project?<Logo id={frame.place.project}/>:<Paper/>}<span><small style={frame?.place.railTime?{letterSpacing:'.03em',fontVariantNumeric:'tabular-nums'}:undefined}>{frame?.place.railTime??frame?.place.zone??'Distrito'}</small><strong>{frame?.place.name??'Reflejo'}</strong></span>
    </button>
-   {frame?.station&&<button className={css.contextButton} title={frame.station} aria-label={frame.station} onClick={()=>api.current?.action('lever')}>{frame.station.includes('tenis')?<span>{frame.station}</span>:frame.station==='Conducir'?<><CarFront/>Conducir</>:frame.station==='Bajar'?<><DoorOpen/>Bajar</>:frame.station.includes('billete')||frame.station.includes('Regresar')?<TicketIcon/>:frame.station==='Entrar'||frame.station==='Salir'?<><DoorOpen/><span className={css.doorLabel}>{frame.station}</span></>:frame.crane?<Unplug/>:frame.station==='Operar grúa'?<Magnet/>:<Hand/>}</button>}
+   {frame?.station&&<button className={css.contextButton} title={frame.station} aria-label={frame.station} onClick={()=>api.current?.action('lever')}>{frame.station.includes('tren')?<><TicketIcon/><span>{frame.station}</span>{!touch&&<kbd>E</kbd>}</>:frame.station.includes('tenis')?<span>{frame.station}</span>:frame.station==='Conducir'?<><CarFront/>Conducir</>:frame.station==='Bajar'?<><DoorOpen/>Bajar</>:frame.station.includes('billete')||frame.station.includes('Regresar')?<TicketIcon/>:frame.station==='Entrar'||frame.station==='Salir'?<><DoorOpen/><span className={css.doorLabel}>{frame.station}</span></>:frame.crane?<Unplug/>:frame.station==='Operar grúa'?<Magnet/>:<Hand/>}</button>}
    {frame?.workshop&&<button className={css.contextButton+' '+css.workshop} aria-label={frame.workshop} title={frame.workshop+' · Y'} onClick={()=>api.current?.workshop()}><Wrench/><span>{frame.workshop}</span>{!touch&&<kbd>Y</kbd>}</button>}
    </div>
    <div className={css.tools}>

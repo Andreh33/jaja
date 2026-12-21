@@ -514,7 +514,7 @@ function carpark(f: Yard, sign: Text, mobile: boolean) {
 // Sheet-metal rings with a crown across the roof and the bonnet. The mould
 // is shared by every space. Roof height, rake, paint, glazing and wheels
 // vary per vehicle. Lighting is evaluated on the smooth stamped normals.
-function hatch(mobile:boolean){
+export function hatch(mobile:boolean){
   const g=new Yard(), tyre=3, trim=4, blackwall=0x1b1d21
   type Pt=[number,number,number]
   const tau=Math.PI*2
@@ -609,9 +609,9 @@ function hatch(mobile:boolean){
   return g.finish()
 }
 
-function varnish(night:T.IUniform<number>){
+export function varnish(night:T.IUniform<number>,station=false){
   const m=new T.MeshStandardMaterial({roughness:.336,metalness:.18,vertexColors:true,side:T.DoubleSide})
-  m.customProgramCacheKey=()=> 'vega-aparcamiento-3'
+  m.customProgramCacheKey=()=>station?'vega-estacion-parking':'vega-aparcamiento-3'
   m.onBeforeCompile=s=>{
     s.uniforms.mNight=night
     const both='varying vec3 car; varying vec3 localPark; varying float part; varying float family;\n'
@@ -639,6 +639,14 @@ function varnish(night:T.IUniform<number>){
     // storefront. It tracks the viewer without extra scene passes.
     vec3 deckReflection(vec3 ray){
       vec2 roof=localPark.xz+(3.067-localPark.y)*ray.xz/max(.015,ray.y);
+      ${station?`
+      float shade=step(.02,ray.y)*(1.-smoothstep(12.,14.,abs(roof.x)))*(1.-smoothstep(14.,16.,roof.y));
+      vec3 sky=mix(vec3(.64,.756,.866),vec3(.212,.424,.694),smoothstep(.0,.89,ray.y));
+      vec3 wall=mix(vec3(.46,.22,.07),vec3(.57,.53,.42),smoothstep(.05,.23,ray.y));
+      float arch=1.-smoothstep(.72,.89,abs(mod(roof.x+1.85,3.7)-1.85));
+      sky=mix(sky,mix(wall,vec3(.044,.067,.09),arch),shade);
+      return mix(vec3(.085,.074,.061),sky,smoothstep(.00,.09,ray.y))*(1.-.86*mNight);
+      `:`
       float span=min(abs(roof.x+7.3),min(abs(roof.x+23.7),abs(roof.x+40.1)));
       float canopy=step(.024,ray.y)*(1.-smoothstep(4.79,5.09,span))*
         smoothstep(2.,2.52,abs(roof.y))*(1.-smoothstep(36.42,37.14,abs(roof.y)));
@@ -657,6 +665,7 @@ function varnish(night:T.IUniform<number>){
       sky=mix(sky,advert,front*(1.-canopy));
       vec3 environment=mix(horizon,sky,smoothstep(.025,.086,ray.y+fence));
       return environment*(1.-.86*mNight);
+      `}
     }
     `+s.fragmentShader.replace('#include <normal_fragment_begin>',`
      #include <normal_fragment_begin>

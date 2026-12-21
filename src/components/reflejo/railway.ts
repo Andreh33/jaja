@@ -1,6 +1,7 @@
 import * as T from 'three';
+import { cabLights } from './fenfe-lights';
 import { Frame, p, sides, type Paint } from './city/kit';
-import { lines, timetable } from './metro-tags';
+import { lines, timetable, stationHands } from './metro-tags';
 import type { Ground } from './ground';
 import { tunnelLevel } from './geography';
 
@@ -65,6 +66,7 @@ function panels(root: T.Group, ground: Ground) {
     hourCycle: 'h23',
   });
   const pad = (n: number) => String(n).padStart(2, '0');
+  const hands = ground.pieces.filter(({ part }) => stationHands.has(part));
   let last = -1;
   const displays = lines.map((line, i) => {
     if (typeof document === 'undefined') return;
@@ -77,11 +79,11 @@ function panels(root: T.Group, ground: Ground) {
     map.colorSpace = T.SRGBColorSpace;
     const mat = new T.MeshBasicMaterial({ map, toneMapped: false });
     const boards = ground.pieces
-      .filter((o) => o.part.text?.startsWith(i + 1 + '    '))
+      .filter((o) => o.part.y < 0 && o.part.text?.startsWith(i + 1 + '    '))
       .map((host) => {
         const mesh = new T.Mesh(geometry, mat);
         const { x, y, z } = host.part;
-        mesh.position.set(x, y, z + 0.098);
+        mesh.position.set(x, y, z + 0.123);
         root.add(mesh);
         return { mesh, host };
       });
@@ -103,7 +105,7 @@ function panels(root: T.Group, ground: Ground) {
         ctx.textAlign = 'left';
         ctx.fillStyle = '#ece9dd';
         ctx.font = 'bold 46px Arial';
-        ctx.fillText('MD    CENTRAL   ' + (line.direction > 0 ? '→' : '←'), 154, 42);
+        ctx.fillText('MD  MONTIJO  ' + (line.direction > 0 ? '→' : '←'), 154, 42, 358);
         ctx.fillStyle = '#9cbec1';
         ctx.font = 'bold 33px Arial';
         ctx.fillText('LLEGADA   ' + clock.format(arrival), 156, 95);
@@ -120,6 +122,13 @@ function panels(root: T.Group, ground: Ground) {
   return {
     update(ms: number) {
       const sec = Math.floor(ms / 1000);
+      if (sec !== last && hands.length) {
+        const [h, m, s] = clock.format(ms).split(':').map(Number);
+        const madrid = (h % 12) * 3600 + m * 60 + s;
+        // The mechanism pass reads these phases after the train update.
+        // Both sides of the physical clock share the timetable's time zone.
+        for (const { part } of hands) if (part.motion) part.motion.phase = madrid * stationHands.get(part)!;
+      }
       for (const panel of displays)
         if (panel) {
           for (const { mesh, host } of panel.boards) mesh.visible = !host.dead;
@@ -166,15 +175,14 @@ export function railLights(scene: T.Scene, ground: Ground) {
         return m;
       };
       root.add(head);
-      const pair = sides.map((s) => lens(head, side * 28.745, 1.248, 0.81 * s, 0.094));
-      const top = lens(head, side * 27.615, 3.343, 0, 0.071);
+      const cab = cabLights(head, side);
       const stop = lens(root, side * 74.467, tunnelLevel + 2.81, line.z + 3.63 * side, 0.135);
       const go = lens(root, side * 74.467, tunnelLevel + 2.31, line.z + 3.63 * side, 0.135);
       const mask = new T.Mesh(curtain, shadow.clone());
       mask.rotation.y = (-side * Math.PI) / 2;
       mask.position.set(side * 76.28, tunnelLevel + 2.46, line.z);
       root.add(mask);
-      return { head, side, pair, top, stop, go, mask };
+      return { head, side, cab, stop, go, mask };
     }),
   );
   root.visible = false;
@@ -183,16 +191,15 @@ export function railLights(scene: T.Scene, ground: Ground) {
     root,
     boards: boards.update,
     update(index: number, x: number, heading: number, stage: number, eye: { x: number; z: number }) {
-      for (const { head, side, pair, top, stop, go, mask } of trains[index]) {
+      for (const { head, side, cab, stop, go, mask } of trains[index]) {
         head.position.x = x;
         const distance = Math.hypot(eye.x - mask.position.x, eye.z - mask.position.z);
         const fade = T.MathUtils.smoothstep(distance, 2, 9) * T.MathUtils.smoothstep(Math.abs(x), 100, 105.6);
         mask.material.opacity = fade;
         mask.visible = fade > 0;
-        head.visible = fade < 1;
+        head.visible = stage !== 4 && fade < 1;
         const front = side === heading;
-        for (const light of pair) light.material = front ? white : red;
-        top.visible = front;
+        cab.update(heading);
         const clear = (front && (stage === 2 || stage === 3)) || (!front && stage === 5);
         stop.material = clear ? dim : red;
         go.material = clear ? green : dim;
@@ -203,7 +210,11 @@ export function railLights(scene: T.Scene, ground: Ground) {
       boards.dispose();
       curtain.dispose();
       shadow.dispose();
-      for (const train of trains) for (const { mask } of train) mask.material.dispose();
+      for (const train of trains)
+        for (const { mask, cab } of train) {
+          mask.material.dispose();
+          cab.dispose();
+        }
       geometry.dispose();
       for (const m of [white, red, green, dim]) m.dispose();
     },

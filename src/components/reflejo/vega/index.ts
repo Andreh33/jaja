@@ -1,3 +1,6 @@
+import { railCountdown, railPlatform, regional, nextService } from './rail-service';
+import type { instrument } from '../sound';
+type ValleyAudio = Pick<ReturnType<typeof instrument>, 'emit'>;
 import { contours } from './contours';
 import { dwellings } from './dwellings';
 import { avenidas } from './avenidas';
@@ -58,7 +61,14 @@ function release(group: T.Group, common?: T.Texture) {
   group.userData.dispose?.();
 }
 type Patch = { body: T.Mesh; trees?: T.InstancedMesh; detail?: T.Group; dist: number };
-function district(scene: T.Scene, ground: Ground, mobile: boolean, textures: Textures, data: Valley) {
+function district(
+  scene: T.Scene,
+  ground: Ground,
+  mobile: boolean,
+  textures: Textures,
+  data: Valley,
+  sound?: ValleyAudio,
+) {
   const fixtures = foundations(data, ground);
   const cars = rush(scene, ground, data, mobile);
   const props = furniture(scene, ground, data, mobile);
@@ -80,6 +90,7 @@ function district(scene: T.Scene, ground: Ground, mobile: boolean, textures: Tex
     ruins(root, main, data, textures, mobile, rain?.skyline, release),
   );
   const homes = dwellings(root, ground, data, main, mobile, fixtures, houses.index, masks);
+  const trains = regional(root, ground, main, mobile, textures.sunset, release, sound);
   const relief = contours(scene, mobile);
   if (ground.extension) ground.extension.relativeRise = relief.relativeRise;
   const port = pass(main);
@@ -88,6 +99,9 @@ function district(scene: T.Scene, ground: Ground, mobile: boolean, textures: Tex
   let squares: T.Group[] | undefined;
   let rings: T.Group[] | undefined;
   const list = addresses(data);
+  const stations = list.filter((p) => p.id.startsWith('vega-tren-'));
+  let trainEpoch: number | undefined;
+  const named = list.filter((p) => !p.id.startsWith('vega-calle-') && !p.id.startsWith('vega-parque-'));
   const chambers = new Map<Hall, { group: T.Group; clear: () => void }>();
   function focus(x: number, z: number, y = 0) {
     fixtures.focus(x, z);
@@ -162,11 +176,14 @@ function district(scene: T.Scene, ground: Ground, mobile: boolean, textures: Tex
     y = 0,
     epoch = Date.now(),
     peers: readonly Player[] = [],
+    onboard = false,
   ) {
     focus(x, z, y);
     props.update(x, z, elapsed, textures.sunset.value);
     clock.value = elapsed;
     houses.update(elapsed);
+    trainEpoch = y >= -0.6 && y < 6 ? epoch : undefined;
+    trains.update(x, z, epoch, onboard);
     relief.update(x, z, elapsed, y);
     port.update(x, z);
     water.update(x, z, elapsed);
@@ -330,13 +347,20 @@ function district(scene: T.Scene, ground: Ground, mobile: boolean, textures: Tex
   }
   function street(x: number, z: number): Place {
     if (onMarket(x, z)) return market;
+    if (trainEpoch !== undefined) {
+      const stop = railPlatform(x, z);
+      if (stop) {
+        const place = stations.find((p) => p.id === 'vega-tren-' + stop.id);
+        if (place) return { ...place, railTime: railCountdown(stop.id, trainEpoch, nextService(stop.id, trainEpoch)) };
+      }
+    }
     let closest = 9.5,
       point: Place | undefined;
-    for (let i = 0; i < data.places.length + 10; i++) {
-      const d = Math.hypot(x - list[i].x, z - list[i].z);
+    for (const place of named) {
+      const d = Math.hypot(x - place.x, z - place.z);
       if (d < closest) {
         closest = d;
-        point = list[i];
+        point = place;
       }
     }
     if (point) return point;
@@ -389,6 +413,7 @@ function district(scene: T.Scene, ground: Ground, mobile: boolean, textures: Tex
       chambers.clear();
       homes.dispose();
       houses.dispose();
+      trains.dispose();
       water.dispose();
       cars.dispose();
       masks.clear();
@@ -409,7 +434,13 @@ function district(scene: T.Scene, ground: Ground, mobile: boolean, textures: Tex
     },
   };
 }
-export function extension(scene: T.Scene, ground: Ground, mobile: boolean, textures: Textures) {
+export function extension(
+  scene: T.Scene,
+  ground: Ground,
+  mobile: boolean,
+  textures: Textures,
+  sound?: ValleyAudio,
+) {
   let local: ReturnType<typeof district> | undefined,
     disposed = false,
     loading = false,
@@ -418,7 +449,7 @@ export function extension(scene: T.Scene, ground: Ground, mobile: boolean, textu
   let effects: Dust | undefined;
   const load = (data: Valley) => {
     if (disposed || local) return;
-    local = district(scene, ground, mobile, textures, data);
+    local = district(scene, ground, mobile, textures, data, sound);
     local.cars.bind(() => damage);
     local.props.sync(damage);
     local.houses.sync(damage, true);
@@ -497,12 +528,12 @@ export function extension(scene: T.Scene, ground: Ground, mobile: boolean, textu
     street(x: number, z: number) {
       return x > 222 || x < -460 || Math.abs(z) > 800 ? local?.street(x, z) : undefined;
     },
-    update(x: number, z: number, time: number, y = 0, epoch = Date.now(), peers: readonly Player[] = []) {
+    update(x: number, z: number, time: number, y = 0, epoch = Date.now(), peers: readonly Player[] = [], onboard = false) {
       if (!local) {
         if (x > 130) request();
         return;
       }
-      local.update(x, z, time, y, epoch, peers);
+      local.update(x, z, time, y, epoch, peers, onboard);
     },
     dispose() {
       disposed = true;

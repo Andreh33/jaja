@@ -1,7 +1,7 @@
-import { CatmullRomCurve3, Vector3, type BufferGeometry } from 'three';
+import { CatmullRomCurve3, Vector3, Shape, Path, ExtrudeGeometry, type BufferGeometry } from 'three';
 import {SurfaceMesh} from './city/street-mesh';
 
-export type Artifact = 'urn'|'urnPot'|'amphora'|'velvetSeat'|'carRoof'|'carApron'|'destination'|'railRim'|'carNose'|'trainLamp'|'dial'|'subwayBench';
+export type Artifact = 'urn'|'urnPot'|'amphora'|'velvetSeat'|'carRoof'|'carApron'|'destination'|'railRim'|'carNose'|'trainLamp'|'dial'|'subwayBench'|'regionalCab'|'fenfeMark';
 
 const tau=2*Math.PI;
 type Point=[number,number,number];
@@ -225,8 +225,82 @@ function coach(kind:string){
  return extrusion(profile,ends);
 }
 
+// Loft the whole cab in one pass. Each horizontal ring follows the rake of the
+// windscreen around the shoulders, including the enamel belt and rubber seals.
+function regionalCab(){
+ const mesh=new SurfaceMesh();
+ const white=0xfffdf7,plum=0x861341,ink=0x292f36,glass=0x3c4958,orange=0xed720b;
+ const rings=[
+  [.348,10.49,1.116,white],[.387,10.69,1.209,white],[.476,10.826,1.301,white],
+  [.593,10.919,1.391,white],[.722,10.974,1.441,white],[.779,10.988,1.474,white],
+  [.783,10.989,1.476,plum],[.872,10.995,1.489,plum],[.875,10.995,1.489,white],
+  [.928,10.997,1.49,white],[.932,10.996,1.491,orange],[.979,10.995,1.492,orange],
+  [.983,10.995,1.492,white],[1.144,10.989,1.498,white],[1.313,10.974,1.499,white],
+  [1.451,10.946,1.499,white],[1.525,10.92,1.499,white],[1.642,10.857,1.498,white],
+  [1.681,10.833,1.498,white],[1.688,10.83,1.498,ink],[1.85,10.746,1.497,ink],
+  [2.023,10.653,1.496,ink],[2.043,10.645,1.496,0x151b21],[2.084,10.621,1.495,0x151b21],
+  [2.102,10.61,1.495,glass],[2.245,10.533,1.491,glass],[2.756,10.254,1.481,0x566373],
+  [2.846,10.204,1.479,0x607281],[2.857,10.199,1.479,0x151b21],[2.94,10.154,1.477,0x151b21],
+  [3.019,10.111,1.467,ink],[3.172,10.026,1.442,ink],[3.283,9.951,1.405,ink],
+  [3.366,9.868,1.338,ink],[3.43,9.72,1.19,ink],[3.464,9.53,.81,ink],[3.473,9.276,.106,ink]
+ ];
+ let prior:number[]=[];
+ for(const [y,x,w,colour] of rings){
+  const row=[];
+  for(let n=0;n<=80;n++){
+   const a=Math.PI*(n/80-.5),s=Math.sin(a),z=Math.sign(s)*Math.abs(s)**.5;
+   const bend=Math.max(0,Math.cos(a))**.45;
+   const inset=Math.abs(z);
+   const upper=y>1.685;
+   const face=colour===glass||colour===0x566373||colour===0x607281;
+   const tint=upper&&inset>.813&&y<3.28 ? white : face&&inset>.742?ink:colour;
+   const belt=y>.73&&y<1.10?.094*Math.pow(inset,4):0;
+   row.push(mesh.vertex(8.49+(x-8.49)*bend,y+belt,z*w,.925+.075*bend+.09*Math.pow(inset,7),tint));
+  }
+  if(prior.length)for(let k=1;k<row.length;k++)mesh.face(prior[k-1],row[k-1],row[k],prior[k]);
+  prior=row;
+ }
+ return mesh.finish();
+}
+
+function fenfeMark(){
+ const shapes:Shape[]=[];
+ function letterF(x:number){
+  const s=new Shape();
+  s.moveTo(x+.13,-.24); s.bezierCurveTo(x+.33,-.19,x+.27,.14,x+.27,.53);
+  s.lineTo(x+.04,.53);s.lineTo(x+.04,.622);s.lineTo(x+.27,.622);
+  s.bezierCurveTo(x+.27,.896,x+.42,1.076,x+.833,1.015);
+  s.lineTo(x+.833,.946);s.bezierCurveTo(x+.59,.94,x+.565,.887,x+.565,.622);
+  s.lineTo(x+.785,.622);s.lineTo(x+.785,.53);s.lineTo(x+.565,.53);
+  s.bezierCurveTo(x+.565,.028,x+.669,-.298,x+.13,-.315);s.closePath();shapes.push(s);
+ }
+ function letterE(x:number){
+  const s=new Shape(),hole=new Path();
+  s.moveTo(x+.354,.31);
+  s.bezierCurveTo(x+.356,.086,x+.562,.042,x+.93,.091);
+  s.lineTo(x+.93,.013);s.bezierCurveTo(x+.46,-.085,x+.055,.014,x+.055,.32);
+  s.bezierCurveTo(x+.055,.78,x+.993,.783,x+.993,.381);
+  s.bezierCurveTo(x+.993,.287,x+.843,.305,x+.354,.31);s.closePath();
+  hole.moveTo(x+.356,.379);hole.bezierCurveTo(x+.363,.68,x+.714,.668,x+.706,.379);hole.closePath();
+  s.holes.push(hole);shapes.push(s);
+ }
+ letterF(0);letterE(.777);
+ const n=new Shape();
+ n.moveTo(1.919,0);n.lineTo(1.872,.65);n.bezierCurveTo(2.435,.67,2.77,.68,2.799,.382);
+ n.lineTo(2.83,0);n.lineTo(2.544,0);n.lineTo(2.517,.371);
+ n.bezierCurveTo(2.487,.571,2.394,.593,2.16,.577);n.lineTo(2.206,0);n.closePath();shapes.push(n);
+ letterF(2.864);letterE(3.66);
+ const geo=new ExtrudeGeometry(shapes,{curveSegments:9,depth:.03,bevelEnabled:false});
+ geo.center();geo.computeBoundingBox();
+ const size=geo.boundingBox!.getSize(new Vector3());
+ geo.scale(1/size.x,1/size.y,1/size.z);
+ return geo;
+}
+
 export function artifact(shape:string):BufferGeometry|undefined{
  switch(shape){
+  case 'fenfeMark':return fenfeMark();
+  case 'regionalCab':return regionalCab();
   case 'carApron':case 'carRoof':case 'destination':case 'carNose':case 'trainLamp':case 'railRim':case 'dial':case 'subwayBench':return coach(shape);
   case 'urn':return urn();
   case 'urnPot':return urnPot();

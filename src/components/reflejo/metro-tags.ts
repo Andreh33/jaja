@@ -12,6 +12,7 @@ export function timetable(epochMs:number,index:number){
  return {age,arrival,here,seconds:Math.ceil((arrival+(here?dwell*1000:0)-epochMs)/1000)};
 }
 export const stationOriginals=new WeakMap<object,Part>();
+export const stationHands=new WeakMap<Part,number>();
 export function reshape(part:Part,next:Partial<Part>){
  stationOriginals.set(part,{...part,extra:undefined});
  Object.assign(part,next);

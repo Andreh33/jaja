@@ -27,7 +27,7 @@ export function booking(ground:Ground,places:Place[],sound:Pick<ReturnType<typeo
   }else if(pass.stage==='pocket'||pass.stage==='issue'){
    if(body.y<tunnelLevel+.42||body.y>tunnelLevel+.93)return '';
    for(const floor of cars){
-    if(floor.dead||Math.abs(body.x-floor.matrix.elements[12])>8.62||Math.abs(body.z-floor.part.z)>1.21)continue;
+    if(floor.dead||Math.abs(body.y-floor.matrix.elements[13])>0.6||Math.abs(body.x-floor.matrix.elements[12])>8.62||Math.abs(body.z-floor.part.z)>1.21)continue;
     return 'Picar billete';
    }
   }else if(pass.stage==='view'||pass.stage==='return'){

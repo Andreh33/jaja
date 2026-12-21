@@ -1,3 +1,4 @@
+import { railLength, railPoint, stops } from './rail-corridor';
 import { riversReady } from './cauces';
 import type { Place } from '../controls';
 import { field, sector, towns, type Valley, type Block } from './data';
@@ -24,6 +25,12 @@ function parcelPaths(block: Block) {
 // need parcel details. Cache by block so they can be released with the map.
 export function cartography(data?: Valley) {
   const district = districtChart();
+  const track = new Path2D();
+  for (let d = 0; d <= railLength; d += 16) {
+    const p = railPoint(d);
+    if (d === 0) track.moveTo(p.x, p.z);
+    else track.lineTo(p.x, p.z);
+  }
   const streets = Array.from({ length: 4 }, () => new Path2D());
   const byName = new Map<string, Path2D>();
   const tiles = new WeakMap<Block, Path2D[]>();
@@ -130,6 +137,24 @@ export function cartography(data?: Valley) {
       ctx.lineWidth = Math.max(strokes[i] / scale, [4.3, 7, 3.8, 2, 8][i]);
       ctx.strokeStyle = ['#7b9f96', '#d2ccb1', '#c3966a', overview ? '#3c655f' : '#46726b', '#ffd064'][i];
       ctx.stroke(path);
+    }
+    if (minZ < -1100 && maxZ > -1550 && minX < 6100 && maxX > 1700) {
+      ctx.save();
+      ctx.lineCap = 'butt';
+      ctx.lineWidth = Math.max(2.4 / scale, 3.8);
+      ctx.strokeStyle = '#1b3135';
+      ctx.stroke(track);
+      ctx.lineWidth = Math.max(1.12 / scale, 1.9);
+      ctx.strokeStyle = '#ffe2a6';
+      ctx.setLineDash([6 / scale, 4 / scale]);
+      ctx.stroke(track);
+      ctx.restore();
+      for (const stop of stops) {
+        ctx.beginPath();
+        ctx.arc(stop.x, stop.z, Math.max(3.1 / scale, 3.3), 0, Math.PI * 2);
+        ctx.fillStyle = '#ffbf4d';
+        ctx.fill();
+      }
     }
     ctx.fillStyle = '#fae1ac';
     for (const p of plazas) {
