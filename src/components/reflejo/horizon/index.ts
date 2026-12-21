@@ -1,11 +1,14 @@
 import * as T from 'three';
 import { bounds } from '../ground';
+import { jetties } from './berths';
 import { Batch } from './batch';
+import { shipShade } from './cabins';
 import { flotilla } from './boats';
 import { harbour } from './dock';
 import { foothills, type Scenery } from './land';
 import { navigationLights } from './lights';
 import { pigments } from './sun';
+import { promenade } from './promenade';
 import { harbourTown } from './quarters';
 import { shade } from './shade';
 import { revetment, shoals } from './rocks';
@@ -21,7 +24,7 @@ export function horizon(scene: T.Scene, mobile: boolean, renderer?: T.WebGLRende
   if (direction) sun.uniforms.uSun.value.copy(direction).normalize();
   const trees = orchard(root, sun);
   const lights = navigationLights(root, sun);
-  const detailSets:T.BufferGeometry[] = [];
+  const detailSets:T.Mesh[] = [];
   const at=new T.Vector3();
   const context: Scenery = {
     compact: mobile, edges: bounds, trees,
@@ -30,20 +33,23 @@ export function horizon(scene: T.Scene, mobile: boolean, renderer?: T.WebGLRende
       draw(batch);
       const mesh = batch.mesh(sun.paint, name);
       lights.add(name, batch.lamps, mesh);
-      if(mesh.geometry.userData.basicCount) detailSets.push(mesh.geometry);
+      if(mesh.geometry.userData.basicCount) detailSets.push(mesh);
       root.add(mesh);
       return mesh;
     },
   };
   foothills(context);
-  harbourTown(context);
+  const walks=harbourTown(context);
   harbour(context);
   const edge = wash(root, sun);
   revetment(context,edge);
   shoals(context);
+  jetties(context);
   trees.finish();
   const shadow = renderer && shade(renderer, root, sun, context);
+  const passers=promenade(root,sun,walks,mobile);
   const fleet = flotilla(root, sun, context);
+  const dockShadow = renderer && shipShade(renderer,root,sun,context);
   const foam = whitecaps(root, sun, context);
   lights.finish();
   scene.add(root);
@@ -54,13 +60,18 @@ export function horizon(scene: T.Scene, mobile: boolean, renderer?: T.WebGLRende
     },
     update(_dt: number, time: number, cam: T.Camera, dusk: number, wet: number) {
       sun.update(time, dusk, wet);
-      at.copy(cam.position);
-      for(const set of detailSets) {
-        const far = set.boundingBox!.distanceToPoint(at) > (mobile ? 64 : 105);
+      passers.move(time,cam);
+      fleet.move(time, wet, cam);
+      for(const mesh of detailSets) {
+        const set = mesh.geometry;
+        // Mobile meshes use hull-space geometry. Their enclosing sphere
+        // stays valid through a yaw change, unlike the local bounding box.
+        const far = mesh.userData.mobileHull ?
+          at.copy(cam.position).sub(mesh.position).lengthSq() > (mobile ? 29*29 : 53*53) :
+          set.boundingBox!.distanceToPoint(cam.position) > (mobile ? 64 : 105);
         set.setDrawRange(0,far ? set.userData.basicCount : Infinity);
       }
       edge.update(cam);
-      fleet.move(time, wet);
       lights.update(dusk);
     },
     dispose() {
@@ -70,8 +81,10 @@ export function horizon(scene: T.Scene, mobile: boolean, renderer?: T.WebGLRende
       lights.dispose();
       edge.dispose();
       foam.dispose();
+      passers.dispose();
       fleet.dispose();
       shadow?.dispose();
+      dockShadow?.dispose();
       sun.dispose();
     },
   };

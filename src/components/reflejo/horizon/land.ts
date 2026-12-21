@@ -70,20 +70,24 @@ function makeRange(edges: Edge, layer: number) {
     const dx = (w + r) * u * factor, dz = (d + r) * v * factor;
     // Cut ravines across the contour and carry them down the whole slope.
     // The asymmetric backs and transverse ridges keep each ridge distinct.
-    const across = t * .96 + layer * 3;
+    const across = t * 1.18 + layer * 3;
     const fold = value(run, across);
-    const slides = run + .41*fold + .12*Math.sin(a*7.7+layer) + t*(.23-.44*swell);
+    const spur = value(run * 1.44 + .212 * t, 82.4 + across * 1.54);
+    const slides = run + .31*fold + .12*Math.sin(a*7.7+layer) + t*(.23-.44*swell) + .18*spur;
     const groove = value(slides * 2.35, across * 1.42);
     const crack = 1 - Math.abs(2 * groove - 1);
     const rough = value(slides * 5.85, across * 3.61);
     const stone = value(slides * 18.33, across * 8.53);
-    const ridge = .61 + .16 * (fold - .5) + .064 * (groove - .5);
+    const ridge = .588 + .13 * (fold - .5) + .064 * (groove - .5) + .071*(spur-.5);
     const front = Math.max(0,Math.min(1,t/ridge));
-    const profile = t < ridge ? front * (.64 + .36 * front) : smooth(1.01, ridge, t);
+    const profile = t < ridge ? front * (.59 + .41 * front) : smooth(1.01, ridge, t);
     const shoulder = low + (high - low) * (.42 * fold + .58 * swell);
     const coast = smooth(0, .147, s) * smooth(1., .756, s);
-    const height = profile * shoulder * (.78 + .302*crack + .192*rough) +
-      profile * ((stone - .5)*2.1 + (rough - .5)*3.1);
+    const face = profile * shoulder * (.797 + .215*crack + .107*rough + .188*spur);
+    const terrace = Math.sin(face*.79 + 1.48*groove + 3.74*stone);
+    const height = face + profile*((stone-.5)*2.58 + (rough-.5)*2.71 + terrace*.669);
+    // Dry limestone spurs emerge in the final 3–8m. A second drainage
+    // pattern splits their crests without perturbing the wider coastline.
     const wave = profile * (layer + 1) * (3.8 * Math.sin(2.34 * a + layer) + 3.4 * Math.cos(7.5 * a + layer));
     return [x + dx, sea - 2.4 + (height + wave) * coast, z + dz];
   }
@@ -110,24 +114,36 @@ export function foothills({ compact, edges, trees, build }: Scenery) {
         // Most vertices belong to the silhouette. The last two rings are
         // enough for the back slope, which can only be seen when flying.
         const cols = compact ? 66 : 111, rows = compact ? 10 : 14;
+        const surface:Point[]=[];
         batch.grid(cols, rows, (i, j) => {
           const t = j > rows-2 ? (j===rows?1:.821) : .732 * (j / (rows-2)) ** .71;
           const p = sample((k + i / cols) / sectors, t);
+          surface.push(p);
           const light = .47 + .24 * smooth(-1., 8., p[1]) - .076 * Math.sin((i+cols*k) * 43.11 + j * 3.6);
           return [p, paint(p), light];
         }, finish.hill);
-        if (layer === 2) continue;
         const rng = random(3051 + layer * 197 + k * 109);
-        const total = layer === 0 ? 1900 : 1250;
+        const total = layer===2 ? 520 : layer === 0 ? 1900 : 1250;
         for (let i = 0; i < total; i++) {
-          const s = (k + rng()) / sectors, t = .16 + .58 * rng();
-          const p = sample(s, t);
-          if (p[1] < 2.1 || p[1] > 45 || vegetation(p) > .69 - .31 * limit(p[1] / 49)) continue;
-          if (compact && i % 2) continue;
+          const u = cols*rng(),v = (rows-2)*(.091 + .845*rng());
+          if(compact && i%2)continue;
+          // Plant on the very triangle sent to the GPU. Sampling the
+          // analytical ridge here would leave trees aloft wherever the
+          // silhouette was simplified on smaller screens.
+          const ix=Math.floor(u),iy=Math.floor(v),du=u-ix,dv=v-iy;
+          const root=ix+iy*(cols+1);
+          const a=surface[root],d=surface[root+cols+2],b=surface[root+(du>dv?1:cols+1)];
+          const wa=1.-Math.max(du,dv),wd=Math.min(du,dv),wb=Math.abs(du-dv);
+          const p:Point=[
+            wa*a[0]+wb*b[0]+wd*d[0],
+            wa*a[1]+wb*b[1]+wd*d[1],
+            wa*a[2]+wb*b[2]+wd*d[2],
+          ];
+          if (p[1] < 2.1 || p[1] > 35 || vegetation(p) > .754 - .44 * limit(p[1] / 34)) continue;
           const byChurch = Math.abs(p[0]+19) < 19 && p[2] < edges.north-62 && p[2] > edges.north-111;
           if (byChurch) continue;
           const h = (2.8 + 4.5 * rng()) * (.84 - layer * .15);
-          trees.add(p[0], p[1] - 1.21, p[2], h, rng() > .93 ? 2 : rng() < .52 ? 0 : 1);
+          trees.add(p[0], p[1] - .486, p[2], h, rng() > .93 ? 2 : rng() < .52 ? 0 : 1);
         }
       }
     });

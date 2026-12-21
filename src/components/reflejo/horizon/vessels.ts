@@ -1,4 +1,6 @@
 import { finish, type Point } from './batch';
+import { fittings } from './netter';
+import { wheelhouse } from './wheelhouse';
 import { Frame } from './frame';
 import { cable, crossTree, lantern, loft, marine, runningLights, salt, steel, timber } from './hulls';
 
@@ -20,30 +22,19 @@ export function trawler(f: Frame, compact: boolean) {
       f.beam(a,b,.137,0x29302c,finish.metal,.126,6,true);
       if(!compact)f.beam([a[0],a[1]+.17,a[2]-.16*sign],a,.027,timber);
     }
-    const p=f.at(1.37,1.3,1.47*sign,sign===1?0:Math.PI);
-    p.panel(-1.16*sign,.99,.02,.88,1.81,0x8a583f);
-    p.panel(-1.16*sign,1.45,.04,.62,.7,0x254655,finish.room);
-    p.panel(.38*sign,.34,.02,.77,.33,marine,finish.glass);
-    for (let i=0;i<3;i++) p.panel((i-.28)*.78*sign,1.55,.025,.63,.94,0x203c43,i===0?finish.room:finish.glass);
     f.beam([-5.27,1.27,1.85*sign],[-6.06,5.62,1.47*sign],.121,0xcd6b37,finish.metal,.106,6);
     f.beam([-3.26,1.2,1.84*sign],[-6.06,5.49,1.47*sign],.067,0xcd6b37);
     f.beam([-5.99,5.16,1.09*sign],[-4.58,2.4,.74*sign],.032,cable);
     f.beam([-5.99,5.16,1.09*sign],[-7.04,1.48,1.39*sign],.029,cable);
-    f.box(-4.46,1.72,1.1*sign,.74,.92,.19,0x384343,finish.metal);
-    f.beam([-4.48,2.16,1.12*sign],[-4.48,2.16,.94*sign],.74,timber,finish.metal,.74,12,true);
+    f.box(-4.46,1.72,1.216*sign,.74,.92,.153,0x384343,finish.metal);
+    f.beam([-4.48,2.16,1.131*sign],[-4.48,2.16,.943*sign],.74,timber,finish.metal,.74,12,true);
     f.beam([-6,5.31,1.36*sign],[-6,5.31,1.13*sign],.26,0x39423f,finish.metal,.26,7,true);
   }
-  f.box(1.37,2.45,0,3.8,2.35,2.94,salt);
-  f.box(1.37,3.6,0,4.23,.17,3.42,0x195160,finish.metal);
-  f.box(1.37,3.74,0,4.31,.13,3.52,salt);
-  const front=f.at(3.29,1.3,0,Math.PI*.5);
-  for (let i=-1;i<=1;i++) {
-    front.panel(i*.91,1.54,0,.79,1.03,i===0?0x223845:0x233d48,i===0?finish.room:finish.glass);
-    f.beam([3.26,2.27,i*.9],[3.58,3.61,i*.9],.041,salt);
-  }
+  wheelhouse(f,compact);
+  fittings(f,shape,compact);
   runningLights(f,2.72,3.89,1.47);
   crossTree(f,1.4,3.76,1.86,3.53);
-  f.beam([1.37,7.05,0],[6.56,1.85,0],.024,cable);
+  f.beam([1.37,7.05,0],[6.56,1.754,0],.024,cable);
   f.beam([-.67,1.2,-.81],[-.81,4.34,-.81],.18,steel,finish.metal,.16,8,true);
   f.beam([-.81,4.34,-.81],[-.97,4.88,-.81],.19,cable,finish.metal,.17,8,true);
   f.beam([-.04,3.9,.26],[-.04,4.57,.26],.26,salt,finish.metal,.26,9,true);
@@ -108,18 +99,4 @@ export function sloop(f: Frame, compact: boolean, warm: boolean) {
   canvas(f,[.31,2.27,0],[-4.2,2.59,-1.26],[.32,12.97,.02],warm?0xffefcf:0xe4e3de,warm?0xae4934:0x477082,compact);
   canvas(f,[5.23,1.24,0],[.85,2.26,.66],[.45,12.72,0],warm?0xc37851:0xf8f2e5,0xe6d6b7,compact);
   runningLights(f,2.38,1.21,.81,.67);
-}
-
-/** Small traditional open fishing skiff. */
-export function skiff(f: Frame, color: number) {
-  const { section } = loft(f,{
-    length:4.7,breadth:1.55,freeboard:.52,stern:.52,bow:.32,hull:color,gunwale:salt,deck:0x665342,fine:true,
-  },10);
-  for(const t of [.22,.44,.74]) {
-    const [x,y,z] = section(t,1,1);
-    f.box(x,y+.04,0,.29,.097,z*1.86,0x977150,finish.metal);
-  }
-  f.box(-2.31,.67,0,.39,.39,.29,0x37423e,finish.metal);
-  f.beam([-2.28,.36,0],[-2.44,-.13,0],.088,steel);
-  f.beam([1.37,.7,-.51],[-1.57,.73,.6],.042,timber);
 }

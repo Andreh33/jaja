@@ -104,7 +104,7 @@ export function planarContact(pos:Point,piece:Piece,r:number,out?:Contact){
 // The ray already intersects the unit box. Refine round shapes in object
 // space, including the end caps of horizontal, tilted and elliptical posts.
 export function refineRay(ray:Ray,shape:Part['shape'],out:Vector3){
- if(shape==='spandrel'||shape==='wedge')return refineSilhouette(ray,shape,out);
+ if(shape==='spandrel'||shape==='wedge'||shape==='mainsail'||shape==='staysail')return refineSilhouette(ray,shape,out);
  const round=shape==='sphere'||shape==='bead'||shape==='dome';
  const cone=shape==='cone';
  if(!round&&!cone&&shape!=='disc'&&shape!=='dowel'&&shape!=='cylinder')return true;

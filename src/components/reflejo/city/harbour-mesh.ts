@@ -3,7 +3,7 @@ import { SurfaceMesh } from './street-mesh';
 
 export type HarbourShape =
   | 'quayAshlar' | 'coping' | 'saltBloom' | 'dripTrail'
-  | 'mooringRing' | 'ropeCoil' | 'hemp' | 'chafe' | 'steps' | 'ferrule';
+  | 'lifering' | 'athwart' | 'mooringRing' | 'ropeCoil' | 'hemp' | 'chafe' | 'steps' | 'ferrule';
 
 type XYZ=[number,number,number];
 const circle=2*Math.PI;
@@ -221,6 +221,28 @@ function foothold(){
   return m.finish();
 }
 
+function lifeRing(){
+  const m=new SurfaceMesh();
+  const torus:XYZ[]=[],hitch:XYZ[]=[];
+  for(let i=0;i<=36;i++){
+    const a=circle*i/36;
+    torus.push([Math.cos(a),Math.sin(a),0]);
+    const rope=1.316+.126*Math.sin(2*a)**2;
+    hitch.push([Math.cos(a)*rope,Math.sin(a)*rope,.049]);
+  }
+  tube(m,torus,.247,12,.974);
+  tube(m,hitch,.039,6,.831);
+  return m.finish();
+}
+
+function ropeBridge(){
+  const m=new SurfaceMesh();
+  const a:XYZ[]=[];
+  for(let i=0;i<=32;i++)a.push([0,-Math.sin(Math.PI*i/32),i/32]);
+  tube(m,a,.026,6,.866,.438,.127);
+  return m.finish();
+}
+
 export function harbourMesh(name:string):BufferGeometry|undefined{
   switch(name){
     case 'quayAshlar':return ashlar();
@@ -233,5 +255,7 @@ export function harbourMesh(name:string):BufferGeometry|undefined{
     case 'hemp':return hemp();
     case 'steps':return foothold();
     case 'ferrule':return ferrule();
+    case 'lifering':return lifeRing();
+    case 'athwart':return ropeBridge();
   }
 }

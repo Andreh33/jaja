@@ -1,5 +1,7 @@
 import * as T from 'three';
 import { type Ground, clamp } from './ground';
+import { bulbs } from './radiance';
+import { reflectionLayer } from './shopglass';
 
 // Bake indirect ground occlusion and light pools into a small map. A broken
 // lamp is also removed from the bake. Only a handful of nearby direct lights
@@ -13,7 +15,7 @@ export function lightMap(ground:Ground){
  sheet.anisotropy=2;
  const lamps=ground.pieces.filter(o=>o.part.surface==='light'&&o.box.max.y>1.3);
  const shade=ground.pieces.filter(({part,box})=>part.solid!==false&&box.min.y>=1.66&&box.max.y<44&&part.w*part.d>1.91&&!part.automobile&&part.carrier===undefined);
- const supports=ground.pieces.filter(({part,box})=>part.solid!==false&&box.min.y<=.8&&box.max.y>=.24&&Math.max(part.w,part.d)<40);
+ const supports=ground.pieces.filter(({part,box})=>!part.automobile&&part.carrier===undefined&&part.solid!==false&&box.min.y<=.8&&box.max.y>=.24&&Math.max(part.w,part.d)<40);
  let revision=-1,bakeTime=-1;
  function bake(){
   g.setTransform(1,0,0,1,0,0);g.fillStyle='black';g.fillRect(0,0,c.width,c.height);
@@ -67,36 +69,67 @@ export function lightMap(ground:Ground){
 }
 
 export function lights(scene:T.Scene,ground:Ground){
- const sources=ground.pieces.filter(({part})=>part.surface==='light'&&part.y>.88);
- const lamps=Array.from({length:3},()=>new T.PointLight('#ffbb55',0,10,1.82));
- const settled:number[]=[-1,-1,-1];
- for(const lamp of lamps)scene.add(lamp);
+ const sources=bulbs(ground).filter(source=>source.power>.11);
+ const count=navigator.maxTouchPoints?4:6;
+ const lamps=Array.from({length:count},()=>new T.PointLight('#ffbb55',0,10,1.82));
+ const settled:number[]=Array(count).fill(-1);
+ const weights=new Float32Array(sources.length);
+ for(const lamp of lamps){lamp.layers.enable(reflectionLayer);scene.add(lamp)}
  const lens=new T.DirectionalLight('#ffe3b5',0);
  scene.add(lens,lens.target);
  let last=-1;
- const visible:Array<{id:number;distance:number}>=[];
+ const visible:number[]=[];
+ const chosen=new Set<number>();
+ const offset=new T.Vector3(),forward=new T.Vector3();
+ let revision=-1;
  return {
   update(dt:number,time:number,focus:T.Vector3,amount:number,fit:boolean,cam:T.Camera){
-   if(time-last>.14){
+   if(time-last>.14||ground.revision!==revision){
+    revision=ground.revision;
     last=time;visible.length=0;
-    for(const o of sources){
-     if(o.dead)continue;
-     const p=o.part,distance=(p.x-focus.x)**2+(p.y-focus.y)**2+(p.z-focus.z)**2;
-     if(distance<280)visible.push({id:o.id,distance:distance/(.5+clamp(p.w*p.h,.03,.91))});
+    cam.getWorldDirection(forward);
+    for(let i=0;i<sources.length;i++){
+     const source=sources[i];
+     if(source.anchor.dead)continue;
+     offset.subVectors(source.position,focus);
+     const d2=offset.lengthSq();
+     if(d2>483)continue;
+     // Keep the group stable over a slow pan. Prefer lights that illuminate
+     // what the camera sees, except at arm's length where highlights matter.
+     const face=offset.dot(forward)/Math.sqrt(d2+.01);
+     const framing=1.+1.27*clamp(face+.15,0,1);
+     const stable=settled.includes(i)?1.21:1;
+     const near=source.power*stable*framing/(6.27+d2);
+     weights[i]=near;
+     visible.push(i);
     }
-    visible.sort((a,b)=>a.distance-b.distance);
+    visible.sort((a,b)=>weights[b]-weights[a]);
+    chosen.clear();
+    for(const i of visible){
+     const s=sources[i];
+     let close=false;
+     for(const j of chosen){
+      if(s.position.distanceToSquared(sources[j].position)<1.86){close=true;break}
+     }
+     if(!close)chosen.add(i);
+     if(chosen.size===count)break;
+    }
    }
    for(let i=0;i<lamps.length;i++){
     const lamp=lamps[i];
-    const id=visible[i]?.id??-1;
-    const o=ground.pieces[id];
-    const changed=id!==settled[i];
-    if(changed&&lamp.intensity>.24){lamp.intensity=T.MathUtils.damp(lamp.intensity,0,18,dt);continue}
-    settled[i]=id;
-    if(!o||o.dead){lamp.intensity=0;continue}
-    const {x,y,z,w,h}=o.part;
-    lamp.position.set(x,y-.33,z);
-    lamp.intensity=T.MathUtils.damp(lamp.intensity,(1.6+43*amount)*clamp(w*h*1.35,.17,1),12,dt);
+    let id=settled[i];
+    if(!chosen.has(id)){
+     if(lamp.intensity>.21&&id>=0&&!sources[id].anchor.dead){lamp.intensity=T.MathUtils.damp(lamp.intensity,0,22,dt);continue}
+     id=-1;
+     for(const next of chosen)if(!settled.includes(next)){id=next;break}
+     settled[i]=id;
+    }
+    const source=sources[id];
+    if(!source||source.anchor.dead){lamp.intensity=0;continue}
+    lamp.position.copy(source.position);
+    lamp.color.copy(source.kelvin);
+    lamp.distance=source.reach*1.391;
+    lamp.intensity=T.MathUtils.damp(lamp.intensity,(1.59+17.61*amount)*source.power,13,dt);
    }
    lens.intensity=fit?.98:0;
    lens.position.copy(cam.position);lens.position.y+=2;lens.position.x+=1.38;

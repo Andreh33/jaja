@@ -1,3 +1,6 @@
+import {tyreContact} from '../src/components/reflejo/vehicles/track'
+import {coachwork} from '../src/components/reflejo/city/panels'
+import {silhouette} from '../src/components/reflejo/vehicles/distance'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Frame,Q,p} from '../src/components/reflejo/city/kit'
@@ -103,4 +106,64 @@ test('car LOD changes only across the hysteresis band and follows a thrown part 
  assert.equal(scene.children.length,0)
  assert.equal(matReleased,false)
  mat.dispose()
+})
+
+test('wheel patches meet the pavement and disappear if their tyre is lost or lifted',()=>{
+ const scene=new Scene()
+ const registry:City={parts:[],places:[]}
+ const f=new Frame(registry)
+ f.pave(0,0,3,7,p.slate,.092)
+ showroomCar(f,'school')
+ const g=new Ground(registry.parts)
+ const wheels=g.pieces.filter(o=>o.part.shape==='tyre')
+ const contact=tyreContact(scene,g,wheels)!
+ const shadow=scene.getObjectByName('Contacto · Neumáticos')
+ assert.ok(shadow instanceof InstancedMesh)
+ const m=new Matrix4()
+ for(let i=0;i<4;i++){
+  const o=wheels[i]
+  shadow.getMatrixAt(i,m)
+  near(m.elements[12],o.part.x)
+  near(m.elements[13],.095)
+  near(m.elements[14],o.part.z)
+  near(m.elements[9],1)
+ }
+ contact.stamp(wheels[2])
+ shadow.getMatrixAt(2,m)
+ assert.ok(m.elements[13]<-400)
+ contact.stamp(wheels[2],wheels[2].matrix)
+ shadow.getMatrixAt(2,m)
+ near(m.elements[13],.095)
+ contact.stamp(wheels[2],wheels[2].matrix.clone().setPosition(-.71,1,.33))
+ shadow.getMatrixAt(2,m)
+ assert.ok(m.elements[13]<-400)
+ contact.dispose()
+ assert.equal(scene.children.length,0)
+})
+
+test('compressed body shells preserve every family and reduce vertex traffic outside the near view',()=>{
+ for(const model of models){
+  const registry:City={parts:[],places:[]}
+  showroomCar(new Frame(registry),model)
+  let nearFaces=0,farFaces=0
+  for(const p of registry.parts){
+   if(!p.shape)continue
+   const full=coachwork(p.shape)
+   if(!full)continue
+   const shape=silhouette(p,full)
+   if(shape){
+    const verts=shape.getAttribute('position')
+    assert.ok(shape.index&&shape.index.count>0)
+    assert.ok(shape.index.array.every(v=>v>=0&&v<verts.count))
+    assert.ok(verts.array.every(v=>Number.isFinite(v)&&Math.abs(v)<.501))
+    assert.ok(shape.getAttribute('normal').array.every(Number.isFinite))
+   }
+   const tris=(full.index?.count??full.getAttribute('position').count)/3
+   nearFaces+=tris
+   farFaces+=shape?.index?shape.index.count/3:tris
+   shape?.dispose()
+   full.dispose()
+  }
+  assert.ok(farFaces<nearFaces*.32,model+' '+farFaces+' / '+nearFaces)
+ }
 })

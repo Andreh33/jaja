@@ -1,3 +1,4 @@
+import { berths } from './berths';
 import { sea } from '../ground';
 import { finish, limit, random, smooth, turn, type Point } from './batch';
 import type { wash } from './wash';
@@ -34,6 +35,7 @@ function boulder(f: Frame, next: () => number, width: number, height: number, de
 export function revetment(context: Scenery, edge:ReturnType<typeof wash>) {
   const { build, edges, compact }=context;
   const { east, west, south, north, x, z, w, d }=shoreline(edges);
+  const slips=berths(edges);
   const runs: [number,number,number,number,number[]][]=[
     [x,north,Math.PI,2*w,[-65,-25,25,65]],
     [x,south,0,2*w,[0]],
@@ -55,6 +57,9 @@ export function revetment(context: Scenery, edge:ReturnType<typeof wash>) {
           const along = side<2?p[0]:p[2];
           let margin=1;
           for(const lane of lanes) margin*=smooth(3.83,6.36, Math.abs(along-lane));
+          for(const slip of slips) {
+            if (slip.yaw===angle) margin*=smooth(4.79,7.23,Math.abs(along-(side<2?slip.x:slip.z)));
+          }
           return margin;
         };
         const apron=(u:number)=>{

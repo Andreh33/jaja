@@ -1,6 +1,7 @@
+import {dust} from '../src/components/reflejo/figures/dust'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {BufferAttribute,InstancedMesh,Points,Scene,SkinnedMesh,Vector3,type MeshStandardMaterial,type BufferGeometry} from 'three'
+import {BufferAttribute,Color,DataTexture,Vector4,InstancedMesh,InstancedBufferGeometry,Mesh,ShaderMaterial,PerspectiveCamera,Scene,SkinnedMesh,Vector3,type MeshStandardMaterial,type BufferGeometry} from 'three'
 import { Ground,pieceAt,sea } from '../src/components/reflejo/ground'
 import { fracture,recipes } from '../src/components/reflejo/figures/fracture'
 import { contacts } from '../src/components/reflejo/figures/contacts'
@@ -114,9 +115,9 @@ test('opaque, glass, dust and chips recycle in place without rendering and free 
  const g=new Ground(parts),scene=new Scene(),f=shards(scene,g,()=>{})
  const stone=scene.getObjectByName('Cascotes') as Batch
  const glass=scene.getObjectByName('Vidrio cortado') as Batch
- const dust=scene.getObjectByName('Polvo mineral') as Points
+ const dust=scene.getObjectByName('Polvo mineral') as Mesh<InstancedBufferGeometry,ShaderMaterial>
  const fragments=scene.getObjectByName('Esquirlas') as InstancedMesh
- for(const m of [stone,glass]){
+ for(const m of [stone,glass,dust]){
   assert.equal(m.userData.fracture,true)
   assert.equal(m.geometry.drawRange.count,0)
  }
@@ -141,7 +142,11 @@ test('opaque, glass, dust and chips recycle in place without rendering and free 
  assert.ok(stone.visible&&glass.visible&&dust.visible&&fragments.visible)
  assert.ok(!stone.material.transparent&&glass.material.transparent)
  checkBatch(stone);checkBatch(glass)
- assert.ok(dust.geometry.drawRange.count<=164&&fragments.count<=384)
+ assert.ok(dust.geometry.instanceCount<=164&&fragments.count<=384)
+ assert.equal(dust.geometry.drawRange.count,6)
+ assert.equal(dust.receiveShadow,true)
+ assert.equal(dust.material.lights,true)
+ for(const name of ['pivot','load','grain'])assert.ok(dust.geometry.attributes[name].array.every(Number.isFinite))
  assert.ok(fragments.instanceMatrix.array.every(Number.isFinite))
  f.clear()
  assert.ok(scene.children.every(o=>!o.visible))
@@ -244,4 +249,71 @@ test('inlaid tile and inclined walkway heights agree with the live foot surface'
   const top=trace(-1,start.set(x,y+.34,0),p.set(x,y+.019,0),v.set(0,-5,0),.09,.04,.18)
   near(top,y)
  }
+})
+
+test('suspended dust sorts in view space, keeps a metric size, and culls behind the camera',()=>{
+ const scene=new Scene()
+ const camera=new PerspectiveCamera(65,1.77,.04,320)
+ const ground=new Ground([])
+ const fog=dust(scene,ground,contacts(ground))
+ const mesh=scene.getObjectByName('Polvo mineral')
+ assert.ok(mesh instanceof Mesh&&mesh.geometry instanceof InstancedBufferGeometry)
+ const g=mesh.geometry
+ const warm=new Color('#cc9966')
+ for(const z of [-3,4,-24,-8]){
+  fog.puff(new Vector3(0,0,z),.71,warm,0,.81)
+ }
+ fog.update(1/60,0,camera)
+ const position=g.getAttribute('pivot'),grain=g.getAttribute('grain')
+ assert.ok(g.instanceCount>16)
+ for(let i=0;i<g.instanceCount;i++){
+  const z=position.getZ(i)
+  assert.ok(z<0)
+  if(i)assert.ok(z>=position.getZ(i-1))
+  assert.ok(grain.getX(i)>0&&grain.getY(i)>0)
+ }
+ camera.rotation.y=Math.PI
+ fog.update(1/60,.0167,camera)
+ assert.ok(g.instanceCount>0)
+ for(let i=0;i<g.instanceCount;i++)assert.ok(position.getZ(i)>0)
+ camera.rotation.y=Math.PI/2
+ fog.update(1/60,.0334,camera)
+ assert.equal(g.instanceCount,0)
+ assert.equal(mesh.visible,false)
+ fog.dispose()
+})
+
+test('rain lowers dust concentration, water suppresses the plume and repaired joints clear it',()=>{
+ const run=(wet:number)=>{
+  const scene=new Scene(),ground=new Ground([source])
+  const field=new DataTexture(new Uint8Array([255,255,255,255]),1,1)
+  const beacon={angularField:{value:field},lampOrigin:{value:new Vector3()},lampDirection:{value:new Vector4()}}
+  const sample=dust(scene,ground,contacts(ground),{wet:{value:wet},sunset:{value:0},beacon})
+  const block=ground.set(0,true)!
+  const mesh=scene.getObjectByName('Polvo mineral')
+  assert.ok(mesh instanceof Mesh&&mesh.geometry instanceof InstancedBufferGeometry)
+  const g=mesh.geometry
+  const tone=new Color(source.color)
+  sample.puff(new Vector3(0,sea-.2,0),1,tone,0,1)
+  sample.update(.02,.02)
+  assert.equal(g.instanceCount,0)
+  sample.puff(at,.92,tone,.05,.97,block.id)
+  for(let i=0;i<24;i++)sample.update(1/60,.06+i/60)
+  const a=g.getAttribute('grain')
+  const alpha=Array.from({length:g.instanceCount},(_,i)=>a.getY(i)).reduce((sum,x)=>sum+x,0)
+  assert.ok(alpha>0)
+  ground.set(0,false)
+  for(let i=0;i<16;i++)sample.update(1/60,1+i/60)
+  assert.equal(g.instanceCount,0)
+  let released=0,shared=0
+  field.addEventListener('dispose',()=>shared++)
+  mesh.material.uniforms.flecks.value.addEventListener('dispose',()=>released++)
+  sample.dispose()
+  assert.equal(released,1)
+  assert.equal(shared,0)
+  field.dispose()
+  return alpha
+ }
+ const dry=run(0),rain=run(1)
+ assert.ok(rain<dry*.56)
 })

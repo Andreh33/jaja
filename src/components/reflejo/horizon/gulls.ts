@@ -89,7 +89,7 @@ function bird(material:T.ShaderMaterial){
   return b.mesh(material,'Gaviota patiamarilla').geometry;
 }
 
-export function gulls(root:T.Group, sunlight:Palette, context:Scenery, vessel:T.Object3D) {
+export function gulls(root:T.Group, sunlight:Palette, context:Scenery, vessel:T.Object3D,shipVelocity:T.Vector3) {
   const {east,south,x,w}=shoreline(context.edges);
   const total=context.compact?8:13;
   const seed=random(6731);
@@ -133,7 +133,9 @@ export function gulls(root:T.Group, sunlight:Palette, context:Scenery, vessel:T.
     const dx=Math.cos(theta)*a+Math.sin(theta*2.7)*1.57, dz=Math.sin(theta)*b;
     const swell=Math.sin(theta*1.53)*1.54+Math.cos(theta*.66)*1.13;
     const height=path.elevation+swell+.57*wind*Math.sin(theta*2.9);
-    out.set(x0+dx,sea+.357+height*(1.-plunge),z0+dz);
+    const clearance=path.follow?.0:(1.-smooth(7.5,12.,Math.hypot(
+      x0+dx-vessel.position.x,z0+dz-vessel.position.z)));
+    out.set(x0+dx,sea+.421+height*(1.-plunge)+clearance*7.7,z0+dz);
     return age;
   }
   const pos=new T.Vector3(), ahead=new T.Vector3(), behind=new T.Vector3();
@@ -148,10 +150,14 @@ export function gulls(root:T.Group, sunlight:Palette, context:Scenery, vessel:T.
         point(ahead,i,time+.083,wind);
         point(behind,i,time-.083,wind);
         velocity.subVectors(ahead,behind);
+        if(info.follow)velocity.addScaledVector(shipVelocity,.166);
         const speed=Math.hypot(velocity.x,velocity.z);
         const bearing=-Math.atan2(velocity.z,velocity.x);
         const tilt=Math.atan2(velocity.y,speed);
-        const turn=.167+.29*(1.-smooth(.58,1.39,speed));
+        const ax=(ahead.x+behind.x-2.*pos.x)/(.083*.083);
+        const az=(ahead.z+behind.z-2.*pos.z)/(.083*.083);
+        const centripetal=(az*velocity.x-ax*velocity.z)/Math.max(.179,speed);
+        const turn=Math.atan(centripetal*.094);
         const diving=info.dive?1.-smooth(.13,2.4,Math.abs(age+1.)):0;
         const climbing=info.dive?smooth(.09,.48,age)*(1.-smooth(2.,3.8,age)):0;
         const glide=smooth(.3,.78,Math.sin(.77*time+info.angle))*(1.-diving);
@@ -159,7 +165,7 @@ export function gulls(root:T.Group, sunlight:Palette, context:Scenery, vessel:T.
         const phase=time*(13.9+info.rate)+info.angle;
         const bank=turn*(1.-.84*diving)+.081*Math.sin(i+time*.72);
         temp.position.copy(pos);
-        temp.rotation.set(-bank,bearing,tilt);
+        temp.rotation.set(bank,bearing,tilt);
         temp.scale.setScalar(info.size);
         temp.updateMatrix();
         group.setMatrixAt(i,temp.matrix);

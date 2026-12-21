@@ -5,6 +5,7 @@ export type Pigment = number | T.Color;
 export const finish = {
   plaster: 0, tile: 1, masonry: 2, cement: 3, trees: 4, hill: 5, metal: 6, canvas: 7,
   shade: 8, glass: 9, room: 10, bulb: 11, buoy: 12, storage: 13, basalt: 14, louvers: 15, duck: 16, timber: 17,
+  oak: 18, enamel: 19, pilot: 20, pennant: 21,
 } as const;
 export type Finish = typeof finish[keyof typeof finish];
 const white = new T.Color();
@@ -86,7 +87,7 @@ export class Batch {
     this.vertex(c, n, color, type, 1);
     this.vertex(d, n, color, type, 1);
     const window = (type === finish.glass || type === finish.room) && Math.abs(n.y) < .14;
-    if (window || type===finish.duck || type===finish.timber || type===finish.louvers) {
+    if (window || type===finish.duck || type===finish.timber || type===finish.louvers || type===finish.pilot) {
       // UVs are needed only on window, shutter and awning sections.
       while (this.panes.length < i * 2) this.panes.push(0,0);
       this.panes.push(0,0,255,0,255,255,0,255);

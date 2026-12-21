@@ -70,9 +70,9 @@ export function foldingArms(f:Frame,w:number,d:number,cloth:Paint,steel:Paint=an
   const cap=f.trimOn(tube);
   cap.pole(0,.003,.138,.191,w+.113,p.nickel,{rz:Q});
   cap.box(0,.036,.089,w-.087,.229,.234,steel,{map:'esmalte'});
-  const roof=f.box(0,.041-fall*.5,d*.5+.121,w-.302,.034,length,cloth,{rx:pitch});
+  const roof=f.box(0,.041-fall*.5,d*.5+.121,w-.302,.034,length,cloth,{rx:pitch,canvas:'sheet'});
   const clothEdge=f.trimOn(roof);
-  for(let i=-1;i<=1;i++)clothEdge.box(i*w*.246,.048-fall*.5,d*.5+.121,.011,.044,length,p.linen,{rx:pitch});
+  for(let i=-1;i<=1;i++)clothEdge.box(i*w*.246,.048-fall*.5,d*.5+.121,.011,.044,length,p.linen,{rx:pitch,canvas:'sheet'});
   f.box(0,-fall-.033,d+.119,w+.036,.146,.179,steel,{rx:pitch,map:'esmalte'});
   for(const s of sides){
     const edge=(w/2-.133)*s;

@@ -1,9 +1,10 @@
+import { downpipe, rainHopper, workshopStone } from './repair';
 import { villaModel, floorPlan } from './maquette';
 import { exhibit } from './letterpress';
 import { Frame, Q, p, sides, trim } from './kit';
 import { arc, cornice, ironSconce, pilaster, plinth, railing, stroke } from './masonry';
 
-function workshopBay(f:Frame,glazed:boolean){
+function workshopBay(f:Frame,glazed:boolean,index:number,side:number){
   const plinth=f.box(0,1.235,0,3.519,2.47,.66,p.brick);
   const a=f.trimOn(plinth);
   a.box(0,.35,-.056,3.519,.677,.866,p.curb);
@@ -25,6 +26,7 @@ function workshopBay(f:Frame,glazed:boolean){
     for(let i=0;i<4;i++)m.box(0,4.437,.647,.036,1.189,.068,p.ironBlue,{rz:Q*i*.5});
   }
   const pier=f.box(-1.754,3.453,.047,.294,6.902,.886,p.brickDark);
+  workshopStone(f,plinth,pier,index,side);
   const c=f.trimOn(pier);
   c.box(-1.754,.532,.07,.456,1.064,.987,p.curb);
   c.box(-1.754,1.058,.067,.527,.124,1.034,p.dust);
@@ -45,6 +47,10 @@ export function portico(f:Frame) {
   dressing.box(0,6.271,.086,23.89,.11,.286,p.cornice);
   cornice(dressing.at(0,6.785,.073),23.934,.48);
   for(const s of sides){
+    if(s===1){
+      rainHopper(f.at(11.643,6.998,-7.172,1).at(0,0,.777),14.248);
+      for(const z of [-2.633,-11.754])downpipe(f.at(12.125,0,z,1),6.793,1);
+    }
     const support=rear.at(2.278*s,0,.157);
     const pil=support.box(0,2.28,0,.634,4.571,.757,p.brickDark);
     const c=support.trimOn(pil);
@@ -53,7 +59,7 @@ export function portico(f:Frame) {
     ironSconce(support.at(0,2.419,.631));
     for(let i=0;i<4;i++){
       const side=f.at(s*11.643,0,-1.87-3.52*i,s);
-      workshopBay(side,i===1||i===2);
+      workshopBay(side,i===1||i===2,i,s);
       const bay=rear.at(s*(3.25+2.42*i),0,-.331);
       const wall=bay.box(0,2.247,0,2.419,4.49,i===1?.176:.576,i===1?p.glass:p.brick);
       const surround=bay.trimOn(wall);

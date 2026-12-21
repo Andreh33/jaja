@@ -8,7 +8,7 @@ import { bench, lamp, orangeTree, umbrella } from './streets';
 export function studio(city:Frame){
   const f=city.at(0,0,-3);
   f.business('estudio','Plaza','A la izquierda del taller hay una escalera a la torre del reloj.','f5-arquitectos',0,12);
-  city.city.places.push({id:'maqueta',name:'La maqueta',zone:'Plaza',x:0,z:9,yaw:-.78,hint:'La pasarela cabe en esta mesa.'});
+  city.city.places.push({id:'maqueta',name:'La maqueta',zone:'Plaza',x:4,z:6.42,yaw:0,hint:'Levanta la pasarela desde la mesa y observa qué ha cambiado en la ciudad.'});
   f.pave(0,-7.2,23.4,14.4,p.paving,.084).map='plaza';
   station(f);
   post(f.at(-3.583,0,1.224),'f5-arquitectos','F5 ARQUITECTOS',1.939,.781,p.iron,true);

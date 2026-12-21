@@ -288,6 +288,13 @@ function dial(w:Kiln,hand:Bone,s:number,p:Outfit,kind:Kind){
   w.sheet(rotor,i>0?dialPaint:rim,i>0?energy:metal,from,to,blade(.0199,0))
   w.sheet(rotor,i>0?dialPaint:rim,i>0?energy:metal,to,from,blade(.0199,0))
  }
+ // Mark the north end with a luminous N in the plane of the dial.
+ // The hub rotates separately from the time train and the case.
+ w.puck(rotor,crease,rubber,[.01614,0,.01187],[.00245,.0004,.00238],forward,10,.467)
+ const north=w.bone(rotor,'Norte',.01614,0,.01244)
+ const n=(x:number,y:number):Point=>[x*.00111,y*.00119,0]
+ for(const i of sides)w.bar(north,ivory,lamp,n(i,-1),n(i,1),.000247,.000161,true)
+ w.bar(north,ivory,lamp,n(-1,1),n(1,-1),.000247,.000161,true)
  // Latech Reflejo horizon: a half-sun rising over three engraved waves.
  disk(.0127,.009,crease,rubber,.00177,31)
  const needle=(joint:Bone,l:number,wid:number,h:number,tone:string,coat:number)=>{
@@ -306,7 +313,7 @@ function dial(w:Kiln,hand:Bone,s:number,p:Outfit,kind:Kind){
  }
  for(let i=0;i<3;i++)w.bar(crest,ivory,lamp,[-.0075+i*.001,-.0012-i*.0021,.0113],[.0075-i*.001,-.0012-i*.0021,.0113],.00053)
 
- return {dial:base,rotor,crest,hours,minutes,seconds}
+ return {dial:base,rotor,north,crest,hours,minutes,seconds}
 }
 
 export function glove(w:Kiln,paint:string,s:number,kind:Kind){

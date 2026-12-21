@@ -1,3 +1,4 @@
+import {wheel} from './forged'
 import {compactBody} from './compact'
 import {Frame,Q,p,sides,type Paint} from '../city/kit'
 import type {Part} from '../city/types'
@@ -9,33 +10,6 @@ const agora='autoescuela-agora',autos='autos-rs-montijo'
 const pearl:Paint=['steel','#f1f3f5'], black:Paint=['steel','#13161a'],blue:Paint=['steel','#013882']
 const glint:Paint=['steel','#ffffff']
 
-function wheel(f:Frame,r:number,d:number,side:number,suv:boolean){
- const group='rim-'+f.city.parts.length
- f.pole(0,0,0,r*2,d,['rubber','#191a1c'],{rz:Q,shape:'tyre',group})
- const rim=f.pole(0,0,0,r*1.41,d*.951,p.nickel,{rz:Q,shape:'alloy',group})
- const face=f.trimOn(rim).at(side*d*.443,0,0,side)
- face.pole(0,0,-d*.581,1.984*r,.044,['rubber','#0e1013'],{rx:Q})
- face.pole(0,0,-.013,1.18*r,.018,black,{rx:Q})
- face.pole(0,0,-.004,.991*r,.009,['steel','#434751'],{rx:Q})
- face.box(-.407*r,0,0,.094,.154,.038,suv?p.red:p.zinc,{shape:'mould'})
- for(let i=0;i<5;i++){
-  const a=i*Q*.8
-  const fork=suv?.233:.178
-  for(const s of sides){
-   const b=a+s*fork
-   face.box(.418*r*Math.sin(b),.418*r*Math.cos(b),.011,.036,r*.461,.032,p.nickel,{rz:-a-s*fork*1.7})
-   face.box(.426*r*Math.sin(b),.426*r*Math.cos(b),.029,.011,r*.409,.006,suv?p.ironBlue:p.steel,{rz:-a-s*fork*1.71})
-  }
-  face.box(.242*r*Math.sin(a),.242*r*Math.cos(a),.011,.05,r*.206,.026,p.lead,{rz:-a})
- }
- face.pole(0,0,.025,.146,.032,p.lead,{rx:Q})
- face.pole(0,0,.047,.081,.017,p.nickel,{rx:Q})
- face.pole(0,0,.057,.063,.009,suv?blue:black,{rx:Q})
- for(let i=0;i<5;i++){
-  const a=Q*.8*i
-  face.pole(.057*Math.sin(a),.057*Math.cos(a),.042,.016,.009,black,{rx:Q})
- }
-}
 
 function interior(f:Frame,suv:boolean){
  const upholstery:Paint=['cloth',suv?'#302e31':'#2e3135']
@@ -184,7 +158,7 @@ function assemble(f:Frame,model:Vehicle){
   plate(f.at(0,y*h,(s===1?(suv?2.488:2.494):-2.481)*d,s>0?0:2),hood,learner)
   const r=(suv?.394:.385)*h
   for(const end of sides){
-   wheel(f.at(s*(suv?.861:.874)*w,r,(suv?1.451:1.493)*d*end),r,(suv?.264:.248)*w,s,suv)
+   wheel(f.at(s*(suv?.861:.874)*w,r,(suv?1.451:1.493)*d*end),r,(suv?.264:.248)*w,s,model)
   }
   if(learner){
    f.at(s*.991*w,.756*h,0,s).box(0,0,0,1.34,.311,.002,pearl,

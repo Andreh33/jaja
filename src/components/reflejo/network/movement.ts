@@ -74,6 +74,8 @@ type Track = {
   cursor?: number;
   sampled: number;
   correction?: { x: number; y: number; z: number };
+  aim?: { yaw: number; pitch: number };
+  presented?: number;
   pending: number;
   until: number;
   pulse: number;
@@ -106,8 +108,8 @@ function position(track: Track, target: number): Pose {
     return lerp(previous.pose, next.pose, (target - previous.at) / (next.at - previous.at));
   }
   if (!track.stamped) return last.pose;
-  // Bridge a short packet gap at the sender's speed. Never continue a jump through
-  // its landing, extrapolate a head turn or keep running indefinitely after a drop.
+  // Bridge a short packet gap at the sender's speed. Never continue a jump
+  // through its landing or keep running indefinitely after a drop.
   const a = last.pose;
   const extra = target - last.at;
   const limit = local ? 75 : 215;
@@ -133,8 +135,31 @@ function position(track: Track, target: number): Pose {
     const prediction = y + vy * seconds - gravity * seconds ** 2 / 2;
     y = Math.max(floor !== undefined ? Math.min(floor, y) : y - .25, prediction);
   }
+  // A turn arrives through the same HTTP trace as a step. Holding the last
+  // heading during a packet gap would compress a quarter-second turn into
+  // one rendered frame. Predict only a short arc, with a shorter range on
+  // pitch, and abandon a flick immediately after a direction change.
+  const old = i > 0 ? frames[i - 1] : undefined;
+  const predict = (axis: 'yaw' | 'pitch', max: number, cap: number) => {
+    const turn = wrap(a[axis] - b[axis]);
+    const prior = old ? wrap(b[axis] - old.pose[axis]) : 0;
+    if (turn * prior < -.0001) return 0;
+    // Longer prediction requires a stable angular velocity. A flick only
+    // receives a short bridge, even when a whole packet went missing.
+    const velocity = clamp(turn / span, -max, max);
+    const previous = old ? prior / (frames[i].at - old.at) : 0;
+    const steady = Math.abs(velocity - previous) < .00029 + .14 * Math.abs(velocity);
+    const horizon = local ? 66 : steady ? 213 : 83;
+    const braking = local ? 42 : steady ? 94 : 56;
+    const slow = clamp((extra - horizon) / braking, 0, 1);
+    const travel = Math.min(extra, horizon) + braking * slow * (1 - .5 * slow);
+    const predict = travel * Math.min(1, (limit + 1050 - extra) / 850);
+    return clamp(predict * velocity, -cap, cap);
+  };
   return {
     ...a,
+    yaw: a.yaw + predict('yaw', .00675, 1.03),
+    pitch: clamp(a.pitch + predict('pitch', .0036, .32), -1.22, 1.19),
     x: clamp(a.x + dx * f, -HORIZONTAL_LIMIT, HORIZONTAL_LIMIT),
     z: clamp(a.z + dz * f, -HORIZONTAL_LIMIT, HORIZONTAL_LIMIT),
     y: clamp(y, -VERTICAL_LIMIT, VERTICAL_LIMIT),
@@ -160,6 +185,23 @@ function render(track: Track, now: number): Pose {
     if (c.x * c.x + c.y * c.y + c.z * c.z < .000001) track.correction = undefined;
     else pose = { ...pose, x: pose.x + c.x, y: pose.y + c.y, z: pose.z + c.z };
   }
+  let yaw = pose.yaw, pitch = pose.pitch;
+  if (track.aim) {
+    const correction = track.aim;
+    const span = Math.max(Math.abs(correction.yaw), Math.abs(correction.pitch) * 1.39);
+    const k = Math.max(1 - .0069 * dt / Math.max(.001, span),
+      Math.exp(-dt / (track.local ? 38 : 62)));
+    correction.yaw *= k;
+    correction.pitch *= k;
+    yaw += correction.yaw;
+    pitch = clamp(pitch + correction.pitch, -1.22, 1.19);
+    if (Math.abs(correction.yaw) + Math.abs(correction.pitch) < .0005) track.aim = undefined;
+  }
+  // The wire stays canonical. The render-facing angle is continuous even
+  // where +π and −π describe adjacent views of the same direction.
+  if (track.presented !== undefined) yaw = track.presented + wrap(yaw - track.presented);
+  track.presented = yaw;
+  if (yaw !== pose.yaw || pitch !== pose.pitch) pose = { ...pose, yaw, pitch };
   // At low frame rates an entire pulse can pass between frames. Consume each
   // rising edge once, including pulses recovered from a delayed HTTP trace.
   let edge = track.pending;
@@ -188,6 +230,8 @@ function append(track: Track, at: number, pose: Pose) {
       track.frames.length = 0;
       track.pending = track.until = 0;
       track.cursor = undefined;
+      track.aim = undefined;
+      track.presented = undefined;
       track.correction = undefined;
     } else if (track.cursor !== undefined && at <= track.cursor && at > track.cursor - 450) {
       track.pending |= pose.action & ~prior.pose.action & 14;
@@ -214,6 +258,8 @@ function receive(track: Track, pose: Pose, now: number, local: boolean, trace?: 
     track.frames.length = 0;
     track.pending = track.until = 0;
     track.cursor = undefined;
+    track.aim = undefined;
+    track.presented = undefined;
     track.correction = undefined;
     track.delay = local ? 54 : 195;
   } else {
@@ -238,6 +284,9 @@ function receive(track: Track, pose: Pose, now: number, local: boolean, trace?: 
     const y = prior.y - corrected.y + (track.correction?.y ?? 0);
     const z = prior.z - corrected.z + (track.correction?.z ?? 0);
     if (Math.hypot(x, y, z) <= 2.5) track.correction = { x, y, z };
+    const yaw = wrap(prior.yaw - corrected.yaw + (track.aim?.yaw ?? 0));
+    const pitch = wrap(prior.pitch - corrected.pitch + (track.aim?.pitch ?? 0));
+    track.aim = Math.abs(yaw) + Math.abs(pitch) >= .0005 ? { yaw, pitch } : undefined;
   }
   if (stationary && switched) track.cursor = undefined;
   return !stationary;

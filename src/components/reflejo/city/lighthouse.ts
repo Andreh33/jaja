@@ -159,8 +159,8 @@ function lantern(top:Frame){
   for(const i of sides){
     const lens=top.box(0,2.81,1.56*i,1.183,2.364,.16,p.light);
     const frame=top.box(0,2.81,1.43*i,1.478,2.667,.2,p.brass);
-    top.animate(lens,0,2.81,0,'y',.72,1.07);
-    top.animate(frame,0,2.81,0,'y',.72,1.07);
+    top.animate(lens,0,2.81,0,'y',.394);
+    top.animate(frame,0,2.81,0,'y',.394);
   }
   const cap=top.pole(0,4.636,0,7.253,.348,p.ironBlue,{shape:'disc'});
   const edge=top.trimOn(cap);

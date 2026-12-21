@@ -1,3 +1,4 @@
+import { dressing, downpipe, rainHopper, revealGuard, stonePier } from './repair';
 import { Frame, Q, p, sides, type Paint } from './kit';
 import { arc, cornice, escutcheon, ironSconce, pilaster, plinth, railing, stroke } from './masonry';
 
@@ -95,9 +96,10 @@ function archivolt(f:Frame){
   }
 }
 
-function pier(f:Frame,inner:boolean){
+function pier(f:Frame,inner:boolean,side:number){
   const base=f.box(0,3.54,.02,.912,7.08,1.21,p.brick);
   const t=f.trimOn(base);
+  stonePier(f,base,side,inner);
   plinth(t.at(0,0,.602),1.041,1.12,p.curb);
   pilaster(t.at(0,1.085,.637),.797,5.651,p.dressed,true);
   t.box(0,4.35,.729,.473,3.974,.051,p.brick);
@@ -125,6 +127,7 @@ function pier(f:Frame,inner:boolean){
 function atelierBay(f:Frame,index:number){
   const base=f.box(0,.517,0,2.56,1.034,.694,p.brick);
   const masonry=f.trimOn(base);
+  dressing(f,base,index);
   masonry.box(0,.249,.016,2.56,.441,.87,p.stone);
   masonry.box(0,.507,.035,2.555,.074,.812,p.dressed);
   masonry.box(0,.931,.067,2.56,.065,.768,p.dust);
@@ -247,10 +250,13 @@ export function station(f:Frame){
     const wing=f.at(s*7.451,0,0);
     for(let i=-1;i<=1;i++)atelierBay(wing.at(i*2.56,0,0),i+1);
     tympanum(wing,s<0);
-    pier(f.at(s*11.721,0,0),false);
-    pier(f.at(s*3.206,0,0),true);
+    rainHopper(wing.at(0,7.131,.792),7.642);
+    downpipe(f.at(s*11.097,0,.556),6.944,s);
+    pier(f.at(s*11.721,0,0),false,s);
+    pier(f.at(s*3.206,0,0),true,s);
     const jamb=f.at(s*2.704,0,.161);
     const reveal=jamb.box(0,1.603,0,.366,3.206,1.091,p.limestone);
+    revealGuard(jamb,reveal,s);
     const moulding=jamb.trimOn(reveal);
     for(const y of [.137,1.087,3.042,3.17])moulding.box(0,y,.032,.448,.11,1.217,p.cornice);
     moulding.box(-s*.089,2.08,.56,.14,1.937,.137,p.cornice);

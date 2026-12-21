@@ -14,6 +14,7 @@ import { beacon } from '../src/components/reflejo/city/lighthouse';
 import { mechanisms } from '../src/components/reflejo/city/motion';
 import {
   bodyAt,
+  motionBounds,
   bounds,
   canal,
   Ground,
@@ -253,7 +254,7 @@ test('empty commercial plots remain disjoint, on land and separately addressable
 test('moving details use the same live hit boxes as the renderer and stay detached when broken', () => {
   const local = new Ground(buildCity().parts);
   const links = local.pieces.filter((piece) => piece.part.motion);
-  const authored = links.map((piece) => piece.box.clone().expandByScalar(2));
+  const authored = links.map(motionBounds);
   assert.ok(links.length);
   let updates = 0;
   const moving = mechanisms(local, {

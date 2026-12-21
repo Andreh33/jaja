@@ -8,30 +8,56 @@ const fallVertex=`
  uniform float amount;
  uniform sampler2D rooftops;
  varying float shade;
+ varying float oblique;
+ varying float rim;
  void main(){
   vec3 p=position;
-  p.y=mod(p.y-stamp*(11.+delay*6.),23.);
-  p.xz+=center.xz;
-  p.x+=p.y*.14;
-  p.y+=center.y-4.;
+  float speed=7.1+delay*3.55;
+  float height=p.y-stamp*speed;
+  // Wrap only outside the visible volume. Nothing in front of the player
+  // moves with the camera, including droplets seen from stairs or a car.
+  p.y=mod(height-center.y+6.,23.)-6.+center.y;
+  vec2 wind=vec2(1.09+.37*sin(stamp*1.387),.316+.282*cos(stamp*.847));
+  // Analytic integral of the wind. Retain the same trajectory and
+  // acceleration on both sides of the wrap, also when the camera flies.
+  vec2 drift=vec2(1.09*stamp-.267*cos(stamp*1.387),.316*stamp+.333*sin(stamp*.847));
+  p.xz=mod(position.xz+drift+19.-center.xz,38.)-19.+center.xz;
   vec2 map=(p.xz+vec2(118.,70.8))/vec2(236.,188.8);
   float support=texture2D(rooftops,map).r*42.;
   shade=step(support,p.y)*amount;
   vec4 mv=viewMatrix*vec4(p,1.);
-  shade*=smoothstep(.6,2.,-mv.z)*(1.-smoothstep(13.,29.,-mv.z));
+  vec3 local=mat3(viewMatrix)*vec3(wind.x,-speed,wind.y);
+  vec2 projected=local.xy+local.z*mv.xy/max(.01,-mv.z);
+  oblique=atan(projected.x,-projected.y);
+  rim=delay;
+  float distanceToEye=length(mv.xyz);
+  shade*=smoothstep(.26,1.43,distanceToEye)*(1.-smoothstep(12.,18.64,distanceToEye));
+  shade*=.47+.53*delay;
   gl_Position=projectionMatrix*mv;
-  gl_PointSize=clamp(23./max(.1,-mv.z),1.,4.);
+  gl_PointSize=clamp((11.6+delay*8.)/max(.1,-mv.z),1.6,6.3);
  }`;
 const fallFragment=`
+ uniform float dusk;
  varying float shade;
+ varying float oblique;
+ varying float rim;
  void main(){
-  vec2 d=(gl_PointCoord-.5)*vec2(2.35,.8);
-  if(dot(d,d)>.25||shade<.002)discard;
-  gl_FragColor=vec4(.76,.876,.97,shade*.6);
+  vec2 q=gl_PointCoord-.5;
+  float s=sin(oblique),c=cos(oblique);
+  vec2 p=vec2(c*q.x-s*q.y,s*q.x+c*q.y);
+  p.x*=2.02+.47*p.y;
+  float d=dot(p,p);
+  if(d>.245||shade<.002)discard;
+  float light=1.-smoothstep(.051,.213,d);
+  float glint=smoothstep(.04,.44,p.y);
+  vec3 hue=mix(vec3(.735,.847,.947),vec3(.205,.337,.457),dusk);
+  gl_FragColor=vec4(hue*(.83+glint*rim),shade*light*.57);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
  }`;
 export function shower(scene:T.Scene,ground:Ground,mobile:boolean){
  let amount=0;
- const count=mobile?1250:2530;
+ const count=mobile?3650:7940;
  const geometry=new T.BufferGeometry();
  const coordinates=new Float32Array(count*3),delay=new Float32Array(count);
  let seed=94;
@@ -48,7 +74,7 @@ export function shower(scene:T.Scene,ground:Ground,mobile:boolean){
  const heights=new Uint8Array(w*h);
  const rooftops=new T.DataTexture(heights,w,h,T.RedFormat);
  const material=new T.ShaderMaterial({
-  uniforms:{stamp:{value:0},center:{value:new T.Vector3()},amount:{value:0},rooftops:{value:rooftops}},
+  uniforms:{dusk:{value:0},stamp:{value:0},center:{value:new T.Vector3()},amount:{value:0},rooftops:{value:rooftops}},
   vertexShader:fallVertex,fragmentShader:fallFragment,transparent:true,depthWrite:false,
  });
  const drops=new T.Points(geometry,material);
@@ -75,15 +101,22 @@ export function shower(scene:T.Scene,ground:Ground,mobile:boolean){
   rooftops.needsUpdate=true;
  }
  return {
-  update(dt:number,time:number,cam:T.Camera,rain:boolean){
+  exposure(x:number,y:number,z:number){
+   if(amount<=0)return 0;
+   const i=Math.floor((x-bounds.west)*2.5),j=Math.floor((z-bounds.north)*2.5);
+   if(i<0||j<0||i>=w||j>=h)return amount;
+   return y+1.79<heights[j*w+i]*(42/255)?0:amount;
+  },
+  update(dt:number,time:number,cam:T.Camera,rain:boolean,dusk=0){
    amount=clamp(amount+(rain?dt:-dt)*1.6,0,1);
    drops.visible=amount>0;
    if(drops.visible){
     if(ground.revision!==dirty&&time-last>.15){bake();dirty=ground.revision;last=time}
+    material.uniforms.dusk.value=dusk;
     material.uniforms.stamp.value=time;
     material.uniforms.amount.value=amount;
     const pos=cam.position;
-    material.uniforms.center.value.set(Math.floor(pos.x/6)*6,Math.max(1,pos.y),Math.floor(pos.z/6)*6);
+    material.uniforms.center.value.copy(pos);
    }
    return amount;
   },

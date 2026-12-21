@@ -28,14 +28,51 @@ float weave(vec2 p){
 }
 `;
 const visibility=decode+`
+uniform highp sampler2DShadow directSun;
+uniform mat4 eyeToSun;
+uniform vec3 sunVector;
+uniform float aerial;
+// March along the actual sightline. Each sample is compared against the
+// current sun depth buffer so doors, moving leaves and breaches occlude light.
+// Interleaving is spatial only. No temporal history is used in this pass.
+float atmosphere(vec3 eyePoint){
+ if(aerial<=.001)return 0.;
+ float distanceToEye=length(eyePoint);
+ if(distanceToEye<.75)return 0.;
+ vec3 ray=eyePoint/distanceToEye;
+ float span=min(32.7,distanceToEye-.157);
+ vec3 start=eyeToSun[3].xyz;
+ vec3 stepRay=mat3(eyeToSun)*ray;
+ float sunward=clamp(dot(ray,sunVector),.0,1.);
+ float phase=.081+.546*pow(sunward,3.)+.821*pow(sunward,29.);
+ float strata=weave(gl_FragCoord.xy+vec2(4.,1.));
+ float density=0.;
+ float obstruction=0.;
+ for(int i=0;i<STEPS;i++){
+  float t=(float(i)+strata)/float(STEPS);
+  float dist=span*t;
+  vec3 q=start+stepRay*dist;
+  float border=max(abs(q.x-.5),abs(q.y-.5));
+  float lit=texture(directSun,q-vec3(0.,0.,.000183));
+  float visible=mix(lit,.54,smoothstep(.429,.496,border));
+  float haze=(1.-dist*.0188)*smoothstep(.15,1.67,dist);
+  density+=visible*haze;
+  obstruction+=(1.-visible)*haze;
+ }
+ float contrast=smoothstep(.04,.44,obstruction/float(STEPS));
+ float veil=(1.-.84*smoothstep(29.,103.,distanceToEye))*(1.-.4*smoothstep(25.,57.,distanceToEye));
+ float crossLight=contrast*(.36+.84*sunward);
+ return min(density*(1./float(STEPS))*min(span,25.)*.0241*(phase+crossLight)*aerial*veil,.77);
+}
 void main(){
  vec3 p=pointAt(uv0);
  float range=-p.z;
+ float scattering=atmosphere(p);
  // A logarithmic guide keeps the bilateral comparison accurate even on
  // devices with 8-bit colour attachments.
  float guide=clamp(.5+.124*log2(range*.15),0.,1.);
  if(range>=74.||range<.119){
-   gl_FragColor=vec4(1.,guide,0.,1.);
+   gl_FragColor=vec4(1.,guide,scattering,1.);
    return;
  }
  vec3 l=p-pointAt(uv0-vec2(pixel.x,0.));
@@ -65,7 +102,7 @@ void main(){
  }
  float occ=sum*(3.28/float(TAPS));
  occ*=1.-smoothstep(27.,74.,range);
- gl_FragColor=vec4(exp(-occ),guide,0.,1.);
+ gl_FragColor=vec4(exp(-occ),guide,scattering,1.);
 }`;
 const develop=decode+`
 uniform sampler2D hdr;
@@ -75,26 +112,27 @@ uniform float strength;
 uniform float gain;
 uniform float night;
 uniform float printLight;
-float transmission(float guide){
+vec2 transmission(float guide){
  vec2 texel=1./size;
  vec2 base=floor(uv0*size-.5);
  vec2 delta=uv0*size-.5-base;
- float w=.0003,a=w;
+ float w=.0003,a=w,shaft=0.;
  for(int i=0;i<4;i++){
    vec2 shift=vec2(float(i%2),float(i/2));
-   vec2 c=textureLod(contacts,(base+shift+.5)*texel,0.).rg;
+   vec3 c=textureLod(contacts,(base+shift+.5)*texel,0.).rgb;
    vec2 dist=abs(shift-delta);
    float weight=(1.15-dist.x)*(1.15-dist.y);
    weight/=1.+pow(84.*abs(c.g-guide),2.);
-   w+=weight;a+=weight*c.r;
+   w+=weight;a+=weight*c.r;shaft+=weight*c.b;
  }
- return a/w;
+ return vec2(a,shaft)/w;
 }
 void main(){
  vec3 colour=texture2D(hdr,uv0).rgb;
  float z=zAt(uv0);
  float guide=clamp(.5+.124*log2(z*.15),0.,1.);
- float ambient=z<74.?transmission(guide):1.;
+ vec2 fields=transmission(guide);
+ float ambient=z<74.?fields.r:1.;
  float luminance=dot(colour,vec3(.2126,.7152,.0722));
  float contact=clamp((1.-ambient)*strength,0.,.77);
  colour*=1.-contact*mix(vec3(.984,.938,.839),vec3(.842),smoothstep(.19,1.27,luminance));
@@ -104,6 +142,9 @@ void main(){
  vec3 balance=mix(vec3(.984,1.016,1.039),vec3(1.,.992,.98),smoothstep(.045,.76,luminance));
  colour*=balance*gain*(1.+shadow*mix(.221,.082,night)*shoulder);
  colour=mix(vec3(dot(colour,vec3(.2126,.7152,.0722))),colour,.976+printLight*.024);
+ float fog=fields.g;
+ vec3 dust=mix(vec3(1.,.641,.362),vec3(.118,.179,.31),night);
+ colour=colour*(1.-fog*.148)+dust*fog*(.439-.124*night);
  gl_FragColor=vec4(colour,1.);
  #include <tonemapping_fragment>
  vec2 radial=uv0-.5;
@@ -129,7 +170,7 @@ export function photometry(renderer:T.WebGLRenderer,mobile:boolean){
  const samples=counts.filter(x=>x<=4&&x>0).sort((a,b)=>a-b)[0]??0;
  const source=new T.WebGLRenderTarget(2,2,{type:T.HalfFloatType,samples,depthTexture:depth,magFilter:T.LinearFilter,minFilter:T.LinearFilter});
  source.texture.name='Radiancia';
- const occlusion=new T.WebGLRenderTarget(2,2,{depthBuffer:false,format:T.RGFormat,type:T.UnsignedByteType,magFilter:T.NearestFilter,minFilter:T.NearestFilter});
+ const occlusion=new T.WebGLRenderTarget(2,2,{depthBuffer:false,format:T.RGBAFormat,type:T.UnsignedByteType,magFilter:T.NearestFilter,minFilter:T.NearestFilter});
  occlusion.texture.name='Oclusión por distancia';
  const size=new T.Vector2();
  const quad=new T.BufferGeometry();
@@ -138,10 +179,12 @@ export function photometry(renderer:T.WebGLRenderer,mobile:boolean){
   hdr:{value:source.texture},contacts:{value:occlusion.texture},depthImage:{value:depth},
   lens:{value:new T.Vector4()},clipping:{value:new T.Vector2()},
   pixel:{value:new T.Vector2()},size:{value:new T.Vector2()},
+  directSun:{value:null as T.DepthTexture|null},eyeToSun:{value:new T.Matrix4()},sunVector:{value:new T.Vector3()},
+  aerial:{value:0},
   strength:{value:1.28},gain:{value:1},night:{value:0},printLight:{value:0}
  };
  const props={uniforms,vertexShader,depthTest:false,depthWrite:false,blending:T.NoBlending};
- const evaluate=new T.ShaderMaterial({...props,defines:{TAPS:compact?10:17},fragmentShader:visibility,toneMapped:false});
+ const evaluate=new T.ShaderMaterial({...props,defines:{TAPS:compact?10:17,STEPS:compact?11:23},fragmentShader:visibility,toneMapped:false});
  const finish=new T.ShaderMaterial({...props,fragmentShader:develop});
  const panel=new T.Mesh(quad,evaluate);
  panel.frustumCulled=false;
@@ -155,8 +198,15 @@ export function photometry(renderer:T.WebGLRenderer,mobile:boolean){
   renderer.getDrawingBufferSize(size);
   const x=Math.max(2,size.x),y=Math.max(2,size.y);
   if(x!==source.width||y!==source.height)verify=true;
+  // At high density several physical pixels already cover a pixel in the
+  // interface. Reserve MSAA storage for lower densities only. The colour,
+  // geometry, glass, lettering and depth passes all remain full size.
+  const budget=compact?1860000:3780000;
+  const aa=x*y>budget?0:samples;
+  if(source.samples!==aa){source.dispose();source.samples=aa;verify=true}
   const scale=compact?(full?.603:.475):full?.822:.536;
-  const w=Math.round(x*scale),h=Math.round(y*scale);
+  const ao=Math.min(scale,Math.sqrt((compact?890000:1730000)/(x*y)));
+  const w=Math.max(2,Math.round(x*ao)),h=Math.max(2,Math.round(y*ao));
   source.setSize(x,y);
   occlusion.setSize(w,h);
   const mat=camera.projectionMatrix.elements;
@@ -174,6 +224,16 @@ export function photometry(renderer:T.WebGLRenderer,mobile:boolean){
    if(verify&&!valid())usable=false;
    if(usable){
     renderer.render(scene,camera);
+    const key=interior?undefined:scene.children.find(o=>o instanceof T.DirectionalLight&&o.castShadow) as T.DirectionalLight|undefined;
+    const texture=key?.shadow.map?.depthTexture;
+    const available=texture?.compareFunction===T.LessEqualCompare;
+    uniforms.directSun.value=available?texture:null;
+    uniforms.aerial.value=0;
+    if(key&&available){
+     uniforms.eyeToSun.value.multiplyMatrices(key.shadow.matrix,camera.matrixWorld);
+     uniforms.sunVector.value.subVectors(key.position,key.target.position).transformDirection(camera.matrixWorldInverse);
+     uniforms.aerial.value=T.MathUtils.clamp(key.intensity*.226,0,1);
+    }
     renderer.setRenderTarget(occlusion);
     if(verify&&!valid())usable=false;
     verify=false;

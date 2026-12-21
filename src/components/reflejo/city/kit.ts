@@ -3,7 +3,7 @@ import type { City, Part, Place, Surface } from './types';
 
 const businessNames=new Map(projects.map(({id,name})=>[id,name]));
 export type Paint = readonly [Surface, string];
-export type Detail = Partial<Pick<Part, 'automobile'|'carrier'|'detail'|'shape'|'tread'|'roof'|'annulus'|'solid'|'fixed'|'rx'|'ry'|'rz'|'group'|'text'|'ink'|'brand'|'entrance'|'showroom'|'decal'|'opaque'|'foliage'|'map'|'serif'>>;
+export type Detail = Partial<Pick<Part, 'automobile'|'carrier'|'detail'|'shape'|'tread'|'roof'|'canvas'|'annulus'|'solid'|'fixed'|'rx'|'ry'|'rz'|'group'|'text'|'ink'|'brand'|'entrance'|'showroom'|'decal'|'opaque'|'foliage'|'map'|'serif'>>;
 export const Q = Math.PI / 2;
 export const sides = [-1, 1] as const;
 export const trim = {solid:false} as const;

@@ -1,12 +1,13 @@
+import {fibreSurface,moisture,visorFinish} from './maritime'
 import * as T from 'three'
 
 /** Surface presets, packed into one normalized material attribute. */
 export const enamel=0, metal=1, rubber=2, glass=3, lamp=4, charge=5, energy=6, paper=7
-export const cloth=8,leather=9,carbon=10,reflector=11,webbing=12,chrome=13
+export const cloth=8,leather=9,carbon=10,reflector=11,webbing=12,chrome=13,shield=14
 const finish=[
   [.27,.09,0,0], [.29,.74,0,0], [.79,.05,0,0],
   [.14,.27,.012,0], [.24,.12,.95,0], [.21,.27,.06,.42],[.2,.1,.06,1],[.73,.02,.025,0],
-  [.82,0,0,0],[.48,.06,0,0],[.32,.37,0,0],[.24,.43,.115,0],[.73,.18,0,0],[.255,.91,0,0]
+  [.82,0,0,0],[.48,.06,0,0],[.32,.37,0,0],[.24,.43,.115,0],[.73,.18,0,0],[.255,.91,0,0],[.119,.64,.019,0]
 ]
 export const ink='#102737',joint='#1a3540',ivory='#ffefd2',brass='#e7a248',gold='#ffd581',lens='#092030',aqua='#8df8eb'
 export const H=Math.PI/2, TAU=2*Math.PI
@@ -16,11 +17,23 @@ type Row=[number,number,number,number?,number?,number?]
 const zero: Point=[0,0,0]
 const power=(v:number,n:number)=>Math.sign(v)*Math.pow(Math.abs(v),n)
 
+/** The cloth lining stays dark after the outer water film runs off.
+ * Accumulation and drying are exponential in real time, independent of FPS. */
+export function dampness(weather:T.Vector3,dt:number,time:number,rain=0,swim=false){
+ const target=swim?1:T.MathUtils.clamp(rain,0,1)
+ const d=Math.max(0,dt)
+ weather.x=T.MathUtils.damp(weather.x,target,swim?8.23:target>weather.x?.519:.121,d)
+ weather.y=T.MathUtils.damp(weather.y,target,swim?11.2:target>weather.y?2.36:.357,d)
+ weather.z=time
+}
+
 function coating(){
   const m=new T.MeshStandardMaterial({vertexColors:true, roughness:1})
+  const humidity={value:new T.Vector3()}
   const pulse={value:0}, tint={value:new T.Color(aqua)}
-  m.customProgramCacheKey=()=> 'expedition-v3'
+  m.customProgramCacheKey=()=> 'expedition-v4'
   m.onBeforeCompile=s=>{
+    s.uniforms.humidity=humidity
     s.uniforms.uPower=pulse
     s.uniforms.uSignal=tint
     s.vertexShader='attribute vec4 glaze; varying vec4 vGlaze; varying vec3 vClay;\n'+s.vertexShader.replace(
@@ -29,6 +42,7 @@ function coating(){
       varying vec4 vGlaze;
       varying vec3 vClay;
       uniform float uPower;
+      uniform vec3 humidity;
       uniform vec3 uSignal;
 
       // Object-space textile thread and hide grain persist while the joints move.
@@ -69,7 +83,8 @@ function coating(){
       float carbon=1.-step(.012,abs(metalnessFactor-.37));
       float leather=1.-step(.006,abs(metalnessFactor-.06));
       float chrome=step(.657,metalnessFactor);
-      float visor=1.-step(.012,abs(roughnessFactor-.14));
+      float visor=1.-step(.008,abs(roughnessFactor-.119));
+      float lens=1.-step(.01,abs(roughnessFactor-.14));
       float paint=1.-step(.012,abs(metalnessFactor-.09));
       vec3 uvw=vClay*320.;
       float pixel=max(length(fwidth(uvw)),.001);
@@ -103,6 +118,8 @@ function coating(){
       float wrist=1.-smoothstep(.035,.106,abs(p.y-.856));
       float knee=1.-smoothstep(.056,.123,abs(p.y-.478));
       float limb=max(wrist*smoothstep(.15,.16,p.x),knee);
+      ${fibreSurface}
+      ${moisture}
       float darken=jacket*(behindWebbing*.28+inCollar*.53+underPack*.47+seam*.34)
                   +textile*(belt*.37+insideLegs*.49+limb*.29);
       float weaveGrid=step(.93,fract(uvw.x*.19+uvw.z*.21))+step(.935,fract(uvw.y*.194));
@@ -123,7 +140,7 @@ function coating(){
     ).replace('#include <normal_fragment_maps>',`
       #include <normal_fragment_maps>
       normal=textureNormal(normal,-vViewPosition,height);
-      vec3 eye=normalize(vViewPosition);
+      vec3 eye=isOrthographic?vec3(0.,0.,1.):normalize(vViewPosition);
       float grazing=1.-clamp(dot(normal,eye),0.,1.);
       float rim=pow(grazing,2.);
       totalEmissiveRadiance+=vec3(.43,.62,.75)*rim*(.009+paint*.041+cloth*.022+strap*.019);
@@ -136,8 +153,8 @@ function coating(){
         float edgeLight=pow(max(0.,dot(normal,vec3(-.51,.819,.24))),4.);
         totalEmissiveRadiance+=(cool*edgeLight+warm*bounce*.61)*(.26*leather+.37*carbon+.18*cloth+.69*chrome);
       #endif
-      // The mirrored polycarbonate picks up the sun strip, sky and warm paving below.
-      if(visor>.5){
+      // Watch crystal, camera and the frontal lens of the action light.
+      if(lens>.5){
         vec3 ray=inverseTransformDirection(reflect(-eye,normal),viewMatrix);
         float sky=smoothstep(-.085,.15,ray.y);
         float skyline=smoothstep(.03,.055,abs(ray.y-.058));
@@ -145,10 +162,11 @@ function coating(){
         vec3 coating=mix(vec3(.088,.063,.045),vec3(.154,.234,.28),sky)*(.27+.73*skyline);
         totalEmissiveRadiance+=coating*(.29+.65*rim)+diffuseColor.rgb*(sky*.55+glare*.84);
       }
+      ${visorFinish}
       `
     )
   }
-  return {m,pulse,tint}
+  return {m,pulse,tint,weather:humidity.value}
 }
 
 /**
@@ -406,13 +424,13 @@ export function workshop(compact=false){
   g.setAttribute('skinWeight',new T.Uint8BufferAttribute(weights,4,true))
   g.setIndex(triangles)
   rig.updateMatrixWorld(true)
-  const {m,pulse,tint}=coating(),mesh=new T.SkinnedMesh(g,m)
+  const {m,pulse,tint,weather}=coating(),mesh=new T.SkinnedMesh(g,m)
   mesh.name='Traje'
   mesh.bind(new T.Skeleton(bones))
   mesh.boundingSphere=new T.Sphere(new T.Vector3(0,.84,0),radius)
   mesh.castShadow=mesh.receiveShadow=true
   rig.add(mesh)
-  return {root:rig,pulse,tint,dispose(){
+  return {root:rig,pulse,tint,weather,dispose(){
     rig.removeFromParent()
     mesh.skeleton.dispose()
     g.dispose()

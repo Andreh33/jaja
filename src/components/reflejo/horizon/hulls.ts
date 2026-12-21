@@ -5,7 +5,7 @@ export const steel = 0x454947, salt = 0xdcd9c8, timber = 0x866044, marine = 0x14
 export const lantern = 0xffc777, starboard = 0x2dbb72, port = 0xe63c26;
 export type Vessel = {
   length: number; breadth: number; freeboard: number; hull: number;
-  gunwale: number; deck: number; bow: number; stern: number; fine?: boolean;
+  gunwale: number; deck: number; bow: number; stern: number; fine?: boolean; open?: boolean;
 };
 
 /** Loft a vessel along sections perpendicular to its keel (+X always forward).
@@ -27,6 +27,7 @@ export function loft(f: Frame, boat: Vessel, steps: number) {
     const z = side * breadth * .5 * width * Math.max(.18, 1 - (.12 + .48 * forward ** 3) * under);
     return [x, y, z];
   }
+  const paint = boat.open ? finish.enamel : finish.metal;
   const rings = [-.78, .08, .152, .88, 1];
   const colors = [0x823b28, boat.gunwale, boat.hull, boat.gunwale];
   for (let i = 0; i < steps; i++) {
@@ -35,14 +36,14 @@ export function loft(f: Frame, boat: Vessel, steps: number) {
       for (let j = 0; j < rings.length - 1; j++) {
         const a = rings[j], b = rings[j + 1];
         f.quad(section(left,a,sign),section(right,a,sign),section(right,b,sign),section(left,b,sign),
-          colors[j], finish.metal, j < 3 ? .45 : .78);
+          colors[j], paint, j < 3 ? .45 : .78);
       }
     }
-    f.quad(section(left,1,1),section(right,1,1),section(right,1,-1),section(left,1,-1),boat.deck,finish.metal);
+    if(!boat.open) f.quad(section(left,1,1),section(right,1,1),section(right,1,-1),section(left,1,-1),boat.deck,finish.oak);
   }
   for (let j = 0; j < rings.length - 1; j++) {
     const a = rings[j], b = rings[j + 1];
-    f.quad(section(0,a,-1),section(0,a,1),section(0,b,1),section(0,b,-1),colors[j],finish.metal,.7);
+    f.quad(section(0,a,-1),section(0,a,1),section(0,b,1),section(0,b,-1),colors[j],paint,.7);
   }
   function guard(side: number, t0: number, t1: number, high: number, members: number, bars: number) {
     const r = Math.max(.02, Math.min(.058, high * .042));

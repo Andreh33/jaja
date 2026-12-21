@@ -1,3 +1,4 @@
+import {dampness} from '../src/components/reflejo/figures/kiln'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {PerspectiveCamera,Scene,SkinnedMesh,Vector3} from 'three'
@@ -107,4 +108,45 @@ test('climbing out plants both open hands before they drop below the camera',()=
  assert.ok(lead[0].distanceTo(rest[0])>lead[1].distanceTo(rest[1]))
  assert.ok(support[0].x<0&&support[1].x>0)
  hands.dispose()
+})
+
+test('magnetic north is independent of pitch, angular seam, field of view and hand sway',()=>{
+ const scene=new Scene()
+ const camera=new PerspectiveCamera(66,1.56,.04,460)
+ scene.add(camera)
+ const hands=gauntlets(camera,avatar,false)
+ const north=scene.getObjectByName('Pulso')!.getObjectByName('Aguja')!
+ const follow=(yaw:number,pitch:number,frames=45)=>{
+  camera.rotation.set(pitch,yaw,0,'YXZ')
+  for(let i=0;i<frames;i++)hands.update(1/60,i/60,true,-1,0,0,false,0,false,false,0,false,true)
+  const target=Math.PI/2-yaw
+  assert.ok(Math.cos(north.rotation.z-target)>.9999)
+  assert.ok(Math.abs(north.rotation.z+north.getObjectByName('Norte')!.rotation.z)<1e-8)
+ }
+ follow(0,0,1)
+ follow(-Math.PI/2,1.312)
+ follow(-Math.PI+.001,-1.23)
+ follow(Math.PI-.001,.953,1)
+ camera.aspect=.49
+ camera.fov=81
+ follow(Math.PI/2,-.723)
+ follow(0,0)
+ hands.dispose()
+})
+
+test('the water film forms before fabric saturation and runs off first, at each tested frame rate',()=>{
+ const samples=[24,60,144].map(fps=>{
+  const humidity=new Vector3()
+  for(let i=0;i<fps;i++)dampness(humidity,1/fps,i/fps,1)
+  assert.ok(humidity.y>.8&&humidity.x<.61)
+  for(let i=0;i<fps;i++)dampness(humidity,1/fps,1+i/fps,0,true)
+  assert.ok(humidity.x>.99&&humidity.y>.99)
+  for(let i=0;i<4*fps;i++)dampness(humidity,1/fps,2+i/fps)
+  assert.ok(humidity.y<.3&&humidity.x>.55)
+  return humidity
+ })
+ for(const p of samples){
+  assert.ok(Math.abs(p.x-samples[0].x)<1e-8)
+  assert.ok(Math.abs(p.y-samples[0].y)<1e-8)
+ }
 })

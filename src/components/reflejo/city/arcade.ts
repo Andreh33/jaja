@@ -1,3 +1,4 @@
+import { patched, shoe, oxidation, utility } from './repair';
 import { doorway } from './weathering';
 import { villas } from './villa';
 import { frontage, portfolio } from './shopfront';
@@ -38,6 +39,10 @@ function sideStreet(f:Frame,span:number,paint:Paint,tile:Paint,shaded:boolean){
     const bay=f.at(i*span,0,0);
     const sill=bay.box(0,.82,0,span,1.64,.52,i===0?paint:p.dressed);
     const a=bay.trimOn(sill);
+    const weather=bay.trimOn(sill,'near');
+    if(i===0)utility(weather,-.79,1.199,.263,false);
+    if(i!==0)oxidation(weather,-.826,1.463,.259,.173,.247,p.stone);
+    if(i%2)weather.box(.517,.675,.314,1.347,.134,.012,p.paving,{shape:'saltBloom',map:'losa'});
     a.box(0,.827,.266,span,.081,.099,p.curb);
     a.box(0,1.56,.226,span,.095,.311,p.dust);
     a.box(0,.407,.195,span,.796,.232,tile);
@@ -61,14 +66,17 @@ function sideStreet(f:Frame,span:number,paint:Paint,tile:Paint,shaded:boolean){
     mullion.box(-span*.5,1.048,.292,.433,.147,.277,p.dust);
     mullion.box(-span*.5,4.257,.296,.386,.168,.34,p.cornice);
   }
-  f.box(0,.216,.11,span*3+.031,.432,.42,p.curb);
+  const foot=f.box(0,.216,.11,span*3+.031,.432,.42,p.curb);
+  const wet=f.trimOn(foot,'near');
+  wet.box(0,.401,.313,3*span,.107,.079,p.paving,{shape:'sett',map:'losa'});
+  if(shaded)patched(wet.at(0,.081,.323),Math.min(3.692,span-.13),.285,1);
   f.pole(0,4.641,.379,.148,span*3+.033,p.lead,{rz:Q});
   for(const s of sides){
     const x=s*(span*1.5-.168);
     const drain=f.pole(x,2.402,.417,.108,4.516,p.lead);
     const pipe=f.trimOn(drain,'near');
-    pipe.pole(x,.537,.417,.173,.939,p.ironBlue);
-    for(const y of [.419,1.06,2.426,3.712,4.536]){
+    shoe(f.at(x,0,0),drain,.417,s);
+    for(const y of [2.426,3.712,4.536]){
       pipe.pole(x,y,.417,.151,.064,p.ironBlue);
       pipe.box(x,y,.329,.089,.033,.162,p.zinc);
     }
@@ -137,8 +145,8 @@ export function awning(f:Frame,w:number,d:number,paint:Paint,n=9,slope=.19,secon
   for(let i=0;i<n;i++){
     const x=step*(i-(n-1)/2);
     const color=i%2?secondary:paint;
-    f.box(x,-d*Math.tan(slope)*.5,d*.5,step,.105,d/Math.cos(slope),color,{rx:slope});
-    f.box(x,-d*Math.tan(slope)-.166,d,step,.374,.11,color);
+    f.box(x,-d*Math.tan(slope)*.5,d*.5,step,.105,d/Math.cos(slope),color,{rx:slope,canvas:'sheet'});
+    f.box(x,-d*Math.tan(slope)-.166,d,step,.374,.11,color,{canvas:'hem'});
   }
   for(const s of sides){
     const beam=f.box((w/2-.39)*s,-d*Math.tan(slope)*.5-.123,d*.5,.11,.13,d/Math.cos(slope),p.steel,{rx:slope,...trim});

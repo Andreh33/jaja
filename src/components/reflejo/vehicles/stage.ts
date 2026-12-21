@@ -1,3 +1,5 @@
+import {tyreContact} from './track'
+import {radial} from './tread'
 import * as T from 'three'
 import {silhouette} from './distance'
 import {pieceAt,type Ground,type Piece} from '../ground'
@@ -34,6 +36,7 @@ export function cars(host:Host){
  const parked=new T.Matrix4().makeScale(.00001,.00001,.00001).setPosition(0,-510,0)
  const transform=new T.Matrix4()
  const origin=new T.Vector3()
+ let rubber:ReturnType<typeof radial>
  for(const piece of ground.pieces){
   const id=piece.part.automobile?piece.id:piece.part.carrier
   if(id===undefined)continue
@@ -92,7 +95,12 @@ export function cars(host:Host){
    g.setAttribute('finish',finishes)
    g.setAttribute('materialInfo',info)
    g.setAttribute('block',block)
-   const mesh=new T.InstancedMesh(g,glass?crystal:g.hasAttribute('color')?inlay:mat,n)
+   let coating=glass?crystal:g.hasAttribute('color')?inlay:mat
+   if(!distant&&shape==='tyre'){
+    rubber??=radial(mat)
+    if(rubber)coating=rubber.material
+   }
+   const mesh=new T.InstancedMesh(g,coating,n)
    mesh.name=key
    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
    mesh.castShadow=!glass
@@ -126,8 +134,11 @@ export function cars(host:Host){
   scene.add(near,far)
   groups.push({chassis,near,far,distant:false})
  }
+ const tyres=ground.pieces.filter(o=>o.part.carrier!==undefined&&o.part.shape==='tyre')
+ const contact=tyreContact(scene,ground,tyres)
  return {
   update(owner:Piece,matrix?:T.Matrix4){
+   if(owner.part.shape==='tyre')contact?.stamp(owner,matrix??(owner.dead?undefined:owner.matrix))
    const slots=addresses.get(owner.id)
    if(!slots)return
    for(const {batch,index,bind} of slots){
@@ -152,6 +163,7 @@ export function cars(host:Host){
    for(const {near,far} of groups){near.removeFromParent();far.removeFromParent()}
    for(const mesh of batches)mesh.dispose()
    for(const g of geometries)g.dispose()
+   rubber?.dispose();contact?.dispose()
    addresses.clear()
    frames.clear();distantShapes.clear()
    groups.length=batches.length=0

@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {workshop} from './figures/kiln'
+import {dampness,workshop} from './figures/kiln'
 import {glove} from './figures/hand'
 import {glazes} from './figures/catalog'
 import type {Gait} from './figures/performance'
@@ -25,7 +25,7 @@ export function gauntlets(camera:T.PerspectiveCamera,avatar:Avatar,mobile:boolea
     shader.vertexShader=shader.vertexShader.replace('#include <project_vertex>',
      '#include <project_vertex>\n gl_Position.z=mix(-gl_Position.w,gl_Position.z,.024);');
    })(m.onBeforeCompile);
-   m.customProgramCacheKey=()=> 'first-view-03';
+   m.customProgramCacheKey=()=> 'first-view-04';
   }
  });
  cast.root.renderOrder=20;
@@ -33,23 +33,45 @@ export function gauntlets(camera:T.PerspectiveCamera,avatar:Avatar,mobile:boolea
  camera.layers.enable(2);camera.parent!.add(cast.root);
  const {max,sin,cos,min,tan,PI}=Math,damp=T.MathUtils.damp
  let pressing=0,lift=0,flight=0,returning=0,held=0,raised=0,greet=0
- let examine=0,reading=0
+ let examine=0,reading=0,north=0,rested=true
  const timepiece=new Date(),check=new T.Vector3(),pose=new T.Quaternion(),attitude=new T.Euler()
  let gait=0,walk=0,submerged=0,recoil=0,balance=0
  const local=new T.Vector3(),desired=new T.Vector3(),inv=new T.Quaternion(),rate=new T.Vector3()
  const previous=new T.Quaternion().copy(camera.quaternion)
+ let shift=0,rise=0
  const tint=new T.Color(paint),aqua=new T.Color('#86ffdb')
  return {
-  update(dt:number,time:number,visible:boolean,load:number,shot:number,repair:number,carry:boolean,wave:number,flying:boolean,swimming:boolean,speed:number,air:boolean,inspect=false,stride?:Gait,climb=-1){
+  update(dt:number,time:number,visible:boolean,load:number,shot:number,repair:number,carry:boolean,wave:number,flying:boolean,swimming:boolean,speed:number,air:boolean,inspect=false,stride?:Gait,climb=-1,wet=0){
+   dampness(cast.weather,dt,time,wet,swimming)
    cast.root.visible=visible
    cast.root.position.copy(camera.position)
    cast.root.quaternion.copy(camera.quaternion)
-   if(!visible){raised=0;examine=reading=0;previous.copy(camera.quaternion);return}
+   if(!visible){
+    raised=examine=reading=pressing=returning=held=greet=walk=balance=submerged=0
+    lift=flight=recoil=shift=rise=0
+    rate.setScalar(0)
+    rested=true
+    return
+   }
+   if(rested){
+    previous.copy(camera.quaternion)
+    rested=false
+   }
 
+   // North is −Z. Resolve yaw from the horizontal projection only, so
+   // neither raising the watch nor pitching the camera changes bearing.
+   check.set(0,0,-1).applyQuaternion(camera.quaternion)
+   if(check.x*check.x+check.z*check.z>.0001){
+    north=Math.atan2(check.x,-check.z)
+   }
    const active=max(shot>0?.94:0,carry?1:0,load>=0?.58+.42*load:0)
    const studying=inspect&&!flying&&!swimming&&!air&&wave<=0&&repair<=0&&active===0&&speed<.375
-   examine=damp(examine,studying?1:0,studying?7.2:14,dt)
-   reading=studying?reading+dt:0
+   // A linear time coordinate avoids the first-frame snap of an
+   // exponential release. Keep the final wrist angle until the gesture
+   // has completely returned to rest, also if interrupted by a shot.
+   const restoreSpeed=active>0||repair>0||wave>0?.303:.427
+   examine=min(1,max(0,examine+dt*(studying?1/.514:-1/restoreSpeed)))
+   reading=examine>0?reading+dt:0
    timepiece.setTime(Date.now())
    const tick=timepiece.getSeconds()+timepiece.getMilliseconds()*.001
    const minute=timepiece.getMinutes()+tick/60
@@ -61,7 +83,8 @@ export function gauntlets(camera:T.PerspectiveCamera,avatar:Avatar,mobile:boolea
    flight=damp(flight,flying?1:0,7,dt)
    submerged=damp(submerged,swimming?1:0,12,dt)
    const roll=stride?.run??min(speed/6.68,1)
-   const pace=stride?stride.pace*(.621+.479*roll):min(speed/5,1.35)
+   const motion=stride?.pace??min(speed/2.28,1)
+   const pace=motion*(.53+.413*roll)*(.232+.768*T.MathUtils.smoothstep(speed,.03,.87))
    walk=damp(walk,air||swimming||flying?0:pace,11.3,dt)
    raised=damp(raised,1,6,dt)
    greet=damp(greet,wave>0?1:0,13,dt)
@@ -85,15 +108,22 @@ export function gauntlets(camera:T.PerspectiveCamera,avatar:Avatar,mobile:boolea
    const follow=stride?.drive??1
    const mass=stride?.weight??sin(gait)*walk
    const dip=stride?min(.038,max(-.041,stride.rise+walk*(.076+.008*roll))):.024*sin(gait*2)
-   const bob=sin(time*2.26)*.0039+walk*dip*.158
+   // The wrist receives a filtered load, not a discontinuity when the
+   // supporting heel lifts, or a step reaches the top of a kerb.
+   shift=damp(shift,mass,27,dt)
+   rise=damp(rise,dip,22,dt)
+   const bob=sin(time*2.26)*.00296+walk*rise*.108
    // Hand lag follows camera angular velocity. Work relative to the camera,
    // so crossing the seam at +/-PI or a slow frame cannot kick the wrist.
    inv.copy(camera.quaternion).invert().multiply(previous)
    previous.copy(camera.quaternion)
    local.set(0,0,-1).applyQuaternion(inv)
-   desired.copy(local).multiplyScalar(.024/max(.012,dt)).clampLength(0,.044)
-   rate.lerp(desired,1-Math.exp(-11*dt))
-   balance=damp(balance,min(1,max(-1,rate.x*18)),7,dt)
+   // Only the two tangential components are angular motion. The unit
+   // forward vector is never part of the limit; avoiding it keeps the
+   // same millimetres of movement at 30, 60 and 144 frames per second.
+   desired.set(local.x,local.y,0).multiplyScalar(.000816/max(.001,dt)).clampLength(0,.0048)
+   rate.lerp(desired,1-Math.exp(-14*dt))
+   balance=damp(balance,min(1,max(-1,rate.x*18)),12,dt)
    for(let i=0;i<arms.length;i++){
     const {arm,hand,digits,dial,rotor,crest,hours,minutes,seconds}=arms[i],s=i?1:-1
     const pulse=i?pressing:Math.max(returning,.48*pressing*held)
@@ -108,12 +138,12 @@ export function gauntlets(camera:T.PerspectiveCamera,avatar:Avatar,mobile:boolea
     const step=-cos(gait-.265)*travel
     const paddle=submerged*(1-glide)*sin(phase*2*PI+s*1.6)
     const a=act*(portrait?.57:.44)+flight*.174+lift*.07
-    const y=-((i?1.063:1.162)-a)-(i?0:portrait?.032:.047)+walk*(i?.039:.102)+running*.074+paddle*.193+signal*(portrait?.257:.351)+.167*flight+max(blast,mend)*.072
+    const y=-((i?1.063:1.162)-a)-(i?0:portrait?.032:.047)+walk*(i?.039:.102)+running*.061+paddle*.193+signal*(portrait?.257:.351)+.167*flight+max(blast,mend)*.072
     const stepIn=walk*.036+flight*-.086+act*.196
     arm.position.set(
-     s*fieldX*((portrait?.689:.734)-stepIn+salute*.118-running*.004+idle*.012)+rate.x*size*.61-.006*mass*size,
+     s*fieldX*((portrait?.689:.734)-stepIn+salute*.118-running*.004+idle*.009)+rate.x*size*.53-.004*shift*size,
      fieldY*(y-.66*(1-raised))+bob+rate.y*size*.64,
-     -depth+size*(-.026*running-.085*pulse-.081*blast+.037*recoil-.05*mend-.069*flight+.118*paddle+.034*(1-act)))
+     -depth+size*(-.021*running-.085*pulse-.081*blast+.037*recoil-.05*mend-.069*flight+.118*paddle+.034*(1-act)))
     arm.scale.setScalar(size)
     const aim=.083+.041*idle+ .329*pulse+.094*step+.111*paddle
     arm.rotation.set(-.913+.368*signal+.082*pulse-.198*flight+.062*running-.096*paddle,
@@ -151,13 +181,18 @@ export function gauntlets(camera:T.PerspectiveCamera,avatar:Avatar,mobile:boolea
      if(i){
       // Rotate the forearm first, then roll the dial into the available
       // light. The hand uses the same dimensions and rig as the free pose.
-      const lean=sin(reading*2.85)*.136+sin(reading*1.72)*.092
-      const pitch=sin(reading*2.08)*.066
-      check.set((portrait?.033:.043)+lean*.009,-.038+idle*.005,portrait?-.217:-.203)
-      arm.position.lerp(check,u)
-      arm.quaternion.slerp(pose.setFromEuler(attitude.set(-.463+pitch,.194+lean,.826+.033*idle,'ZXY')),u)
-      hand.quaternion.slerp(pose.setFromEuler(attitude.set(.29+.056*idle,-.227+lean,-.234,'ZXY')),u)
-      arm.scale.lerp(check.setScalar(portrait?min(1.038,size*1.05):1.038),u)
+      const tilt=envelope(reading,.28,.619,.824,1.31)
+      const lean=sin(reading*2.65)*.049+sin(reading*1.72)*.038+.094*tilt
+      const pitch=sin(reading*2.08)*.032
+      check.set((portrait?.033:.043)+lean*.006,-.038+idle*.0031,portrait?-.217:-.203)
+      // Interpolate at reciprocal depth so the apparent speed across
+      // the frame stays even as the arm approaches the near plane.
+      const close=portrait?.18:.157
+      const blend=u*depth/(close+u*(depth-close))
+      arm.position.lerp(check,blend)
+      arm.quaternion.slerp(pose.setFromEuler(attitude.set(-.463+pitch,.194+lean,.826+.023*idle,'ZXY')),blend)
+      hand.quaternion.slerp(pose.setFromEuler(attitude.set(.29+.034*idle,-.227+lean,-.234,'ZXY')),blend)
+      arm.scale.lerp(check.setScalar(portrait?min(1.038,size*1.05):1.038),blend)
      }else{
       arm.position.x-=fieldX*.512*u
       arm.position.y-=fieldY*.257*u
@@ -173,7 +208,9 @@ export function gauntlets(camera:T.PerspectiveCamera,avatar:Avatar,mobile:boolea
     hours.rotation.z=-hour*PI/6
     minutes.rotation.z=-minute*PI/30
     seconds.rotation.z=-tick*PI/30
-    rotor.rotation.z=s*(1.567+(.028*time)%(2*PI)+.061*idle+3.921*pulse+1.123*flight)
+    rotor.rotation.z=PI*.5+north
+    // Keep the N upright at all bearings, including the ±π seam.
+    arms[i].north.rotation.z=-rotor.rotation.z
     crest.position.z=.0004*power
    }
   },

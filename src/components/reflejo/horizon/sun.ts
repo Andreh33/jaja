@@ -20,7 +20,12 @@ function noiseMap() {
 }
 
 const vertex = `
+uniform float uTime;
 attribute vec4 pigment;
+#ifdef SHADE_MOORINGS
+attribute vec3 harborDepth;
+varying vec3 vMooring;
+#endif
 varying vec2 vPane;
 varying vec4 vPigment;
 varying vec3 vLocal;
@@ -28,9 +33,19 @@ varying vec3 vWorld;
 varying vec3 vNormal;
 void main(){
   vPigment = pigment;
+  #ifdef SHADE_MOORINGS
+    vMooring=harborDepth;
+  #endif
   vPane = uv;
   vLocal = position;
-  vWorld = (modelMatrix * vec4(position,1.)).xyz;
+  vec3 p=position;
+  if(pigment.a==21.) {
+    float weight=clamp((-p.x-1.715)*1.3,0.,1.);
+    float fold=9.*p.x+2.7*p.y+7.13*uTime;
+    p.z+=weight*(.156*sin(fold)+.058*cos(.47*fold));
+    p.y+=weight*(.036*cos(fold)+.017*sin(uTime*9.));
+  }
+  vWorld = (modelMatrix * vec4(p,1.)).xyz;
   vNormal = mat3(modelMatrix) * normal;
   gl_Position = projectionMatrix * viewMatrix * vec4(vWorld,1.);
 }`;
@@ -50,6 +65,10 @@ varying vec2 vPane;
 uniform sampler2DShadow uSunMap;
 uniform mat4 uShadow;
 uniform float uShadowOffset;
+#endif
+#ifdef SHADE_MOORINGS
+varying vec3 vMooring;
+uniform sampler2DShadow uMooringMap;
 #endif
 varying vec4 vPigment;
 varying vec3 vLocal;
@@ -96,16 +115,31 @@ void main() {
     vec3 n = texture2D(uNoise,uv).rgb-.5;
     vec3 f = texture2D(uNoise,uv*3.1).gbr-.5;
     if(family==5.){
-      vec3 weathering = texture2D(uNoise,uv*.091).rgb-.5;
-      vec3 band = texture2D(uNoise,vec2(vWorld.x*.00059+vWorld.z*.00041,vWorld.y*.0043)).rgb-.5;
-      float layer = sin(vWorld.y*1.72 + vWorld.x*.24 + vWorld.z*.23 + weathering.x*2.4 + .96*f.x);
-      float rock = 1.-smoothstep(.327,.77,a.y+.25*n.x + .21*f.y+.39*weathering.z);
-      float fir = smoothstep(.301,.813,a.y-.23*weathering.y+.12*n.z)*(1.-smoothstep(17.,46.,vWorld.y));
-      base = mix(base,vec3(.118,.108,.086),rock*.38);
-      base = mix(base,vec3(.039,.065,.044),fir*.67);
-      vec3 weather = vec3(.51,.35,.21)*weathering.y;
-      base *= max(vec3(.23), 1.+weather+.67*n.b+.39*f.g+rock*(.057*layer+.24*band.y));
-      N = normalize(N + .19*n + .11*f + rock*.29*weathering + .12*band);
+      vec2 strata=vec2(vWorld.x*.00059+vWorld.z*.00066,vWorld.y*.00243);
+      vec3 weights=N*N;
+      vec3 hollow=texture2D(uNoise,vWorld.xz*.000519).rgb-.5;
+      vec2 warp=hollow.xy*.0029;
+      vec3 split=texture2D(uNoise,vWorld.zy*.00131+warp).rgb*weights.x+
+                 texture2D(uNoise,vWorld.xy*.00141+warp).rgb*weights.z+
+                 texture2D(uNoise,vWorld.xz*.00135+warp).rgb*weights.y;
+      vec3 crest=split-.5;
+      vec3 band=texture2D(uNoise,strata+.00531*crest.xy).rgb-.5;
+      vec2 vein=(vWorld.xz-vWorld.y*vec2(.18,.262))*.00631;
+      n=texture2D(uNoise,vein+.00371*band.rg).rgb-.5;
+      f=texture2D(uNoise,vWorld.xy*.01621-.0051*crest.rg).rgb-.5;
+      float fracture=.436*n.x+.211*f.y+.523*hollow.y+.389*crest.z;
+      float exposure=a.y+fracture;
+      float rock=1.-smoothstep(.38,.92,exposure);
+      float lowland=1.-smoothstep(16.,44.,vWorld.y+19.*hollow.r);
+      float fir=smoothstep(.329,.896,exposure)*lowland;
+      float sunFace=.5+.5*dot(N,uSun);
+      vec3 limestone=mix(vec3(.093,.081,.073),vec3(.252,.204,.149),sunFace);
+      base=mix(base,limestone,rock*.66);
+      base=mix(base,vec3(.025,.056,.031),fir*.76);
+      float cave=smoothstep(.164,.47,hollow.b+.29*crest.y-.16*band.x);
+      float striation=sin(vWorld.y*1.09+vWorld.x*.286+vWorld.z*.093+3.46*band.x+2.42*crest.z);
+      base*=max(.15,1.+.63*crest.r+.47*hollow.b+.71*n.g+.42*f.g-.46*cave+rock*(.077*striation+.53*band.z));
+      N=normalize(N+.217*n+.148*f+.289*crest+rock*(.292*hollow+.338*band));
     }else{
       base *= 1.+.51*n.b+.34*f.g+.5*grain.y;
       N = normalize(N + .22*n + .14*f);
@@ -131,9 +165,43 @@ void main() {
     base = cotton(base,vPane);
   } else if (family==17.) {
     base = joinery(base,vPane);
+  } else if (family==18. || family==19.) {
+    // Stretch pores along each plank. The rubbed shell exposes timber at
+    // the waterline, with a second layer of grit in the enamel farther up.
+    vec2 board = abs(a.y)>.48?vLocal.xz:vec2(vLocal.x+vLocal.z*.14,vLocal.y);
+    float line = texture2D(uNoise,board*vec2(.014,.192)).y-.5;
+    float fibre = texture2D(uNoise,board*vec2(.039,.482)+vec2(.07,line*.009)).z-.5;
+    float rubbed = smoothstep(.33,.56,grain.r*.61+coarse*.34+fibre*.39+dust*.37);
+    if(family==18.) {
+      if (abs(vLocal.x)>110. && a.y>.48) board=board.yx;
+      float pores=uMapped*relief(4.,board*.468,.451,2.1);
+      float wetPatch=smoothstep(.018,.358,dust+.22*coarse+.13*grain.r);
+      base *= 1.+.34*line+.247*fibre+.86*pores-.221*wetPatch;
+      base = mix(base,vec3(.11,.055,.024),.52*rubbed);
+      rough = .83-.49*wetPatch;
+    } else {
+      float wear=1.-smoothstep(-.97,-.76,vWorld.y+grain.g*.12+coarse*.036);
+      base=mix(base,vec3(.118,.087,.063),.64*rubbed+.17*wear);
+      base*=1.+.23*line+.096*fibre;
+      rough = mix(.42,.24,wear);
+    }
+    N = normalize(N + .092*grain*closeup);
   } else if (family==6.) {
     rough=.41;
     base *= 1.+.19*dust+.24*coarse;
+  } else if (family==20.) {
+    vec2 inset=abs(vPane-.5);
+    float seal=smoothstep(.424,.481,max(inset.x,inset.y));
+    vec3 pane=reflect(-V,N);
+    float gleam=smoothstep(-.17,.39,pane.y);
+    float streak=1.-smoothstep(.043,.16,abs(vPane.x+.23*vPane.y-.22-.37*pane.x));
+    base=mix(vec3(.019,.066,.076),vec3(.137,.288,.375),gleam);
+    base+=streak*vec3(.037,.061,.079);
+    base*=1.-.72*seal;
+    emission=smoothstep(.52,.96,uDusk)*vec3(.64,.289,.076)*(1.-seal)*.71;
+    rough=.25;
+  } else if (family==21.) {
+    base*=1.+.21*sin(9.*vLocal.x+2.7*vLocal.y+7.13*uTime);
   } else if (family==7.) {
     base *= .93+.12*sin(vLocal.y*1.7 + vLocal.x*.3)+.21*coarse;
   } else if (family==8.) {
@@ -206,6 +274,18 @@ void main() {
         cover+=.18*texture(uSunMap,vec3(sc.xy+shift,sc.z));
         cover+=.18*texture(uSunMap,vec3(sc.xy-shift,sc.z));
       }
+    }
+  #endif
+  #ifdef SHADE_MOORINGS
+    if(vMooring.z>.01) {
+      vec2 texel=vec2(.65)/vec2(textureSize(uMooringMap,0));
+      vec3 u=vec3(texel,0.);
+      vec3 v=vec3(texel.x,-texel.y,0.);
+      float closeShadow=.3*texture(uMooringMap,vMooring);
+      closeShadow+=.175*(texture(uMooringMap,vMooring-u)+texture(uMooringMap,vMooring+u));
+      closeShadow+=.175*(texture(uMooringMap,vMooring-v)+texture(uMooringMap,vMooring+v));
+      cover=closeShadow;
+      base*=.86+closeShadow*.14;
     }
   #endif
   vec3 ambient = mix(vec3(.184,.223,.292),vec3(.026,.05,.101),uDusk)*(.64+sky*.76);

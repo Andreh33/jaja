@@ -13,11 +13,15 @@ varying vec3 dye;
 varying vec2 tile;
 varying float depth;
 varying float tall;
+varying vec3 gauge;
+varying vec3 localFace;
 void main(){
  vec4 vertex=instanceMatrix*vec4(position,1.);
  vec4 eye=viewMatrix*vertex;
  worldPoint=vertex.xyz;
- face=normalize(mat3(instanceMatrix)*normal);
+ gauge=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));
+ face=normalize(mat3(instanceMatrix)*(normal/max(gauge*gauge,vec3(.0000001))));
+ localFace=abs(normal);
  tile=uv;
  depth=-eye.z;
  dye=instanceColor.rgb;
@@ -32,6 +36,8 @@ varying vec3 dye;
 varying vec2 tile;
 varying float depth;
 varying float tall;
+varying vec3 gauge;
+varying vec3 localFace;
 uniform float time;
 uniform float wet;
 uniform float dusk;
@@ -40,13 +46,45 @@ uniform vec4 facade;
 uniform float strength;
 uniform sampler2D street;
 uniform sampler2D noiseMap;
-float sparkle(vec2 p){
+// Radial optical thickness of a bead on a vertical pane. A thin crescent
+// on the lower rim picks up the shop lights. The smaller adhered drops stay
+// in place as the larger drop below them gathers speed.
+vec4 bead(vec2 centre,float radius,float strength){
+ vec2 uv=centre/max(.0001,radius);
+ float q=dot(uv,uv);
+ float aa=clamp(fwidth(q)*.61,.14,.62);
+ float shape=(1.-smoothstep(.88-aa,.92+aa,q))*strength;
+ float lens=sqrt(max(.0,1.-q));
+ float glint=1.-smoothstep(.0,.24,length(uv-vec2(-.26,.39)));
+ float caustic=(1.-smoothstep(.0,.18,abs(q-.62)))*smoothstep(.15,.55,-uv.y);
+ return vec4(uv*shape*(.68+q*.3),shape*(.53+.47*lens),shape*(caustic*.48+glint*1.52));
+}
+vec4 holding(vec2 p,float t){
  vec2 cell=floor(p);
- vec3 grain=textureLod(noiseMap,cell/256.,0.).rgb;
- vec2 center=grain.rg*.67+.165;
- center.y+=sin(time*.61+grain.b*35.)*.035;
- vec2 uv=fract(p)-center;
- return (1.-smoothstep(.013,.121,length(uv*vec2(1.42,.97))))*step(.692,grain.b);
+ vec3 grain=textureLod(noiseMap,(cell+.5)/256.,0.).rgb;
+ vec2 center=grain.rg*.704+.145;
+ vec2 d=(fract(p)-center)*vec2(1.13,.862);
+ float growing=fract(grain.r*2.7+t*.101);
+ float a=smoothstep(.04,.32,growing)*(1.-smoothstep(.91,1.,growing));
+ return bead(d,.037+.077*grain.b*grain.b,a*smoothstep(.31,.55,grain.g+grain.b*.199));
+}
+vec4 trickle(vec2 p,float t){
+ float path=floor(p.x);
+ vec3 lane=textureLod(noiseMap,(vec2(path,79.)+.5)/256.,0.).rgb;
+ float shift=.11*sin(p.y*8.+lane.x*51.)+.036*sin(p.y*23.+lane.z*49.);
+ float droptime=t*(.29+.33*lane.b)+24.*lane.g;
+ float fall=droptime+.081*sin(droptime*5.9)+.023*sin(droptime*13.);
+ float y=p.y+fall;
+ float row=floor(y);
+ vec3 v=textureLod(noiseMap,(vec2(path,row)+.5)/256.,0.).rgb;
+ vec2 d=vec2(fract(p.x)-.27-.42*lane.r-shift,fract(y)-.15);
+ vec4 drop=bead(d*vec2(1.,4.82),.061+.063*v.x,.93);
+ float w=clamp(1.0-d.y*1.76,0.,1.);
+ float radius=(.011+.027*v.g)*w;
+ float stem=(1.-smoothstep(radius*.36,radius+.007,abs(d.x)))*w*smoothstep(.0,.04,d.y);
+ drop.x+=.43*sign(d.x)*stem;
+ drop.z+=.128*stem;
+ return drop*smoothstep(.36,.61,v.z);
 }
 void main(){
  vec3 n=normalize(face);
@@ -56,11 +94,27 @@ void main(){
  vec3 r=reflect(-eye,n);
  vec2 p=vec2(dot(worldPoint,vec3(n.z,0.,-n.x)),worldPoint.y);
  vec2 edge=min(tile,1.-tile);
- float seal=1.-smoothstep(.002,.021,min(edge.x,edge.y));
+ vec2 extents=localFace.z>.78?gauge.xy:(localFace.y>.78?gauge.xz:gauge.zy);
+ vec2 distance=edge*extents;
+ float edgeDistance=min(distance.x,distance.y);
+ float sidewall=step(.51,max(gauge.x,gauge.y))*step(gauge.z,.209)*(1.-smoothstep(.19,.57,localFace.z));
+ float seal=1.-smoothstep(.002,.026,edgeDistance);
+ float bevel=1.-smoothstep(.001,.0058,abs(edgeDistance-.014));
+ float roll=1.-smoothstep(.0,.11,edgeDistance);
+ float nearSurface=1.-smoothstep(.67,3.98,length(cameraPosition-worldPoint));
+ float upright=1.-abs(n.y);
  vec2 cloudy=texture2D(noiseMap,p*vec2(.007,.0019)).rg;
- float running=0.;
- if(wet>.01&&depth<14.)running=wet*(sparkle(p*vec2(18.,12.))+sparkle(p*vec2(27.,22.)+vec2(.28,time*.251)));
- vec2 wave=(cloudy-.5)*.003+running*.0071;
+ vec4 beads=vec4(0.);
+ if(wet>.01&&depth<13.&&upright>.37){
+  float focus=1.-smoothstep(3.,10.,depth);
+  beads=holding(p*vec2(23.,19.),time)+.7*holding(p*vec2(42.,35.)+13.,time);
+  beads+=trickle(p*vec2(16.1,2.1),time);
+  beads*=wet*focus;
+ }
+ float running=beads.z;
+ vec2 wave=(cloudy-.5)*.0031+beads.xy*.048;
+ wave.x+=.004*roll*sign(.5-tile.x)*side;
+ wave.y+=.003*roll*sign(.5-tile.y)*side;
  vec3 ambient=mix(vec3(.171,.164,.143),vec3(.497,.631,.776),smoothstep(-.048,.116,r.y+wave.x));
  ambient=mix(ambient,vec3(.35,.571,.772),smoothstep(.13,.41,r.y));
  float beam=pow(max(0.,dot(r,normalize(vec3(.72,.389,.52)))),182.);
@@ -73,16 +127,23 @@ void main(){
   vec2 st=q.xy/max(q.w,.0001)+wave;
   float mask=smoothstep(.0,.052,.5-max(abs(st.x-.5),abs(st.y-.5)));
   vec3 capture=textureLod(street,clamp(st,.002,.998),0.).rgb;
-  ambient=mix(ambient,capture,weight*mask);
+  vec2 separation=normalize(n.xz+vec2(.0001))*.0016*(1.-side);
+  vec3 second=textureLod(street,clamp(st+separation,.002,.998),0.).rgb;
+  ambient=mix(ambient,mix(capture,second,.127),weight*mask);
  }
  float deposits=smoothstep(.86,1.,cloudy.x+cloudy.y*.164)*.064;
- float opacity=.223+.446*sheen+.071*seal+.22*running+deposits;
+ float opacity=.234+.486*sheen+.117*seal+.441*running+deposits+.291*sidewall;
+ opacity*=1.-.41*nearSurface*side;
+ opacity+=.079*weight*(1.-nearSurface)+.192*bevel;
  float coverage=smoothstep(.19,1.36,tall);
  vec3 srfc=mix(dye*.442,ambient*vec3(.829,.957,.985),.52+.399*sheen+.244*weight);
- srfc+=vec3(.046,.051,.056)*running;
+ srfc=mix(srfc,vec3(.019,.085,.075),clamp(.17*seal+.5*sidewall,0.,.77));
+ srfc+=vec3(.161,.208,.201)*bevel*(1.-.83*dusk)+vec3(.029,.049,.043)*sidewall;
+ srfc+=vec3(.28,.361,.425)*beads.w+vec3(.038,.063,.071)*beads.z;
+ srfc*=1.-.27*beads.y;
  float mist=1.-exp(-depth*depth*mix(.000045,.000121,wet));
  srfc=mix(srfc,mix(vec3(.69,.613,.482),vec3(.022,.048,.095),dusk),mist);
- gl_FragColor=vec4(srfc,clamp(opacity*(.866+.214*coverage)*mix(1.,.794,dusk),.118,.743));
+ gl_FragColor=vec4(srfc,clamp(opacity*(.866+.214*coverage)*mix(1.,.756,dusk),.084,.85));
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
 }
@@ -137,7 +198,7 @@ export function shopGlass(ground:Ground,compact:boolean,wet:{value:number},dusk:
   const old=facade.value;
   const planeChanged=Math.abs(old.w-height)>.163||old.x*normal.x+old.z*normal.z<.999;
   const cameraMoved=lastPoint.distanceToSquared(camera.position)>.0001||lastAim.dot(facing)<.999842;
-  const gap=cameraMoved||ground.revision!==revision?(quality?(compact?.095:.043):.151):.32;
+  const gap=cameraMoved||ground.revision!==revision?(quality?(compact?.084:.034):.138):compact?.187:.081;
   if(planeChanged||seconds-then>gap){
    view.position.copy(point);
    view.quaternion.setFromUnitVectors(plus,normal);

@@ -273,7 +273,10 @@ export function strides(seat:number,restWidth:number,restOffset:number){
     f.z=radialZ*scale
    }
    const loaded=f.locked&&!over&&(walking||quiet<.142)
-   const v=loaded?max(.01,sin(Math.PI*phase/planted)):0
+   // As the trailing foot leaves its extension limit, transfer weight
+   // gradually. The heel itself remains planted until it reaches the cap.
+   const release=1-smoothstep(distance,.368,.443)
+   const v=loaded?max(.008,sin(Math.PI*phase/planted))*release:0
    f.weight=v
    weight+=v*f.s
    if(loaded&&phase<nearest){contact=f.s;nearest=phase}

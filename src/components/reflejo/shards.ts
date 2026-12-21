@@ -1,3 +1,4 @@
+import type {Climate} from './figures/particulate'
 import * as T from 'three'
 import {clamp,sea,type Ground,type Piece} from './ground'
 import {fracture,recipes,type Fracture} from './figures/fracture'
@@ -100,13 +101,13 @@ function reach(p:Particle){
  return abs(zz)*p.half-point
 }
 
-export function shards(scene:T.Scene,ground:Ground,plop:(p:T.Vector3)=>void,tiles?:ReturnType<typeof atlas>){
+export function shards(scene:T.Scene,ground:Ground,plop:(p:T.Vector3)=>void,tiles?:ReturnType<typeof atlas>,climate?:Climate){
  const stone=layer(scene,206,false,tiles)
  const panes=layer(scene,94,true)
  const layers=[stone,panes]
  const trace=contacts(ground)
  const collisions=pairs(stone.particles.length+panes.particles.length)
- const haze=dust(scene)
+ const haze=dust(scene,ground,trace,climate)
  const splinters=chips(scene,ground,trace)
  const color=new T.Color(),splash=new T.Vector3()
  let clock=0,lastSplash=-1
@@ -149,7 +150,7 @@ export function shards(scene:T.Scene,ground:Ground,plop:(p:T.Vector3)=>void,tile
        p.rolling=false;p.sleep=0
        v.x*=.69;v.z*=.69
        p.spin.multiplyScalar(.59)
-       if(!wet&&p.impact++===0&&force>4.4&&p.area>.085)haze.puff(pos,.25,p.color,clock,recipe.dust*.6)
+       if(!wet&&p.impact++===0&&force>4.4&&p.area>.085)haze.puff(sweep.set(pos.x,bottom+.042,pos.z),min(.68,.16+.026*force),p.color,clock,recipe.dust*.6,p.owner,true)
       }else{
        v.y=0
        v.multiplyScalar(exp(-8*h));p.spin.multiplyScalar(exp(-9*h))
@@ -176,7 +177,7 @@ export function shards(scene:T.Scene,ground:Ground,plop:(p:T.Vector3)=>void,tile
     }
  }
 
- function update(dt:number,time:number){
+ function update(dt:number,time:number,camera?:T.Camera){
   clock=time
   trace.refresh()
   const steps=clamp(Math.ceil(dt*65),1,7)
@@ -223,7 +224,7 @@ export function shards(scene:T.Scene,ground:Ground,plop:(p:T.Vector3)=>void,tile
     }
     l.mesh.flush(l.active)
   }
-  haze.update(dt,time)
+  haze.update(dt,time,camera)
   splinters.update(dt,time)
  }
  return {
@@ -237,7 +238,15 @@ export function shards(scene:T.Scene,ground:Ground,plop:(p:T.Vector3)=>void,tile
     const l=surface==='glass'||surface==='light'?panes:stone
     for(const cell of cells)l.emit(piece,point,energy,cell,at,rotation,frame,home,rest)
     splinters.spray(piece,cells,at,rotation,point,energy,clock)
-    haze.puff(at,energy,color.set(piece.part.color),clock,recipes[surface].dust)
+    if(recipes[surface].dust>=.17){
+      // Dust begins at the actual fracture face, even when the tool hit
+      // an extreme corner, a hanging shutter or a prop already in motion.
+      const cm=normal.copy(point).sub(at).applyQuaternion(flat.copy(rotation).invert())
+      const ext=axis.set(piece.part.w,piece.part.h,piece.part.d).applyQuaternion(flat.copy(frame).invert())
+      ext.set(abs(ext.x)*.5,abs(ext.y)*.5,abs(ext.z)*.5)
+      cm.clamp(sweep.copy(ext).negate(),ext).applyQuaternion(rotation).add(at)
+      haze.puff(cm,energy,color.set(piece.part.color),clock,recipes[surface].dust,piece.id)
+    }
   },
   update,
   clear(){for(const l of layers)l.clear();haze.clear();splinters.clear();lastSplash=-1},

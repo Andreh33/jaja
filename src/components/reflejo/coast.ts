@@ -70,7 +70,8 @@ const waterFragment=`
  float rim=(1.-smoothstep(.025,.11,abs(side+.164+.093*waves.x)))*step(side,0.);
  vec3 water=mix(sea,glass,.147+.556*fresnel)+rim*vec3(.21,.32,.28);
  float dotSpec=max(0.,dot(lightDir,reflect(-eye,N)));
- water+=(1.-.86*storm)*(1.-.84*dusk)*(.198*pow(dotSpec,42.)+2.92*pow(dotSpec,264.))*vec3(1.62,1.05,.563);
+ vec3 glitter=mix(vec3(1.78,1.02,.504),vec3(.118,.181,.274),dusk);
+ water+=(1.-.86*storm)*(.198*pow(dotSpec,42.)+2.92*pow(dotSpec,264.))*glitter;
  water+=vec3(.44,.55,.57)*min(foam*nearBand,1.)*(1.-.88*dusk);
  water*=1.-.22*storm;
  water=mix(water,sky,smoothstep(83.,255.,length(cameraPosition-vP)));
@@ -171,9 +172,9 @@ export function coast(scene:T.Scene,renderer:T.WebGLRenderer,mobile:boolean){
  const lightV=new T.Vector3().crossVectors(lightDir,lightU);
  const anchor=new T.Vector3();
  const unit=74/size;
- const evening=new T.Color('#ffdbaf'),moon=new T.Color('#a7d6ff');
- const landDay=new T.Color('#f6dfc7'),landDark=new T.Color('#21304c');
- const tintDay=new T.Color('#c1dcff'),tintNight=new T.Color('#7098da');
+ const evening=new T.Color('#ffce98'),moon=new T.Color('#a7d6ff');
+ const landDay=new T.Color('#f4d2aa'),landDark=new T.Color('#21304c');
+ const tintDay=new T.Color('#b6dafe'),tintNight=new T.Color('#7098da');
  return {
   splash,atlas:background.atlas,waterLens:(cam:T.Camera)=>water.getReflectionCamera(cam),
   quality(expensive:boolean){mirror=expensive},
@@ -183,11 +184,11 @@ export function coast(scene:T.Scene,renderer:T.WebGLRenderer,mobile:boolean){
    dusk.value=time<.03&&night?1:clamp(dusk.value+dt*(night?.6:-.6),0,1);
    const u=dusk.value;
    sky.position.copy(cam.position);
-   scene.environmentIntensity=(.387-.308*u)*(1.-.36*wet);
-   sun.intensity=(4.1-3.13*u)*(1-.55*wet);sun.color.copy(evening).lerp(moon,u);
+   scene.environmentIntensity=(.338-.267*u)*(1.-.36*wet);
+   sun.intensity=(4.62-3.68*u)*(1-.55*wet);sun.color.copy(evening).lerp(moon,u);
    rim.intensity=.19-.076*u;
-   hemi.color.copy(tintDay).lerp(tintNight,u);hemi.intensity=.834-.448*u;
-   fog.density=.0084+.0043*wet;
+   hemi.color.copy(tintDay).lerp(tintNight,u);hemi.intensity=.769-.364*u;
+   fog.density=.00672+.00498*wet;
    fog.color.copy(landDay).lerp(landDark,u);
    background.update(dt,time,cam,u,wet);
    uniforms.seconds.value=time;uniforms.dusk.value=u;

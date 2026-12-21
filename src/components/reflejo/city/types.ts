@@ -1,3 +1,6 @@
+import type { Tilework } from './tilework';
+import type { Repair } from './repair-mesh';
+import type { Shell } from './shipwright';
 import type { HarbourShape } from './harbour-mesh';
 import type { Foundry } from './foundry';
 import type { StreetMesh } from './street-mesh';
@@ -26,13 +29,14 @@ export type Part = {
   /** Visibility hint for purely ornamental geometry. The host still collides. */
   detail?: 'near'|'medium'|'far';
   serif?: boolean;
-  shape?: 'box' | 'cylinder' | 'disc' | 'sphere' | 'cone' | 'dome' | 'wedge' | Coachwork | Ironwork | Pattern | StreetMesh | Foundry | HarbourShape;
+  shape?: 'box' | 'cylinder' | 'disc' | 'sphere' | 'cone' | 'dome' | 'wedge' | Coachwork | Ironwork | Pattern | StreetMesh | Foundry | HarbourShape | Shell | Repair | Tilework;
   rx?: number; ry?: number; rz?: number;
   solid?: boolean;
   /** Rise in metres. Straight flights ascend along local -Z. */
   tread?: number;
   /** Physical top plane follows the local roll of this roof panel. */
   roof?: true;
+  canvas?: 'sheet'|'hem';
   /** Run of an annular tread, measured inward from its outer radius. */
   annulus?: number;
   fixed?: boolean;

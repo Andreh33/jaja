@@ -1,9 +1,13 @@
 import * as T from 'three';
+import { lighthouseBeam } from './beacon';
+import { penumbra,grazing } from './beam-field';
 import { shopGlass, reflectionLayer } from './shopglass';
 import { showroom } from './showroom';
 import { paintSignature } from './brands';
 import { paintLettering } from './signs';
 import { acceptsRain } from './rainfall';
+import { tension,membrane } from './awning';
+import { radiance } from './radiance';
 import { lowTide } from './pools';
 import { cars } from './vehicles/stage';
 import { sightLines } from './visibility';
@@ -61,7 +65,7 @@ varying float vAltitude;
  varying vec2 vDistrict;
 `;
 
-function paint(noise:T.Texture,wet:{value:number},lumen:T.Texture,sunset:{value:number},sheet:ReturnType<typeof atlas>){
+function paint(noise:T.Texture,wet:{value:number},lumen:T.Texture,sunset:{value:number},sheet:ReturnType<typeof atlas>,spill:ReturnType<typeof radiance>,beacon:ReturnType<typeof lighthouseBeam>){
  const material=new T.MeshStandardMaterial({roughness:1,metalness:0});
  material.customProgramCacheKey=()=> 'glaze-01';
  material.onBeforeCompile=shader=>{
@@ -70,6 +74,7 @@ function paint(noise:T.Texture,wet:{value:number},lumen:T.Texture,sunset:{value:
  shader.uniforms.uWet=wet;
  shader.uniforms.uLumen={value:lumen};shader.uniforms.uDusk=sunset;
  shader.uniforms.uNoise={value:noise};
+ Object.assign(shader.uniforms,spill.uniforms,beacon.uniforms);
  shader.vertexShader= 'attribute vec4 materialInfo; attribute vec4 finish; attribute float block;\n'+vary+shader.vertexShader.replace(
  '#include <begin_vertex>',
  `
@@ -87,6 +92,10 @@ function paint(noise:T.Texture,wet:{value:number},lumen:T.Texture,sunset:{value:
  );
  shader.fragmentShader= 'uniform sampler2D uNoise; uniform float uWet;uniform sampler2D uLumen;uniform float uDusk;\n' +vary+ `
 ${pigment}
+${penumbra}
+uniform highp sampler3D irradianceField;
+uniform vec3 fieldBias;
+uniform vec3 fieldFactor;
 uniform sampler2D finishNormal;
 uniform float heightActive;
 vec3 normalTexel(float index,vec2 coord,vec2 dx,vec2 dy) {
@@ -216,6 +225,11 @@ vec3 microNormal(vec3 P, vec3 N, float z){
   vec3 windows=mix(vec3(.022,.086,.095),vec3(.76,.38,.115),lit);
   totalEmissiveRadiance+=uDusk*shutters*windows;
  }
+ ${grazing}
+ vec3 lampEnergy=texture(irradianceField,(vStreet.xzy+fieldBias)*fieldFactor).rgb;
+ lampEnergy*=1.-smoothstep(8.7,11.3,vAltitude);
+ float diffuseBounce=.34+.66*clamp(vBasis.y+.71,.0,1.);
+ totalEmissiveRadiance+=diffuseColor.rgb*lampEnergy*(.358+2.598*uDusk)*diffuseBounce;
  totalEmissiveRadiance+=diffuseColor.rgb*vFinish.w*(1.+uDusk);
  totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.35,.67,.24)*groundInfo.g*fade*(uDusk+.026);
  `);
@@ -293,18 +307,24 @@ export function baseShape(shape:Shape){
 }
 
 export function structures(scene:T.Scene,ground:Ground,textureLimit=8192){
+ const beacon=lighthouseBeam(scene,ground);
+ const spill=radiance(ground);
  const light=lightMap(ground),sunset={value:0};
- const atlasSet=atlas(textureLimit);const wet={value:0},noise=grain(),mat=paint(noise,wet,light.sheet,sunset,atlasSet);
+ const atlasSet=atlas(textureLimit);const wet={value:0},noise=grain(),mat=paint(noise,wet,light.sheet,sunset,atlasSet,spill,beacon);
  const compact=navigator.maxTouchPoints>0;
  // A painted trim mesh supplies its own per-vertex tints. Plain geometry
  // has no colour buffer, so it only multiplies the per-instance pigment.
- const inlay=paint(noise,wet,light.sheet,sunset,atlasSet);
+ const inlay=paint(noise,wet,light.sheet,sunset,atlasSet,spill,beacon);
  inlay.vertexColors=true;
  const pools=lowTide(ground,compact,wet);
- const paving=pools.bind(paint(noise,wet,light.sheet,sunset,atlasSet));
- const marble=pools.bind(paint(noise,wet,light.sheet,sunset,atlasSet));
+ const paving=pools.bind(paint(noise,wet,light.sheet,sunset,atlasSet,spill,beacon));
+ const marble=pools.bind(paint(noise,wet,light.sheet,sunset,atlasSet,spill,beacon));
  marble.vertexColors=true;
  const grove=orchard(compact,wet,sunset);
+ const fabric={
+  sheet:tension('sheet',paint(noise,wet,light.sheet,sunset,atlasSet,spill,beacon),grove.seconds,wet),
+  hem:tension('hem',paint(noise,wet,light.sheet,sunset,atlasSet,spill,beacon),grove.seconds,wet)
+ };
  const displays=showroom(scene,ground,compact || textureLimit<4096,sunset);
  const storefront=shopGlass(ground,compact,wet,sunset,noise);
  const crystal=storefront.material;
@@ -320,7 +340,7 @@ export function structures(scene:T.Scene,ground:Ground,textureLimit=8192){
  function include(o:Piece,host=o.part){
  const {shape='box',w,h,d,surface,opaque}=o.part;
  const trans=surface==='glass'&&!opaque;
- const key=o.part.foliage?leaves(o.part):(trans?'window-':acceptsRain(o.part,host)?'wet-':'')+shape+ (Math.max(w,h,d)<1.5||o.id<0?'detail-':'');
+ const key=o.part.canvas?'fabric-'+o.part.canvas:o.part.foliage?leaves(o.part):(trans?'window-':acceptsRain(o.part,host)?'wet-':'')+shape+ (Math.max(w,h,d)<1.5||o.id<0?'detail-':'');
  if(!groups.has(key))groups.set(key,[]);
  groups.get(key)!.push(o);
  }
@@ -334,7 +354,8 @@ export function structures(scene:T.Scene,ground:Ground,textureLimit=8192){
  for(const [key,items] of groups){
  const shape=items[0].part.shape??'box';
  const shrub=items[0].part.foliage;
- const geo=shrub?crown(items[0].part,compact):baseShape(shape);
+ const canvas=items[0].part.canvas;
+ const geo=canvas?membrane(canvas,compact):shrub?crown(items[0].part,compact):baseShape(shape);
  const fin=new T.InstancedBufferAttribute(new Float32Array(items.length*4),4);
  const info=new T.InstancedBufferAttribute(new Float32Array(items.length*4),4);geo.setAttribute('materialInfo',info);
  const corners=new T.InstancedBufferAttribute(new Float32Array(items.length),1);
@@ -342,9 +363,13 @@ export function structures(scene:T.Scene,ground:Ground,textureLimit=8192){
  const windowPane=key.startsWith('window-');
  const mirror=key.startsWith('wet-');
  const stone=geo.hasAttribute('color')?mirror?marble:inlay:mirror?paving:mat;
- const batch=new T.InstancedMesh(geo,shrub?grove.mat:windowPane?crystal:stone,items.length);
+ const batch=new T.InstancedMesh(geo,canvas?fabric[canvas].surface:shrub?grove.mat:windowPane?crystal:stone,items.length);
  if(mirror)batch.name='Pavimento · '+key;
  if(shrub)batch.customDepthMaterial=grove.depth;
+ if(canvas){
+  batch.customDepthMaterial=fabric[canvas].depth;
+  batch.name='Lona · '+canvas;
+ }
  batch.castShadow=!windowPane;
  if(!windowPane&&!mirror&&(
   !key.includes('detail-')||shape==='cone'||shape==='turning'||
@@ -373,11 +398,11 @@ export function structures(scene:T.Scene,ground:Ground,textureLimit=8192){
   board.batch.layers.enable(reflectionLayer);boards.push(board);scene.add(board.batch);
  }
  return {
- prepare(camera:T.PerspectiveCamera){selection.prepare(camera);fleet.prepare(camera)},wet,sunset,light,atlasSet,spill:pools.contact,
+ prepare(camera:T.PerspectiveCamera){selection.prepare(camera);fleet.prepare(camera)},wet,sunset,light,atlasSet,beacon,spill:pools.contact,
  reflect(renderer:T.WebGLRenderer,scene:T.Scene,camera:T.PerspectiveCamera,time:number,quality:boolean){
   pools.update(renderer,scene,camera,time,quality);
   storefront.update(renderer,scene,camera,time,quality);
- },canopy:grove.image,wind(time:number){grove.seconds.value=time},
+ },canopy:grove.image,wind(time:number){grove.seconds.value=time;spill.update(time)},
  update(o:Piece,matrix?:T.Matrix4){
  if(o.part.automobile||o.part.carrier!==undefined){
   fleet.update(o,matrix);
@@ -396,7 +421,8 @@ export function structures(scene:T.Scene,ground:Ground,textureLimit=8192){
  dispose(){
  fleet.dispose();displays.dispose();grove.dispose();for(const board of boards)board.dispose();
  for(const mesh of batches){mesh.removeFromParent();mesh.geometry.dispose();mesh.dispose()}
- marble.dispose();paving.dispose();pools.dispose();
+ fabric.hem.dispose();fabric.sheet.dispose();
+ beacon.dispose();marble.dispose();paving.dispose();spill.dispose();pools.dispose();
  mat.dispose();inlay.dispose();noise.dispose();light.dispose();atlasSet.dispose();storefront.dispose();
  }
  };

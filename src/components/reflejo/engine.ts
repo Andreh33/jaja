@@ -100,7 +100,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  const blocks=structures(scene,ground,renderer.capabilities.maxTextureSize);
  coastLine.atlas(blocks.atlasSet,blocks.canopy);
  const ornaments=mechanisms(ground,blocks);
- const bridge=lock(scene,city.places);
+ const bridge=lock(scene,ground,blocks);
  const sparks=effects(scene);
  const sound=instrument();
  const body=bodyAt();
@@ -134,7 +134,10 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  let frame=0,last=0,stamp=0,elapsed=0;
  let started=false,disposed=false,fault=false;
  let nearest=start,range=0;
- let dpi=1,cap=1,slow=0,fast=0,adaptAt=0;
+ let dpi=1,cap=1,slow=0,fast=0,adaptAt=0,detail=true;
+ const gl=renderer.getContext();
+ const bufferSide=Math.min(renderer.capabilities.maxTextureSize,gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) as number);
+ const viewport=gl.getParameter(gl.MAX_VIEWPORT_DIMS) as Int32Array;
  let pointer:{id:number;x:number;y:number;button:number;moved:number}|null=null;
  let panorama=0;
  const turn=(dx:number,dy:number,at=performance.now())=>{
@@ -174,16 +177,18 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  function pose():Pose{return {x:body.x,y:body.y,z:body.z,yaw,pitch,action}}
  function resize(){
   const w=Math.max(1,canvas.clientWidth),h=Math.max(1,canvas.clientHeight);
-  cap=Math.min(window.devicePixelRatio||1,mobile?2:1.75,Math.sqrt((mobile?1830000:3510000)/(w*h)));
-  dpi=cap;
-  renderer.setPixelRatio(dpi);renderer.setSize(w,h,false);
+  // Pixel-for-pixel output, including HiDPI and mobile landscape. Change
+  // secondary lighting budgets under load, never the main viewing surface.
+  cap=window.devicePixelRatio||1;
+  dpi=Math.min(cap,bufferSide/w,bufferSide/h,viewport[0]/w,viewport[1]/h);
+  renderer.setDrawingBufferSize(w,h,dpi);
   camera.aspect=w/h;camera.updateProjectionMatrix();stamp=0;
  }
  function move(place:Place){
   nearest=place;boom=-1;Object.assign(sole,boots());buoyancy=0;
   flying=false;boost=0;flightAge=0;
   ground.recover(body,place);
-  yaw=place.yaw;pitch=place.id==='maqueta'?-.22:place.id==='estudio'?.005:0;
+  yaw=place.yaw;pitch=place.id==='maqueta'?-.523:place.id==='estudio'?.005:0;
   journey.snap();range=0;
   jump=0;coyote=0;
   if(started)sound.hit('restore',0,.51);
@@ -453,6 +458,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  }
  function playerView(dt:number){
   const motion=localPerformance(body,yaw,pitch,action,elapsed,bank,stance.level,ground,stance.x,stance.z);
+  motion.wet=drizzle.exposure(stance.x,stance.level,stance.z);
   trails.swim(sole,stance.x,stance.y,stance.z,elapsed,coastLine.splash);
   if(local.animate(dt,motion)){
    const gait=local.gait();
@@ -483,6 +489,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    const remoteY=ground.peerHeight(v.x,v.z,v.y,!(v.action&1));
    model.root.position.set(v.x,remoteY,v.z);model.root.rotation.y=v.yaw;
    const motion=remotePerformance(v,last,dt,elapsed,remoteY,ground);
+   motion.wet=drizzle.exposure(v.x,remoteY,v.z);
    unit.wing.root.position.copy(model.root.position);
    unit.wing.root.rotation.y=v.yaw;
    unit.wing.update(dt,elapsed,!!(v.action&128),motion.bank??0);
@@ -577,16 +584,17 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   slow=dt>.04?slow+1:Math.max(0,slow-.6);
   fast=dt<.021?fast+1:0;
   if(elapsed-adaptAt<3.6)return;
-  const min=Math.min(cap,Math.max(.7,cap*.55));
-  const next=slow>17?Math.max(min,dpi*.84):fast>90?Math.min(cap,dpi*1.1):dpi;
-  if(Math.abs(next-dpi)<.01)return;
-  dpi=next;renderer.setPixelRatio(dpi);coastLine.quality(dpi>=cap*.69);film.quality(dpi>=cap*.76);
+  const next=detail?slow<9:fast>141;
+  if(next===detail)return;
+  detail=next;
+  coastLine.quality(detail);film.quality(detail);
   adaptAt=elapsed;slow=fast=0;
  }
  function tick(now:number){
   if(disposed||fault)return;
   frame=requestAnimationFrame(tick);
   if(document.hidden)return;
+  if(cap!==(window.devicePixelRatio||1))resize();
   const interval=last?(now-last)/1000:1/60;
   if(last&&(view==='cover'?interval<.032:view!=='play'&&view!=='fitting'&&view!=='postcard'&&view!=='boutique'&&interval<.041))return;
   const dt=last?clamp(interval,.001,.1):1/60;
@@ -624,18 +632,19 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   if(!local.root.visible)sail.root.visible=false;
   if(room)room.sendPose(pose(),now);
   inspect=flying||body.swimming||!body.grounded||charge>=0||gesture>0||restore>0||Math.hypot(body.vx,body.vz)>=.375?0:Math.max(0,inspect-dt);
-  hands.update(dt,elapsed,playing&&!local.root.visible,charge,flash,restore,workshopView.carrying,gesture,flying,body.swimming,Math.hypot(body.vx,body.vz),!body.grounded,inspect>0,local.gait(),ground.ascent(body));
+  hands.update(dt,elapsed,playing&&!local.root.visible,charge,flash,restore,workshopView.carrying,gesture,flying,body.swimming,Math.hypot(body.vx,body.vz),!body.grounded,inspect>0,local.gait(),ground.ascent(body),drizzle.exposure(stance.x,stance.level,stance.z));
   visit(dt,now);
   trails.update(elapsed);
   ornaments.update(elapsed);
   workshopView.update(dt,elapsed,camera,camera.position,direction);
   workshopView.show(camera.position,direction,playing&&charge>=0);
-  bridge.update(ground.opening,elapsed,playing&&controlAt(body)==='maqueta');
+  bridge.update(ground.opening,elapsed,camera.position,body,people);
   sparks.update(dt,elapsed);
-  const wet=drizzle.update(dt,elapsed,camera,rain);
+  const wet=drizzle.update(dt,elapsed,camera,rain,blocks.sunset.value);
   blocks.wet.value=wet;
   blocks.sunset.value=night?Math.min(1,blocks.sunset.value+dt*.75):Math.max(0,blocks.sunset.value-dt*.75);
   blocks.wind(elapsed);blocks.light.update(elapsed);
+  blocks.beacon.update(camera,elapsed,blocks.sunset.value,wet);
   lamps.update(dt,elapsed,view==='cover'?target:here,blocks.sunset.value,false,camera);
   eyes=!local.root.visible&&view!=='cover';
   if(eyes)local.root.visible=true;
@@ -644,7 +653,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   movie.update(elapsed,body);
   camera.updateMatrixWorld(true);
   blocks.prepare(camera);
-  if(started)blocks.reflect(renderer,scene,camera,elapsed,dpi>=cap*.76);
+  if(started)blocks.reflect(renderer,scene,camera,elapsed,detail);
   const primed=!started?workshopView.prime():undefined;
   film.draw(scene,camera,false,blocks.sunset.value);
   if(!started){

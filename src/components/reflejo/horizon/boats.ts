@@ -1,16 +1,22 @@
 import * as T from 'three';
 import { sea } from '../ground';
+import { berths, offset } from './berths';
+import { ripples } from './ripples';
+import { rig } from './rigging';
 import { turn } from './batch';
 import { gulls } from './gulls';
 import { Frame } from './frame';
 import { shoreline, type Scenery } from './land';
 import type { Palette } from './sun';
 import { trail } from './surf';
-import { skiff, sloop, trawler } from './vessels';
+import { sloop, trawler } from './vessels';
+import { skiff } from './skiff';
 
 export function flotilla(root: T.Group, sun: Palette, context: Scenery) {
   const { build, compact, edges } = context;
-  const { x, w, west, z, south, north } = shoreline(edges);
+  const { x, w, south } = shoreline(edges);
+  const contact=ripples(root,sun);
+  const shipVelocity=new T.Vector3();
   const visitors = [
     { name:'El salinero', type:0, cx:x + w*.09, cz:south+45, a:w*.68, b:23, period:143, phase:-1.84 },
     { name:'Calima', type:1, cx:x - w*.16, cz:south+91, a:w*.51, b:14, period:164, phase:.47 },
@@ -22,6 +28,9 @@ export function flotilla(root: T.Group, sun: Palette, context: Scenery) {
       if (spec.type===0) trawler(f,compact);
       else sloop(f,compact,spec.type===1);
     });
+    mesh.userData.mobileHull=true;
+    if(spec.type===0)contact.add(mesh,14.5,4.65,.76,false,.91);
+    else contact.add(mesh,10.77,3.35,.43,true,.54);
     const wake=trail(root,sun,spec.type===0?14.5:10.77,spec.type===0?4.65:3.35);
     const speed=(i%2===0?1:-1)*turn/spec.period;
     const { a, b, cx, cz, phase }=spec;
@@ -32,6 +41,7 @@ export function flotilla(root: T.Group, sun: Palette, context: Scenery) {
         const theta=speed*t+phase;
         const sin=Math.sin(theta),cos=Math.cos(theta);
         const vx=-speed*a*sin,vz=speed*b*cos;
+        if(i===0)shipVelocity.set(vx,0,vz);
         const power=Math.min(1,Math.hypot(vx,vz)/3.45);
         const rock=Math.sin(1.43*t+phase)*.046+Math.sin(2.27*t+1.6*phase)*.017;
         const y=sea+wind*rock;
@@ -46,30 +56,39 @@ export function flotilla(root: T.Group, sun: Palette, context: Scenery) {
     };
   });
 
-  const birds=gulls(root,sun,context,sailing[0].mesh);
+  const birds=gulls(root,sun,context,sailing[0].mesh,shipVelocity);
 
-  // Independent moorings keep the skiffs out of the shipping lanes and off the same phase.
-  const stations = [
-    [x-8,north-19,.12,0x126870], [x+29,north-14,.035,0x965039],
-    [west-16,z-13,1.45,0x34716b], [west-25,z+24,1.62,0xcac89d],
-    [west-11,south-2,1.63,0x1f5666],
-  ];
-  const anchored=stations.map(([x,z,yaw,color],i)=>{
-    const mesh=build('Bote al pairo '+(i+1), b=>skiff(new Frame(b,0,0,0),color));
+  const anchored=berths(edges).map(({name,x,z,yaw,paint},i)=>{
+    const quay=new T.Vector3(x,0,z);
+    let bind!:ReturnType<typeof rig>;
+    const mesh=build('Bote al amarre · '+name, b=>{
+      const f=new Frame(b,0,0,0);
+      bind=rig(f,skiff(f,paint,i,compact),i,compact);
+    });
+    contact.add(mesh,4.7,1.55,.52,true,.025);
+    mesh.userData.mobileHull=true;
     mesh.rotation.order='YXZ';
-    return (t:number,wind:number)=>{
+    const animate=bind(mesh,yaw,quay);
+    const a=Math.sin(yaw),b=Math.cos(yaw);
+    return (t:number,wind:number,cam:T.Camera)=>{
       const u=t+i*1.83;
-      mesh.position.set(x+Math.cos(u*.28)*.18,sea+.038*wind*Math.sin(u*1.91),z+.12*Math.sin(u*.39));
-      mesh.rotation.set(.039*wind*Math.sin(u*1.71),yaw+.08*Math.sin(u*.28),.018*wind*Math.sin(u*1.31));
+      const surge=.064*Math.cos(u*.57)+.036*Math.sin(u*1.13);
+      const drift=offset+.068*Math.sin(u*.75)+.009*wind*Math.sin(u*2.35);
+      const heave=wind*(.022*Math.sin(u*1.91)+.009*Math.sin(u*1.36));
+      mesh.position.set(x+a*drift+b*surge,sea+heave,z+b*drift-a*surge);
+      mesh.rotation.set(.03*wind*Math.sin(u*1.71),yaw+.034*Math.sin(u*.47),.007*wind*Math.sin(u*1.31));
+      if(cam.position.distanceToSquared(mesh.position)<(compact?900:3025))animate(u,wind);
     };
   });
+  contact.finish();
   return {
-    move(time:number,wet:number){
+    move(time:number,wet:number,cam:T.Camera){
       const wind=1+wet*1.4;
       for(const entry of sailing)entry.move(time,wind);
-      for(const move of anchored)move(time,wind);
+      for(const move of anchored)move(time,wind,cam);
+      contact.move(cam);
       birds.move(time,wet);
     },
-    dispose(){birds.dispose();for(const entry of sailing)entry.dispose();},
+    dispose(){birds.dispose();contact.dispose();for(const entry of sailing)entry.dispose();},
   };
 }

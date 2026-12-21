@@ -5,7 +5,7 @@ import {WALK_SPEED,RUN_SPEED} from '../ground'
 import {MathUtils,Vector3,type Object3D} from 'three'
 import {mannerisms} from './mannerisms'
 import {upper,lower,hipWidth,hipHeight,ankle,type Chassis} from './chassis'
-import {H,TAU} from './kiln'
+import {dampness,H,TAU} from './kiln'
 import type {skull} from './heads'
 import type {Motion} from './catalog'
 import type {workshop} from './kiln'
@@ -51,6 +51,7 @@ export function movement(c:Chassis,mechanism:ReturnType<typeof skull>,cast:Cast,
  const stride:{-readonly [K in keyof Gait]:Gait[K]}={phase,pace:0,run:0,weight:0,drive:0,rise:0,contact:0}
  function animate(dt:number,m:Motion){
   dt=clamp(dt,0,.16)
+  dampness(cast.weather,dt,m.time,m.wet,m.swimming)
   const contact=path.tick(dt,m)
   const ease=(v:number,d:number,rate=13)=>lerp(v,d,1-Math.exp(-dt*rate))
   const flags=m.action,t=m.time+seat*.37

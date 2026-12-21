@@ -1,4 +1,5 @@
-import { Frame, Q, p, sides, stairs, type Paint } from './kit';
+import { boardingSteps } from './slipway';
+import { Frame, Q, p, sides, type Paint } from './kit';
 import { crate, shed } from './arcade';
 import { portCranes } from './gantry';
 import { boat } from './rigging';
@@ -111,17 +112,7 @@ function silos(f:Frame){
 function slipway(f:Frame){
   f.visit('varadero','Varadero del Sur',zone,'La escalera del varadero sube hasta la cubierta del velero.',undefined,0,7.4);
   boat(f.at(0,0,-8.43),p.teal,true);
-  const start=f.city.parts.length;
-  stairs(f.at(4.21,0,-.43),2.72,3.17,11,5.61,p.salt);
-  const landing=f.box(3.97,3.016,-7.46,3.19,.3,2.87,p.salt);
-  const a=f.trimOn(landing);
-  railing(a.at(5.518,3.154,-7.495,1),2.73,.904,8);
-  f.box(5.501,2.543,-3.228,.086,.093,6.444,p.ironBlue,{rx:.511,solid:false});
-  for(let i=0;i<11;i++){
-    const step=f.trimOn(f.city.parts[start+i]);
-    step.box(4.21,.214+i*.288,-.496-i*.509,2.736,.073,.11,p.curb);
-    if(i%2===0)f.box(5.501,.758+i*.288,-.538-i*.509,.064,.911,.073,p.iron);
-  }
+  boardingSteps(f);
   for(const i of [-1,0,1])crate(f.at(-6,0,-4.33+i*1.41),1.31);
 }
 

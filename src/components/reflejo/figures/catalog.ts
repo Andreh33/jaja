@@ -23,6 +23,7 @@ export type Motion={
   forward?: number
   strafe?: number
   swimming?: boolean
+  wet?: number
   bank?: number
   placement?: Placement
   grounded:boolean

@@ -44,7 +44,7 @@ function canopy() {
     for (let k = 0; k < count; k++) {
       const t = k / count;
       const side = k % 2 ? 1 : -1;
-      const span = (conifer ? (7 + 82 * t) : cypress ? 12 + Math.sin(t * Math.PI) * 57 : 68);
+      const span = (conifer ? (7 + 76 * t) : cypress ? 12 + Math.sin(t * Math.PI) * 53 : 63);
       const left = x0 + (x - x0) * t;
       const tx = left + span * (.23 + .66 * rng()) * side;
       const y = conifer ? y0 + t * 229 : cypress ? y0 + t * 228 : 68 + t * 89;
@@ -66,7 +66,7 @@ function canopy() {
         const y1 = Math.sin(a) * r * (cypress ? 1.0 : .68);
         const light = (.65 * x1 - 1.21 * y1) / size + .64 * rng();
         const value = Math.min(5, Math.max(0, Math.floor(light * 2.3 + .94)));
-        const d = 1.8 + 4.77 * rng();
+        const d = 1.27 + 4.39 * rng();
         g.fillStyle = ramp[value];
         g.beginPath();
         g.ellipse(tx + x1, ty + y1, d, d * .72, 1.35 * a, 0, turn);
@@ -113,12 +113,15 @@ varying vec3 vWorld;
 varying float vLight;
 void main(){
   vec4 leaf = texture2D(uCanopy,vMap);
-  if(leaf.a<.36) discard;
+  if(leaf.a<.42) discard;
+  // Unpremultiply partially covered pixels at branch tips to avoid
+  // dark rectangular edges when viewing a stand against the sky.
+  leaf.rgb*=1./max(.7,leaf.a);
   float dist = length(vWorld-cameraPosition);
   float facing = max(dot(normalize(vWorld-cameraPosition),uSun),0.);
   float backlight = facing*facing;
   vec3 radiance = mix(leaf.rgb,vec3(dot(leaf.rgb,vec3(.29,.57,.14))),.28) * vLight;
-  radiance *= (.43+vMap.y*.64)*(1.-backlight*.41);
+  radiance *= (.459+vMap.y*.666)*(1.-backlight*.28);
   radiance *= mix(vec3(1.,.92,.865), vec3(.105,.18,.29), uDusk);
   radiance *= 1.-uWet*.23;
   vec4 fog = airLayer(vWorld,normalize(cameraPosition-vWorld),dist);

@@ -1,13 +1,14 @@
 import { finish, random, type Point } from './batch';
 import { Frame } from './frame';
 import { shoreline, type Scenery } from './land';
+import { walkway, type Walk } from './promenade';
 import { pitched, promenade, townhouse } from './town';
 
 const clay = 0xb26648, stone = 0xb5a180, wall = 0xd1bb97, copper = 0x42605a;
 type Pier = [number, number];
 
 /** The promenade follows unequal, angled quays; each section is drawn in its own local frame. */
-function blocks(context: Scenery, name: string, line: Pier[], seed: number, rows: number) {
+function blocks(context: Scenery, name: string, line: Pier[], seed: number, rows: number, walks: Walk[]) {
   const { build, trees, compact } = context;
   const next = random(seed);
   for (let k = 1; k < line.length; k++) {
@@ -18,6 +19,7 @@ function blocks(context: Scenery, name: string, line: Pier[], seed: number, rows
     build(name + ' · ' + k, b => {
       const quay = new Frame(b, (xa + xb) * .5, .61 + next() * .28, (za + zb) * .5, yaw);
       promenade(quay, width, next, trees);
+      walks.push(walkway(quay,width));
       for (let j = 0; j < rows; j++) {
         const d = 13.5;
         const level = j === 0 ? 0 : slope * j * .77;
@@ -115,16 +117,17 @@ function terrace(frame: Frame, y: number, w: number, d: number) {
 
 export function harbourTown(context: Scenery) {
   const { west, east, north, south, x, z, w, d } = shoreline(context.edges);
+  const walks:Walk[]=[];
   const northBanks: Pier[] = [
     [west - 30, north - 12], [west + w * .16, north - 25], [x - w * .42, north - 21],
     [x - 6, north - 28], [x + w * .4, north - 24], [east - w * .18, north - 16], [east + 36, north - 26],
   ];
-  blocks(context, 'Barrio de la Aduana', northBanks, 35711, 3);
+  blocks(context, 'Barrio de la Aduana', northBanks, 35711, 3,walks);
   const westernBanks: Pier[] = [
     [west - 44, south + 9], [west - 33, south - .31 * d],
     [west - 43, z + d * .18], [west - 26, z - d * .31], [west - 22, north + d * .14], [west - 27, north - 14],
   ];
-  blocks(context, 'Cala Mayor', westernBanks, 37279, 2);
+  blocks(context, 'Cala Mayor', westernBanks, 37279, 2,walks);
 
   context.build('Nuestra Señora de la Marea', b => {
     const f = new Frame(b, x - 19, 0, north - 89, .14);
@@ -136,4 +139,5 @@ export function harbourTown(context: Scenery) {
       context.trees.add(...p, 6.4 + next() * 6.1, 2);
     }
   });
+  return walks;
 }

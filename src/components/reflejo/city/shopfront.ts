@@ -1,3 +1,4 @@
+import { storeEdge } from './repair';
 import { Frame, p, sides, type Paint } from './kit';
 import { blade, exhibit, linearLight, marquee, railLight } from './letterpress';
 import { cornice, ironSconce, pilaster } from './masonry';
@@ -140,6 +141,7 @@ function threshold(f:Frame,s:number,span:number,gap:number,motif:Motif){
   for(const position of [gap,outside]){
     const pil=f.box(s*position,1.948,.101,.438,3.897,.676,lining,{map:modern?'esmalte':undefined});
     const column=f.trimOn(pil);
+    storeEdge(f.at(s*position,0,0),s,position===outside,modern,classical,pil);
     if(modern){
       column.box(s*position,1.837,.497,.456,3.425,.167,lining);
       column.box(s*position,1.891,.577,.097,3.15,.048,edge);

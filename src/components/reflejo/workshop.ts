@@ -22,7 +22,7 @@ const origin=new T.Vector3(),spin=new T.Quaternion(),turn=new T.Euler();
 export function workshop({scene,ground,blocks,sound,sparks,body,commit,record,notify}:Toolset){
  const support=new Support(ground);
  const falls=new Map<number,{start:number;height:number;axis:number}>();
- const fragments=shards(scene,ground,p=>sparks.burst(p,'#85eff9','splash',.4),blocks.atlasSet);
+ const fragments=shards(scene,ground,p=>sparks.burst(p,'#85eff9','splash',.4),blocks.atlasSet,{wet:blocks.wet,sunset:blocks.sunset,beacon:blocks.beacon.uniforms});
  const rising=new Map<number,Rising>();
  let clock=0,flight:Flying|null=null;
  const hidden=new T.Matrix4().makeScale(.0001,.0001,.0001).setPosition(0,-510,0);
@@ -255,7 +255,7 @@ export function workshop({scene,ground,blocks,sound,sparks,body,commit,record,no
     pulse.material.opacity=ring*1.63;
    }
    pulse.visible=ring>0;
-   fragments.update(dt,time);
+   fragments.update(dt,time,cam);
   },
   dispose(){
    fragments.dispose();

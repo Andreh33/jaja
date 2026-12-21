@@ -1,3 +1,4 @@
+import {wheel} from './forged'
 import {Frame,p,Q,sides,type Paint} from '../city/kit'
 const axles=[-1.327,1.274]
 const white:Paint=['steel','#ffffff'],black:Paint=['steel','#13161a'],smoke:Paint=['glass','#466073']
@@ -10,27 +11,6 @@ export const compactSizes={
 } as const
 export type CompactPart=keyof typeof compactSizes
 
-function compactWheel(f:Frame,s:number){
- const pair='wheel-'+f.city.parts.length
- f.pole(0,0,0,.676,.219,p.rubber,{shape:'tyre',rz:Q,group:pair})
- const rim=f.pole(0,0,0,.462,.218,black,{shape:'alloy',rz:Q,group:pair})
- const spokes=f.trimOn(rim).at(s*.092,0,0,s)
- spokes.pole(0,0,-.013,.395,.016,p.lead,{rx:Q})
- spokes.pole(0,0,-.002,.306,.009,p.steel,{rx:Q})
- spokes.box(-.127,0,.004,.064,.148,.019,p.nickel,{shape:'mould'})
- for(let i=0;i<5;i++){
-  const a=4*Q*i/5
-  for(const k of sides){
-   const b=a+k*.206
-   spokes.box(.14*Math.sin(b),.14*Math.cos(b),.017,.037,.179,.023,black,{rz:-a-k*.335})
-   spokes.box(.139*Math.sin(b),.139*Math.cos(b),.03,.013,.162,.007,p.lead,{rz:-a-k*.335})
-  }
-  spokes.pole(.044*Math.sin(a),.044*Math.cos(a),.033,.016,.017,p.nickel,{rx:Q})
- }
- spokes.pole(0,0,.021,.129,.019,black,{rx:Q})
- spokes.pole(0,0,.033,.066,.013,p.steel,{rx:Q})
- for(let i=0;i<4;i++)spokes.pole((i-1.5)*.011,0,.042,.014,.006,p.nickel,{rx:Q})
-}
 export function compactBody(f:Frame){
  function zone(shape:CompactPart){
   const [x,y,z,w,h,d]=compactSizes[shape]
@@ -45,7 +25,7 @@ export function compactBody(f:Frame){
   pan.pole(0,.336,z,.089,1.542,p.steel,{rz:Q})
   for(const s of sides){
    pan.box(s*.576,.473,z,.089,.568,.841,black,{shape:'mould'})
-   compactWheel(f.at(s*.772,.338,z),s)
+   wheel(f.at(s*.772,.338,z),.338,.219,s,'occasion')
   }
  }
  zone('q2-cabin')

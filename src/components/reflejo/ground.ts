@@ -75,6 +75,19 @@ export function pieceAt(part:Part,id:number):Piece{
  const matrix=new Matrix4().compose(new Vector3(x,y,z),new Quaternion().setFromEuler(new Euler(rx,ry,rz)),new Vector3(w,h,d));
  return {id,part,matrix,hull:footprint(part,matrix),inverse:matrix.clone().invert(),box:(part.shape==='dome'?half:unit).clone().applyMatrix4(matrix),dead:false,seen:0}
 }
+// A rotating part may cross cells on the opposite side of its axle.
+// Use its actual circular sweep if it exceeds the normal 2 m tool margin.
+export function motionBounds(piece:Piece){
+ const box=piece.box.clone();
+ const m=piece.part.motion;
+ if(!m)return box;
+ if(m.axis!=='y'||m.swing!==undefined)return box.expandByScalar(2);
+ const [x,,z]=m.pivot;
+ const r=Math.hypot(Math.max(Math.abs(x-box.min.x),Math.abs(x-box.max.x)),
+  Math.max(Math.abs(z-box.min.z),Math.abs(z-box.max.z)));
+ box.min.x=x-r;box.max.x=x+r;box.min.z=z-r;box.max.z=z+r;
+ return box.expandByScalar(.0001);
+}
 export function works(){
  const parts:Part[]=[];
  const add=(x:number,y:number,z:number,w:number,h:number,d:number,color:string,surface:Part['surface'],extra:Partial<Part>={})=>parts.push({x,y,z,w,h,d,color,surface,...extra});
@@ -119,14 +132,13 @@ export class Ground {
  this.pavement=pavement(parts);
  for(const part of parts){
   const piece=pieceAt(part,this.pieces.length);
-  const {min,max}=piece.box;
+  const {min,max}=part.motion?motionBounds(piece):piece.box;
   this.pieces.push(piece);
   if(part.group){
    if(!this.groups.has(part.group))this.groups.set(part.group,[]);
    this.groups.get(part.group)!.push(piece);
   }
-  const pad='motion' in part&&part.motion?2:0;
-  for(let i=bin(min.x-pad);i<=bin(max.x+pad);i++)for(let j=bin(min.z-pad);j<=bin(max.z+pad);j++){
+  for(let i=bin(min.x);i<=bin(max.x);i++)for(let j=bin(min.z);j<=bin(max.z);j++){
    const k=cellIndex(i,j);
    if(!this.grid.has(k))this.grid.set(k,[]);
    this.grid.get(k)!.push(piece);
