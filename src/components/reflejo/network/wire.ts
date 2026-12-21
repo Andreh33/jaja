@@ -1,3 +1,4 @@
+import type { SquadEvent, SquadPacket, SquadState } from '../war/protocol';
 import type { Avatar, Change, Cranes, Player, Pose, Vehicle, VehiclePose } from './types';
 
 export const ROOM_VERSION = 'reflejo3' as const;
@@ -20,7 +21,14 @@ export type Peer = Player & { connection: string; rtc: boolean; frame: number; t
 export type Drive = { kind: 'take' | 'drive' | 'park'; car: VehiclePose; tick: number };
 export type FleetState = Vehicle & { tick: number; lease: number };
 export type Credentials = { id: string; connection: string };
+export type SquadInput = {
+  /** The previous match is a compare-and-swap guard against delayed starts/stops. */
+  previous: number;
+  state?: SquadState | null;
+  events?: SquadEvent[];
+};
 export type Sync = Credentials & {
+  squad?: SquadInput;
   action: 'sync';
   revision: number;
   frame: number;
@@ -52,5 +60,6 @@ export type RoomReply = {
   seq: number;
   peers: Peer[];
   vehicles?: FleetState[];
+  squad?: SquadPacket;
   snapshot?: { damage: number[]; bridge: number; bridgePosition?: number; cranes?: Cranes; author?: string };
 };

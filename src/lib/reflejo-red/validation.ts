@@ -1,3 +1,5 @@
+import { validSquad } from '../../components/reflejo/network/squad-check';
+import type { SquadInput } from '../../components/reflejo/network/wire';
 import { z } from 'zod';
 import { onlyLocal } from '../../components/reflejo/network/local-sdp';
 import { validPiece } from '../../components/reflejo/network/changes';
@@ -67,7 +69,7 @@ export const roomRequest = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('leave'), ...seat, drive: drive.optional(), frame: counter.min(1).optional(), command: frame.command }),
   z.strictObject({ action: z.literal('pause'), ...frame }),
   z.strictObject({
-    action: z.literal('sync'), ...frame, revision: counter, trace: trace.optional(),
+    action: z.literal('sync'), ...frame, squad: z.custom<SquadInput>(validSquad).optional(), revision: counter, trace: trace.optional(),
     signals: z.record(token, signal).refine(map => Object.keys(map).length < MAX_SEATS).optional(),
   }),
 ]);

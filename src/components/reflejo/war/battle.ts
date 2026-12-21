@@ -1,3 +1,5 @@
+import {squad,type CoOp} from './squad';
+import type {SquadEvent} from './protocol';
 import * as T from 'three';
 import {clamp,type Ground,type Body} from '../ground';
 import type {instrument} from '../sound';
@@ -12,10 +14,10 @@ const {min,max,sin,cos,hypot,atan2,random}=Math;
 const target=new T.Vector3(),barrel=new T.Vector3(),ray=new T.Vector3();
 const point=new T.Vector3(),direction=new T.Vector3();
 type Arena={
- scene:T.Scene;camera:T.PerspectiveCamera;mobile:boolean;ground:Ground;body:Body;
+ coop?:CoOp;scene:T.Scene;camera:T.PerspectiveCamera;mobile:boolean;ground:Ground;body:Body;
  sound:ReturnType<typeof instrument>;tools:ReturnType<typeof workshop>;
 };
-export function battle({scene,camera,mobile,ground,body,sound,tools}:Arena){
+export function battle({coop,scene,camera,mobile,ground,body,sound,tools}:Arena){
  const hands=arsenal(camera,mobile);
  const models=troops(scene,mobile);
  const fx=salvo(scene,mobile);
@@ -30,7 +32,37 @@ export function battle({scene,camera,mobile,ground,body,sound,tools}:Arena){
  let gun:Gun=0,clock=0,load=0,aim=0,due=0,fire=0,recoil=0,swap=0,trigger=false,tap=false,scope=false;
  let fuse=0,stockTime=0,pin=false,mark=0,markTime=0,alert=0,bonus='',feed='',countdown=0;
  const projectiles=ordnance(scene,ground,fx,units,blast,p=>sound.emit('alloy',p,.17,1.52));
- let lastHit=0;
+ const arms:Array<{gun:Gun;until:number}>=Array.from({length:5},()=>({gun:0,until:0}));
+ const net=coop?squad(coop,score,round,{
+  hit:hurtEnemy,
+  struck(){hurt=1;sound.emit('impact',undefined,.17,.81)},
+  supply(count){
+   for(let j=0;j<count;j++){
+    const reward=score.kill();
+    if(reward==='strike'||reward==='barrage')notice('Misil listo · Marca el objetivo');
+   }
+   feed='Baja de equipo';countdown=1;
+  },
+  hostile(o){
+   point.set(o.x,o.y+1.32,o.z);
+   target.set(o.x-Math.sin(o.yaw)*12,o.y+1.32+Math.sin(o.pitch)*12,o.z-Math.cos(o.yaw)*12);
+   fx.trace(point,target,'enemy');sound.emit('rifle',point,.17,.95);
+  },
+  reply(event,n,pos){
+   const friend=coop.peers().find(p=>p.seat===n)?.pose;
+   if(event.gun>=3){
+    const power=event.gun===3?1:event.gun===4?.68:1.52;
+    fx.blast(pos,power);sound.emit(event.gun===5?'strike':'burst',pos,.82);
+   }
+   if(!friend||event.gun>3)return;
+   const o=arms[n];o.gun=event.gun as Gun;o.until=clock+.095;
+   barrel.set(friend.x-Math.sin(friend.yaw)*.57,friend.y+1.36,friend.z-Math.cos(friend.yaw)*.57);
+   fx.trace(barrel,pos,event.gun===3?'rocket':'bullet');
+   if(event.gun<3)fx.impact(pos,false);
+   sound.emit(kit[o.gun].report,barrel,.37);
+  },
+ }):undefined;
+ let lastHit=-1;
  function notice(text:string,duration=2){
   bonus=text;alert=duration;
  }
@@ -53,24 +85,37 @@ export function battle({scene,camera,mobile,ground,body,sound,tools}:Arena){
   countdown=1.2;
   sound.hit('bell',0,.21,critical?1.86:1.26);
  }
+ function impact(o:Enemy,amount:number,critical:boolean,hits:SquadEvent['hits'],source?:T.Vector3){
+  if(net){
+   const prev=hits.find(entry=>entry[0]===o.id);
+   if(prev)prev[1]+=amount;else hits.push([o.id,amount]);
+   if(!net.host){
+    mark=critical?2:1;markTime=.21;lastHit=-1;
+    return;
+   }
+  }
+  hurtEnemy(o,amount,critical,source);
+ }
  function blast(pos:T.Vector3,radius:number,power:number){
+  const hits:SquadEvent['hits']=[];
   tools.detonate(pos,radius,power);
   sound.emit(power>1?'strike':'burst',pos,.89,power>1?.84:1);
   for(const o of units){
    if(o.fall)continue;
    const d=hypot(pos.x-o.x,pos.z-o.z,pos.y-o.y-.79);
-   if(d<radius*1.52)hurtEnemy(o,Math.ceil(220*power*(1-d/(radius*1.77))),false,pos);
+   if(d<radius*1.52)impact(o,Math.ceil(220*power*(1-d/(radius*1.77))),false,hits,pos);
   }
+  net?.send(power>1?5:power<1?4:3,pos,hits);
   if(pos.distanceTo(camera.position)<3.15){recoil=max(recoil,.64);hurt=max(hurt,.27)}
  }
  function reload(){
   if(load>0||rounds[gun]===kit[gun].mag||swap>.33||fuse>0)return;
-  load=.0001;scope=false;
+  load=.0001;
   sound.emit('clip',undefined,.48,.84);
  }
  function swapGun(index:Gun){
   if(gun===index||fuse>0)return;
-  gun=index;swap=1;fire=0;recoil=0;due=.31;load=0;scope=false;tap=false;
+  gun=index;swap=1;fire=0;recoil=0;due=.31;load=0;tap=false;
   sound.emit('clip',undefined,.34,1.36);
  }
  function command(name:WarAction,down=true){
@@ -84,7 +129,7 @@ export function battle({scene,camera,mobile,ground,body,sound,tools}:Arena){
   if(name==='magazine'){reload();return}
   if(name==='grenade'){
    if(!score.stock||stockTime>0||fuse>0){if(!score.stock)notice('Granadas agotadas');return}
-   load=0;scope=false;fuse=.001;pin=true;stockTime=1.25;score.stock--;sound.emit('clip',undefined,.52,1.43);return;
+   load=0;fuse=.001;pin=true;stockTime=1.25;score.stock--;sound.emit('clip',undefined,.52,1.43);return;
   }
   if(name==='missile'){
    if(!score.missiles){notice('Consigue cinco bajas para el misil');return}
@@ -118,6 +163,7 @@ export function battle({scene,camera,mobile,ground,body,sound,tools}:Arena){
   const moving=min(1,hypot(body.vx,body.vz)/6);
   const spread=spec.spread*(1+moving*.62)*(1-aim*(gun===1?.36:.85));
   const lead=score.overdrive>0?1.24:1;
+  const hits:SquadEvent['hits']=[];
   let shattered=false;
   for(let i=0;i<spec.projectiles;i++){
    const angle=random()*6.283;
@@ -132,7 +178,7 @@ export function battle({scene,camera,mobile,ground,body,sound,tools}:Arena){
    }
    target.copy(eye).addScaledVector(ray,distance);
    if(unit){
-    hurtEnemy(unit,Math.round(spec.damage*(head?2.45:1)*lead),head);
+    impact(unit,Math.round(spec.damage*(head?2.45:1)*lead),head,hits);
     fx.impact(target,unit.kind===2);
    }else if(env.item||env.terrain){
     const material=env.item?.part.surface;
@@ -147,11 +193,15 @@ export function battle({scene,camera,mobile,ground,body,sound,tools}:Arena){
    }
    fx.trace(barrel,target,'bullet');
   }
+  net?.send(gun,target,hits);
  }
  function update(dt:number,yaw:number,visible:boolean){
   heading=yaw;camera.getWorldDirection(direction);
   if(dt>0){
-   clock+=dt;score.step(dt);
+   clock+=dt;
+   const advanced=net?.receive(dt);
+   if(!net||net.host)score.step(dt);
+   else score.overdrive=max(0,score.overdrive-dt);
    countdown-=dt;alert-=dt;markTime-=dt;stockTime=max(0,stockTime-dt);
    if(markTime<=0)mark=0;
    fire=max(0,fire-dt*9.3);
@@ -161,7 +211,7 @@ export function battle({scene,camera,mobile,ground,body,sound,tools}:Arena){
    const spec=kit[gun];
    aim=T.MathUtils.damp(aim,scope&&load<=0&&swap<.1&&fuse===0?1:0,17,dt);
    if(!score.dead){
-    if(round.update(dt,camera.position,direction,body)){
+    if(advanced||((!net||net.host)&&round.update(dt,camera.position,direction,body,net?.peers()))){
      rounds.forEach((_,i)=>rounds[i]=kit[i].mag);load=0;
      notice('Zona despejada · Munición y vida',2.8);
     }
@@ -183,6 +233,7 @@ export function battle({scene,camera,mobile,ground,body,sound,tools}:Arena){
     }
     projectiles.update(dt);
    }
+   net?.flush(dt);
    fx.update(dt,clock,camera);
   }
   models.update(dt,clock,units);
@@ -196,19 +247,20 @@ export function battle({scene,camera,mobile,ground,body,sound,tools}:Arena){
    const scale=1/max(30,hypot(dx,dz));
    return {x:(dx*c-dz*s)*scale,z:(dx*s+dz*c)*scale,heavy:o.kind===2,flash:o.shot>.1};
   });
-  return {gun,round:score.round,incoming:round.pending,left:round.left,kills:score.kills,
+  return {shared:!!net,host:net?.host??true,waiting:!!net?.waiting,gun,round:score.round,incoming:round.pending,left:round.left,kills:score.kills,
    personalBest:score.personalBest,health:Math.ceil(score.health),bullets:rounds[gun],
    time:round.wait,load,aim,stock:score.stock,chain:score.chain,missiles:score.missiles,mark,
    feed:countdown>0?feed:'',bonus:alert>0?bonus:'',alert,hurt,from:heading-from,dead:score.dead,
    side:score.overdrive,last:clock,scope,grenadeTime:stockTime,radar};
  }
  return {
-  update,panel,command,
+  update,panel,command,match:net?.match,
+  ally(seat:number){const a=arms[seat];return {gun:a.gun,shot:clock<a.until}},
   get zoom(){return 1-aim*(1-kit[gun].zoom/70)},
   get dead(){return score.dead},
   get climb(){return recoil*(gun===0?.008:gun===1?.044:.025)},
   cancel(){trigger=tap=scope=false},
-  move(){round.relocate();projectiles.clear()},
+  move(){if(!net)round.relocate();projectiles.clear()},
   dispose(){round.dispose();models.dispose();hands.dispose();fx.dispose();projectiles.dispose()}
  };
 }

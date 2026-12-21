@@ -8,6 +8,109 @@ const zturn:V=[H,0,0],xturn:V=[0,0,-H]
 const both=[-1,1]
 const {sin,cos}=Math
 
+
+/** A raised sun and three engraved strokes distinguish the brass,
+ * silver and copper view rings, even when the camera is dead centre. */
+function retainer(w:Kiln,b:Bone,id:Gun,r:number,z:number){
+ const tint=id===0?'#d4a352':id===1?'#de7750':id===2?'#b7dabb':'#f1ae60'
+ const index=id===1?r+.0053:r+.005
+ const rim=id===1?r+.0035:r+.0069
+ const face=z+.00131
+ const at=(a:number,R:number,depth=face):V=>[R*Math.sin(a),R*Math.cos(a),depth]
+ w.hoop(b,dark,rubber,[0,0,z+.00036],index,.00072,zturn,56)
+ w.hoop(b,id===2?tint:edge,metal,[0,0,z+.00045],r+.00191,.00048,zturn,49)
+ const count=id===1?20:48
+ for(let i=0;i<count;i++){
+  const a=i*TAU/count
+  if(i===count/2||i===count/2-1||i===count/2+1)continue
+  if(i%4){
+   w.bar(b,edge,metal,at(a,r+.0034),at(a,index),.000264)
+  }else if(i%12===0){
+   w.sheet(b,tint,lamp,at(a-.022,index),at(a+.022,index),at(a,r+.00214))
+   w.sheet(b,tint,lamp,at(a+.022,index),at(a-.022,index),at(a,r+.00214))
+  }else{
+   w.bar(b,silver,metal,at(a,r+.0028),at(a,index),.000429)
+  }
+ }
+ if(id!==1){
+  for(let i=0;i<6;i++){
+   const a=(i+.5)*TAU/6
+   w.puck(b,dark,rubber,at(a,rim,z+.00062),[.0013,.00041,.0013],zturn,10)
+   w.puck(b,edge,metal,at(a,rim,z+.00104),[.00081,.00021,.00081],zturn,6)
+  }
+ }
+ const base=-r-.0047
+ const arc=(t:number):V=>[.00197*cos(t),base+.00165*sin(t),face]
+ for(let j=0;j<8;j++)w.bar(b,tint,lamp,arc(j*TAU/16),arc((j+1)*TAU/16),.00025)
+ for(let j=0;j<3;j++){
+  const x=.0034-.00049*j
+  const y=base-.00072*j-.00028
+  w.bar(b,tint,enamel,[-x,y,face],[x,y,face],.000196)
+ }
+}
+
+
+function furniture(w:Kiln,b:Bone,id:Gun,y:number){
+ const paint=id===2?'#757966':id===1?'#594633':iron
+ if(id===3){
+  // Carbon heat shield, anodised clamping rings and sealed rear plate.
+  w.puck(b,iron,carbon,[0,y,.19],[.069,.023,.069],zturn,24)
+  w.puck(b,dark,rubber,[0,y,.214],[.057,.001,.057],zturn,27)
+  for(const s of both){
+   w.puck(b,iron,metal,[.069*s,y-.01,-.051],[.013,.051,.035],zturn,12,.314)
+   w.puck(b,edge,metal,[.083*s,y-.01,-.051],[.003,.042,.026],zturn,12,.285)
+   for(let j=0;j<5;j++)w.puck(b,dark,metal,[.086*s,y-.008,-.064+.011*j],[.002,.002,.019],zturn,6,.42)
+  }
+  for(let j=0;j<12;j++){
+   const a=j*TAU/12
+   const x=.061*cos(a),h=y+.061*sin(a)
+   w.puck(b,silver,metal,[x,h,.214],[.0039,.0019,.0039],zturn,8)
+   w.puck(b,iron,rubber,[x,h,.216],[.0023,.001,.0023],zturn,6)
+  }
+  w.hoop(b,edge,metal,[0,y,.218],.048,.0021,zturn,26)
+  w.hoop(b,amber,enamel,[0,y,.218],.052,.0011,zturn,26)
+  for(let i=-4;i<=4;i++){
+   const x=Math.sqrt(1-(i/5)**2)*.037
+   w.bar(b,gunmetal,carbon,[-x,y+.009*i,.219],[x,y+.009*i,.219],.0023,.004,true)
+  }
+  return
+ }
+ const butt=id===1?'#59372a':id===2?'#53594e':'#262c2e'
+ w.lathe(b,butt,id===1?leather:carbon,[0,y,.151],[
+  [-.063,0,0],[-.046,.028,.021],[-.028,.034,.027],[.013,.035,.038,0,.005],
+  [.051,.034,.051,0,.014],[.078,.034,.059,0,.019],[.081,0,0,0,.019],
+ ],zturn,22,.427)
+ w.puck(b,dark,rubber,[0,y-.019,.236],[.035,.007,.062],zturn,21,.551)
+ w.puck(b,gunmetal,metal,[0,y-.019,.243],[.033,.0017,.059],zturn,20,.551)
+ w.puck(b,dark,rubber,[0,y-.019,.246],[.031,.003,.057],zturn,21,.551)
+ for(let i=-5;i<=5;i++){
+  const x=.028-.009*(i/5)**4
+  w.bar(b,iron,rubber,[-x,y-.019+i*.0094,.249],[x,y-.019+i*.0094,.249],.0013,.002,true)
+ }
+ for(const s of both){
+  const x=s*.034
+  w.bar(b,gunmetal,metal,[x,y+.018,.136],[x,y+.024,.21],.005,.004,true)
+  w.bar(b,paint,metal,[x,y-.013,.117],[x,y-.055,.218],.005,.004,true)
+  w.puck(b,dark,carbon,[s*.035,y-.023,.192],[.014,.003,.026],xturn,14,.62)
+  w.puck(b,edge,metal,[s*.038,y-.023,.192],[.008,.001,.019],xturn,13,.63)
+  for(const z of [.122,.211]){
+   w.puck(b,edge,metal,[x,y+.009,z],[.0042,.0027,.0042],xturn,8)
+   w.puck(b,dark,rubber,[s*.037,y+.009,z],[.0026,.00071,.0026],xturn,6)
+  }
+  w.puck(b,paint,carbon,[s*.032,y-.019,.009],[.002,.041,.008],zturn,12,.38)
+  w.puck(b,iron,metal,[s*.034,y-.016,.011],[.009,.004,.009],xturn,15)
+  w.puck(b,amber,enamel,[s*.038,y-.016,.011],[.0028,.001,.0028],xturn,10)
+  w.bar(b,edge,metal,[s*.037,y-.018,.013],[s*.036,y-.022,.033],.004,.003,true)
+  for(let j=0;j<4;j++)w.bar(b,j===1?amber:edge,enamel,[s*.033,y-.015,.042+j*.005],[s*.033,y-.022,.038+j*.005],.0007)
+  const over=id===1?-.202:-.244
+  w.bar(b,edge,metal,[s*.019,y+.021,over],[s*.018,y+.022,over-.128],.002,.002,true)
+  for(let i=0;i<5;i++){
+   const z=over-i*.023
+   w.puck(b,dark,metal,[s*.024,y+.013,z],[.003,.007,.003],zturn,6,.716)
+  }
+ }
+}
+
 /** Clear, tapered sight path. The rear and forward rims are concentric
  * when raised. Nothing inside the aperture is painted over the scene. */
 function optic(w:Kiln,b:Bone,id:Gun){
@@ -16,6 +119,7 @@ function optic(w:Kiln,b:Bone,id:Gun){
  const front=long?-.209:id===1?-.036:-.118
  const rear=long?.058:id===1?.018:.051
  const eye=radius*(long?1.46:id===3?1.25:1.34)
+ retainer(w,b,id,radius,rear)
  const tube=(at:number,end:number,r:number,R:number,paint:string,f=metal,outer=.005)=>{
   w.lathe(b,paint,f,[0,0,0],[
    [at+.001,r,r],[at,r+.001,r+.001],[at,r+outer-.001,r+outer-.001],
@@ -37,7 +141,7 @@ function optic(w:Kiln,b:Bone,id:Gun){
   w.puck(b,iron,metal,[0,-.041,-.007],[.019,.016,.024],undefined,16,.22)
   tube(front,rear,radius,radius,gunmetal,carbon,.004)
   tube(rear-.003,rear+.001,radius-.0004,radius-.0004,dark,rubber,.006)
-  w.puck(b,red,lamp,[0,-.0285,.017],[.003,.002,.003],zturn,12)
+  w.puck(b,red,lamp,[0,-.0285,.013],[.003,.002,.003],zturn,12)
   return
  }
  mount(-.012)
@@ -46,7 +150,7 @@ function optic(w:Kiln,b:Bone,id:Gun){
  tube(long?-.064:-.021,.009,radius,radius,iron)
  tube(.009,.028,radius,radius+.003,gunmetal)
  tube(.028,rear,radius+.003,radius+.003,dark,rubber,.007)
- tube(rear-.003,rear+.0005,radius,radius,iron,carbon,.009)
+ tube(rear-.003,rear+.0005,radius,radius,iron,metal,.009)
  tube(rear-.001,rear+.001,radius-.001,radius-.001,edge,chrome,.0015)
  tube(front-.004,front+.009,eye,eye,dark,rubber,.007)
  tube(front+.009,front+.011,eye,eye,amber,enamel,.006)
@@ -71,11 +175,11 @@ function optic(w:Kiln,b:Bone,id:Gun){
    w.bar(b,gunmetal,metal,[x-.004,y,d],[x+.004,y,d],.0011)
   }
  }
- w.puck(b,iron,metal,[0,radius+.011,-.047],[.017,.011,.017],undefined,24)
- w.puck(b,dark,rubber,[0,radius+.021,-.047],[.018,.004,.018],undefined,22)
+ w.puck(b,iron,metal,[0,radius+.019,-.047],[.017,.011,.017],undefined,24)
+ w.puck(b,dark,rubber,[0,radius+.027,-.047],[.018,.004,.018],undefined,22)
  for(let k=0;k<16;k++){
   const a=k*TAU/16,x=.017*cos(a),z=-.047+.017*sin(a)
-  w.bar(b,k===0?ivory:edge,k===0?lamp:metal,[x,radius+.006,z],[x,radius+.017,z],.001)
+  w.bar(b,k===0?ivory:edge,k===0?lamp:metal,[x,radius+.012,z],[x,radius+.023,z],.001)
  }
  if(!long){
   w.bar(b,iron,metal,[0,eye+.003,front],[0,radius+.011,-.043],.005)
@@ -163,6 +267,7 @@ function lower(w:Kiln,body:Bone,mag:Bone,slide:Bone,id:Gun,mobile:boolean){
  }
  const left=id===3?-.218:id===1?-.171:-.153
  const right=id===3?-.223:-.172
+ furniture(w,body,id,y)
  for(const x of [true,false]){
   const z=x?fore:.029,cy=x?left:right
   const part=id===1&&x?slide:body
@@ -177,11 +282,12 @@ function lower(w:Kiln,body:Bone,mag:Bone,slide:Bone,id:Gun,mobile:boolean){
 export function models(id: Gun,mobile:boolean){
  const w=workshop(false)
  const body=w.bone(w.rig,'Herraje')
+ const sight=w.bone(w.rig,'Mira')
  const mag=w.bone(body,'Cartucho')
  const slide=w.bone(body,'Corredera')
  const shape=lower(w,body,mag,slide,id,mobile)
- optic(w,body,id)
- return {body,mag,slide,...shape,cast:w.fire(1.6)}
+ optic(w,sight,id)
+ return {body,sight,mag,slide,...shape,cast:w.fire(1.6)}
 }
 
 export function sphere(w:Kiln){

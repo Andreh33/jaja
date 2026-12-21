@@ -5,7 +5,8 @@ import { figurines, glazes } from './figures/catalog';
 import css from './Experience.module.css';
 
 export type Choice='create'|'resume'|'join';
-export function Salon({meet,room,players,invite,recover,busy,message,close,enter,leave,solo,notify}:{
+export function Salon({host,fighting,start,stop,meet,room,players,invite,recover,busy,message,close,enter,leave,solo,notify}:{
+ host:boolean;fighting:boolean;start():void;stop():void;
  meet(id:string):void;
  room:RoomClient|null;
  players:Player[];
@@ -63,6 +64,7 @@ export function Salon({meet,room,players,invite,recover,busy,message,close,enter
  <span style={p?{backgroundColor:glazes[p.avatar.color].color,opacity:p.online?1:.5}:{}}>0{i+1}</span><small>{current?'Tú':!p?'Libre':p.online?figurines[p.avatar.kind].name:'Vuelve'}</small>
  </div>;
  })}</div>
+ {host?<button className={css.warStart} disabled={busy} onClick={fighting?stop:start}>{busy?'Preparando…':fighting?'Volver al modo libre':'Guerra con amigos'} <ArrowRight/></button>:<p>{fighting?'Guerra en equipo · Compartís la vida y las bajas.':'El anfitrión puede iniciar Guerra para todos desde esta sala.'}</p>}
  {connected>1&&<div className={css.meet}>{players.filter(p=>p.online&&p.id!==room.playerId).map(p=><button key={p.id} onClick={()=>meet(p.id)} className={css.light}>Ir con 0{p.seat+1}<ArrowRight size={16}/></button>)}</div>}
  <canvas ref={qr} width={360} height={360} aria-label="Código QR de invitación a esta sala"/>
  <p>Enseña el QR o comparte el enlace en privado. Quien lo tenga puede entrar mientras haya plazas.</p>
@@ -72,12 +74,12 @@ export function Salon({meet,room,players,invite,recover,busy,message,close,enter
  </div>
  {manual&&<input className={css.manual} aria-label="Enlace de invitación" readOnly onFocus={e=>e.target.select()} value={room.inviteUrl}/>}
  {message&&<p role="status">{message}</p>}
- <button onClick={close} className={css.gold}>Entrar al distrito<ArrowRight/></button>
+ <button onClick={close} className={css.gold}>{fighting?'Volver a la partida':'Entrar al distrito'}<ArrowRight/></button>
  <button className={css.reset} onClick={()=>{if(confirm)leave();else setConfirm(true)}} disabled={busy}><DoorOpen/>{confirm?'Confirmar salida de la sala':'Salir de la sala'}</button>
  </div>:<div className={css.join}>
  <div className={css.badge}>{invite?<Link2 size={54}/>:<UsersRound size={54}/>}</div>
  <h3>{invite?'Te han invitado a jugar':'Un distrito para cinco'}</h3>
- <p>{invite?'Entra en la partida compartida con tu avatar. La plaza se reserva cuando confirmes la entrada.':'Crea una sala privada e invita hasta a cuatro personas desde el móvil o el ordenador. Puedes jugar mientras llegan.'}</p>
+ <p>{invite?'Entra en la partida compartida con tu avatar. La plaza se reserva cuando confirmes la entrada.':'Crea una sala privada e invita hasta a cuatro personas desde el móvil o el ordenador. Puedes iniciar Guerra en equipo o explorar el mapa en modo libre.'}</p>
  <p className={css.note}>La partida empieza en su propio mapa. Compartís los daños y las reparaciones. En una red local puede haber conexión directa entre dispositivos y tu dirección IP puede ser visible para los demás.</p>
  {message&&<p className={css.issue} role="status">{message}</p>}
  {invite?<button className={css.gold} disabled={busy} onClick={()=>enter('join')}>{busy?'Conectando…':'Unirme a la sala'} <ArrowRight/></button>:

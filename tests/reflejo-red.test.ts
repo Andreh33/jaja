@@ -463,3 +463,72 @@ test('Reflejo · magnet release preserves throw impulse, pause or leave frees on
     await fails(sync(id, 3, 4, { command: { seq: 1, changes: [{ ...arm, ...invalid }] } }), 400);
   }
 });
+
+function army(tick = 1, match = 420) {
+  return {
+    tick, match, round: 7, pending: 6, wait: 0, kills: 42, health: 99,
+    units: Array.from({ length: 32 }, (_, id) => [id, 1200, 40, -700, 160, -80, 320, 95, 2, 0, 0, 0]),
+    ack: [0,0,0,0,0],
+  };
+}
+const event = (seq: number) => ({ seq, match: 420, gun: 3, x: 1200, y: 80, z: -700, hits: [[0, 220],[6,30]] });
+
+test('Reflejo · one squad leader, authenticated shots, late join and independent city revision', async t => {
+  const { connect, sync, service } = fixture(t);
+  const { id } = await connect(1, 'create');
+  await connect(2);
+  const start = { squad: { previous: 0, state: army() } };
+  assert.equal((await sync(id, 2, 1, start)).squad, undefined);
+  const opened = await sync(id, 1, 1, start);
+  assert.deepEqual(opened.squad, { host: 0, state: army(), events: [] });
+  assert.equal(opened.revision, 0);
+  const hits = { previous: 420, events: [event(1),event(2)] };
+  const attack = await sync(id, 2, 2, { squad: hits, command: { seq: 1, changes: [
+    { kind: 'break', ids: ['33'] }, { kind: 'crane', id: 'este', turn: .3, hoist: .5, load: 33 },
+  ] } });
+  assert.equal(attack.revision, 1);
+  assert.equal(attack.squad?.events.length, 2);
+  await sync(id, 2, 3, { squad: hits });
+  const denied = await sync(id, 2, 4, { squad: { previous: 420, state: null }, pose: { ...pose, x: 2 } });
+  assert.deepEqual(denied.squad?.state, army());
+  const late = await connect(3);
+  assert.deepEqual(late.squad?.events, hits.events.map(event => ({ seat: 1, event })));
+  assert.deepEqual(late.peers[1].pose, { ...pose, x: 2 });
+  assert.deepEqual(late.snapshot?.cranes, { este: { turn: .3, hoist: .5, load: 33 } });
+  assert.deepEqual(readWorld(late)?.broken, ['33']);
+  await sync(id, 1, 2, { squad: { previous: 420, state: army(3) } });
+  assert.equal((await sync(id, 1, 3, { squad: { previous: 420, state: army(2) } })).squad?.state?.tick, 3);
+  await service({ action: 'pause', id, frame: 4, connection: guest(1).connection }, guest(1));
+  const handed = await sync(id, 2, 5, { squad: { previous: 420, state: army(4) } });
+  assert.equal(handed.squad?.host, 1);
+  assert.equal(handed.squad?.state?.tick, 4);
+  const resumed = await sync(id, 1, 5, { pose });
+  assert.deepEqual(resumed.squad, { ...handed.squad, host: 0 });
+  const restart = await sync(id, 1, 6, { squad: { previous: 420, state: army(1, 777) } });
+  assert.deepEqual(restart.squad?.events, []);
+  const stale = await sync(id, 1, 7, { squad: { previous: 420, state: null } });
+  assert.equal(stale.squad?.state?.match, 777);
+  const ended = await sync(id, 1, 8, { squad: { previous: 777, state: null }, revision: 0 });
+  assert.equal(ended.squad, undefined);
+  assert.equal(ended.revision, 1);
+  assert.deepEqual(ended.snapshot?.cranes, late.snapshot?.cranes);
+});
+
+test('Reflejo · reject duplicate units, impossible coordinates, forged seats and oversized hit streams', async t => {
+  const { connect, sync } = fixture(t);
+  const { id } = await connect(1, 'create');
+  const malformed = [
+    { state: { ...army(), units: [army().units[0],army().units[0]] } },
+    { state: { ...army(), units: [...army().units, army().units[0]] } },
+    { state: { ...army(), ack: [0,0,0,-1,0] } },
+    { state: { ...army(), units: [[1,60001,0,0,0,0,0,0,0,0,0,0]] } },
+    { events: [{ ...event(1), seat: 3 }] },
+    { events: [{ ...event(1), hits: [[1,5001]] }] },
+    { events: [event(2),event(1)] },
+    { events: Array.from({ length: 13 }, (_, i) => event(i+1)) },
+    { events: [{ ...event(1), match: 421 }] },
+  ];
+  for (const invalid of malformed) await fails(sync(id, 1, 1, { squad: { previous: 420, ...invalid } }), 400);
+  const room = await sync(id, 1, 1, { squad: { previous: 0, state: army() } });
+  assert.equal(room.squad?.state?.match, 420);
+});

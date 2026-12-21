@@ -3,12 +3,13 @@ import { createHash, createHmac, randomBytes } from 'node:crypto';
 import type { Avatar, Pose } from '../../components/reflejo/network/types';
 import { BRIDGE_PER_MS, ROOM_GRACE_MS, ROOM_VERSION, type Peer, type RoomReply, type Signal, type Sync, type Trace } from '../../components/reflejo/network/wire';
 import { vehicleCommand, releaseVehicle, fleetState } from './vehicles';
+import { setSquad, squadPacket, presence } from './squad';
 import { ensureTables } from './schema';
 import { damagePatch, intact } from './damage';
 import { parseRequest, RoomError } from './validation';
 
 const lifetime = 2 * 60 * 60 * 1000;
-const presence = 7500;
+
 const signalLifetime = 12_000;
 // In local development there may be no auth configuration. Fall back to an
 // ephemeral key, so the public room identifier can never disclose IP hashes.
@@ -135,6 +136,9 @@ function releasePayload(user: Participant, pausedFrame?: number): InStatement[] 
 function update(input: Sync, user: Participant, pause = false): InStatement[] {
   const { id, player, credential, connection, network, now } = user;
   const tasks: InStatement[] = [];
+  if (input.squad?.state !== undefined) {
+    tasks.push(setSquad(user, input.frame, input.squad.previous, input.squad.state));
+  }
   if (input.drive && (!pause || input.drive.kind !== 'take')) {
     tasks.push(vehicleCommand(user, input.frame, input.drive));
   }
@@ -180,22 +184,24 @@ function update(input: Sync, user: Participant, pause = false): InStatement[] {
     });
   }
   const signals = input.signals ? JSON.stringify(input.signals) : null;
-  const pose = input.pose ? JSON.stringify({ ...input.pose, trace: input.trace }) : null;
+  const pose = input.pose || input.squad?.events ? JSON.stringify({
+    ...input.pose, trace: input.pose ? input.trace ?? null : undefined, actions: input.squad?.events,
+  }) : null;
   const avatar = input.avatar ? JSON.stringify(input.avatar) : null;
   // A read of an idle world does not rewrite any rows until a heartbeat is due.
   tasks.push({
     sql: `UPDATE reflejo_seats SET seen=MAX(?,seen), frame=?, network=?, paused=?,
       seq=seq+${input.command ? 'changes()' : '0'},
-      pose=COALESCE(?,pose), avatar=COALESCE(?,avatar),
+      pose=CASE WHEN ? IS NULL THEN pose ELSE json_patch(pose,?) END, avatar=COALESCE(?,avatar),
       signals=CASE WHEN ? IS NOT NULL THEN ? WHEN signaled<=? OR network!=? THEN '{}' ELSE signals END,
       signaled=CASE WHEN ? IS NOT NULL THEN ? ELSE signaled END
       WHERE room=? AND credential=? AND connection=? AND seen>? AND frame<?
       AND (seen<=? OR paused=1 OR network!=? OR ? IS NOT NULL OR ? IS NOT NULL OR ? IS NOT NULL OR ?=1)
       AND EXISTS(SELECT 1 FROM reflejo_rooms WHERE id=? AND version=? AND expires>?)`,
     args: [
-      now, input.frame, network, pause, pose, avatar, signals, signals, now - signalLifetime, network, signals, now,
+      now, input.frame, network, pause, pose, pose, avatar, signals, signals, now - signalLifetime, network, signals, now,
       id, credential, connection, now - ROOM_GRACE_MS, input.frame,
-      now - 2500, network, signals, pose, avatar, input.command || input.drive ? 1 : 0,
+      now - 2500, network, signals, pose, avatar, input.command || input.drive || input.squad ? 1 : 0,
       id, user.version, now,
     ],
   });
@@ -206,14 +212,16 @@ function snapshot(user: Participant, knownRevision: number): InStatement[] {
   const { id, now, credential, connection } = user;
   return [
     {
-      sql: `SELECT revision, version, expires, bridge, author, bridge_from, bridge_started, cranes, vehicles,
+      sql: `SELECT revision, version, expires, bridge, author, bridge_from, bridge_started, vehicles,
+        json_extract(cranes,'$.squad') AS squad, json_remove(cranes,'$.squad') AS cranes,
         CASE WHEN revision != ? THEN damage END AS damage,
         EXISTS(SELECT 1 FROM reflejo_seats WHERE room=? AND seen>?) AS occupied
         FROM reflejo_rooms LEFT JOIN reflejo_motion ON reflejo_motion.room=reflejo_rooms.id WHERE id=? AND expires>?`,
       args: [knownRevision, id, now - ROOM_GRACE_MS, id, now],
     },
     {
-      sql: `SELECT seat,player,avatar,pose,frame,seq,connection,seen,paused,
+      sql: `SELECT seat,player,avatar,json_remove(pose,'$.actions') AS pose,frame,seq,connection,seen,paused,
+        json_extract(pose,'$.actions') AS actions,
         (credential=? AND connection=?) AS self,
         (network=? AND rtc=1) AS direct,
         CASE WHEN signaled>? AND network=? THEN json_extract(signals,?) END AS signal
@@ -260,6 +268,7 @@ function reply(input: Input, user: Participant, room: Row | undefined, seats: Ro
     revision: Number(room.revision), seq: Number(self.seq),
     peers: seats.map(row => asPeer(row, user)),
     vehicles: fleetState(room.vehicles, seats, user.now),
+    squad: squadPacket(room, seats, user.now),
     ...(room.damage ? { snapshot: {
       damage: JSON.parse(String(room.damage)), bridge, ...(bridgePosition !== undefined ? { bridgePosition } : {}),
       ...(room.cranes && room.cranes !== '{}' ? { cranes: JSON.parse(String(room.cranes), (key, value) => key === 'owner' ? undefined : value) } : {}),

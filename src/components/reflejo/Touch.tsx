@@ -11,6 +11,7 @@ const finger=(e:ReactPointerEvent<HTMLElement>):Finger=>({id:e.pointerId,...poin
 export default function Touch({api,holding,tip,flight,crane,war}:{war?:import('./war/rules').BattleFrame;crane?:CranePanel;flight:boolean;api:RefObject<Engine|null>;holding:boolean;tip:boolean}){
  const move=useRef<Finger|null>(null);
  const fire=useRef<Finger|null>(null);
+ const sight=useRef<(Finger&{at:number;was:boolean})|null>(null);
  const grip=useRef<HTMLSpanElement>(null);
  function axis(e:ReactPointerEvent<HTMLButtonElement>){
   const origin=move.current;if(!origin||origin.id!==e.pointerId)return;
@@ -33,8 +34,15 @@ export default function Touch({api,holding,tip,flight,crane,war}:{war?:import('.
  function fireEnd(e:ReactPointerEvent){
   if(e.pointerId!==fire.current?.id)return;
   fire.current=null;
-  if(e.type==='pointerup')api.current?.action('pulse',false);
+  if(war||e.type==='pointerup')api.current?.action('pulse',false);
   else api.current?.cancel();
+ }
+ function sightEnd(e:ReactPointerEvent){
+  const hold=sight.current;
+  if(!hold||hold.id!==e.pointerId)return;
+  sight.current=null;
+  // A tap latches ADS. Holding the sight and fire together is momentary.
+  if(e.type!=='pointerup'||hold.was||e.timeStamp-hold.at>240)api.current?.combat('scope',false);
  }
  const combat=(name:import('./war/rules').WarAction)=>()=>api.current?.combat(name);
  const tap=(name:Action)=>(e:ReactPointerEvent)=>{
@@ -74,7 +82,15 @@ export default function Touch({api,holding,tip,flight,crane,war}:{war?:import('.
  </button>
  {war?<button className={css.repair} aria-label="Recargar" onClick={combat('magazine')}><RefreshCw/><span>Recargar</span></button>:<button className={css.repair} aria-label="Reparar" onPointerDown={tap('repair')} onClick={e=>{if(!e.detail)api.current?.action('repair')}}><Undo2/><span>Reparar</span></button>}
  <button className={css.jump} aria-label="Saltar" onPointerDown={tap('leap')} onClick={e=>{if(!e.detail)api.current?.action('leap')}}><ArrowUp/><span>Saltar</span></button>
- {war?<button className={css.grip} aria-label="Apuntar" aria-pressed={war.scope} onClick={combat('toggleScope')}><Scan/><span>Mira</span></button>:<button className={css.grip} aria-label={holding?'Soltar':'Coger'} aria-pressed={holding} onClick={()=>api.current?.action('grab')}><Hand/><span>{holding?'Soltar':'Coger'}</span></button>}
+ {war?<button className={css.grip} aria-label="Apuntar" aria-pressed={war.scope} onPointerDown={e=>{
+    if(sight.current)return;
+    const at=finger(e);sight.current={...at,was:war.scope,at:e.timeStamp};
+    e.currentTarget.setPointerCapture(e.pointerId);api.current?.combat('scope',true);
+  }} onPointerMove={e=>{
+    const hold=sight.current;
+    if(!hold||hold.id!==e.pointerId)return;
+    const at=finger(e);api.current?.look(at.x-hold.x,at.y-hold.y,e.timeStamp);hold.x=at.x;hold.y=at.y;
+  }} onPointerUp={sightEnd} onPointerCancel={sightEnd} onLostPointerCapture={sightEnd} onClick={e=>{if(e.detail===0)combat('toggleScope')()}}><Scan/><span>Mira</span></button>:<button className={css.grip} aria-label={holding?'Soltar':'Coger'} aria-pressed={holding} onClick={()=>api.current?.action('grab')}><Hand/><span>{holding?'Soltar':'Coger'}</span></button>}
  </>}
  </div>
  {war?<div className={css.ordnance}>

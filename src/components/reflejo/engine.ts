@@ -1,3 +1,5 @@
+import {buttons} from './war/buttons';
+import {ally} from './war/ally';
 import {warKeys,type WarAction} from './war/rules';
 import {markers,rendezvous} from './rendezvous';
 import {booking} from './fare';
@@ -38,6 +40,7 @@ import { structures } from './materials';
 import { commands, menus, type Action, type Hooks, type Engine, type View, type Avatar, type Player, type Pose, type RoomClient } from './controls';
 
 type Visitor={
+ weapon?:ReturnType<typeof ally>;
  model:ReturnType<typeof figure>;wing:ReturnType<typeof wing>;avatar:Avatar;seat:number;
  last:Pose;soles:ReturnType<typeof boots>;
 };
@@ -141,6 +144,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  const here=new T.Vector3(),target=new T.Vector3(),direction=new T.Vector3();
  const framePos=new T.Vector3(),cleanDir=new T.Vector3();
  const remote=new Map<string,Visitor>();
+ const gunButtons=buttons(combat);
  const travel=controlsClock(),mouse=lockedMouse(),arrows=lookKeys(),aim=viewSampler();
  const lifetime=new AbortController();
  const {signal}=lifetime;
@@ -152,23 +156,53 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  scene.add(local.root);
  let room:RoomClient|null=null;
  let war:ReturnType<typeof import('./war/battle').battle>|undefined;
- let preparing=false;
- async function mode(active:boolean){
-  if(room||disposed||preparing)return false;
+ let preparing=false,attemptAt=0;
+ function finishBattle(){
+  war?.dispose();war=undefined;camera.near=.055;stamp=0;
+ }
+ function followBattle(){
+  if(!room||preparing||attemptAt>performance.now())return;
+  const {state}=room.squad();
+  if(war?.match===state?.match)return;
+  if(!state){
+   if(war){finishBattle();hooks.notify('La sala vuelve al modo libre')}
+   return;
+  }
+  attemptAt=performance.now()+2200;
+  void mode(true,state).then(ok=>{
+   if(!ok||!room||war?.match!==state.match)return;
+   if(view!=='play')hooks.panel('play');
+   hooks.notify('Guerra en equipo · Vida compartida');
+  });
+ }
+ async function mode(active:boolean,initial?:import('./war/protocol').SquadState){
+  if(disposed||preparing)return false;
+  const connection=room;
+  if(connection&&!initial&&seat!==connection.squad().host){
+   hooks.notify('El anfitrión elige el modo de juego');return false;
+  }
   preparing=true;
   try{
    const battleMode=active?await import('./war/battle'):undefined;
-   if(disposed||room)return false;
+   if(disposed||room!==connection)return false;
+   if(room&&initial&&room.squad().state?.match!==initial.match)return false;
+   if(room&&!initial&&seat!==room.squad().host)return false;
    cancel();
    const replay=!!war&&!!battleMode;
-   war?.dispose();war=undefined;
+   finishBattle();
+   if(!active&&room)room.lead(null);
    camera.near=active?.029:.055;
    if(battleMode){
     fare.reset();gantry.leave(true);carsAbove.leave(body);
-    if(replay||flying||body.swimming||Math.abs(body.y)>1.94)move(start);
+    if((!room&&replay)||flying||body.swimming)move(start);
+    if(room&&initial&&room.squad().host!==seat){
+     const owner=room.sample(performance.now()).find(p=>p.seat===room?.squad().host);
+     if(owner&&dist(owner.pose,body)>17)meet(owner.id);
+    }
     if(workshopView.carrying)workshopView.restore(camera.position,direction);
     third=false;inspect=0;charge=-1;flash=gesture=restore=0;
-    war=battleMode.battle({scene,camera,mobile,ground,body,sound,tools:workshopView});
+    const coop=room?{room,seat,initial,peers:()=>people}:undefined;
+    war=battleMode.battle({coop,scene,camera,mobile,ground,body,sound,tools:workshopView});
     sound.emit('clip',undefined,.54,1.12);
    }
    stamp=last=0;ui(performance.now());return true;
@@ -385,7 +419,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   stamp=0;
  }
  function cancel(){
-  war?.cancel();
+  gunButtons.reset();war?.cancel();
   aim.clear();mouse.clear();arrows.clear();gantry.releaseKeys();
   travel.reset();inspect=0;running=false;jump=0;charge=-1;
   pointer=null;
@@ -427,7 +461,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   if(view!=='play')return;
   if(war?.dead)return;
   if(war&&warKeys[e.code]){e.preventDefault();if(!e.repeat)combat(warKeys[e.code]);return}
-  if(war&&menus[e.code]&&!['KeyP','KeyM','KeyH'].includes(e.code))return;
+  if(war&&menus[e.code]&&!['KeyP','KeyM',...(room?['KeyI']:[])].includes(e.code))return;
   if(e.code==='Escape'){
    hooks.panel('pause');e.preventDefault();return;
   }
@@ -461,6 +495,14 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   mouse.clear();pointer=null;aim.clear();
   if(view==='play'&&!document.pointerLockElement)suspend();
  },{signal});
+ const readButtons=(e:MouseEvent)=>{
+  if(view!=='play'||!war||war.dead)return;
+  if(e.target!==canvas&&document.pointerLockElement!==canvas&&!gunButtons.held)return;
+  if(e.type==='mousedown'&&e.target!==canvas&&document.pointerLockElement!==canvas)return;
+  gunButtons.set(e.buttons);
+ };
+ document.addEventListener('mousedown',readButtons,{signal,capture:true});
+ document.addEventListener('mouseup',readButtons,{signal,capture:true});
  canvas.addEventListener('contextmenu',e=>e.preventDefault(),{signal});
  canvas.addEventListener('wheel',e=>{
   if(view==='play'&&war){e.preventDefault();combat(e.deltaY>0?'next':'previous');return}
@@ -469,18 +511,21 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  },{signal,passive:false});
  canvas.addEventListener('pointerdown',e=>{
   if(view!=='play'&&view!=='fitting'&&view!=='postcard'&&view!=='boutique'||pointer)return;
-  if(e.pointerType==='mouse'&&view==='play'&&document.pointerLockElement===canvas){
+  if(e.pointerType==='mouse'&&view==='play'&&war){
+   gunButtons.set(e.buttons);
+   if(document.pointerLockElement===canvas)return;
+  }else if(e.pointerType==='mouse'&&view==='play'&&document.pointerLockElement===canvas){
    if(e.button===0)act('pulse');
    if(e.button===2)act('grab');
    return;
   }
   pointer={id:e.pointerId,...pointerSpace(canvas,e.clientX,e.clientY),button:e.button,moved:0};
   canvas.setPointerCapture(e.pointerId);
-  if(view==='play'&&e.pointerType==='mouse'&&e.button===0)act('pulse');
-  if(war&&view==='play'&&e.pointerType==='mouse'&&e.button===2)act('grab');
+  if(!war&&view==='play'&&e.pointerType==='mouse'&&e.button===0)act('pulse');
  },{signal});
  const mouseLook=(x:number,y:number,at:number)=>turn(x,y,at,false);
  document.addEventListener('pointermove',e=>{
+   if(e.pointerType==='mouse'&&war&&(gunButtons.held||e.button>=0))readButtons(e);
    if(document.pointerLockElement===canvas&&view==='play'){
     if(e.pointerType!=='mouse')return;
     const reports=e.getCoalescedEvents?.();
@@ -495,7 +540,8 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    }
  },{signal});
  document.addEventListener('pointerup',e=>{
-  if(e.pointerType==='mouse'&&document.pointerLockElement===canvas){if(e.button===0)act('pulse',false);if(e.button===2&&war)act('grab',false);return}
+  if(e.pointerType==='mouse'&&war&&view==='play')gunButtons.set(e.buttons);
+  if(e.pointerType==='mouse'&&document.pointerLockElement===canvas){if(!war&&e.button===0)act('pulse',false);return}
   if(pointer?.id!==e.pointerId)return;
   if(view==='boutique'&&pointer.moved<=6){
    const hit=gallery?.tap(pointer.x,pointer.y);
@@ -504,14 +550,14 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    if(hit==='gps')sound.hit('light',0,.41);
   }
   if(war&&view==='play'&&e.pointerType==='mouse'){
-   if(e.button===0)act('pulse',false);if(e.button===2)act('grab',false);lookLock();
+   lookLock();
   }else if(view==='play'&&e.pointerType==='mouse'&&pointer.moved<=6){
    if(e.button===2)act('grab');else if(e.button===0)act('pulse',false);
    lookLock();
   }
   pointer=null;
  },{signal});
- canvas.addEventListener('pointercancel',()=>{war?.cancel();charge=-1;pointer=null},{signal});
+ canvas.addEventListener('pointercancel',e=>{if(e.pointerType==='mouse'){gunButtons.reset();war?.cancel()}charge=-1;pointer=null},{signal});
 
  function walk(dt:number,lag:number){
   const correction=Math.min(dt*.43,bridgeLag);
@@ -601,7 +647,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   for(const [id,m] of remote){
    const next=people.find(p=>p.id===id);
    if(!next||next.seat!==m.seat||next.avatar.kind!==m.avatar.kind||next.avatar.color!==m.avatar.color){
-    m.model.dispose();m.wing.dispose();remote.delete(id);
+    m.weapon?.dispose();m.model.dispose();m.wing.dispose();remote.delete(id);
    }
   }
   for(const person of people){
@@ -631,6 +677,10 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
     const delta=tmp.sub(camera.position),distance=delta.length();
     sound.hit('bell',right.dot(delta.normalize()),Math.min(1,10/Math.max(1,distance)));
    }
+   if(war){
+    const sample=war.ally(seat);
+    (unit.weapon??=ally(model)).update(sample.gun,sample.shot,v.pitch);
+   }else if(unit.weapon){unit.weapon.dispose();unit.weapon=undefined}
    unit.last=v;
   }
  }
@@ -734,7 +784,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    }
    if(score>30)relief='Distrito Latech';
   }
-  hooks.paint({war:war?.panel(),signals:people.length?markers(people,camera):undefined,relief,pose:pose(),place:nearest,range,people,charge,bridge:opening,station:cue(),ticket:fare.ticket(body),crane:gantry.panel(),inspecting:inspect>0,carrying:workshopView.carrying,lost:ground.broken.size});
+  hooks.paint({leader:room?.squad().host,war:war?.panel(),signals:people.length?markers(people,camera):undefined,relief,pose:pose(),place:nearest,range,people,charge,bridge:opening,station:cue(),ticket:fare.ticket(body),crane:gantry.panel(),inspecting:inspect>0,carrying:workshopView.carrying,lost:ground.broken.size});
  }
  function adjust(dt:number){
   if(elapsed<1.8)return;
@@ -764,6 +814,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   if(last&&(view==='cover'?interval<.032:view!=='play'&&view!=='fitting'&&view!=='postcard'&&view!=='boutique'&&interval<.041))return;
   const dt=last?clamp(interval,.001,.1):1/60;
   last=now;elapsed+=dt;
+  if(room)followBattle();
   const playing=view==='play'&&!war?.dead;
   if(playing){arrows.advance(now,steerLook);fare.step(dt)}
 
@@ -804,7 +855,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   visit(dt,now);
   if(war){
    const alive=!war.dead;
-   war.update(playing?dt:0,yaw,view==='play');
+   war.update(playing||room?dt:0,yaw,view==='play');
    if(alive&&war.dead){cancel();stamp=0;if(document.pointerLockElement===canvas)document.exitPointerLock()}
   }
   trails.update(elapsed);
@@ -867,7 +918,8 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   move(place){fare.reset();move(place);war?.move()},mode,combat,cancel,pose,
   meet,connect(value,id,spawn){
    if(value&&carsAbove.riding())carsAbove.leave(body);
-   room=value;setCharacter(player,id);
+   if(room!==value&&war)finishBattle();
+   attemptAt=0;room=value;setCharacter(player,id);
    if(!value){people=[];gantry.leave(true);return}
    if(spawn){
     Object.assign(body,bodyAt(spawn.x,spawn.z,spawn.y));
@@ -905,7 +957,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    disposed=true;leaveShop();cancelAnimationFrame(frame);observer.disconnect();lifetime.abort();
    if(document.pointerLockElement===canvas)document.exitPointerLock();
    war?.dispose();carsAbove.dispose();crowd.dispose();sound.dispose();movie.dispose();drizzle.dispose();lamps.dispose();soot.dispose();trails.dispose();workshopView.dispose();bridge.dispose();sparks.dispose();blocks.dispose();
-   for(const unit of remote.values()){unit.model.dispose();unit.wing.dispose()}
+   for(const unit of remote.values()){unit.weapon?.dispose();unit.model.dispose();unit.wing.dispose()}
    sail.dispose();
    local.dispose();hands.dispose();dressing.dispose();film.dispose();coastLine.dispose();
    renderer.resetState();renderer.dispose();

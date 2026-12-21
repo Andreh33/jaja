@@ -231,7 +231,7 @@ export default function Experience(){
   panel('play');
  }
  async function combat(active:boolean){
-  if(waiting.current||inRoom||!api.current)return;
+  if(waiting.current||!api.current)return;
   waiting.current=true;setBusy(true);
   listen(sound);void landscape.request();
   try{
@@ -270,6 +270,9 @@ export default function Experience(){
  const exit=<a onClick={landscape.release} className={css.exit} href={link}><ArrowLeft size={17}/> Distrito Latech</a>;
  const go=()=>panel('play');
  const war=frame?.war;
+ const host=!inRoom||members.some(p=>p.id===connected.playerId&&p.seat===connected.squad().host);
+ const startWar=()=>void combat(true);
+ const stopWar=()=>void combat(false);
  const readyToPlay=ready&&!error;
  const rotate=landscape.prompt&&readyToPlay;
  return <div ref={root} className={css.glass} data-rotate={landscape.forced}>
@@ -301,9 +304,9 @@ export default function Experience(){
    <p>{destination?<>{destination.name}<br/>Entra en su espacio en el distrito.</>:<>Rompe la ciudad. Vuelve a levantarla.<br/>A tu aire o con cuatro amigos.</>}</p>
    <div className={css.menu}>
     {invite||canResume?<button disabled={!ready} className={css.gold} onClick={()=>panel('social')}>{invite?'Ver invitación':'Recuperar sala'}<ChevronRight/></button>:null}
-    <button disabled={!ready} className={invite||canResume?css.light:css.gold} onClick={solo}>{destination?'Entrar':invite||canResume?'Jugar a solas':'Jugar'}<ArrowUpRight/></button>
+    <button disabled={!ready||busy} className={invite||canResume?css.light:css.gold} onClick={solo}>{destination?'Entrar':invite||canResume?'Jugar a solas':'Jugar'}<ArrowUpRight/></button>
     {!invite&&<button disabled={!ready||busy} className={css.warStart} aria-label="Guerra" onClick={()=>void combat(true)}><Crosshair/>{busy?'Cargando…':'Guerra'}</button>}
-    {!invite&&!canResume&&<button disabled={!ready} className={css.light} onClick={()=>panel('social')}><UsersRound/>Jugar con amigos</button>}
+    {!invite&&!canResume&&<button disabled={!ready||busy} className={css.light} onClick={()=>panel('social')}><UsersRound/>Jugar con amigos</button>}
    </div>
    <div className={css.options}><button disabled={!ready} onClick={()=>panel('fitting')}><Orbit/> Elegir avatar</button><button disabled={!ready} onClick={()=>panel('help')}><CircleHelp/> Controles</button></div>
   </div>
@@ -312,7 +315,7 @@ export default function Experience(){
   {!war?.dead&&<div className={css.hud}>
    <div className={css.navigator}>
    <button className={css.location} aria-label="Abrir mapa" onClick={()=>panel('map')}>
-    {frame?.place.project?<Logo id={frame.place.project}/>:<Paper/>}<span><small>{frame?.place.zone??'Distrito'}</small><strong>{frame?.place.name??'Reflejo'}</strong></span>
+    {!war&&frame?.place.project?<Logo id={frame.place.project}/>:<Paper/>}<span><small>{frame?.place.zone??'Distrito'}</small><strong>{frame?.place.name??'Reflejo'}</strong></span>
    </button>
    {frame?.station&&<button className={css.contextButton} title={frame.station} aria-label={frame.station} onClick={()=>api.current?.action('lever')}>{frame.station.includes('billete')||frame.station.includes('Regresar')?<TicketIcon/>:frame.station==='Entrar'?<DoorOpen/>:frame.crane?<Unplug/>:frame.station==='Operar grúa'?<Magnet/>:<Hand/>}</button>}
    </div>
@@ -321,8 +324,8 @@ export default function Experience(){
     <button aria-label="Pausa" onClick={()=>panel('pause')}><Pause fill="currentColor"/></button>
    </div>
   </div>}
-  {war&&<BattleHud war={war} replay={()=>void combat(true)} leave={()=>void combat(false)} touch={touch} busy={busy}/>}
-  {inRoom&&frame?.signals?.map(mark=><span key={mark.id} className={css.companion} style={{left:mark.x+'%',top:mark.y+'%'}} data-side={mark.side}>
+  {war&&<BattleHud war={war} lobby={()=>panel('social')} replay={startWar} leave={stopWar} touch={touch} busy={busy}/>}
+  {inRoom&&!war?.dead&&frame?.signals?.map(mark=><span key={mark.id} className={css.companion} style={{left:mark.x+'%',top:mark.y+'%'}} data-side={mark.side}>
     <i style={{backgroundColor:glazes[mark.colour]?.color}}/>0{mark.seat+1}<small>{mark.distance} m</small>
    </span>)}
   {frame?.relief&&<div className={css.relief}><span>Maqueta · {frame.relief}</span>Pulso para romper · Reparar para reconstruir</div>}
@@ -353,11 +356,12 @@ export default function Experience(){
     <h2>{war?'Guerra':inRoom?'Tu sala':'Pausa'}</h2>
     <p>{frame?.place.name} · {frame?.lost||0} piezas por reparar</p>
     <button className={css.gold} onClick={go}>Continuar <Play size={18}/></button>
-    {!inRoom&&<button disabled={busy} className={css.light} onClick={()=>void combat(!war)}><Crosshair/>{busy?'Preparando…':war?'Volver al modo libre':'Guerra'}</button>}
+    {host&&<button disabled={busy} className={css.light} onClick={()=>void combat(!war)}><Crosshair/>{busy?'Preparando…':war?'Volver al modo libre':inRoom?'Guerra con amigos':'Guerra'}</button>}
+    {inRoom&&war&&<p>La partida sigue en curso. Compartís la vida y las bajas.</p>}
     {war&&<p>{touch?'Dispara y arrastra para girar. Pulsa Mira para acercar la vista.':'Clic para disparar, botón derecho para apuntar, 1–4 para cambiar de arma, R para recargar, G para granada, Q para misil y T para reparar.'} Cada cinco bajas ganas un misil. Recuperas vida a cubierto.</p>}
     <div className={css.commands}>
      {landscape.forced&&<button onClick={landscape.reset}><RotateCw/>Giro automático</button>}
-     <button onClick={()=>panel('map')}><Paper/>Mapa</button>{!war&&<><button onClick={()=>panel('social')}><UsersRound/>{inRoom?'Mi sala':'Invitar'}</button>
+     <button onClick={()=>panel('map')}><Paper/>Mapa</button>{(!war||inRoom)&&<button onClick={()=>panel('social')}><UsersRound/>{inRoom?'Mi sala':'Invitar'}</button>}{!war&&<>
      <button onClick={()=>panel('fitting')}><Orbit/>Avatar</button><button onClick={()=>panel('postcard')}><Camera/>Foto</button>
      <button onClick={()=>panel('help')}><Keyboard/>Controles</button><button onClick={()=>{go();api.current?.action('focus')}}><ArrowUp/>Cámara</button></>}
     </div>
@@ -396,7 +400,7 @@ export default function Experience(){
  </div></section>}
  {view==='boutique'&&current&&<Boutique key={current.id} current={current} api={api} back={go} map={()=>panel('map')} notify={notify}/>}
  {view==='map'&&frame&&<Atlas shop={id=>{if(war){const place=places.find(p=>p.project===id);if(place)api.current?.move(place);go()}else api.current?.shop(id)}} places={places} frame={frame} go={p=>{api.current?.move(p);go()}} back={resume}/>}
- {view==='social'&&<Salon meet={meet} room={connected} players={members} invite={!!invite} recover={canResume} busy={busy} message={network} close={inRoom?go:resume} enter={enter} leave={leave} solo={solo} notify={notify}/>}
+ {view==='social'&&<Salon host={host} fighting={!!war} start={startWar} stop={stopWar} meet={meet} room={connected} players={members} invite={!!invite} recover={canResume} busy={busy} message={network} close={inRoom?go:resume} enter={enter} leave={leave} solo={solo} notify={notify}/>}
  {(view==='postcard'||view==='print')&&<Postcard print={view==='print'} api={api} notify={notify} back={resume}/>}
  </>}
  {event&&<div className={css.toast} role="status">{event}</div>}

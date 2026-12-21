@@ -13,7 +13,7 @@ export type Enemy=UnitPose&Body&{
 type Effects=ReturnType<typeof salvo>;
 type Fx=ReturnType<typeof instrument>;
 type Point={x:number;y:number;z:number};
-const muzzle=new Vector3(),end=new Vector3(),to=new Vector3();
+const otherEye=new Vector3(),muzzle=new Vector3(),end=new Vector3(),to=new Vector3();
 const {sin,cos,hypot,max,min,atan2,random}=Math;
 const viable=(p:Point,g:Ground)=>g.safe(p,true)&&p.y>=g.floor(p.x,p.z,p.y)-.06;
 const clear=(o:Ground['pieces'][number])=>o.part.solid!==false||o.part.surface==='glass';
@@ -87,7 +87,7 @@ export function director(ground:Ground,compact:boolean,sound:Fx,fx:Effects,score
   if(hit.item||hit.terrain){fx.impact(hit.point,hit.item?.part.surface==='steel');return}
   if(lands&&score.hurt(heavy?3:2))onHit(o);
  }
- function move(o:Enemy,dt:number,eye:Vector3,body:Body){
+ function move(o:Enemy,dt:number,eye:Vector3,body:Point){
   const dx=body.x-o.x,dz=body.z-o.z,d=max(.01,hypot(dx,dz));
   o.age+=dt;o.timer-=dt;o.shot=max(0,o.shot-dt*5);
   o.hurt=max(0,o.hurt-dt*2.88);o.check-=dt;
@@ -130,7 +130,16 @@ export function director(ground:Ground,compact:boolean,sound:Fx,fx:Effects,score
   if(o.step>.94){o.step=0;if(d<9&&o.grounded)sound.emit('vault',o,.079,1.43)}
   return d>67||o.swimming||o.lost>14||o.y< -20;
  }
- function update(dt:number,eye:Vector3,dir:Vector3,body:Body){
+ function seek(o:Enemy,dt:number,eye:Vector3,body:Body,peers:import('../network/types').Player[]){
+  let point:Point=body,range=dist(o,body)+Math.abs(body.y-o.y);
+  for(const {pose,online} of peers){
+   if(!online)continue;
+   const d=dist(o,pose)+Math.abs(pose.y-o.y);
+   if(d<range&&d<26){point=pose;range=d}
+  }
+  return move(o,dt,point===body?eye:otherEye.set(point.x,point.y+1.54,point.z),point);
+ }
+ function update(dt:number,eye:Vector3,dir:Vector3,body:Body,peers:import('../network/types').Player[]=[]){
   if(score.dead)return;
   clock+=dt;frame++;
   nav.update(body,dt,compact?.64:1.15);
@@ -141,7 +150,7 @@ export function director(ground:Ground,compact:boolean,sound:Fx,fx:Effects,score
    if(o.fall>0){
     o.fall=min(1,o.fall+dt/1.4);
     if(o.fall>=1)enemies.splice(i,1);
-   }else if(move(o,dt,eye,body)){
+   }else if(seek(o,dt,eye,body,peers)){
     enemies.splice(i,1);pending++;
    }else alive++;
   }
@@ -158,6 +167,8 @@ export function director(ground:Ground,compact:boolean,sound:Fx,fx:Effects,score
  return {
   enemies,update,get left(){return pending+enemies.reduce((n,o)=>n+Number(o.fall===0),0)},
   get wait(){return waiting},get pending(){return pending},
+  receive(remaining:number,seconds:number,id:number){pending=remaining;waiting=seconds;nextId=max(nextId,id)},
+  countdown(dt:number){waiting=max(0,waiting-dt)},
   skip(){waiting=0},relocate(){
    pending+=enemies.reduce((n,o)=>n+Number(o.fall===0),0);
    waiting=2.2;entries=[];enemies.length=0;

@@ -2,13 +2,13 @@ import {Bomb,ChevronRight,Crosshair,HeartPulse,Rocket,RotateCcw} from 'lucide-re
 import {kit,type BattleFrame} from './rules';
 import css from '../Experience.module.css';
 const pad=(n:number)=>String(n).padStart(2,'0');
-export function BattleHud({war:w,replay,leave,touch,busy}:{war:BattleFrame;replay:()=>void;leave:()=>void;touch:boolean;busy:boolean}){
+export function BattleHud({war:w,replay,leave,lobby,touch,busy}:{lobby:()=>void;war:BattleFrame;replay:()=>void;leave:()=>void;touch:boolean;busy:boolean}){
  const item=kit[w.gun];
  if(w.dead)return <section className={css.after} aria-label="Fin de la partida">
   <small>Distrito Latech · Guerra</small>
   <h2>Ronda {pad(w.round)}</h2>
   <div><span>{w.kills} bajas</span><span>Récord {w.personalBest}</span></div>
-  <div><button disabled={busy} onClick={replay} className={css.gold}><RotateCcw/>Otra partida</button><button disabled={busy} onClick={leave} className={css.light}>Modo libre<ChevronRight/></button></div>
+  {w.host?<div><button disabled={busy} onClick={replay} className={css.gold}><RotateCcw/>Otra partida</button><button disabled={busy} onClick={leave} className={css.light}>Modo libre<ChevronRight/></button></div>:<div><span>Esperando al anfitrión</span><button className={css.gold} onClick={lobby}>Mi sala</button></div>}
  </section>;
  return <div className={css.battle} data-gun={w.gun} data-ads={w.aim>.86} data-live={w.health>28}>
  <div className={css.danger} style={{opacity:Math.max(w.hurt*.72,w.health<26?.27:0)}}/>
@@ -23,8 +23,8 @@ export function BattleHud({war:w,replay,leave,touch,busy}:{war:BattleFrame;repla
  </div>
  <div className={css.round}>
   <small>Oleada <b>{pad(w.round)}</b></small>
-  <strong>{w.left} <span>enemigos</span></strong>
-  <small>{pad(w.kills)} bajas</small>
+  <strong>{w.left} <span>{w.left===1?'enemigo':'enemigos'}</span></strong>
+  <small>{pad(w.kills)} {w.kills===1?'baja':'bajas'}</small>
  </div>
  <div className={css.radar}>
   <svg viewBox="-55 -55 110 110" aria-label="Radar de enemigos">
@@ -36,11 +36,12 @@ export function BattleHud({war:w,replay,leave,touch,busy}:{war:BattleFrame;repla
    <path d="M0 -6L-4 4L0 2L4 4Z" fill="#dcfff2"/>
   </svg>
  </div>
- {w.time>0&&<div className={css.countdown}>Oleada {pad(w.round)} en {Math.ceil(w.time)} s</div>}
+ {w.time>0&&!w.waiting&&<div className={css.countdown}>Oleada {pad(w.round)} en {Math.ceil(w.time)} s</div>}
+ {w.waiting&&<div className={css.countdown}>Sincronizando con la sala…</div>}
  {w.bonus&&<div className={css.earned}>{w.bonus}</div>}
  {w.feed&&<span className={css.scoreline}><Crosshair size={13}/> {w.feed} · ×{w.chain}</span>}
  <div className={css.gauge}>
-  <section><HeartPulse/><strong>{w.health}</strong><i><em style={{width:w.health+'%'}}/></i></section>
+  <section><HeartPulse/>{w.shared&&<small>Equipo</small>}<strong>{w.health}</strong><i><em style={{width:w.health+'%'}}/></i></section>
   <section><small>{item.name} · {item.optic}</small><strong>{w.side>0?'∞':pad(w.bullets)}</strong><small> / {pad(item.mag)}</small></section>
   {!touch&&<section><Bomb/><b>{w.stock}</b><kbd>G</kbd><Rocket/><b>{w.missiles}</b><kbd>Q</kbd></section>}
  </div>

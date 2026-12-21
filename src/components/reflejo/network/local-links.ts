@@ -1,5 +1,5 @@
 import type { Pose, VehiclePose } from './types';
-import { ROOM_VERSION, type Peer, type Signal } from './wire';
+import { ROOM_VERSION, type Peer, type Signal, type SquadInput } from './wire';
 import { onlyLocal } from './local-sdp';
 import { randomHex } from './http';
 import { validCar } from './fleet';
@@ -48,7 +48,7 @@ export class LocalLinks {
   private sending = 0;
   private disposed = false;
 
-  constructor(private wake: () => void, private receive: Receive) {}
+  constructor(private wake: () => void, private receive: Receive, private combat?: (id: string, data: unknown) => void) {}
 
   get dirty() { return this.changed; }
 
@@ -102,7 +102,7 @@ export class LocalLinks {
       this.clearSignal(link.id);
     };
     channel.onmessage = ({ data }) => {
-      if (typeof data !== 'string' || data.length > 320 || this.links.get(link.id) !== link) return;
+      if (typeof data !== 'string' || data.length > (data[0] === '{' ? 8192 : 320) || this.links.get(link.id) !== link) return;
       const now = performance.now();
       if (now - link.window > 1000) {
         link.window = now;
@@ -111,6 +111,10 @@ export class LocalLinks {
       if (++link.count > 60) return;
       try {
         const sample = JSON.parse(data);
+        if (data[0] === '{') {
+          this.combat?.(link.id, sample);
+          return;
+        }
         if (!Array.isArray(sample) || (sample.length !== 9 && sample.length !== 17)) return;
         const [sequence, revision, stamp, x, y, z, yaw, pitch, action] = sample;
         const pose = { x, y, z, yaw, pitch, action };
@@ -207,6 +211,16 @@ export class LocalLinks {
           ...(car ? [car.id, car.x, car.y, car.z, car.yaw, car.speed, car.steer, car.lights] : []),
         ]));
       } catch { this.drop(link, true); }
+    }
+  }
+
+  squad(value: SquadInput) {
+    if (!this.links.size) return;
+    const data = JSON.stringify(value);
+    for (const link of this.links.values()) {
+      const channel = link.channel;
+      if (!channel || channel.readyState !== 'open' || channel.bufferedAmount > 8192) continue;
+      try { channel.send(data); } catch { this.drop(link, true); }
     }
   }
 

@@ -3,6 +3,7 @@ import { ROOM_GRACE_MS, type Peer, type RoomReply, type Sync } from './wire';
 import { Changes, readWorld } from './changes';
 import { exchange, RoomFailure } from './http';
 import { Motion, PoseHistory, compactPose, moved, validPose, visiblePlayer } from './movement';
+import { Squad } from './squad';
 import { Fleet } from './fleet';
 import { LocalLinks } from './local-links';
 import { forgetRoom, rememberRoom, type SavedRoom } from './session';
@@ -24,6 +25,7 @@ export function liveRoom(initial: RoomReply, room: SavedRoom, handlers: RoomHand
   const mine = initial.peers.find(p => p.id === playerId);
   if (!mine) throw new Error('No se pudo reservar tu plaza.');
   const motion = new Motion();
+  const squad = new Squad(mine.seat, () => schedule(0), value => direct.squad(value));
   const fleet = new Fleet(playerId, () => schedule(0));
   const history = new PoseHistory();
   const changes = new Changes();
@@ -74,7 +76,7 @@ export function liveRoom(initial: RoomReply, room: SavedRoom, handlers: RoomHand
         if (vehicle) heartbeat = true;
         schedule(0);
       }
-    });
+    }, (peer, data) => squad.direct(peer, data));
   }
   let direct = links();
 
@@ -117,7 +119,7 @@ export function liveRoom(initial: RoomReply, room: SavedRoom, handlers: RoomHand
     const now = performance.now();
     // A drive writes a vehicle as well as a seat. Keep the aggregate write
     // budget at the walking rate by spacing active driving writes further apart.
-    const spacing = fleet.driving !== null && !fleet.immediate && !changes.waiting ? 370 : 185;
+    const spacing = !squad.active && fleet.driving !== null && !fleet.immediate && !changes.waiting ? 370 : 185;
     const next = Math.max(now + delay, lastSent + spacing, reconnectAt);
     if (request) {
       wakeAt = Math.min(next, wakeAt);
@@ -138,6 +140,7 @@ export function liveRoom(initial: RoomReply, room: SavedRoom, handlers: RoomHand
 
   function cadence() {
     if (avatar || direct.dirty || fleet.immediate) return 20;
+    if (squad.active) return 190;
     if (direct.negotiating && performance.now() - lastRemote > 1400) return 275;
     if (!peers.some(p => p.online)) {
       // Detect returning members promptly. No extra write while waiting.
@@ -186,9 +189,13 @@ export function liveRoom(initial: RoomReply, room: SavedRoom, handlers: RoomHand
       pose: sendPose ? pose : undefined,
       trace: sendPose ? history.trace(now) : undefined,
       drive: fleet.request(history.time(now), now, viaHttp()),
+      squad: squad.request(),
       avatar, command: changes.command(seq), signals: direct.signals,
     };
-    const readOnly = !refreshing && !input.drive && !input.command && !input.signals && !input.pose && !input.avatar &&
+    // Defer bulky LAN negotiation to the next tick when a mass collapse
+    // and a full combat frame happen together. Never drop either action.
+    if (input.squad && input.signals && JSON.stringify(input).length > 40 * 1024) input.signals = undefined;
+    const readOnly = !refreshing && !input.squad && !input.drive && !input.command && !input.signals && !input.pose && !input.avatar &&
       !failures && now - lastWrite < 2500 && room.until - start > 37_000;
     try {
       const reply = await exchange(readOnly ? { action: 'peek', id, connection, revision } : input, token, active.signal);
@@ -198,7 +205,7 @@ export function liveRoom(initial: RoomReply, room: SavedRoom, handlers: RoomHand
         reply.revision < revision || reply.seq < seq || reply.heldUntil <= reply.now;
       // A Turso read replica may briefly show somebody who has already left,
       // an outdated connection or a previous pose. Verify it on the primary.
-      const stale = readOnly && (
+      const stale = readOnly && (squad.stale(reply) ||
         (fleet.driving !== null && !reply.vehicles?.some(v => v.driver === playerId && v.id === fleet.driving)) ||
         peers.some(known => !reply.peers.some(p =>
           p.id === known.id && p.connection === known.connection && p.frame >= known.frame &&
@@ -238,6 +245,7 @@ export function liveRoom(initial: RoomReply, room: SavedRoom, handlers: RoomHand
         // Rehydrate from a fresh authoritative bitmap even at equal revision.
         baseline = undefined;
       }
+      squad.update(reply, input.squad);
       apply(reply, latency * .5, input.drive);
       if (refreshing) refreshWorld = false;
       announce(slow >= 3 ? 'slow' : 'live');
@@ -262,6 +270,7 @@ export function liveRoom(initial: RoomReply, room: SavedRoom, handlers: RoomHand
   function pause() {
     if (stopped || hidden) return;
     hidden = true;
+    squad.pause();
     fleet.cancel();
     history.reset();
     cancel();
@@ -302,6 +311,7 @@ export function liveRoom(initial: RoomReply, room: SavedRoom, handlers: RoomHand
     schedule(0);
   }
 
+  squad.update(initial);
   apply(initial, transitMs);
   announce('live');
   rememberRoom(room);
@@ -316,6 +326,9 @@ export function liveRoom(initial: RoomReply, room: SavedRoom, handlers: RoomHand
 
   return {
     id, playerId, inviteUrl: location.origin + '/distrito/reflejo#sala=' + room.invite,
+    squad: () => squad.packet,
+    lead(value) { if (!stopped && !hidden) squad.lead(value); },
+    assist(value) { if (!stopped && !hidden) squad.assist(value); },
     sample: now => stopped ? [] : motion.sample(now),
     get driving() { return stopped ? null : fleet.driving; },
     takeVehicle: value => stopped || hidden ? Promise.resolve(null) : fleet.take(value),

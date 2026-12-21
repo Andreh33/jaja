@@ -1,3 +1,4 @@
+import type { SquadLink } from '../war/protocol';
 export type Avatar = { kind: 0 | 1 | 2 | 3 | 4; color: number };
 export type Pose = { x: number; y: number; z: number; yaw: number; pitch: number; action: number };
 export type Player = { id: string; seat: number; avatar: Avatar; pose: Pose; online: boolean };
@@ -20,7 +21,7 @@ export type RoomHandlers = {
   players(list: Player[]): void;
   status(status: RoomStatus, message?: string): void;
 };
-export type RoomClient = {
+export type RoomClient = SquadLink & {
   readonly id: string;
   readonly playerId: string;
   readonly inviteUrl: string;
