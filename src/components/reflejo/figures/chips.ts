@@ -1,3 +1,4 @@
+import {waterAt} from '../geography'
 import * as T from 'three'
 import {clamp,sea,type Ground,type Piece} from '../ground'
 import {recipes,type Fracture} from './fracture'
@@ -66,7 +67,7 @@ export function chips(scene:T.Scene,g:Ground,trace:ReturnType<typeof contacts>){
     cell.center.y+corner.y*.97,
     cell.depth*.46*(j%2?1:-1)
    ).applyQuaternion(q).add(at)
-   p.position.y=max(g.floor(p.position.x,p.position.z)+.032,p.position.y)
+   p.position.y=max(g.floor(p.position.x,p.position.z,p.position.y)+.032,p.position.y)
    const phase=2.39996323*j+block.id*.73
    const rand=.5+.5*sin(j*91.83+block.id*3.1)
    const r=.021+(.036+.071*power)*rand
@@ -87,7 +88,7 @@ export function chips(scene:T.Scene,g:Ground,trace:ReturnType<typeof contacts>){
    p.velocity.z+=.66*sin(phase)
    p.velocity.y+=.19+.86*rand
    p.velocity.multiplyScalar((2.26+power*4.9)*(.66+abs(sin(phase*6.912))*.61))
-   p.floor=g.floor(p.position.x,p.position.z)
+   p.floor=g.floor(p.position.x,p.position.z,p.position.y)
   }
  }
 
@@ -113,8 +114,8 @@ export function chips(scene:T.Scene,g:Ground,trace:ReturnType<typeof contacts>){
      velocity.multiplyScalar(drag)
      position.addScaledVector(velocity,h)
      angle.x+=h*tumble.x;angle.y+=h*tumble.y;angle.z+=h*tumble.z
-     const floor=g.floor(position.x,position.z)
-     if(floor<sea&&position.y<sea){p.age=p.duration;break}
+     const floor=g.floor(position.x,position.z,position.y)
+     if(floor<sea&&position.y<sea&&waterAt(position.x,position.z)){p.age=p.duration;break}
      p.floor=trace(p.owner,previous,position,velocity,scale.x,.5*scale.y,p.skip)
      if(position.y<=p.floor+scale.y*.5&&velocity.y<0){
        position.y=p.floor+scale.y*.5

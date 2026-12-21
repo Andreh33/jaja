@@ -4,6 +4,7 @@ import { random } from './batch';
 import { atmosphere } from './atmosphere';
 import { fabrics } from './fabric';
 import { interior } from './interior';
+import { tide } from './tide';
 
 function noiseMap() {
   const size = 256;
@@ -92,6 +93,7 @@ float relief(float i, vec2 p, float midpoint, float gain) {
   float weight = 1.-smoothstep(.016,.14,max(length(dx),length(dy)));
   return weight*clamp((luma-midpoint)*gain,-.67,.66);
 }
+${tide}
 void main() {
   float family = floor(vPigment.a+.5);
   vec3 toward = cameraPosition-vWorld;
@@ -202,6 +204,8 @@ void main() {
     rough=.25;
   } else if (family==21.) {
     base*=1.+.21*sin(9.*vLocal.x+2.7*vLocal.y+7.13*uTime);
+  } else if (family==22. || family==23.) {
+    base = seawall(base,p,grain,coarse,dust,range,rough,family==23.);
   } else if (family==7.) {
     base *= .93+.12*sin(vLocal.y*1.7 + vLocal.x*.3)+.21*coarse;
   } else if (family==8.) {
@@ -230,7 +234,7 @@ void main() {
     base*=(1.-.45*wet);
     rough = 1.-wet*.39;
   }
-  if(uMapped>.5 && (family<8. || family==14.)){
+  if(uMapped>.5 && (family<8. || family==14. || family==22. || family==23.)){
     float graininess=0.;
     if(family==5.) {
       vec3 wt=a*a;
@@ -243,6 +247,8 @@ void main() {
         relief(13.,vWorld.xz*.327,.68,1.766),relief(6.,vWorld.xy*.379,.704,1.711));
       graininess=dot(wt,layers) + relief(13.,p*.617,.68,1.185);
     }else if(family==2.) graininess=relief(6.,p*.5,.70378,1.9);
+    else if(family==22. || family==23.)
+      graininess=relief(6.,p*.447,.70378,1.58)+relief(14.,p*1.73,.54,.41);
     else if(family==1.) graininess=relief(7.,p*vec2(.49,-.49),.39593,3.8);
     else if(family==6.) graininess=relief(5.,p*.61,.65878,1.6);
     else if(family==3.) graininess=relief(3.,p*.4,.31719,2.3);
@@ -252,7 +258,7 @@ void main() {
     vec3 dp=dFdx(vWorld),dq=dFdy(vWorld);
     vec3 x=cross(dq,N),y=cross(N,dp);
     float k=dot(dp,x);
-    float lift=family==5.?.108:family==14.?.0038:family==1.?.05:.018;
+    float lift=family==5.?.108:family==14.?.0038:family==1.?.05:family>=22.?.0048:.018;
     vec3 slope=sign(k)*(dFdx(graininess)*x+dFdy(graininess)*y);
     vec3 bend = slope*lift/max(abs(k),.000001);
     N=normalize(N-bend/max(1.,length(bend)*2.65));

@@ -153,28 +153,30 @@ test('players can jump through the crown of the arcade while the spring still bl
   }
 });
 
-test('shots through the space above both sails miss, while shots at the full cloth meet its camber',()=>{
-  const material=new MeshBasicMaterial({side:DoubleSide});
-  const raycaster=new Raycaster();
-  for(const name of ['mainsail','staysail'] as const){
-    const geometry=sculpt(name)!;
-    const mesh=new Mesh(geometry,material);
-    let fullness=0;
-    for(const depth of [-1,1])for(let i=-9;i<10;i++)for(let j=-9;j<10;j++){
-      const origin=new Vector3(i*.051+.001,j*.051-.001,depth);
-      const dir=new Vector3(0,0,-depth);
-      raycaster.set(origin,dir);
-      const result=new Vector3();
-      const visual=raycaster.intersectObject(mesh);
-      const hit=refineSilhouette(raycaster.ray,name,result);
-      assert.equal(hit,i>=j,name+' profile '+i+' '+j);
-      assert.equal(hit,visual.length>0);
-      if(hit){
-        assert.ok(result.distanceTo(visual[0].point)<.016);
-        fullness=Math.max(fullness,name==='mainsail'?result.z:-result.z);
-      }
-    }
-    assert.ok(fullness>.46);
+test('shots through the space above both sails miss, while shots at the full cloth meet its camber', () => {
+  const material = new MeshBasicMaterial({ side: DoubleSide });
+  const raycaster = new Raycaster();
+  for (const name of ['mainsail', 'staysail'] as const) {
+    const geometry = sculpt(name)!;
+    const mesh = new Mesh(geometry, material);
+    let fullness = 0;
+    for (const depth of [-1, 1])
+      for (let i = -9; i < 10; i++)
+        for (let j = -9; j < 10; j++) {
+          const origin = new Vector3(i * 0.051 + 0.001, j * 0.051 - 0.001, depth);
+          const dir = new Vector3(0, 0, -depth);
+          raycaster.set(origin, dir);
+          const result = new Vector3();
+          const visual = raycaster.intersectObject(mesh);
+          const hit = refineSilhouette(raycaster.ray, name, result);
+          assert.equal(hit, i >= j, name + ' profile ' + i + ' ' + j);
+          assert.equal(hit, visual.length > 0);
+          if (hit) {
+            assert.ok(result.distanceTo(visual[0].point) < 0.016);
+            fullness = Math.max(fullness, name === 'mainsail' ? result.z : -result.z);
+          }
+        }
+    assert.ok(fullness > 0.46);
     geometry.dispose();
   }
   material.dispose();

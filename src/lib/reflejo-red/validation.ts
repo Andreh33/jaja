@@ -37,7 +37,11 @@ const drive = z.strictObject({
 const changes = z.array(z.union([
   z.strictObject({ kind: z.enum(['break', 'repair']), ids: z.array(piece).min(1).max(MAX_PATCH) }),
   z.strictObject({ kind: z.literal('bridge'), value: z.number().min(0).max(1) }),
-  z.strictObject({ kind: z.literal('crane'), id: z.enum(['oeste', 'este']), turn: travel, hoist: travel }),
+  z.strictObject({
+    kind: z.literal('crane'), id: z.enum(['oeste', 'este']), turn: travel, hoist: travel,
+    load: z.int().min(0).max(MAX_PARTS - 1).optional(),
+    throw: z.boolean().optional(), spin: travel.optional(),
+  }).refine(c => c.load === undefined || (c.throw === undefined && c.spin === undefined)),
 ])).min(1).max(5).refine(list => list.reduce((n, c) => n + ('ids' in c ? c.ids.length : 0), 0) <= MAX_PATCH);
 
 // A data-only session description. No trickle ICE, audio or video tracks.

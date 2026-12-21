@@ -68,8 +68,8 @@ function archivolt(f:Frame){
     const key=i===(n-1)/2;
     const c=-Math.cos(a),s=Math.sin(a);
     const th=key?.782:.505;
-    const stone=f.box(r*c,r*s,.138,2*r*Math.tan(d/2)+.018,th,1.263,
-      key?p.cornice:i%2?p.dressed:p.limestone,{rz:Q-a,map:'losa'});
+    const stone=f.box(r*c,r*s,.138,2*(r+th*.5)*Math.tan(d/2)-.003,th,1.263,
+      key?p.cornice:i%2?p.dressed:p.limestone,{shape:key?'keystone':'springer',rz:Q-a,map:'losa'});
     const t=f.trimOn(stone);
     const rib=(rad:number,gauge:number,z:number,depth:number,paint:Paint)=>{
       t.box(rad*c,rad*s,z,2*rad*Math.tan(d/2)+.006,gauge,depth,paint,{rz:Q-a,map:'losa'});
@@ -84,13 +84,15 @@ function archivolt(f:Frame){
   }
   // Fill the spandrels from the rear and sink the jambs into the brickwork.
   for(const side of sides){
-    const count=9;
-    for(let i=0;i<count;i++){
-      const x=(i+.5)*2.84/count;
-      const lo=Math.sqrt(2.803**2-Math.min(2.798,x)**2);
-      const hi=3.365;
-      f.box(x*side,(lo+hi)/2,-.048,2.84/count+.002,hi-lo,.948,p.brick,{map:'ladrillo'});
-    }
+    // The soffit meets both springing piers in a true quarter ellipse.
+    // Backing starts behind the voussoirs, clear of the daylight opening.
+    const block=f.box(side*1.424,1.6825,-.047,2.848,3.365,.891,p.brick,
+      {shape:'spandrel',ry:side<0?2*Q:0,map:'ladrillo'});
+    const lining=f.trimOn(block,'medium');
+    lining.box(side*1.489,1.495,-.449,2.978,2.989,.127,p.limestone,
+      {shape:'voussoir',ry:side<0?2*Q:0,map:'losa',solid:false});
+    lining.box(side*1.484,1.489,-.517,2.971,2.979,.045,p.dressed,
+      {shape:'voussoir',ry:side<0?2*Q:0,map:'losa'});
     const rosette=f.pole(2.34*side,2.64,.558,.82,.22,p.limestone,{rx:Q});
     escutcheon(f.trimOn(rosette).at(2.34*side,2.64,.69),.319,p.cobalt);
   }

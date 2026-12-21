@@ -8,7 +8,7 @@ import { SurfaceMesh } from './street-mesh';
 import {soffit} from './ray';
 
 export type Foundry='dowel'|'bead'|'backSlat'|'castEnd'|'footing'|'clayPot'|'casting'|'stoneUrn'|'turning'|'glassHouse'|
-  'fanShade'|'wale'|'bentwood'|'steppedPot'|'flutedStone'|'cloche'|'bracket'|'fluteNeck'|'spandrel'|'voussoir'|'moulding'|'finial';
+  'fanShade'|'wale'|'bentwood'|'steppedPot'|'flutedStone'|'cloche'|'bracket'|'fluteNeck'|'spandrel'|'voussoir'|'springer'|'keystone'|'moulding'|'finial';
 
 type Pair=readonly [number,number];
 
@@ -141,6 +141,20 @@ function archSegment(solid:boolean){
     bevelThickness:.014,bevelSize:.008,curveSegments:12}));
 }
 
+// A cut block tapers towards the intrados. Giving both arrises a small
+// radius leaves a real mortar shadow when neighbouring wedges meet.
+function radialStone(key:boolean){
+  const half=key?.371:.416;
+  const path=new Shape();
+  path.moveTo(-half,-.5);
+  path.lineTo(half,-.5);
+  path.lineTo(.5,.5);
+  path.lineTo(-.5,.5);
+  path.closePath();
+  return normalize(new ExtrudeGeometry(path,{depth:2.55,bevelEnabled:true,
+    bevelSize:.012,bevelThickness:.016,bevelSegments:1}));
+}
+
 function cornice(){
   const path=new Shape();
   path.moveTo(0,0);
@@ -158,6 +172,8 @@ function cornice(){
 export function foundry(name:string):BufferGeometry|undefined{
   switch(name){
     case 'spandrel':return archSegment(true);
+    case 'springer':return radialStone(false);
+    case 'keystone':return radialStone(true);
     case 'voussoir':return archSegment(false);
     case 'moulding':return cornice();
     case 'finial':return turned([

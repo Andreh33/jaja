@@ -22,6 +22,14 @@ const diameters=[.0274,.0222,.0226,.0212,.0188]
 const bridges=[.038,.095,.098,.094,.084]
 const roots=[-.0355,-.0341,-.0103,.0123,.0331]
 
+/** Knuckle, proximal and distal corrections in radians for a 36 mm grip.
+ * The fifth digit closes less to compensate for the smaller reach.
+ * Oppose the thumb across the front instead of pinching it into the rim. */
+const gripCurve=[
+ [-.134,.048,-.006],[-.057,.163,.17],[-.006,.095,.164],
+ [.061,.206,.206],[.385,.388,.297]
+]
+
 function finger(w:Kiln,hand:Bone,index:number,s:number,thread:string,kind:Kind){
  const thumb=index===0
  const x=roots[index]*s,y=bridges[index],z=[-.0088,.0027,.002,.001,-.0031][index]
@@ -98,7 +106,7 @@ function finger(w:Kiln,hand:Bone,index:number,s:number,thread:string,kind:Kind){
    const q=u*.583+fit
    const x=-t*depth*(.812-.16*u)
    const y=d*q+.002*t*t*(1-2*u)
-   const dz=1.178+.05*Math.sin(u*Math.PI)-t*t*.327-i*.018
+   const dz=1.114+.058*Math.sin(u*Math.PI)-t*t*.413-i*.012-.081*Math.pow((u-.5)*2,4)
    return [x,y,depth*dz]
   })
   if(i===2){
@@ -107,7 +115,7 @@ function finger(w:Kiln,hand:Bone,index:number,s:number,thread:string,kind:Kind){
   }else{
    const hinge=i===0?pip:dip
    for(const j of [-1,0,1]){
-    w.oval(hinge,j?crease:edge,rubber,[0,j*.0037,depth*.901],[depth*.79,.00161,.00237],[j*.1,0,0],10,4)
+    w.oval(hinge,j?graphite:edge,leather,[0,j*.0035,depth*(j<0?.77:.81)],[depth*.497,.00129,.00151],[j*.08,0,0],10,4)
    }
    if(!w.compact&&i===0){
     for(const k of sides){
@@ -120,9 +128,7 @@ function finger(w:Kiln,hand:Bone,index:number,s:number,thread:string,kind:Kind){
   }
  }
 
- return {
-  knuckle:mcp,tip:end,
-  flex(close:number,spread:number,point:number,phase:number,gripping:number){
+ function flex(close:number,spread:number,point:number,phase:number,gripping:number){
    const t=Math.max(0,close*(index===1?1-point:1))
    if(thumb){
     // Thumb opposes the palm. Its tip clears the index finger through
@@ -137,6 +143,27 @@ function finger(w:Kiln,hand:Bone,index:number,s:number,thread:string,kind:Kind){
     pip.rotation.x=-.014-t*(1.34+.055*index)-settle*.424
     dip.rotation.x=-.057-t*(.824+.044*index)-settle*.31
    }
+  }
+ flex(.911,.029,0,0,1)
+ const [p,q,h]=gripCurve[index]
+ mcp.rotation.x+=p
+ pip.rotation.x+=q
+ dip.rotation.x+=h
+ if(thumb){
+  mcp.rotation.z+=.098*s
+  mcp.rotation.y-=.053*s
+  pip.rotation.z+=.03*s
+ }
+ const root=mcp.quaternion.clone(),middle=pip.quaternion.clone(),last=dip.quaternion.clone()
+ mcp.quaternion.identity()
+ pip.quaternion.identity()
+ dip.quaternion.identity()
+ return {
+  knuckle:mcp,tip:end,flex,
+  grip(t:number){
+   mcp.quaternion.slerp(root,t)
+   pip.quaternion.slerp(middle,t)
+   dip.quaternion.slerp(last,t)
   }
  }
 }
@@ -240,10 +267,10 @@ function shell(w:Kiln,hand:Bone,s:number,thread:string){
  }
  for(let j=1;j<=4;j++){
   const x=roots[j]*s,y=bridges[j]-.017,z=.019+(j===4?-.005:0)
-  w.oval(hand,crease,rubber,[x,y,z],[.0121,.0156,.0063],[-.183,0,.067*(j-2.5)*s],15,5)
-  w.oval(hand,graphite,carbon,[x,y+.0017,z+.002],[.0107,.0124,.0069],[-.218,0,.06*(j-2.5)*s],13,6)
+  w.oval(hand,crease,rubber,[x,y,z],[.0121,.0156,.0049],[-.183,0,.067*(j-2.5)*s],15,5)
+  w.oval(hand,graphite,carbon,[x,y+.0017,z+.002],[.0107,.0124,.0053],[-.218,0,.06*(j-2.5)*s],13,6)
   if(!w.compact)for(const d of sides){
-   w.bar(hand,steel,carbon,[x+d*.0036,y-.006,z+.0086],[x+d*.0047,y+.004,z+.0089],.00054)
+   w.bar(hand,steel,carbon,[x+d*.0036,y-.006,z+.0066],[x+d*.0047,y+.004,z+.0069],.00054)
   }
  }
 }

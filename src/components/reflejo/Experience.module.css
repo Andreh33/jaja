@@ -625,3 +625,60 @@
  .game[data-touch=true] .hud:has(.tools>button:nth-child(2)) .navigator{max-width:max(83px,calc(100cqw - 385px - var(--safe-l) - var(--safe-r)))}
  .game[data-touch=true] .hud .contextButton{min-width:44px;padding-inline:8px}
 }
+
+
+.winch{
+ position:absolute;top:max(22px,var(--safe-t));left:50%;transform:translateX(-50%);
+ color:var(--paper);pointer-events:none;background:#0a232ae8;
+ padding:12px 16px 13px;width:232px;font-size:13px;font-weight:550;border-radius:12px;
+ box-shadow:inset 0 1px 0 #ffffff31,0 6px 21px #0e222627;
+}
+.winch>div{display:flex;align-items:center;gap:8px}
+.winch>div:first-child span{margin-left:auto;color:#efdfc2}
+.winch>div:first-child svg,.winch[data-grab=true]>div:first-child span{color:var(--sun)}
+.winch[data-ready-load=true][data-grab=false]>div:first-child span{color:var(--aqua)}
+.dials{font:500 12px var(--font-geist-mono),monospace;font-variant-numeric:tabular-nums;margin-top:8px}
+.dials>span{width:45px}
+.dials>span:last-child{text-align:right}
+.dials i{display:block;position:relative;height:9px;flex:1;background:repeating-linear-gradient(to right,#ffffff66 0 1px,transparent 1px 10%);border-bottom:1px solid #fff4}
+.dials b{position:absolute;height:13px;top:-2px;transform:translateX(-50%);width:3px;border-radius:2px;background:var(--sun)}
+@container glass (max-height:510px) and (orientation:landscape){
+ .winch{top:max(9px,var(--safe-t));width:191px;padding:8px 11px;font-size:12px}
+ .dials{font-size:11px;margin-top:5px}
+ .dials>span{width:40px}
+}
+@container glass (max-width:740px){
+ .winch{left:auto;right:calc(var(--safe-r) + 77px);transform:none}
+}
+@container glass (max-width:527px){
+ .winch{top:max(65px,calc(var(--safe-t) + 55px));left:16px;right:auto}
+}
+
+.game .loading{
+ gap:clamp(24px,6cqh,65px);
+ background:radial-gradient(ellipse at 50% 35%,#244c52 0%,#102d33 44%,#081d24 89%);
+}
+.loaderRune{position:relative;width:min(28cqh,29cqw,180px);aspect-ratio:1;display:grid;place-items:center}
+.loading .loaderRune>svg{margin:0;width:44%;height:auto;color:#ffd570;animation:lightHouse 3.2s ease-in-out infinite}
+.loaderRune>i{position:absolute;inset:0;border-radius:50%;border:1px solid #afdad83d;border-top-color:#a6e2d7;animation:compassTurn 3.18s cubic-bezier(.44,.16,.53,.82) infinite}
+.loaderRune>i::after{content:'';position:absolute;inset:-1px 48% auto auto;width:6px;aspect-ratio:1;background:#edf8c1;border-radius:100%;transform:translateY(-42%);box-shadow:0 0 15px #8ef6e6}
+.loaderRune>i:last-child{inset:11%;border-color:#a5dbcf38;border-bottom-color:#ffd570;animation-duration:5.7s;animation-direction:reverse}
+.loaderRune>i:last-child::after{inset:auto 48% 0 auto;background:#ffd570;transform:translateY(50%)}
+.loadReadout{width:min(310px,74cqw);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px 0}
+.loadReadout>span{font:500 12px/1.26 var(--font-geist-mono,monospace);color:var(--sun);font-variant-numeric:tabular-nums}
+.loading .loadReadout p{font-size:clamp(10px,1.58cqw,11px);text-align:left;letter-spacing:.095em}
+.loadReadout progress{appearance:none;display:block;width:100%;height:2px;overflow:hidden;border:0;border-radius:1px;color:#ffd570;background:#b9ebe122}
+.loadReadout progress::-moz-progress-bar{background:currentColor}
+.loadReadout progress::-webkit-progress-bar{background:#b9ebe122}
+.loadReadout progress::-webkit-progress-value{background:linear-gradient(90deg,#f09650,#ffcd5e 75%,#ffe4a8);transition:width .34s cubic-bezier(.21,.57,.53,1)}
+@keyframes compassTurn{to{transform:rotate(360deg)}}
+@keyframes lightHouse{0%,100%{transform:translateY(0)}50%{transform:translateY(-5%);filter:drop-shadow(0 0 12px #f7cc6557)}}
+.mix{padding:10px 0 8px;border-block:1px solid #fff2}
+.mix>div{display:flex;align-items:center;justify-content:space-between}
+.mix h3{margin:0;color:var(--paper);font-size:20px;letter-spacing:-.04em}
+.game .mix button{color:var(--sun);gap:8px;font-size:13px;font-weight:550}
+.mix label{display:grid;grid-template-columns:78px 1fr 32px;align-items:center;min-height:36px;font-size:14px;cursor:pointer;gap:8px}
+.mix input{width:100%;margin:0;accent-color:var(--sun);height:34px;cursor:ew-resize}
+.mix input:focus-visible{outline:2px solid var(--aqua);outline-offset:1px;border-radius:4px}
+.mix output{font:500 13px var(--font-geist-mono),monospace;text-align:right;color:var(--sun)}
+@container glass (max-height:580px){.mix label{min-height:44px}}

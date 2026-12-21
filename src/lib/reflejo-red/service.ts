@@ -111,6 +111,27 @@ function recover(input: Extract<Input, { action: 'resume' }>, user: Participant)
   };
 }
 
+/** Explicit departure frees only this player's magnet. The frame guard prevents
+ * a stale pagehide beacon from releasing a newer session's cargo. */
+function releasePayload(user: Participant, pausedFrame?: number): InStatement[] {
+  const { player, id, credential, connection, version } = user;
+  const guard = pausedFrame === undefined ? '' : ' AND paused=1 AND frame=?';
+  return [
+    {
+      sql: `UPDATE reflejo_motion SET cranes=
+        json_patch(json_patch(cranes,
+          CASE WHEN json_extract(cranes,'$.oeste.owner')=? THEN '{"oeste":{"owner":null,"load":null}}' ELSE '{}' END),
+          CASE WHEN json_extract(cranes,'$.este.owner')=? THEN '{"este":{"owner":null,"load":null}}' ELSE '{}' END)
+        WHERE room=? AND (json_extract(cranes,'$.oeste.owner')=? OR json_extract(cranes,'$.este.owner')=?)
+        AND EXISTS(SELECT 1 FROM reflejo_seats s JOIN reflejo_rooms r ON r.id=s.room
+          WHERE s.room=? AND s.credential=? AND s.connection=? AND r.version=?${guard})`,
+      args: [player, player, id, player, player, id, credential, connection, version,
+        ...(pausedFrame === undefined ? [] : [pausedFrame])],
+    },
+    { sql: 'UPDATE reflejo_rooms SET revision=revision+1,author=? WHERE id=? AND changes()=1', args: [player, id] },
+  ];
+}
+
 function update(input: Sync, user: Participant, pause = false): InStatement[] {
   const { id, player, credential, connection, network, now } = user;
   const tasks: InStatement[] = [];
@@ -118,18 +139,24 @@ function update(input: Sync, user: Participant, pause = false): InStatement[] {
     tasks.push(vehicleCommand(user, input.frame, input.drive));
   }
   if (input.command) {
-    const patch = damagePatch(input.command.changes);
+    const patch = damagePatch(input.command.changes, player);
     const authorized = `id=? AND version=? AND expires>? AND EXISTS(
       SELECT 1 FROM reflejo_seats WHERE room=? AND credential=? AND connection=?
       AND seen>? AND seq=? AND frame<?)`;
     const args = [id, user.version, now, id, credential, connection, now - ROOM_GRACE_MS,
       input.command.seq - 1, input.frame];
-    if (patch.cranes) {
-      // Only merge the selected arm. Independent operators can work both quays concurrently.
+    if (patch.cranes || patch.repaired.length) {
+      const match = patch.cranes ? '' : `AND (
+        json_extract(cranes,'$.oeste.load') IN (${patch.repaired.join(',')}) OR
+        json_extract(cranes,'$.este.load') IN (${patch.repaired.join(',')})
+      )`;
+      // Resolve the magnet against the same snapshot used for the break.
+      // Simultaneous control of the two arms never replaces the other one.
       tasks.push({
-        sql: `UPDATE reflejo_motion SET cranes=json_patch(cranes,?)
-          WHERE room=? AND EXISTS(SELECT 1 FROM reflejo_rooms WHERE ${authorized})`,
-        args: [JSON.stringify(patch.cranes), id, ...args],
+        sql: `UPDATE reflejo_motion SET cranes=(
+            SELECT ${patch.arms} FROM reflejo_rooms WHERE id=reflejo_motion.room
+          ) WHERE room=? ${match} AND EXISTS(SELECT 1 FROM reflejo_rooms WHERE ${authorized})`,
+        args: [...patch.values, id, ...args],
       });
     }
     if (patch.bridge !== null) {
@@ -235,7 +262,7 @@ function reply(input: Input, user: Participant, room: Row | undefined, seats: Ro
     vehicles: fleetState(room.vehicles, seats, user.now),
     ...(room.damage ? { snapshot: {
       damage: JSON.parse(String(room.damage)), bridge, ...(bridgePosition !== undefined ? { bridgePosition } : {}),
-      ...(room.cranes && room.cranes !== '{}' ? { cranes: JSON.parse(String(room.cranes)) } : {}),
+      ...(room.cranes && room.cranes !== '{}' ? { cranes: JSON.parse(String(room.cranes), (key, value) => key === 'owner' ? undefined : value) } : {}),
       ...(room.author ? { author: String(room.author) } : {}),
     } } : {}),
   };
@@ -256,6 +283,7 @@ export function createRoomService(client: Client, clock = Date.now) {
         : [];
       await client.batch([
         ...final,
+        ...releasePayload(user),
         releaseVehicle(user),
         { sql: `DELETE FROM reflejo_seats WHERE room=? AND credential=? AND connection=?
             AND EXISTS(SELECT 1 FROM reflejo_rooms WHERE id=? AND version=?)`,
@@ -267,7 +295,10 @@ export function createRoomService(client: Client, clock = Date.now) {
       return { ended: true };
     }
     if (input.action === 'pause') {
-      await client.batch(update({ ...input, action: 'sync', revision: 0, signals: {} }, user, true), 'write');
+      await client.batch([
+        ...update({ ...input, action: 'sync', revision: 0, signals: {} }, user, true),
+        ...releasePayload(user, input.frame),
+      ], 'write');
       return { ended: false };
     }
     if (input.action === 'peek') {

@@ -89,7 +89,7 @@ export function wash(root:T.Group, sunlight:Palette) {
       geometry.boundingSphere=box.expandByScalar(4.).getBoundingSphere(new T.Sphere());
       const mesh=new T.Mesh(geometry,material);
       mesh.name='Espuma del espigón';
-      mesh.renderOrder=2;
+      mesh.renderOrder=2;      mesh.layers.set(2);
       panels.push(mesh);
       root.add(mesh);
       size.length=frames.length=0;

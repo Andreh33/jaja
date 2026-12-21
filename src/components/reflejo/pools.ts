@@ -1,16 +1,14 @@
+import {bakeTiles,regionUpload,type Patch} from './bake';
+import {glSize} from './geography';
 import * as T from 'three';
-import { Reflector } from 'three/addons/objects/Reflector.js';
-import type { Ground } from './ground';
-import { reflectionLayer } from './shopglass';
+import type {Ground} from './ground';
 import { catchment, period, side } from './rainfall';
 
 const poolSource=`
 uniform sampler2D basins;
-uniform sampler2D lookingGlass;
-uniform mat4 floorProjection;
+uniform sampler2D streetProfile;
 uniform float waterTime;
 uniform float flooded;
-uniform float reflected;
 uniform int rings;
 uniform vec4 wavelets[10];
 
@@ -78,28 +76,92 @@ const weather=`
  }
 `;
 const optical=`
- float wash=basin*reflected*rippleGain;
+ float wash=basin*(1.-smoothstep(27.,64.,distanceToLens));
  if(wash>.001){
-  vec4 q=floorProjection*vec4(vStreet,1.);
-  vec2 uv=q.xy/max(q.w,.001);
-  vec2 shift=vec2(.745,1.)*(.009*rippled+.041*disturbance+.0067*grain.rg);
-  uv+=shift*clamp(7.5/distanceToLens,.291,1.33);
-  float clip=smoothstep(.002,.047,.5-max(abs(uv.x-.5),abs(uv.y-.5)));
-  vec3 incoming=textureLod(lookingGlass,clamp(uv,.001,.999),0.).rgb;
   vec3 direction=normalize(cameraPosition-vStreet);
-  float grazed=pow(1.-clamp(direction.y,.0,1.),3.42);
-  vec3 waterTint=vec3(.943,.982,1.);
-  float mask=wash*clip;
-  float coverage=(.069+.776*grazed+.042*road)*(.94+.113*grain.r-.14*pit);
-  float patches=.65+smoothstep(.5,.85,sump)*.35;
-  coverage*=patches;
-  // Retain a specular core from the sun and street lamps.
+  vec2 deflection=(.031*rippled+.129*disturbance+.0167*grain.rg)*rippleGain;
+  vec3 glance=reflect(-direction,normalize(vec3(deflection.x,1.,deflection.y)));
+  vec3 sky=mix(vec3(.945,.714,.521),vec3(.238,.479,.695),smoothstep(.0,.68,glance.y));
+  sky=mix(sky,vec3(.028,.052,.113),uDusk);
+  float gold=pow(max(0.,dot(glance,normalize(vec3(.72,.389,.52)))),72.);
+  sky+=mix(vec3(1.59,.861,.341),vec3(.084,.117,.198),uDusk)*gold;
+  vec3 incoming=sky;
+  float opacity=0.;
+  // Sample a static silhouette profile rather than rendering the street.
+  // Distances are in metres, so the bands stay rooted at the kerb.
+  for(int j=0;j<10;j++){
+   float t=float(j);
+   float path=.49+.598*t+.258*t*t;
+   vec2 hit=vDistrict+(glance.xz*path)/${glSize};
+   vec4 block=textureLod(streetProfile,hit,0.);
+   float rise=block.w*42.5-vStreet.y;
+   float wall=smoothstep(-.26,.43,rise-path*max(.001,glance.y));
+   wall*=smoothstep(.01,.4,rise)*(1.-opacity);
+   float openings=.39+.41*smoothstep(.03,.46,fract((path*glance.y+.57)*.353));
+   vec3 tint=block.rgb*block.rgb;
+   vec3 stain=tint*(.27+.491*openings)+vec3(.039,.039,.037);
+   vec3 evening=tint*vec3(.046,.052,.094);
+   float poolLamp=textureLod(uLumen,hit,0.).g;
+   evening+=vec3(.482,.216,.047)*poolLamp*openings;
+   incoming=mix(incoming,mix(stain,evening,uDusk),wall*.883);
+   opacity+=wall;
+   if(opacity>.98)break;
+  }
+  float grazed=pow(1.-clamp(direction.y,.0,1.),3.);
+  float coverage=(.096+.751*grazed+.042*road)*(.94+.113*grain.r-.14*pit);
+  coverage*=.69+smoothstep(.5,.85,sump)*.31;
   vec3 attenuated=totalDiffuse*.63+totalSpecular*.386+totalEmissiveRadiance;
-  vec3 glass=attenuated*(1.-coverage)+incoming*waterTint*coverage;
-  outgoingLight=mix(outgoingLight,glass,mask);
+  vec3 glass=attenuated*(1.-coverage)+incoming*vec3(.913,.971,1.)*coverage;
+  outgoingLight=mix(outgoingLight,glass,wash);
  }
  #include <opaque_fragment>
 `;
+
+// A topographic swatch of the street, baked from material colours and
+// heights. No cameras, frame history, view textures or mirrors are needed.
+// Each ground point uses the same fixed local profile, including when you turn.
+export function streetscape(ground:Ground,compact:boolean){
+ const m=compact?2:4;
+ const grid=bakeTiles(ground,m);
+ const {width,height}=grid;
+ const pixels=new Uint8Array(width*height*4);
+ const colour=new T.Color();
+ const field=new T.DataTexture(pixels,width,height);
+ const upload=regionUpload(field);
+ field.name='Siluetas del distrito';
+ field.minFilter=field.magFilter=T.LinearFilter;
+ const entries=ground.pieces.filter(o=>{
+  const p=o.part;
+  return o.box.max.y>.49&&!p.motion&&p.carrier===undefined&&!p.automobile&&p.surface!=='glass'&&
+   (p.foliage||p.brand||p.surface==='light'||Math.max(p.w,p.d,p.h)>1.16);
+ }).map(({id,part,box:{min,max}},i)=>{
+  const x0=Math.floor(grid.u(min.x)),x1=Math.ceil(grid.u(max.x));
+  const z0=Math.floor(grid.v(min.z)),z1=Math.ceil(grid.v(max.z));
+  const level=Math.min(255,Math.ceil(max.y*6));
+  grid.register(id,i,x0,z0,x1,z1);
+  colour.set(part.color).convertLinearToSRGB();
+  return {id,x0,x1,z0,z1,level,r:Math.round(colour.r*255),g:Math.round(colour.g*255),b:Math.round(colour.b*255)};
+ });
+ function bake(patch:Patch,sources:number[]){
+  const left=patch.x,top=patch.z,right=left+patch.w,bottom=top+patch.h;
+  for(let z=top;z<bottom;z++)pixels.fill(0,4*(z*width+left),4*(z*width+right));
+  for(const index of sources){
+   const o=entries[index];
+   if(ground.pieces[o.id].dead)continue;
+   const x0=Math.max(o.x0,left),x1=Math.min(o.x1,right);
+   const z0=Math.max(o.z0,top),z1=Math.min(o.z1,bottom);
+   for(let z=z0;z<z1;z++){
+    for(let x=x0;x<x1;x++){
+     const i=4*(z*width+x);
+     if(pixels[i+3]>=o.level)continue;
+     pixels[i]=o.r;pixels[i+1]=o.g;pixels[i+2]=o.b;pixels[i+3]=o.level;
+    }
+   }
+  }
+ }
+ function update(renderer?:T.WebGLRenderer){return grid.update(bake,upload.send,renderer,5)}
+ return {field,update,prime:upload.prime,dispose:upload.dispose};
+}
 
 export function lowTide(ground:Ground,compact:boolean,wet:{value:number}){
  const {field,at}=catchment();
@@ -110,47 +172,21 @@ export function lowTide(ground:Ground,compact:boolean,wet:{value:number}){
  texture.magFilter=T.LinearFilter;
  texture.minFilter=T.LinearMipmapLinearFilter;
  texture.name='Depresiones del pavimento';texture.needsUpdate=true;
- const projection=new T.Matrix4(),inverse=new T.Matrix4();
- const geo=new T.PlaneGeometry(1,1);
- const reflector=new Reflector(geo,{textureWidth:compact?512:1024,textureHeight:compact?320:600,clipBias:.000103,multisample:0});
- // The mirror is never inserted into the scene. The capture layer only
- // contains the façades, street furniture, players and sky. Ground batches
- // use a separate program so the texture being filled cannot sample itself.
- reflector.rotation.x=-Math.PI*.5;
- reflector.position.y=.117;
- reflector.updateMatrixWorld(true);
- inverse.copy(reflector.matrixWorld).invert();
+ const profile=streetscape(ground,compact);
  const entries=Array.from({length:10},()=>new T.Vector4());
  const uniforms={
-  basins:{value:texture},lookingGlass:{value:reflector.getRenderTarget().texture},
-  floorProjection:{value:projection},waterTime:{value:0},flooded:{value:0},reflected:{value:0},
+  basins:{value:texture},streetProfile:{value:profile.field},waterTime:{value:0},flooded:{value:0},
   rings:{value:0},wavelets:{value:entries}
  };
- const view=new T.Vector3(),previousAim=new T.Vector3(),previousEye=new T.Vector3();
- const shell=new T.Group();
- let then=-20,previous=-2,ring=0,disturbance=-10,revision=-1;
- function update(renderer:T.WebGLRenderer,scene:T.Scene,camera:T.PerspectiveCamera,time:number,quality:boolean){
+ let previous=-2,ring=0,disturbance=-10;
+ function update(time:number,renderer?:T.WebGLRenderer){
   const dt=Math.max(.001,Math.min(.15,time-previous));
   previous=time;
   uniforms.waterTime.value=time;
   const amount=uniforms.flooded;
   amount.value=T.MathUtils.damp(amount.value,wet.value,amount.value<wet.value?.78:.071,dt);
   if(time-disturbance>1.17)uniforms.rings.value=ring=0;
-  camera.getWorldDirection(view);
-  if(camera.position.y<.153||camera.position.y>50||view.y>.72){
-   uniforms.reflected.value=0;
-   return;
-  }
-  const moving=previousEye.distanceToSquared(camera.position)>.00025||previousAim.dot(view)<.999856;
-  const interval=moving?(quality?(compact?.081:.032):.127):(compact?.235:.125);
-  if(time-then<interval&&revision===ground.revision&&previousAim.dot(view)>.935&&previousEye.distanceToSquared(camera.position)<2.06)return;
-  then=time;revision=ground.revision;
-  previousAim.copy(view);previousEye.copy(camera.position);
-  reflector.getReflectionCamera(camera).layers.set(reflectionLayer);
-  reflector.onBeforeRender(renderer,scene,camera,geo,reflector.material as T.Material,shell);
-  const local=(reflector.material as T.ShaderMaterial).uniforms.textureMatrix.value as T.Matrix4;
-  projection.multiplyMatrices(local,inverse);
-  uniforms.reflected.value=1;
+  profile.update(renderer);
  }
  function contact(x:number,y:number,z:number,t:number,weight:number){
   if(y<-.085||y>.218)return 0;
@@ -165,7 +201,7 @@ export function lowTide(ground:Ground,compact:boolean,wet:{value:number}){
  }
  function bind(material:T.MeshStandardMaterial){
   const paint=material.onBeforeCompile;
-  material.customProgramCacheKey=()=> 'wet-paving-02';
+  material.customProgramCacheKey=()=> 'wet-paving-profile-03';
   material.onBeforeCompile=(shader,renderer)=>{
    paint.call(material,shader,renderer);
    Object.assign(shader.uniforms,uniforms);
@@ -176,5 +212,5 @@ export function lowTide(ground:Ground,compact:boolean,wet:{value:number}){
   };
   return material;
  }
- return {update,bind,contact,dispose(){reflector.dispose();geo.dispose();texture.dispose()}};
+ return {prime:profile.prime,update,bind,contact,dispose(){profile.dispose();texture.dispose()}};
 }

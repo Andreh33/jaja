@@ -1,3 +1,4 @@
+import {waterAt} from '../geography'
 import * as T from 'three'
 import {clamp,sea,type Ground} from '../ground'
 import {particles,type Climate} from './particulate'
@@ -92,7 +93,7 @@ export function dust(scene:T.Scene,ground:Ground,trace:ReturnType<typeof contact
  }
  return {
   puff(center:T.Vector3,energy:number,tone:T.Color,time:number,strength:number,owner=-1,contact=false){
-    if(strength<.17||center.y<sea)return
+    if(strength<.17||(center.y<sea&&waterAt(center.x,center.z)))return
     if(time-last>.035||time<last){volume=0;last=time}
     if(volume>=46)return
     const rain=climate?.wet.value??0
@@ -153,7 +154,7 @@ export function dust(scene:T.Scene,ground:Ground,trace:ReturnType<typeof contact
         m.v.y=max(.061,m.v.y)
         if(m.mote)m.life=min(m.life,m.age+.073)
       }
-      if(m.p.y<sea){m.life=0;continue}
+      if(m.p.y<sea&&waterAt(m.p.x,m.p.z)){m.life=0;continue}
       active.push(m)
     }
     if(active.length)stage(camera)

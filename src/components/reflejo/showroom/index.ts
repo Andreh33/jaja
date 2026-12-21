@@ -116,7 +116,7 @@ void main(){
   #include <fog_fragment>
 }`;
 
-export function showroom(scene: T.Scene, ground: Ground, mobile: boolean, dusk = {value: 0}) {
+export function showroom(scene: T.Scene, ground: Ground, mobile: boolean, dusk = {value: 0}, manager?: T.LoadingManager) {
   const addresses = new Map<number, {index:number; face:T.Matrix4}>();
   const panels = ground.pieces.filter(({part}) => part.showroom);
   if (!panels.length) return {
@@ -173,7 +173,7 @@ export function showroom(scene: T.Scene, ground: Ground, mobile: boolean, dusk =
   mesh.count = addresses.size;
   scene.add(mesh);
 
-  const loader = new T.TextureLoader();
+  const loader = new T.TextureLoader(manager);
   let disposed = false;
   let artwork: T.Texture | undefined;
   function load(compact: boolean) {

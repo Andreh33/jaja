@@ -3,7 +3,7 @@ import { MAX_PARTS } from './wire';
 type LayoutPart = {
   x: number; y: number; z: number; w: number; h: number; d: number;
   rx?: number; ry?: number; rz?: number; solid?: boolean; fixed?: boolean;
-  group?: string; shape?: string; carrier?: number; surface: string;
+  group?: string; shape?: string; carrier?: number; surface: string; rope?: boolean;
 };
 
 let current = '';
@@ -32,6 +32,7 @@ export function layoutKey(pieces: readonly { id: number; part: LayoutPart }[]) {
     metric(p.rx ?? 0); metric(p.ry ?? 0); metric(p.rz ?? 0);
     put(p.fixed ? 1 : 0); put(p.solid === false ? 0 : 1);
     put(p.carrier ?? -1);
+    if (p.rope) label('rope');
     label(p.group ?? ''); label(p.shape ?? 'box'); label(p.surface);
   }
   const hex = (n: number) => (n >>> 0).toString(16).padStart(8, '0');

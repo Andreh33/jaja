@@ -39,8 +39,7 @@ export function ink(c:Coachwork,m:Measures,paint:Material){
 }
 // A continuous wire signature on the tiny polished oval on both bumpers.
 // The original vector strokes are sampled in millimetres on its local plane.
-export function signature(c:Coachwork,m:Measures,paint:Material){
- const paths=[
+export const fordStroke=[
   [[-67,14],[-77,22],[-71,36],[-36,39],[7,32],[17,39],[10,23],[-28,29],[-68,19]],
   [[-22,28],[-32,21],[-48,-13],[-63,-32],[-77,-29],[-80,-14],[-66,-10]],
   [[-55,-5],[-40,-4],[-28,1],[-29,11],[-34,10],[-33,1],[-29,-2]],
@@ -49,11 +48,12 @@ export function signature(c:Coachwork,m:Measures,paint:Material){
   [[1,-10],[18,10],[24,4],[19,-7],[30,-5]],
   [[52,0],[46,7],[32,-4],[26,-20],[31,-28],[43,-17],[77,34]],
   [[60,7],[48,-14],[50,-24],[66,-10]],
- ]
+]
+export function signature(c:Coachwork,m:Measures,paint:Material){
  for(const d of [-1,1]){
   const y=d>0?.866:.998
   const p=m.face(d,0,y,.017)
-  for(const path of paths){
+  for(const path of fordStroke){
    c.line(paint,path.map(([u,v])=>{
     const yy=v*.000541
     return [p[0]+d*(.008-(d>0?.351:.047)*yy/.415),y+yy,-d*u*.000746]

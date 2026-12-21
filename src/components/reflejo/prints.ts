@@ -1,6 +1,7 @@
+import {waterAt} from './geography';
 import * as T from 'three';
 import type { Gait } from './figures/performance';
-import {deck,sea,yard,type Ground} from './ground';
+import {deck,sea,type Ground} from './ground';
 
 type Contact=(x:number,y:number,z:number,t:number,weight:number)=>number;
 type Boot={water:number;time:number;lastX:number;lastZ:number;lastStroke:number;lastRing:number};
@@ -100,7 +101,7 @@ export function prints(scene:T.Scene,ground:Ground,compact:boolean){
   const px=gait.plantX??x+Math.cos(yaw)*side*.118;
   const pz=gait.plantZ??z-Math.sin(yaw)*side*.118;
   const angle=gait.plantYaw??yaw;
-  if(y<sea+.03||Math.abs(side)<.5)return 0;
+  if(y<sea+.03&&waterAt(x,z)||Math.abs(side)<.5)return 0;
   const exposure=(wet>.048||y<=.25)&&ground.ray(center.set(px,y+.18,pz),down.set(0,1,0),25,'camera').item===undefined;
   const volume=exposure?pool(px,y,pz,time,.921+.579*gait.run):0;
   const moisture=exposure?Math.max(wet,volume):0;
@@ -112,9 +113,9 @@ export function prints(scene:T.Scene,ground:Ground,compact:boolean){
   const from=center.set(px+dx,y+.34,pz+dz);
   const surface=ground.ray(from,down.set(0,-1,0),.81);
   const part=surface.item;
-  if(!part&&yard(px,pz))return volume;
-  const top=part?surface.point.y:ground.floor(px,pz);
-  if(top<-.5||Math.abs(top-y)>.317)return volume;
+  if(!part&&waterAt(px,pz))return volume;
+  const top=part?surface.point.y:ground.floor(px,pz,y);
+  if(Math.abs(top-y)>.317)return volume;
   if(part&&(part.part.rz||part.part.rx||part.part.motion||part.part.carrier!==undefined))return volume;
   const slot=cursor++%capacity;
   marks[slot]=part?.id??-1;
@@ -142,7 +143,7 @@ export function prints(scene:T.Scene,ground:Ground,compact:boolean){
   }
  }
  function swim(sole:Boot,x:number,y:number,z:number,time:number,wave:(x:number,z:number,weight:number)=>void){
-  if(y>sea+.034||!yard(x,z)||deck(x,z,ground.opening)===y){sole.lastStroke=-Infinity;return}
+  if(y>sea+.034||!waterAt(x,z)||deck(x,z,ground.opening)===y){sole.lastStroke=-Infinity;return}
   const dist=Math.hypot(x-sole.lastX,z-sole.lastZ);
   const splash=time-sole.lastStroke>.4;
   if(splash||dist>.52||time-sole.lastRing>.83){

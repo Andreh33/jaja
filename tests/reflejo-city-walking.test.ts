@@ -129,7 +129,10 @@ test('all straight treads climb in their own local -Z direction', () => {
     approx(sample(-radius), -part.tread! * 0.5);
     approx(sample(-radius + part.d * 0.5), 0);
   }
-  assert.equal(directions.size, 4);
+  // In addition to the cardinal flights, the open-air theatre is a sweep
+  // of oblique, independent local staircases. Check every tread and insist
+  // that the four original cardinal orientations still occur.
+  for (const cardinal of [-2,-1,1,2]) assert.ok(directions.has(cardinal));
 });
 
 test('storefront waypoints have an unobstructed walkable central lane', () => {
@@ -354,7 +357,7 @@ test('remote bodies keep their footing when a packet spans a landing at the ligh
   }
 });
 
-test('landings follow the curve of the lighthouse cap and the pitch of the silos', () => {
+test('landings follow the civic dome, lighthouse cap and the pitch of the silos', () => {
   const roofs = parts.filter(
     (p) => p.solid !== false && (p.shape === 'dome' || (p.shape === 'cone' && p.h > 1.3)),
   );
@@ -372,7 +375,9 @@ test('landings follow the curve of the lighthouse cap and the pitch of the silos
       approx(supportTop(piece, x, z), expected);
       const body = bodyAt(x, z, bottom + rise + 1);
       body.grounded = false;
-      for (let i = 0; i < 100; i++) room.advance(body, 1 / 120);
+      // Starting at the crown of the civic dome can mean a ten-metre fall.
+      const ticks = Math.ceil(120 * Math.sqrt(2 * (bottom + rise + 1 - expected) / 21)) + 4;
+      for (let i = 0; i < ticks; i++) room.advance(body, 1 / 120);
       assert.ok(body.grounded);
       approx(body.y, expected);
       approx(room.footHeight(x, z, body.y), expected);

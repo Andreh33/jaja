@@ -5,13 +5,15 @@ import {footprint,planarContact,refineRay,type Hull,type Contact} from './contac
 import {pavement,rampOffset,supportTop,limitSlope} from './city/pavement';
 import type { Part, Place } from './city';
 
-export const bounds = { west: -118, east: 118, north: -70.8, south:118 };
-export const canal = { x:59, near:39.7, far:54.7, center:47.2, width:4.4 };
+import {road} from './poniente/routes';
+import {westHeight,westRay} from './poniente/terrain';
+import {bounds,canal,quay,waterAt,bay,basin,underground,bedrock} from './geography';
+export {bounds,canal};
 export const desk = {x:4, z:5};
 export const sea = -1.02;
 export const WALK_SPEED=2.28, RUN_SPEED=6.68, SWIM_SPEED=2.83;
 export const radius = .32, height = 1.63;
-export const yard = (x:number,z:number)=> Math.abs(x)<canal.x && z>canal.near && z<canal.far;
+export const yard=quay;
 export const clamp = (n:number,lo:number,hi:number)=>Math.max(lo,Math.min(hi,n));
 export const dist = (a:{x:number;z:number},b:{x:number;z:number})=>Math.hypot(a.x-b.x,a.z-b.z);
 export const liftAngle=1.32;
@@ -69,7 +71,7 @@ export type Piece={
  id:number;part:Part;box:Box3;hull:Hull;matrix:Matrix4;inverse:Matrix4;dead:boolean;seen:number;
 };
 export type Body = {x:number;y:number;z:number;vx:number;vy:number;vz:number;grounded:boolean;swimming:boolean};
-export const bodyAt=(x=0,z=9,y=0):Body=>({x,y,z,vx:0,vy:0,vz:0,grounded:true,swimming:y<sea+.02});
+export const bodyAt=(x=0,z=9,y=0):Body=>({x,y,z,vx:0,vy:0,vz:0,grounded:true,swimming:y<sea+.02&&waterAt(x,z)});
 export function pieceAt(part:Part,id:number):Piece{
  const {x,y,z,w,h,d,rx=0,ry=0,rz=0}=part;
  const matrix=new Matrix4().compose(new Vector3(x,y,z),new Quaternion().setFromEuler(new Euler(rx,ry,rz)),new Vector3(w,h,d));
@@ -81,11 +83,12 @@ export function motionBounds(piece:Piece){
  const box=piece.box.clone();
  const m=piece.part.motion;
  if(!m)return box;
- if(m.axis!=='y'||m.swing!==undefined)return box.expandByScalar(2);
+ if(m.axis!=='y')return box.expandByScalar(2);
  const [x,,z]=m.pivot;
  const r=Math.hypot(Math.max(Math.abs(x-box.min.x),Math.abs(x-box.max.x)),
   Math.max(Math.abs(z-box.min.z),Math.abs(z-box.max.z)));
  box.min.x=x-r;box.max.x=x+r;box.min.z=z-r;box.max.z=z+r;
+ if(piece.part.lift){box.min.y-=2;box.max.y+=2}
  return box.expandByScalar(.0001);
 }
 export function works(){
@@ -126,6 +129,14 @@ export class Ground {
  private scratch:Piece[]=[];
  opening=0;
  revision=0;
+ // A bounded history for independent lighting, shelter and reflection bakes.
+ // An expired reader rebuilds from authored geometry plus the current damage.
+ private readonly edits=new Uint32Array(4096);
+ since(revision:number,onChange:(id:number)=>void){
+  if(revision<0||this.revision-revision>this.edits.length)return false;
+  for(let i=revision;i<this.revision;i++)onChange(this.edits[i%this.edits.length]);
+  return true;
+ }
  private readonly climbing=new WeakMap<Body,{x:number;z:number;y:number;toX:number;toZ:number;toY:number;age:number}>();
  private readonly pavement:ReturnType<typeof pavement>;
  constructor(parts:Part[]){
@@ -157,33 +168,42 @@ export class Ground {
   return a;
  }
  local(x:number,z:number,r:number){return this.area(x-r,z-r,x+r,z+r)}
- floor(x:number,z:number){
-  if(!yard(x,z))return 0;
+ floor(x:number,z:number,y=0){
+  if(x < -135.2)return westHeight(x,z,y);
+  if(underground(x,z,y))return bedrock;
+  if(!waterAt(x,z))return 0;
   return deck(x,z,this.opening)??sea-.66;
  }
  private base(body:Body){
-  const y=this.floor(body.x,body.z);
+  const y=this.floor(body.x,body.z,body.y);
   // A swimmer below a bridge leaf stays in the water. A packet with a low
   // leaf height must never promote the swimmer to a pedestrian on its deck.
   if(yard(body.x,body.z)&&(body.y<sea+.02||y>body.y+height+.18))return sea-.66;
   return y;
  }
+ private paving(x:number,z:number,y:number){
+  const base=this.pavement.at(x,z);
+  return x < -135.2?Math.max(base,westHeight(x,z,y)):base;
+ }
  surfaceHeight(x:number,z:number,bodyY:number){
-  if(bodyY<0||yard(x,z))return bodyY;
-  if(bodyY>.001){
+  if(waterAt(x,z))return bodyY;
+  const below=bodyY<0;
+  if(below||bodyY>.001){
    for(const step of this.local(x,z,radius)){
     if(!step.part.tread||step.dead||Math.abs(step.box.max.y-bodyY)>.005)continue;
     if(!planarContact({x,z},step,radius))continue;
-    return Math.max(this.pavement.at(x,z),bodyY+rampOffset(step.part,x,z,radius));
+    return Math.max(below?bedrock:this.paving(x,z,bodyY),bodyY+rampOffset(step.part,x,z,radius));
    }
   }
-  return bodyY>.181?bodyY:Math.max(bodyY,this.pavement.at(x,z));
+  if(x < -135.2)return Math.max(bodyY,this.paving(x,z,bodyY));
+  return below||bodyY>.181?bodyY:Math.max(bodyY,this.paving(x,z,bodyY));
  }
  // Peers receive interpolated heights between consecutive physical steps.
  // Find the actual front tread under the footprint instead of interpreting
  // a packet's intermediate y as a tiny jump or a floor to stand on.
  peerHeight(x:number,z:number,bodyY:number,grounded:boolean){
-  if(!grounded||bodyY<0||yard(x,z))return bodyY;
+  if(!grounded||waterAt(x,z))return bodyY;
+  const below=bodyY<0;
   let support:Piece|undefined,top=-Infinity;
   for(const step of this.local(x,z,radius)){
    if(!solid(step)||step.box.max.y<=top)continue;
@@ -191,13 +211,14 @@ export class Ground {
    if(Math.abs(level-bodyY)>.435||level<=top)continue;
    if(planarContact({x,z},step,radius)){support=step;top=level}
   }
-  if(support)return Math.max(this.pavement.at(x,z),top+rampOffset(support.part,x,z,radius));
-  return bodyY>.435?bodyY:this.pavement.at(x,z);
+  if(support)return Math.max(below?bedrock:this.paving(x,z,bodyY),top+rampOffset(support.part,x,z,radius));
+  if(x < -135.2)return Math.max(bodyY,this.paving(x,z,bodyY));
+  return below||bodyY>.435?bodyY:this.paving(x,z,bodyY);
  }
  floorSound(x:number,z:number,level:number):Floor{
-  if(level<sea+.02)return 'wading';
+  if(level<sea+.02&&waterAt(x,z))return 'wading';
   if(yard(x,z)&&deck(x,z,this.opening)!==null)return 'wood';
-  let best=-Infinity,material:Floor='paving';
+  let best=-Infinity,material:Floor=x < -135.2?(road.near(x,z).distance<3.19?'asphalt':'earth'):'paving';
   for(const item of this.local(x,z,.075)){
    const top=supportTop(item,x,z);
    if(item.dead||top>level+.32||top<level-.295||top<=best)continue;
@@ -209,7 +230,7 @@ export class Ground {
   return material;
  }
  footHeight(x:number,z:number,bodyY:number){
-  let base=this.floor(x,z);
+  let base=this.floor(x,z,bodyY);
   if(base>bodyY+.347&&yard(x,z))base=sea-.66;
   let y=this.surfaceHeight(x,z,base);
   for(const o of this.local(x,z,.042)){
@@ -256,11 +277,13 @@ export class Ground {
  set(id:number,dead:boolean){
   const item=this.pieces[id];
   if(!item||item.dead===dead||item.part.fixed)return;
-  item.dead=dead;this.revision++;
+  item.dead=dead;this.edits[this.revision%this.edits.length]=id;this.revision++;
   if(dead)this.broken.add(id);else this.broken.delete(id);
   return item;
  }
  ray(origin:Vector3,dir:Vector3,limit:number,mode:'aim'|'camera'|'repair'|'grab'='aim'){
+  const mountain=Math.min(origin.x,origin.x+limit*dir.x)<-135.2?westRay(origin,dir,limit):Infinity;
+  limit=Math.min(limit,mountain);
   const dest=v.copy(dir).multiplyScalar(limit).add(origin);
   const a=this.area(Math.min(origin.x,dest.x),Math.min(origin.z,dest.z),Math.max(origin.x,dest.x),Math.max(origin.z,dest.z));
   const trace=new Ray(origin,dir);
@@ -284,7 +307,7 @@ export class Ground {
     if((y!==null&&Math.abs(y-sample.y)<.17)||railing(sample,this.opening,.068,.068)){length=d;break}
    }
   }
-  return {length,item,point:trace.at(length,new Vector3())};
+  return {length,item,terrain:mountain===length,point:trace.at(length,new Vector3())};
  }
  // Collect whole fasteners with the panel they are attached to. A repair reverses that exact unit.
  cluster(at:Vector3,r:number,dead:boolean,center?:Piece){
@@ -332,13 +355,15 @@ export class Ground {
   for(let i=0;i<180;i++){
    const px=clamp(x+Math.cos(i*2.4)*Math.sqrt(i)*.56,bounds.west+radius,bounds.east-radius);
    const pz=clamp(z+Math.sin(i*2.4)*Math.sqrt(i)*.56,bounds.north+radius,bounds.south-radius);
-   const trial=bodyAt(px,pz,this.floor(px,pz));
+   const trial=bodyAt(px,pz,this.floor(px,pz,y));
    for(const t of this.local(px,pz,radius)){
     if(!solid(t)||!planarContact(trial,t,radius))continue;
     const top=supportTop(t,px,pz);
-    if(top<Math.max(y,0)+.35)trial.y=Math.max(trial.y,top);
+    if(top<y+.35)trial.y=Math.max(trial.y,top);
    }
-   if(this.safe(trial,true)&&trial.y>sea){Object.assign(body,trial);return}
+   if(trial.y<=bedrock+.05||waterAt(px,pz)&&trial.y<sea)continue;
+   if(y<-.3&&trial.y>y+.35)continue;
+   if(this.safe(trial,true)){trial.swimming=false;Object.assign(body,trial);return}
   }
   Object.assign(body,bodyAt());
  }
@@ -367,15 +392,18 @@ export class Ground {
    }
    // Begin a mantle at arm's length. The eye and the near plane must
    // remain on the water side until the swimmer can actually see over it.
-   if(body.swimming&&level<sea+.02&&yard(px,pz)&&!this.mounting(body)){
+   if(body.swimming&&level<sea+.02&&waterAt(px,pz)&&!this.mounting(body)){
     const gap=.395;
-    const dx=Math.abs(x)>canal.x-gap&&Math.abs(x)>Math.abs(px)?Math.sign(x):0;
-    const dz=z<canal.near+gap&&z<pz?-1:z>canal.far-gap&&z>pz?1:0;
+    const open=bay(px,pz);
+    const border=open?basin:canal;
+    const dx=Math.abs(x)>border.x-gap&&Math.abs(x)>Math.abs(px)?Math.sign(x):0;
+    const dz=z<border.near+gap&&z<pz?-1:!open&&z>canal.far-gap&&z>pz?1:0;
     if(dx||dz){
-     const toX=dx?dx*(canal.x+gap):x;
-     const toZ=dz?bank(z)+gap*dz:z;
+     const edge=open?basin.near:bank(z);
+     const toX=dx?dx*(border.x+gap):x;
+     const toZ=dz?edge+gap*dz:z;
      const arrival=bodyAt(toX,toZ);
-     const lip=bodyAt(dx?dx*canal.x:x,dz?bank(z):z,.095);
+     const lip=bodyAt(dx?dx*border.x:x,dz?edge:z,.095);
      if(this.safe(arrival,true)&&this.safe(lip,true)){
       this.climbing.set(body,{x:px,z:pz,y:level,toX,toZ,toY:0,age:0});
       body.x=px;body.z=pz;body.y=level;
@@ -442,7 +470,7 @@ export class Ground {
   body.z=task.z+(task.toZ-task.z)*smooth;
   body.y=task.y+(task.toY-task.y)*lift*lift*(3-2*lift)+Math.sin(Math.PI*phase)*.169;
   body.grounded=phase===1;
-  body.swimming=body.y<sea+.02;
+  body.swimming=body.y<sea+.02&&waterAt(body.x,body.z);
   if(phase===1){
    body.y=task.toY;
    this.climbing.delete(body);
@@ -488,6 +516,6 @@ export class Ground {
   body.grounded=y<=floor||stepDown;
   if(body.grounded){body.vy=0;y=floor}
   if(y>54){body.vy=0;y=54}
-  body.y=y;body.swimming=y<sea+.02;
+  body.y=y;body.swimming=y<sea+.02&&waterAt(body.x,body.z);
  }
 }

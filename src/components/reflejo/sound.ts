@@ -1,3 +1,7 @@
+import {defaultMix,type Mix} from './mix';
+import {soundscape,type Point,type MotorNote} from './soundscape';
+import {fracture,type Cue} from './foley';
+import type {Ground} from './ground';
 import {footfall,soleRate,type Floor} from './footfall';
 import type {Surface} from './city';
 
@@ -11,7 +15,15 @@ const voices:Record<Sound,Recipe>={
  bell:[523,.315,.005,1.5],foot:[112,.063,.029,1.52],lift:[63,.7,.061,2.16],swoop:[132,.2,.08,1.72],
  jump:[183,.13,.02,1.32],air:[161,.52,.011,1.12]
 };
-export function instrument(){
+export function instrument(ground:Ground){
+ let orchestra:ReturnType<typeof soundscape>|undefined,master:GainNode;
+ let values=defaultMix,paused=false;
+ let lastDrive=0,driving=false;
+ function levels(){
+  if(!context||!orchestra)return;
+  master.gain.setTargetAtTime(active&&!muted?.86*(values.main/100)**1.43:0,context.currentTime,.018);
+  orchestra.levels(values);
+ }
  let context:AudioContext|undefined,bus:GainNode,grain:AudioBuffer;
  let active=false,muted=false;
  let last=0;
@@ -20,18 +32,29 @@ export function instrument(){
  function set(on:boolean){
   if(on&&!context){
    if(!window.AudioContext)return false;
-   context=new AudioContext();
+   try{
+   context=new AudioContext({latencyHint:'interactive'});
    const limiter=context.createDynamicsCompressor();
+   limiter.threshold.value=-14;limiter.knee.value=12;
+   limiter.ratio.value=8;limiter.attack.value=.004;limiter.release.value=.13;
    limiter.connect(context.destination);
-   bus=context.createGain();bus.connect(limiter);
+   master=context.createGain();master.gain.value=0;master.connect(limiter);
+   orchestra=soundscape(context,master,ground);
+   orchestra.duck(paused);
+   bus=orchestra.effects;
    grain=context.createBuffer(1,context.sampleRate,context.sampleRate);
    const buffer=grain.getChannelData(0);
    for(let i=0;i<buffer.length;i++)buffer[i]=Math.random()*2-1;
+   }catch{
+    if(context)void context.close().catch(()=>{});
+    context=undefined;orchestra=undefined;
+    return false;
+   }
   }
   active=on;
   if(context){
    if(on)void context.resume().catch(()=>{});
-   bus.gain.setTargetAtTime(on&&!muted?.54:0,context.currentTime,.018);
+   levels();
   }
   return active;
  }
@@ -73,6 +96,26 @@ export function instrument(){
  }
  return {
   set,hit,
+  mix(value:Mix){values=value;levels()},
+  pause(value:boolean){paused=value;orchestra?.duck(value)},
+  update(at:Point,dir:Point,time:number,wet:number,dusk:number,ride:boolean,flight:number){
+   if(active&&!muted)orchestra?.update(at,dir,time,wet,dusk,ride,flight);
+  },
+  motor(note?:MotorNote){
+   if(!orchestra||!context||!active||muted)return;
+   if(!note&&!driving)return;
+   if(note&&context.currentTime-lastDrive<.023)return;
+   lastDrive=context.currentTime;driving=!!note;orchestra.vehicle(note);
+  },
+  emit(type:Cue,position?:Point,amount=1,pitch=1,delay=0){
+   if(active&&!muted)orchestra?.event(type,position,amount,pitch,delay);
+  },
+  breakAt(surface:Surface,point:Point,power:number,count:number){
+   if(!active||muted||!orchestra)return;
+   orchestra.event(fracture(surface),point,.37+power*.22,1.08-power*.22);
+   if(power>.56||count>15)orchestra.event('burst',point,.284+power*.47,1.15-power*.198);
+   if(count>6)orchestra.event('fracture',point,.16+Math.min(.2,count*.003),1.16,.135);
+  },
   get enabled(){return active&&!muted},
   step(floor:Floor,weight:number,side:number,pan:number,distance:number,wet:boolean,blocked=false){
    if(!active||!context||muted||distance>21)return;
@@ -99,7 +142,7 @@ export function instrument(){
    source.onended=()=>{source.disconnect();filter.disconnect();gain.disconnect();stereo.disconnect()};
   },
   note(index:number,pan:number){const notes=[-12,-10,-8,-5,-3,0,2,4,7];hit('bell',pan,.93,2**(notes[index]/12))},
-  hush(hidden:boolean){muted=hidden;if(context)bus.gain.setTargetAtTime(active&&!hidden?.54:0,context.currentTime,.02)},
-  dispose(){soles.clear();if(context)void context.close().catch(()=>{});context=undefined}
+  hush(hidden:boolean){muted=hidden;levels()},
+  dispose(){orchestra?.dispose();orchestra=undefined;soles.clear();if(context)void context.close().catch(()=>{});context=undefined}
  };
 }

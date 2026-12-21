@@ -1,3 +1,4 @@
+import type {CranePanel} from './gantries';
 import type { Place } from './city';
 import type { Avatar, Player, Pose, RoomClient, World } from './network/types';
 
@@ -5,7 +6,7 @@ export type View='cover'|'play'|'pause'|'map'|'help'|'fitting'|'social'|'postcar
 export type Action='inspect'|'pulse'|'leap'|'repair'|'grab'|'lever'|'hello'|'focus'|'dash'|'flight';
 export type Frame={
  place:Place;pose:Pose;range:number;charge:number;
- people:Player[];bridge:number;station:string;inspecting?:boolean;carrying:boolean;lost:number;
+ people:Player[];bridge:number;station:string;crane?:CranePanel;inspecting?:boolean;carrying:boolean;lost:number;
 }
 export type Exhibit={id:string;active:boolean;detail:boolean;ready:boolean;error?:boolean};
 export type ExhibitCommand='toggle'|'detail'|'closer'|'wider'|'reset';
@@ -16,13 +17,14 @@ export type Hooks={
  panel(view:View):void;
  switchLight():void;
  fail(reason:string):void;
+ progress?(stage:number,fraction:number):void;
  loaded(places:Place[]):void;
 }
 export type Engine={
  shop(id:string):void;
  interact(cmd:ExhibitCommand):void;
  view(view:View):void;avatar(avatar:Avatar):void;night(value:boolean):void;rain(value:boolean):void;
- sound(value:boolean):boolean;action(name:Action,down?:boolean):void;look(dx:number,dy:number,at?:number):void;
+ sound(value:boolean):boolean;mix(value:import('./mix').Mix):void;action(name:Action,down?:boolean):void;look(dx:number,dy:number,at?:number):void;
  steer(forward:number,strafe:number,at?:number):void;reset():void;move(place:Place):void;cancel():void;
  pose():Pose;
  connect(room:RoomClient|null,seat:number,initial?:Pose):void;

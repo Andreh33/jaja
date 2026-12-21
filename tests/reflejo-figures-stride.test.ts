@@ -36,7 +36,9 @@ test('interpolated positions are sampled identically on the local and remote rig
  }
  const jump=remotePerformance({...pose(),action:1},pose(),dt,1,0,flat)
  assert.equal(jump.grounded,false)
- const water=remotePerformance({...pose(),y:sea},pose(),dt,1,sea,flat)
+ const tunnel=remotePerformance({...pose(),x:0,z:-64,y:-4},pose(),dt,1,-4,flat)
+ assert.equal(tunnel.swimming,false)
+ const water=remotePerformance({...pose(),x:0,z:45,y:sea},pose(),dt,1,sea,flat)
  assert.equal(water.swimming,true)
  const flight=remotePerformance({...pose(),x:14*dt,action:129},pose(),dt,1,0,flat)
  near(flight.bank!,1)

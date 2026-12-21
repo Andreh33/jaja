@@ -1,7 +1,8 @@
 'use client';
 import {useCallback,useEffect,useRef,useState} from 'react';
+import {defaultMix,keepMix,readMix,type Mix} from './mix';
 import {useLandscape} from './landscape';
-import { DoorOpen, Hand, RotateCw, ArrowLeft, ArrowUpRight, CircleHelp, CloudRain, Pause, Sun, Moon, Volume2, VolumeX, UsersRound, ChevronRight, Orbit, Map as Paper, Play, RotateCcw, Camera, Maximize, ChevronLeft, Minimize, ArrowUp, Check, Keyboard, X } from 'lucide-react';
+import { Magnet, Unplug, DoorOpen, Hand, RotateCw, ArrowLeft, ArrowUpRight, CircleHelp, CloudRain, Pause, Sun, Moon, Volume2, VolumeX, UsersRound, ChevronRight, Orbit, Map as Paper, Play, RotateCcw, Camera, Maximize, ChevronLeft, Minimize, ArrowUp, Check, Keyboard, X } from 'lucide-react';
 import type {Avatar,Engine,Frame,Place,Player,RoomClient,View} from './controls';
 import { keys } from './controls';
 import {glazes,figurines} from './figures/catalog';
@@ -42,7 +43,20 @@ export default function Experience(){
  const [view,setView]=useState<View>('cover');
  const [player,setPlayer]=useState<Avatar>(initial);
  const [ready,setReady]=useState(false);
- const [sound,setSound]=useState(false);
+ const [progress,setProgress]=useState({stage:0,fraction:0});
+ const [sound,setSound]=useState(true);
+ const [levels,setLevels]=useState(defaultMix);
+ function listen(enabled:boolean,value:Mix=levels){
+  const on=api.current?.sound(enabled)??false;
+  api.current?.mix(value);
+  setSound(on);
+  if(enabled&&!on)notify('El navegador no ha podido activar el sonido.');
+  else keepMix(on,value);
+ }
+ function gain(key:keyof Mix,n:number){
+  const changed={...levels,[key]:n};
+  setLevels(changed);listen(true,changed);
+ }
  const [rain,setRain]=useState(false);
  const [dark,setDark]=useState(false);
  const [wide,setWide]=useState(false);
@@ -102,6 +116,8 @@ export default function Experience(){
   const main=async()=>{
    try{
     hash();
+    const mixer=readMix();
+    setSound(mixer.enabled);setLevels(mixer.levels);
     const avatar=readAvatar();
     const refer=new URL(location.href).searchParams.get('origen')??'';
     const project=/^[a-z0-9-]{1,60}$/.test(refer)?refer:'';
@@ -111,9 +127,13 @@ export default function Experience(){
     setPlayer(avatar);
     const {open}=await import('./engine');
     if(dead)return;
+    setProgress({stage:0,fraction:.08});
+    await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
+    if(dead)return;
     api.current=open(surface,avatar,project,{
      paint(f){if(mode.current==='play'||mode.current==='map'||mode.current==='pause'||mode.current==='social'||mode.current==='boutique'||mode.current==='cover'&&f.place.project)setFrame(f)},store,
      panel,notify,switchLight:changeLight,fail:setError,
+     progress(stage,fraction){if(!dead)setProgress({stage,fraction})},
      loaded(places){if(dead)return;setResume(canResumeRoom());setPlaces(places);setReady(true);if(new URL(location.href).searchParams.get('visita')==='1')setDestination(places.find(p=>p.project===project)??null)}
     });
     const args=new URL(location.href).searchParams;
@@ -149,6 +169,7 @@ export default function Experience(){
  }
  async function enter(choice:Choice){
   if(waiting.current||!api.current)return;
+  listen(sound);
   void landscape.request();
   const id=++epoch.current;
   waiting.current=true;setBusy(true);setNetwork('');
@@ -194,6 +215,7 @@ export default function Experience(){
   }finally{if(epoch.current===id){setBusy(false);waiting.current=false}}
  }
  function solo(){
+  listen(sound);
   void landscape.request();
   if(invite){history.replaceState(null,'',location.pathname+location.search);setInvite(null)}
   if(destination?.project){entered.current=true;setHint(false);api.current?.shop(destination.project);setDestination(null);return}
@@ -214,7 +236,7 @@ export default function Experience(){
  const tools=<div className={css.tools}>
  <button aria-pressed={rain} className={css.weather} title="Lluvia" onClick={()=>{api.current?.rain(!rain);setRain(!rain)}} aria-label={rain?'Parar la lluvia':'Lluvia'}><CloudRain/></button>
  <button onClick={changeLight} title={dark?'Atardecer':'Noche'} aria-label={dark?'Volver al atardecer':'Ver de noche'}>{dark?<Sun/>:<Moon/>}</button>
- <button onClick={()=>setSound(api.current?.sound(!sound)??false)} title={sound?'Silenciar':'Sonido'} aria-label={sound?'Silenciar':'Activar sonido'}>{sound?<Volume2/>:<VolumeX/>}</button>
+ <button onClick={()=>listen(!sound)} title={sound?'Silenciar':'Sonido'} aria-label={sound?'Silenciar':'Activar sonido'}>{sound?<Volume2/>:<VolumeX/>}</button>
  {wide&&<button onClick={()=>void fullscreen()} aria-label={full?'Salir de pantalla completa':'Pantalla completa'} title="Pantalla completa">{full?<Minimize/>:<Maximize/>}</button>}
  </div>;
  const exit=<a onClick={landscape.release} className={css.exit} href={link}><ArrowLeft size={17}/> Distrito Latech</a>;
@@ -234,7 +256,14 @@ export default function Experience(){
  <canvas ref={canvas} tabIndex={-1} aria-label="Vista en tres dimensiones del Distrito Latech" className={css.scene}/>
  {error?<section className={css.failure} role="alert"><Mark/><h1>Reflejo</h1><p>{error}</p><button className={css.gold} onClick={()=>location.reload()}>Volver a intentar</button>{exit}</section>:
  <>
- {!ready&&<section className={css.loading}><div><Mark/><p>Abriendo el distrito</p></div></section>}
+ {!ready&&<section className={css.loading} aria-label="Abriendo el distrito">
+  <div className={css.loaderRune}><Mark/><i/><i/></div>
+  <div className={css.loadReadout}>
+   <p role="status">{['Cartografiando el distrito','Cargando materiales','Preparando luces','Montando la escena','Listo'][progress.stage]}</p>
+   <span>{Math.floor(progress.fraction*100)}%</span>
+   <progress value={progress.fraction} max={1} aria-label="Progreso de carga"/>
+  </div>
+ </section>}
  {view==='cover'&&<section className={css.cover}>
   <header>{exit}{tools}</header>
   <div className={css.hero}>
@@ -255,16 +284,31 @@ export default function Experience(){
    <button className={css.location} aria-label="Abrir mapa" onClick={()=>panel('map')}>
     {frame?.place.project?<Logo id={frame.place.project}/>:<Paper/>}<span><small>{frame?.place.zone??'Distrito'}</small><strong>{frame?.place.name??'Reflejo'}</strong></span>
    </button>
-   {frame?.station&&<button className={css.contextButton} title={frame.station} aria-label={frame.station} onClick={()=>api.current?.action('lever')}>{frame.station==='Entrar'?<DoorOpen/>:<Hand/>}</button>}
+   {frame?.station&&<button className={css.contextButton} title={frame.station} aria-label={frame.station} onClick={()=>api.current?.action('lever')}>{frame.station==='Entrar'?<DoorOpen/>:frame.crane?<Unplug/>:frame.station==='Operar grúa'?<Magnet/>:<Hand/>}</button>}
    </div>
    <div className={css.tools}>
     {inRoom&&<button aria-label="Ver sala" onClick={()=>panel('social')}><UsersRound/>{members.length}</button>}
     <button aria-label="Pausa" onClick={()=>panel('pause')}><Pause fill="currentColor"/></button>
    </div>
   </div>
-  <div aria-hidden hidden={frame?.inspecting} className={css.reticle} data-hold={frame?.carrying}><svg viewBox="0 0 40 40"><circle r="16" cx="20" cy="20" pathLength={100} strokeDasharray={Math.max(0,frame?.charge??0)*100+' 100'} /></svg></div>
-  {touch&&!rotate&&<Touch key={landscape.forced?'side':'native'} api={api} holding={frame?.carrying??false} flight={!!((frame?.pose.action??0)&128)} tip={hint&&!event}/>}
-  {hint&&!touch&&<div className={css.guide}><span><kbd>WASD</kbd> Moverte</span><span><kbd>Clic</kbd> Pulso</span><span><kbd>R</kbd> Reparar</span><span><kbd>M</kbd> Mapa</span><span><kbd>G</kbd> Volar</span><span><kbd>Esc</kbd> Menú</span></div>}
+  {frame?.crane&&<div className={css.winch} data-grab={frame.crane.hold} data-ready-load={frame.crane.ready}>
+   <div><Magnet size={15}/><strong>Grúa {frame.crane.id==='este'?'02':'01'}</strong>
+    <span>{frame.crane.hold?'Con carga':frame.crane.ready?'Al alcance':'Sin carga'}</span>
+   </div>
+   <div className={css.dials}>
+    <span>{frame.crane.reach}°</span><i><b style={{left:(50+frame.crane.turn*48)+'%'}}/></i>
+    <span>{frame.crane.height.toFixed(1).replace('.',',')} m</span>
+   </div>
+  </div>}
+  <div aria-hidden hidden={frame?.inspecting||!!frame?.crane} className={css.reticle} data-hold={frame?.carrying}><svg viewBox="0 0 40 40"><circle r="16" cx="20" cy="20" pathLength={100} strokeDasharray={Math.max(0,frame?.charge??0)*100+' 100'} /></svg></div>
+  {touch&&!rotate&&<Touch key={landscape.forced?'side':'native'} api={api} crane={frame?.crane} holding={frame?.carrying??false} flight={!!((frame?.pose.action??0)&128)} tip={hint&&!event}/>}
+  {frame?.crane&&!touch&&!event&&<div className={css.guide}>
+   <span><kbd>A D</kbd> Girar</span><span><kbd>W S</kbd> Cable</span>
+   <span><kbd>F</kbd> {frame.crane.hold?'Soltar':'Imán'}</span>
+   {frame.crane.hold&&<span><kbd>Clic</kbd> Lanzar</span>}
+   <span><kbd>Espacio</kbd> Salir</span>
+  </div>}
+  {hint&&!frame?.crane&&!touch&&<div className={css.guide}><span><kbd>WASD</kbd> Moverte</span><span><kbd>Clic</kbd> Pulso</span><span><kbd>R</kbd> Reparar</span><span><kbd>M</kbd> Mapa</span><span><kbd>G</kbd> Volar</span><span><kbd>Esc</kbd> Menú</span></div>}
  </>}
  {view==='pause'&&<section className={css.sheet}>
   <div className={css.pane}>
@@ -279,6 +323,14 @@ export default function Experience(){
      <button onClick={()=>panel('fitting')}><Orbit/>Avatar</button><button onClick={()=>panel('postcard')}><Camera/>Foto</button>
      <button onClick={()=>panel('help')}><Keyboard/>Controles</button><button onClick={()=>{go();api.current?.action('focus')}}><ArrowUp/>Cámara</button>
     </div>
+    <section className={css.mix} aria-label="Mezcla de sonido">
+     <div><h3>Sonido</h3><button aria-pressed={sound} onClick={()=>listen(!sound)}>{sound?<Volume2/>:<VolumeX/>}{sound?'Activado':'Silenciado'}</button></div>
+     {(['main','fx','world'] as const).map((key,i)=><label key={key}>
+      <span>{['General','Efectos','Ambiente'][i]}</span>
+      <input type="range" min="0" max="100" step="1" value={levels[key]} aria-label={['Volumen general','Volumen de efectos','Volumen de ambiente'][i]} onChange={e=>gain(key,Number(e.target.value))} />
+      <output>{levels[key]}</output>
+     </label>)}
+    </section>
     {!inRoom&&<button className={css.reset} onClick={()=>{if(!confirm){setConfirm(true);return}api.current?.reset();go()}}><RotateCcw/>{confirm?'Confirmar y volver al inicio':'Restaurar toda la ciudad'}</button>}
    </div>
   </div>

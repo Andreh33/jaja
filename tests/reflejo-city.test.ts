@@ -91,10 +91,10 @@ test('the 18 real portfolio entries each have one address and the same city is b
 });
 
 test('server IDs, text atlas and all shapes fit their budgets and stay on land', () => {
-  assert.ok(parts.length <= 13500);
+  assert.ok(parts.length <= 18500);
   assert.ok(ground.pieces.length <= 32768);
   assert.equal(parts.filter((p) => p.screen).length, 1);
-  assert.ok(ground.pieces.filter((o) => o.part.text).length <= 230);
+  assert.ok(ground.pieces.filter((o) => o.part.text).length <= 310);
   for (const { part, box, id } of city) {
     const { w, h, d, x, y, z } = part;
     assert.ok([w, h, d, x, y, z].every(Number.isFinite), 'invalid part ' + id);
@@ -306,14 +306,19 @@ test('dependent details use positive sizes, fit on land and need no independent 
           box.max.x <= -canal.x ||
           // The submerged quay facing lies over its dry permanent support.
           // Keep the entire swimming line and both approach paths clear.
-          (parent.fixed && parent.solid===false && parent.y<0 && box.max.y<=.08 &&
-            (box.max.z<=canal.near+.15 || box.min.z>=canal.far-.15 ||
-              box.min.x>=canal.x-.15 || box.max.x<=-canal.x+.15)),
+          (parent.fixed &&
+            parent.solid === false &&
+            parent.y < 0 &&
+            box.max.y <= 0.08 &&
+            (box.max.z <= canal.near + 0.15 ||
+              box.min.z >= canal.far - 0.15 ||
+              box.min.x >= canal.x - 0.15 ||
+              box.max.x <= -canal.x + 0.15)),
         'attachment canal ' + id,
       );
     }
   }
-  assert.ok(count > 0 && count <= 53000);
+  assert.ok(count > 0 && count <= 79500);
 });
 
 test('sculpted base meshes have finite normals and fit the unit physics envelope', () => {
@@ -362,7 +367,7 @@ test('operator inputs slew each crane independently and keep cable ends attached
     assert.equal(cables.length, 2);
     assert.ok(hook);
     lifts.update(0, idle);
-    const envelopes = mobile.map((o) => o.box.clone().expandByScalar(2));
+    const envelopes = mobile.map(motionBounds);
     const tops = cables.map((o) => o.box.max.y);
     const other = world.pieces.find((o) => o.part.hook && o.part.crane !== id)!;
     const rest = other.matrix.clone();
@@ -389,6 +394,115 @@ test('operator inputs slew each crane independently and keep cable ends attached
         Math.abs(target.z - station.z + Math.sin(angle) * craneTravel.radius * station.turn) < 1e-6,
       );
       assert.ok(other.matrix.equals(rest));
+    }
+  }
+});
+
+test('the baths connect the port promenade to the slipway through both arches', () => {
+  const north: [number, number] = [-92, 61.32];
+  const south: [number, number] = [-92, 84];
+  walk(north, [south]);
+  walk(south, [north]);
+  for (const s of [-1, 1]) {
+    walk(
+      [-92, 71.22],
+      [
+        [-92 + s * 14.412, 71.22],
+        [-92 + s * 14.412, 78.301],
+        [-92, 78.2],
+      ],
+    );
+  }
+});
+
+test('ornamental floors, ceramic panels and coping stay within their intended relief', () => {
+  for (const { part, id } of city) {
+    for (const ornament of part.extra ?? []) {
+      if (
+        !['azulejos', 'cenefa', 'rosette', 'cuenca', 'porcelain', 'courseFront', 'sett'].includes(
+          ornament.shape || '',
+        )
+      )
+        continue;
+      const bounds = pieceAt(ornament, -1).box;
+      const size = bounds.getSize(new Vector3());
+      if (ornament.rx && Math.abs(Math.abs(ornament.rx) - Math.PI / 2) < 0.01) {
+        assert.ok(size.y < 0.122, 'turned floor or ceiling ' + id);
+      }
+    }
+  }
+});
+
+test('operator handles follow their own axes, park cleanly and reconnect after a repair', () => {
+  const world = new Ground(buildCity().parts);
+  let updates = 0;
+  const motion = mechanisms(world, {
+    update(o) {
+      if (o.part.lever || o.part.crane) updates++;
+    },
+  });
+  const input: CraneInput = { oeste: { lift: 0, yaw: 0 }, este: { lift: 0, yaw: 0 } };
+  const items = world.pieces.filter((o) => o.part.lever || (o.part.crane && o.part.motion));
+  motion.update(3, input);
+  assert.equal(updates, items.length);
+  const rest = items.map((o) => o.matrix.clone());
+  updates = 0;
+  motion.update(3.1, input);
+  assert.equal(updates, 0);
+  for (const id of Object.keys(cranes) as CraneId[]) {
+    const position = places.find((p) => p.id === 'grua-' + id)!;
+    const { x, z, turn, console } = cranes[id];
+    const distance = Math.hypot(position.x - console.x, position.z - console.z);
+    assert.ok(distance >= 1.5 && distance <= 2);
+    const heading = Math.atan2(position.x - x - turn * craneTravel.radius, position.z - z);
+    assert.ok(Math.abs(position.yaw - heading) < 1e-6);
+    const controls = items.filter((o) => o.part.lever === id);
+    assert.equal(controls.length, 8);
+    for (const axis of ['x', 'z']) {
+      const command = axis === 'x' ? { yaw: 0.74, lift: 0 } : { yaw: 0, lift: 0.88 };
+      motion.update(3.2, { ...input, [id]: command });
+      for (const lever of controls) {
+        const index = items.indexOf(lever);
+        assert.equal(!lever.matrix.equals(rest[index]), lever.part.motion?.axis === axis);
+      }
+    }
+    motion.update(3.3, input);
+    const free = controls[0];
+    const saved = free.matrix.clone();
+    world.set(free.id, true);
+    motion.update(3.4, input);
+    assert.ok(free.matrix.equals(saved));
+    world.set(free.id, false);
+    updates = 0;
+    motion.update(3.5, input);
+    assert.equal(updates, 1);
+  }
+});
+
+test('both crane heads sweep a clear 30 m path without sticking to port traffic or lamps', () => {
+  const world = new Ground(buildCity().parts);
+  const mechanism = mechanisms(world, { update() {} });
+  assert.ok(2 * craneTravel.turn * craneTravel.radius > 30);
+  for (const id of Object.keys(cranes) as CraneId[]) {
+    const straps = world.pieces.filter((o) => o.part.crane === id && o.part.lift === 'cable');
+    const head = world.pieces.find((o) => o.part.hook && o.part.crane === id)!;
+    const envelopes = world.pieces
+      .filter((o) => o.part.crane === id && o.part.motion)
+      .map((piece) => ({ piece, bounds: motionBounds(piece) }));
+    for (let i = 0; i <= 80; i++) {
+      const yaw = (i / 40 - 1) * craneTravel.turn;
+      mechanism.update(10, { [id]: { yaw, lift: -craneTravel.down } });
+      const pos = new Vector3().setFromMatrixPosition(head.matrix);
+      for (const near of world.local(pos.x, pos.z, 1.66)) {
+        if (near.part.crane || near.part.fixed || near.box.max.y < 2.486 || near.box.min.y > 14.2) continue;
+        const { min, max } = near.box;
+        const dx = Math.max(0, min.x - pos.x, pos.x - max.x);
+        const dz = Math.max(0, min.z - pos.z, pos.z - max.z);
+        assert.ok(Math.hypot(dx, dz) > 1.441, id + ' ' + yaw + ' ' + near.id);
+      }
+      for (const { piece, bounds } of envelopes) assert.ok(bounds.containsBox(piece.box));
+      assert.ok(world.local(pos.x, pos.z, 0.11).includes(head));
+      for (const cable of straps) assert.ok(Math.abs(cable.box.min.y - pos.y - 0.857) < 0.001);
     }
   }
 });

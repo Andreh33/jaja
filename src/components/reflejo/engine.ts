@@ -1,11 +1,16 @@
+import {cableway} from './poniente/ride';
+import {waterAt} from './geography';
 import * as T from 'three';
-import { buildCity, type Place } from './city';
+import { district } from './expansion';
+import type { Place } from './city';
 import { mechanisms } from './city/motion';
 import { wing } from './figures/wing';
 import { figure, effects, glazes } from './figures';
 import { controlAt, lock } from './bridge';
 import {localPerformance,remotePerformance} from './figures/performance';
 import {registerLayout} from './network/client';
+import {gantries} from './gantries';
+import {lockedMouse,lookKeys,viewSampler} from './gaze';
 import {controlsClock} from './input';
 import {walkingClock,targetSpeed,maxCatchUp} from './locomotion';
 import { bodyAt, Ground, clamp, works, dist, sea } from './ground';
@@ -47,12 +52,12 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  renderer.toneMappingExposure=1.08;
  renderer.shadowMap.enabled=true;
  renderer.shadowMap.type=T.PCFShadowMap;
- const camera=new T.PerspectiveCamera(63,1,.055,560);
+ const camera=new T.PerspectiveCamera(63,1,.055,835);
  scene.add(camera);
  const film=photometry(renderer,mobile);
  const coastLine=coast(scene,renderer,mobile);
  const dressing=fittingRoom(scene);
- const city=buildCity();
+ const city=district();
  const start=city.places.find(o=>o.project===origin)??city.places.find(o=>o.id==='estudio')??city.places[0];
  const directory=addresses(city);
  let gallery:Showcase|undefined,request=0;
@@ -97,12 +102,27 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  const soot=footprints(scene,ground);
  const trails=prints(scene,ground,mobile),sole=boots();
  const drizzle=shower(scene,ground,mobile);
- const blocks=structures(scene,ground,renderer.capabilities.maxTextureSize);
+ // Texture decode, shader compilation and GPU transfers are independent.
+ // A slow or unreachable optional file cannot trap the visitor on the cover.
+ let complete=false,programs=false,firstPaint=false;
+ let progress=.16;
+ const began=performance.now();
+ function report(stage:number,fraction:number){
+  progress=Math.max(progress,fraction);hooks.progress?.(stage,progress);
+ }
+ const loading=new T.LoadingManager();
+ loading.onProgress=(_url,loaded,total)=>{
+  if(!disposed&&!started&&!complete)report(1,.16+.49*loaded/Math.max(1,total));
+ };
+ loading.onLoad=()=>{complete=true};
+ report(1,.16);
+ const blocks=structures(scene,ground,renderer.capabilities.maxTextureSize,loading);
  coastLine.atlas(blocks.atlasSet,blocks.canopy);
+ const carsAbove=cableway(scene,ground,blocks);
  const ornaments=mechanisms(ground,blocks);
  const bridge=lock(scene,ground,blocks);
  const sparks=effects(scene);
- const sound=instrument();
+ const sound=instrument(ground);
  const body=bodyAt();
  const journey=walkingClock(body,ground),stance=journey.sample;
  const movie=theatre(scene,ground,renderer,mobile);
@@ -111,15 +131,16 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  const pressBed=ground.pieces.find(o=>Math.abs(o.part.x+46.03)<.07&&Math.abs(o.part.z-25.93)<.05&&Math.abs(o.part.y-1.34)<.05);
  const cinema=city.places.find(p=>p.id==='cine');
  const workshopView=workshop({scene,ground,blocks,sparks,sound,body,record:(point,parts,count)=>movie.take(point,parts,count,body),commit:c=>room?.change(c),notify:hooks.notify});
+ const gantry=gantries({ground,blocks,body,sound,workshop:workshopView,send:c=>room?.change(c),notify:hooks.notify});
  const here=new T.Vector3(),target=new T.Vector3(),direction=new T.Vector3();
  const framePos=new T.Vector3(),cleanDir=new T.Vector3();
  const remote=new Map<string,Visitor>();
- const travel=controlsClock();
+ const travel=controlsClock(),mouse=lockedMouse(),arrows=lookKeys(),aim=viewSampler();
  const lifetime=new AbortController();
  const {signal}=lifetime;
  let player=initial,seat=0;
- let hands=gauntlets(camera,player,mobile);
- let local=figure(player,seat);
+ let hands=gauntlets(camera,player,mobile,blocks.light.sheet);
+ let local=figure(player,seat,false,blocks.light.sheet);
  let sail=wing(player);scene.add(sail.root);
  let flying=false,boost=0,flightAge=0,bank=0;
  scene.add(local.root);
@@ -132,7 +153,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  let yaw=0,pitch=0,spin=0,bridgeLag=0;
  let charge=-1,cooldown=0,flash=0,restore=0,gesture=0,jump=0,coyote=0;
  let frame=0,last=0,stamp=0,elapsed=0;
- let started=false,disposed=false,fault=false;
+ let started=false,disposed=false,fault=false,warmFrame=0;
  let nearest=start,range=0;
  let dpi=1,cap=1,slow=0,fast=0,adaptAt=0,detail=true;
  const gl=renderer.getContext();
@@ -140,15 +161,21 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  const viewport=gl.getParameter(gl.MAX_VIEWPORT_DIMS) as Int32Array;
  let pointer:{id:number;x:number;y:number;button:number;moved:number}|null=null;
  let panorama=0;
- const turn=(dx:number,dy:number,at=performance.now())=>{
+ let dolly=0,savedAngle=0,savedElevation=0;
+ function steerLook(dx:number,dy:number,at:number,sample=false){
+  const before=pitch;
+  yaw=between(yaw+dx);
+  pitch=clamp(pitch+dy,-1.22,1.19);
+  travel.turn(dx,pitch-before,at);
+  if(sample)aim.push(dx,pitch-before,at);
+ }
+ const turn=(dx:number,dy:number,at=performance.now(),finger=touch)=>{
+  if(!Number.isFinite(dx+dy+at))return;
   if(view==='boutique'){gallery?.turn(dx,dy);return}
   if(view==='fitting'){spin+=dx*.012;return}
   if(view==='postcard'){panorama+=dx*.009;pitch=clamp(pitch-dy*.005,-.89,.77);return}
   if(view!=='play')return;
-  const horizontal=-dx*(touch?.0051:.00265),previous=pitch;
-  yaw=between(yaw+horizontal);
-  pitch=clamp(pitch-dy*(touch?.0047:.0025),-1.22,1.19);
-  travel.turn(horizontal,pitch-previous,at);
+  steerLook(-dx*(finger?.0051:.00265),-dy*(finger?.0047:.0025),at,true);
  };
  // Keep the body in the shadow pass and reflected views while the player
  // looks through its eyes. Only writes to the main image are suppressed.
@@ -170,9 +197,9 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   if(avatar.kind===player.kind&&avatar.color===player.color&&id===seat)return;
   local.dispose();
   player=avatar;seat=id;
-  hands.dispose();hands=gauntlets(camera,player,mobile);
+  hands.dispose();hands=gauntlets(camera,player,mobile,blocks.light.sheet);
   sail.dispose();sail=wing(player);scene.add(sail.root);
-  local=figure(player,seat);scene.add(local.root);prepareBody(local.root);
+  local=figure(player,seat,false,blocks.light.sheet);scene.add(local.root);prepareBody(local.root);
  }
  function pose():Pose{return {x:body.x,y:body.y,z:body.z,yaw,pitch,action}}
  function resize(){
@@ -185,11 +212,13 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   camera.aspect=w/h;camera.updateProjectionMatrix();stamp=0;
  }
  function move(place:Place){
-  nearest=place;boom=-1;Object.assign(sole,boots());buoyancy=0;
+  carsAbove.leave(body);
+  gantry.leave(true);
+  dolly=0;nearest=place;boom=-1;Object.assign(sole,boots());buoyancy=0;
   flying=false;boost=0;flightAge=0;
   ground.recover(body,place);
   yaw=place.yaw;pitch=place.id==='maqueta'?-.523:place.id==='estudio'?.005:0;
-  journey.snap();range=0;
+  aim.clear();arrows.clear();mouse.clear();travel.reset();journey.snap();range=0;
   jump=0;coyote=0;
   if(started)sound.hit('restore',0,.51);
  }
@@ -213,6 +242,10 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   return true;
  }
  function cue(){
+  const transit=carsAbove.cue(body);
+  if(transit&&!flying)return transit;
+  if(gantry.current)return 'Soltar mando';
+  if(gantry.station())return 'Operar grúa';
   if(printer&&dist(body,printer)<11)return 'Estampar el plano';
   if(bellAt(body))return 'Tocar campana';
   if(cinema&&dist(body,cinema)<10.3)return movie.active?'Parar proyección':movie.available?'Proyectar derrumbe':'Encender el cine';
@@ -221,6 +254,24 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  }
  function act(name:Action,down=true){
   if(view!=='play')return;
+  if(name==='lever'&&down&&!flying&&carsAbove.use(body)){
+   jump=coyote=0;stamp=0;inspect=0;cancel();sound.hit('lift',0,.47);
+   journey.snap();return;
+  }
+  if(carsAbove.riding()&&(name==='flight'||name==='leap'||name==='dash'||name==='grab'))return;
+  if(gantry.current){
+   if((name==='lever'||name==='leap')&&down){gantry.leave();yaw=savedAngle;pitch=savedElevation;cancel();stamp=0}
+   if(name==='grab'&&down){gantry.trigger();stamp=0}
+   if(name==='pulse'&&!down){gantry.trigger(true);stamp=0}
+   if(name==='repair'&&down){workshopView.restore(camera.position,direction)}
+   return;
+  }
+  if(name==='lever'&&down&&!flying&&gantry.use()){
+   savedAngle=yaw;savedElevation=pitch;
+   const load=gantry.view(tmp);
+   if(load){yaw=Math.atan2(body.x-load.x,body.z-load.z);pitch=.061}
+   third=false;cancel();stamp=0;return;
+  }
   if(ground.mounting(body)&&down&&(name==='flight'||name==='leap'))return;
   if(down&&name!=='inspect')inspect=0;
   if(name==='inspect'&&down){third=false;inspect=inspect>0?0:4.7;return}
@@ -284,13 +335,18 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   stamp=0;
  }
  function cancel(){
+  aim.clear();mouse.clear();arrows.clear();gantry.releaseKeys();
   travel.reset();inspect=0;running=false;jump=0;charge=-1;
   pointer=null;
   body.vx=body.vz=0;
  }
  function lookLock(){
   if(!touch&&document.pointerLockElement!==canvas&&canvas.requestPointerLock){
-   try{void Promise.resolve(canvas.requestPointerLock()).catch(()=>{})}catch{}
+   const fallback=()=>{if(view==='play'&&!document.pointerLockElement)try{void Promise.resolve(canvas.requestPointerLock()).catch(()=>{})}catch{}};
+   try{
+    void Promise.resolve(canvas.requestPointerLock({unadjustedMovement:true}))
+     .catch(e=>{if(e?.name==='NotSupportedError')fallback()});
+   }catch{fallback()}
   }
  }
  function changeView(next:View){
@@ -300,6 +356,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    if(next==='postcard')panorama=0;
    if(next==='fitting')spin=0;
    view=next;
+   sound.pause(next!=='play');
    if(next!=='play'&&document.pointerLockElement===canvas)document.exitPointerLock();
    if(next==='play'){
     canvas.focus({preventScroll:true});
@@ -323,6 +380,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   if(!/^(Key[WASDL]|Arrow(Up|Left|Right|Down))$/.test(e.code)&&!commands[e.code]&&!menus[e.code])return;
   e.preventDefault();
   if(e.repeat)return;
+  if(e.code.startsWith('Arrow')){arrows.change(e.code,true,e.timeStamp,steerLook);return}
   travel.key(e.code,true,e.timeStamp);
   if(menus[e.code])hooks.panel(menus[e.code]);
   else if(e.code==='KeyL')hooks.switchLight();
@@ -330,6 +388,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  },{signal});
  window.addEventListener('keyup',e=>{
   if(view!=='play')return;
+  if(e.code.startsWith('Arrow')){arrows.change(e.code,false,e.timeStamp,steerLook);return}
   travel.key(e.code,false,e.timeStamp);
   if(commands[e.code]&&commands[e.code]!=='dash')act(commands[e.code],false);
  },{signal});
@@ -344,6 +403,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    last=0;
  },{signal});
  document.addEventListener('pointerlockchange',()=>{
+  mouse.clear();pointer=null;aim.clear();
   if(view==='play'&&!document.pointerLockElement)suspend();
  },{signal});
  canvas.addEventListener('contextmenu',e=>e.preventDefault(),{signal});
@@ -362,14 +422,19 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   canvas.setPointerCapture(e.pointerId);
   if(view==='play'&&e.pointerType==='mouse'&&e.button===0)act('pulse');
  },{signal});
+ const mouseLook=(x:number,y:number,at:number)=>turn(x,y,at,false);
  document.addEventListener('pointermove',e=>{
    if(document.pointerLockElement===canvas&&view==='play'){
-    if(Math.hypot(e.movementX,e.movementY)<580)turn(e.movementX,e.movementY,e.timeStamp);
+    if(e.pointerType!=='mouse')return;
+    const reports=e.getCoalescedEvents?.();
+    if(reports&&reports.length>1){
+     for(const m of reports)mouse.sample(m.movementX,m.movementY,m.timeStamp,mouseLook);
+    }else mouse.sample(e.movementX,e.movementY,e.timeStamp,mouseLook);
    }else if(pointer?.id===e.pointerId){
     const point=pointerSpace(canvas,e.clientX,e.clientY);const dx=point.x-pointer.x,dy=point.y-pointer.y;
     pointer.moved+=Math.abs(dx)+Math.abs(dy);
     if(pointer.moved>6&&e.pointerType==='mouse')charge=-1;
-    pointer.x=point.x;pointer.y=point.y;turn(dx,dy,e.timeStamp);
+    pointer.x=point.x;pointer.y=point.y;turn(dx,dy,e.timeStamp,e.pointerType!=='mouse');
    }
  },{signal});
  document.addEventListener('pointerup',e=>{
@@ -378,7 +443,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   if(view==='boutique'&&pointer.moved<=6){
    const hit=gallery?.tap(pointer.x,pointer.y);
    if(hit==='toggle')interact('toggle');
-   if(hit==='horn')sound.hit('brass',0,.86);
+   if(hit==='horn')sound.emit('horn',undefined,.353);
    if(hit==='gps')sound.hit('light',0,.41);
   }
   if(view==='play'&&e.pointerType==='mouse'&&pointer.moved<=6){
@@ -395,10 +460,13 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   ground.tide(body,opening,dt+correction);
   const wasWet=body.swimming;
   const input=travel.read(last-1000*lag);
+  if(carsAbove.riding()){jump=coyote=0;return}
   if(ground.mounting(body)){jump=coyote=0;ground.advance(body,dt);return}
+  if(gantry.current){
+   gantry.control(dt,input.side,input.forward);
+   body.vx=body.vz=0;ground.advance(body,dt);return;
+  }
   const forward=input.forward,strafe=input.side;
-  yaw=between(yaw+input.pan*dt*2.35);
-  pitch=clamp(pitch+input.tilt*dt*1.7,-1.22,1.19);
   const magnitude=Math.hypot(forward,strafe);
   const max=targetSpeed(magnitude,input.analogue,running||input.sprint,flying,body.swimming);
   const k=max/Math.max(.0001,magnitude);
@@ -428,7 +496,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   if(!before&&body.grounded&&fall<-4.2&&!body.swimming)footstep(body.x,body.y,body.z,yaw,0,Math.min(2.4,-fall*.183),true);
   if(wasWet!==body.swimming){
    coastLine.splash(body.x,body.z,1);
-   sound.hit('water',0,.82);
+   sound.emit('splash',undefined,.44);
   }
  }
 
@@ -437,14 +505,14 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   action=(body.grounded?0:1)|(flash>0?2:0)|(restore>0?4:0)|(gesture>0?8:0)|(workshopView.carrying?16:0)|(speed>5?32:0)|(charge>=0?64:0)|(flying?128:0);
  }
  function footstep(x:number,y:number,z:number,angle:number,side:number,intensity:number,local:boolean,volume=0){
-  if(y<sea+.03){
+  if(y<sea+.03&&waterAt(x,z)){
    for(const direction of [-1,1]){
     coastLine.splash(x-Math.sin(angle)*.38+Math.cos(angle)*direction*.57,z-Math.cos(angle)*.38-Math.sin(angle)*direction*.57,.44);
    }
   }
   if(!sound.enabled)return;
   const px=x+Math.cos(angle)*side*.128,pz=z-Math.sin(angle)*side*.128;
-  const wet=volume>.23||blocks.wet.value>.16&&y<.24;
+  const wet=volume>.23||blocks.wet.value>.16&&y<.24&&y>-.03;
   if(local){
    sound.step(ground.floorSound(px,pz,y),intensity,side,side*.164,0,wet);
   }else if(view==='play'){
@@ -452,7 +520,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    const length=tmp.length();
    if(length>21)return;
    tmp.normalize();
-   const wall=length>2.65&&!!ground.ray(here,tmp,length-.36,'camera').item;
+   const wall=length>2.65&&ground.ray(here,tmp,length-.36,'camera').length<length-.36;
    sound.step(ground.floorSound(px,pz,y),intensity,side,right.dot(tmp),length,wet,wall);
   }
  }
@@ -480,7 +548,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   for(const person of people){
    const {pose:v,avatar,id,seat}=person;
    if(!remote.has(id)){
-    const model=figure(avatar,seat,mobile);scene.add(model.root);model.root.traverse(node=>node.layers.enable(reflectionLayer));
+    const model=figure(avatar,seat,mobile,blocks.light.sheet);scene.add(model.root);model.root.traverse(node=>node.layers.enable(reflectionLayer));
     const folded=wing(avatar);scene.add(folded.root);
     remote.set(id,{model,wing:folded,avatar,seat,last:v,soles:boots()});
    }
@@ -511,7 +579,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   buoyancy=T.MathUtils.damp(buoyancy,body.swimming?.646:0,body.swimming?14:11,dt);
   const stroke=local.gait().stroke;
   const surfacing=stroke===undefined?0:Math.cos((stroke-.47)*Math.PI*2)*.018;
-  const line=Math.max(sea+.16,stance.eye+1.578-buoyancy+surfacing);
+  const line=Math.max(body.swimming?sea+.16:-Infinity,stance.eye+1.578-buoyancy+surfacing);
   here.set(stance.x,line,stance.z);
   const portrait=canvas.clientWidth<=700&&camera.aspect<=1;
   camera.fov=portrait?79:68;
@@ -537,8 +605,11 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    return;
   }else{
    const shot=view==='postcard';
-   const phi=yaw+(shot?panorama:0);
-   cleanDir.set(-Math.sin(phi)*Math.cos(pitch),Math.sin(pitch),-Math.cos(phi)*Math.cos(pitch));
+   const offset=aim.read(last);
+   const phi=yaw-offset.x+(shot?panorama:0);
+   const theta=pitch-offset.y;
+   dolly=T.MathUtils.damp(dolly,gantry.current?1:0,12.5,dt);
+   cleanDir.set(-Math.sin(phi)*Math.cos(theta),Math.sin(theta),-Math.cos(phi)*Math.cos(theta));
    right.crossVectors(cleanDir,axis).normalize();
    if(third||shot){
     framePos.copy(cleanDir).multiplyScalar(shot?-6.34:flying?(portrait?-8.6:-6.8):-3.5).addScaledVector(right,portrait?.385:.81);
@@ -554,13 +625,14 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
     else if(boom>1.31)shoulder=1;
     local.root.visible=!!shoulder;
     camera.position.copy(here).addScaledVector(framePos,boom);
-    camera.position.y=Math.max(sea+.16,camera.position.y,ground.floor(camera.position.x,camera.position.z)+.17);
+    camera.position.y=Math.max(body.swimming?sea+.16:-Infinity,camera.position.y,ground.floor(camera.position.x,camera.position.z,camera.position.y)+.17);
     target.copy(here).addScaledVector(cleanDir,shot?0:16.5);
     camera.lookAt(target);
    }else{
     boom=-1;shoulder=1;
     local.root.visible=false;camera.position.copy(here);
-    camera.lookAt(target.copy(here).add(cleanDir));
+    camera.position.y+=dolly*.68;
+    camera.lookAt(target.copy(camera.position).add(cleanDir));
    }
   }
   camera.getWorldDirection(direction);
@@ -571,13 +643,13 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   stamp=now;
   let best=Infinity;
   for(const p of city.places){
-   const d=dist(body,p)+(p.id==='maqueta'?1:0);
+   const d=Math.hypot(body.x-p.x,body.z-p.z,((p.y??0)-body.y)*((p.y??0)<0||body.y<-.3?2.54:.36))+(p.id==='maqueta'?1:0);
    if(d<best){best=d;nearest=p}
   }
   const store=venue();
   if(store){nearest=store;best=dist(body,store)}
   range=best;
-  hooks.paint({pose:pose(),place:nearest,range,people,charge,bridge:opening,station:cue(),inspecting:inspect>0,carrying:workshopView.carrying,lost:ground.broken.size});
+  hooks.paint({pose:pose(),place:nearest,range,people,charge,bridge:opening,station:cue(),crane:gantry.panel(),inspecting:inspect>0,carrying:workshopView.carrying,lost:ground.broken.size});
  }
  function adjust(dt:number){
   if(elapsed<1.8)return;
@@ -595,14 +667,25 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   frame=requestAnimationFrame(tick);
   if(document.hidden)return;
   if(cap!==(window.devicePixelRatio||1))resize();
+  if(!started){
+   const expired=performance.now()-began>23500;
+   if(!expired&&(!complete||!programs)){
+    if(complete&&!programs&&progress<.7)report(2,.7);
+    return;
+   }
+   if(!firstPaint){firstPaint=true;report(3,.84);return}
+  }
   const interval=last?(now-last)/1000:1/60;
   if(last&&(view==='cover'?interval<.032:view!=='play'&&view!=='fitting'&&view!=='postcard'&&view!=='boutique'&&interval<.041))return;
   const dt=last?clamp(interval,.001,.1):1/60;
   last=now;elapsed+=dt;
   const playing=view==='play';
+  if(playing)arrows.advance(now,steerLook);
 
   if(charge>=0)charge=Math.min(1,charge+dt/.84);
   cooldown-=dt;flash-=dt;restore-=dt;gesture-=dt;
+  carsAbove.peers(people);
+  if(playing||room||!carsAbove.riding())carsAbove.update(dt,elapsed,body,camera,blocks.sunset.value,blocks.wet.value);
   journey.tick(interval>0?Math.min(interval,maxCatchUp):dt,playing||!!room,walk);
   actions();
   if(view==='boutique'){
@@ -632,18 +715,19 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   if(!local.root.visible)sail.root.visible=false;
   if(room)room.sendPose(pose(),now);
   inspect=flying||body.swimming||!body.grounded||charge>=0||gesture>0||restore>0||Math.hypot(body.vx,body.vz)>=.375?0:Math.max(0,inspect-dt);
-  hands.update(dt,elapsed,playing&&!local.root.visible,charge,flash,restore,workshopView.carrying,gesture,flying,body.swimming,Math.hypot(body.vx,body.vz),!body.grounded,inspect>0,local.gait(),ground.ascent(body),drizzle.exposure(stance.x,stance.level,stance.z));
+  hands.update(dt,elapsed,playing&&!local.root.visible,charge,flash,restore,workshopView.carrying,gesture,flying,body.swimming,Math.hypot(body.vx,body.vz),!body.grounded,inspect>0,local.gait(),ground.ascent(body),drizzle.exposure(stance.x,stance.level,stance.z),gantry.hands);
   visit(dt,now);
   trails.update(elapsed);
-  ornaments.update(elapsed);
+  ornaments.update(elapsed,gantry.update(dt,elapsed));
   workshopView.update(dt,elapsed,camera,camera.position,direction);
   workshopView.show(camera.position,direction,playing&&charge>=0);
   bridge.update(ground.opening,elapsed,camera.position,body,people);
   sparks.update(dt,elapsed);
-  const wet=drizzle.update(dt,elapsed,camera,rain,blocks.sunset.value);
+  const wet=drizzle.update(dt,elapsed,camera,rain,blocks.sunset.value,renderer);
   blocks.wet.value=wet;
+  sound.update(camera.position,direction,elapsed,wet,blocks.sunset.value,carsAbove.riding(),flying?Math.hypot(body.vx,body.vy,body.vz):0);
   blocks.sunset.value=night?Math.min(1,blocks.sunset.value+dt*.75):Math.max(0,blocks.sunset.value-dt*.75);
-  blocks.wind(elapsed);blocks.light.update(elapsed);
+  blocks.wind(elapsed,renderer);blocks.light.update(elapsed,renderer);
   blocks.beacon.update(camera,elapsed,blocks.sunset.value,wet);
   lamps.update(dt,elapsed,view==='cover'?target:here,blocks.sunset.value,false,camera);
   eyes=!local.root.visible&&view!=='cover';
@@ -653,12 +737,18 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   movie.update(elapsed,body);
   camera.updateMatrixWorld(true);
   blocks.prepare(camera);
-  if(started)blocks.reflect(renderer,scene,camera,elapsed,detail);
-  const primed=!started?workshopView.prime():undefined;
+  if(started||warmFrame>0)blocks.reflect(renderer,scene,camera,elapsed,detail);
+  const priming=!started&&warmFrame===0;
+  if(priming)blocks.prime(renderer);
+  const weather=priming?drizzle.prime(renderer):undefined;
+  const primed=priming?workshopView.prime():undefined;
   film.draw(scene,camera,false,blocks.sunset.value);
   if(!started){
-   primed?.();
-   started=true;hooks.loaded(city.places)
+   primed?.();weather?.();
+   if(++warmFrame<4){report(3,.84+.04*warmFrame);return}
+   // All cover resources have made at least one real draw. Reset elapsed
+   // input time so a delayed first paint cannot advance a held key.
+   started=true;last=0;report(4,1);hooks.loaded(city.places)
   }
   if(playing)adjust(interval);
   ui(now);
@@ -667,7 +757,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  move(start);resize();
  // Start compiling concealed shards, dust and camera tools alongside the
  // first scene. A first impact should only pay for the fracture simulation.
- void film.prepare(scene,camera).catch(()=>{});
+ void film.prepare(scene,camera).then(()=>{programs=true},()=>{programs=true});
  const observer=new ResizeObserver(resize);observer.observe(canvas);
  canvas.addEventListener('webglcontextlost',event=>{
   event.preventDefault();fault=true;cancel();
@@ -679,13 +769,15 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   avatar(value){setCharacter(value,seat);room?.sendAvatar(value)},
   night(value){night=value},rain(value){rain=value},
   sound(value){return sound.set(value)},
+  mix(value){sound.mix(value)},
   action:act,
   look:turn,steer(forward,strafe,at=performance.now()){if(view==='play')travel.thumb(forward,strafe,at)},
-  reset(){if(!room){movie.reset();trails.reset();workshopView.reset();ground.opening=opening=0;move(start);hooks.notify('Distrito restaurado')}},
+  reset(){if(!room){movie.reset();trails.reset();gantry.reset();workshopView.reset();ground.opening=opening=0;move(start);hooks.notify('Distrito restaurado')}},
   move,cancel,pose,
   connect(value,id,spawn){
+   if(value&&carsAbove.riding())carsAbove.leave(body);
    room=value;setCharacter(player,id);
-   if(!value)return;
+   if(!value){gantry.leave(true);return}
    if(spawn){
     Object.assign(body,bodyAt(spawn.x,spawn.z,spawn.y));
     ground.reconcile(body);
@@ -700,6 +792,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   },
   sync(snapshot,quiet){
    if(quiet||!snapshot.damageUnchanged)workshopView.sync(snapshot,quiet);
+   gantry.sync(snapshot,quiet);
    if(!quiet&&snapshot.bridge!==opening){
     if(controlAt(body))sound.hit('lift');
     hooks.notify(snapshot.bridge?'La pasarela se está abriendo':'La pasarela se está cerrando');
@@ -720,7 +813,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   dispose(){
    disposed=true;leaveShop();cancelAnimationFrame(frame);observer.disconnect();lifetime.abort();
    if(document.pointerLockElement===canvas)document.exitPointerLock();
-   sound.dispose();movie.dispose();drizzle.dispose();lamps.dispose();soot.dispose();trails.dispose();workshopView.dispose();bridge.dispose();sparks.dispose();blocks.dispose();
+   carsAbove.dispose();sound.dispose();movie.dispose();drizzle.dispose();lamps.dispose();soot.dispose();trails.dispose();workshopView.dispose();bridge.dispose();sparks.dispose();blocks.dispose();
    for(const unit of remote.values()){unit.model.dispose();unit.wing.dispose()}
    sail.dispose();
    local.dispose();hands.dispose();dressing.dispose();film.dispose();coastLine.dispose();

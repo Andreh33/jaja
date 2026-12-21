@@ -1,3 +1,4 @@
+import {waterAt} from './geography'
 import type {Climate} from './figures/particulate'
 import * as T from 'three'
 import {clamp,sea,type Ground,type Piece} from './ground'
@@ -115,8 +116,8 @@ export function shards(scene:T.Scene,ground:Ground,plop:(p:T.Vector3)=>void,tile
  function advance(p:Particle,h:number){
     const {v,pos,q,recipe}=p
     const {mass}=recipe
-    const floor=ground.floor(pos.x,pos.z)
-    const wet=floor<sea&&pos.y<sea
+    const floor=ground.floor(pos.x,pos.z,pos.y)
+    const wet=floor<sea&&pos.y<sea&&waterAt(pos.x,pos.z)
     if(wet&&!p.wet&&clock-lastSplash>.09){
       plop(splash.set(pos.x,sea,pos.z));lastSplash=clock
     }

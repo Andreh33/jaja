@@ -1,3 +1,5 @@
+import {hatch,brakeLights} from './hatch'
+import {singleFrame,fairing,intakes} from './single-frame'
 import {Casting,type Vec} from './casting'
 import {Vector3} from 'three'
 import {profile} from '../../district/vehicles-kit'
@@ -7,13 +9,13 @@ import {sides,Q} from '../city/kit'
 // 830 / 2601 / 777 overhang, wheelbase and rear overhang. The doors,
 // glasshouse and clipped octagonal grille share the same shoulder line.
 const indigo='#1f2c47',shadow='#161d2a',black='#0c1015',edge='#242b33',tread='#111419',
-  brushed='#818a91',ice='#d4edff',red='#bc1826',oxblood='#691420',pearl='#d2d7d9'
+  brushed='#818a91',ice='#d4edff',red='#bc1826',pearl='#d2d7d9'
 const nose=2.052,tail=-2.055
 const span=profile([[-2.055,.726],[-2.022,.809],[-1.85,.863],[-1.51,.887],[-1.29,.892],[-.64,.867],[0,.858],[.78,.876],[1.271,.891],[1.84,.858],[2.014,.802],[2.052,.742]])
 const waist=profile([[-2.055,.944],[-1.883,1.008],[-1.514,1.021],[-1.262,1.014],[-.58,.979],[.674,.925],[.971,.908],[1.302,.892],[1.861,.851],[2.052,.791]])
 const relief=profile([[.162,-.039],[.219,-.007],[.299,-.01],[.457,-.025],[.606,-.013],[.704,-.004],[.801,-.015],[.866,-.01],[.966,-.008],[1,0]])
 const sidesAt=profile([[-1.939,.763],[-1.648,.841],[-1.157,.859],[.061,.841],[.476,.838],[.946,.806]])
-const cap=profile([[-1.981,1.31],[-1.77,1.422],[-1.51,1.473],[-.8,1.491],[-.455,1.491],[.103,1.453],[.321,1.395],[.512,1.235],[.9,.988]])
+const cap=profile([[-1.981,1.212],[-1.77,1.346],[-1.51,1.438],[-.8,1.497],[-.455,1.499],[.103,1.458],[.321,1.395],[.512,1.235],[.9,.988]])
 const A=-1.327,B=1.274,r=.383,base=.166,tyre=.338
 function lerp(x:number,y:number,t:number){return x+(y-x)*t}
 function rim(z:number){
@@ -41,15 +43,23 @@ function bend(c:Casting){
  for(let i=0;i<p.count;i++){
   const a=x+p.getX(i)*w,b=z+p.getZ(i)*d
   const side=Math.max(0,(Math.abs(a)-.26)/.54)
-  const front=Math.max(0,Math.min(1,(Math.abs(b)-1.69)/.39))
-  const e=b>0?.088:.057
+  const front=Math.max(0,Math.min(1,(Math.abs(b)-1.561)/.531))
+  const e=b>0?.141:.11
   const weight=front*front*(3-2*front)
   const dz=e*weight*side*side
   const ddx=Math.sign(b)*Math.sign(a)*2*e*weight*side/.54
-  const ddz=6*e*front*(1-front)*side*side/.39
-  p.setXYZ(i,a,y+p.getY(i)*h,b-Math.sign(b)*dz)
+  const ddz=6*e*front*(1-front)*side*side/.531
+  const altitude=y+p.getY(i)*h
+  // Small cross-sectional rake gives the two ends of the car a rolled
+  // return below the bumper and a softer edge to each upper quarter.
+  const v=Math.max(0,Math.min(1,(altitude-.159)/.783))
+  const recess=(.039*(1-v)**3+.015*v**3)*Math.min(1,side)
+  const depth=dz+weight*recess
+  const yShift=weight*side*side*(.0288+.026*v)
+  p.setXYZ(i,a,altitude-yShift,b-Math.sign(b)*depth)
   n.set(normal.getX(i)/w,normal.getY(i)/h,normal.getZ(i)/(d*(1-ddz)))
-  n.x+=n.z*ddx
+  n.x+=n.z*ddx+n.y*2*weight*side*(.0288+.026*v)*Math.sign(a)/.54
+  n.y+=n.z*weight*(-.117*(1-v)**2+.045*v*v)*Math.sign(b)*Math.min(1,side)/.783
   n.normalize()
   normal.setXYZ(i,n.x,n.y,n.z)
  }
@@ -115,11 +125,37 @@ function doors(){
     return side(z,lerp(rim(z)+.014,waist(z),t),s,.002)
    },.0045,black)
   }
+  const seal=(u:number,v:number,o=0):Vec=>{
+   const a=lerp(-1.718,1.707,u)
+   const y=waist(a)-lerp(.16,.211,v)+.021*Math.sin(u*Math.PI)
+   return side(a,y,s,.003+.005*Math.sin(v*Math.PI)+o)
+  }
+  c.panel(43,4,(u,v)=>seal(u,v),indigo,s>0)
+  c.panel(32,1,(u,v)=>seal(u,.821+.183*v,.002),shadow,s>0)
+  // Pull-type handles with milled cups and a keyless sensor.
   for(const z of [-1.069,-.101]){
-   const y=waist(z)-.142,x=span(z)-.01
-   c.ball([s*x,y,z],[.013,.028,.101],shadow,[.025,0,0],11)
-   c.block([s*(x+.021),y,z],[.027,.023,.174],indigo,.01,[.037,0,0])
-   c.block([s*(x+.024),y,z-.052],[.023,.024,.004],black,0,[.037,0,0])
+   const y=waist(z)-.141,x=span(z)-.015
+   c.ball([s*x,y,z],[.021,.034,.099],shadow,[.025,0,0],17)
+   const handle=(u:number,v:number):Vec=>{
+    const a=4*Q*v
+    const cap=Math.pow(Math.sin(Math.PI*u),.581)
+    const w=.009+.007*cap
+    return [s*(x+.021+.017*cap+Math.cos(a)*w),y+w*Math.sin(a)-.011*u,z-.096+.192*u]
+   }
+   c.panel(19,11,handle,indigo)
+   c.ball([s*(x+.014),y-.004,z-.086],[.022,.019,.016],indigo,undefined,9)
+   c.ball([s*(x+.014),y-.01,z+.086],[.022,.017,.016],indigo,undefined,9)
+   paths(c,10,t=>handle(.115,t),.0014,black)
+   c.block([s*(x+.052),y-.007,z+.04],[.003,.005,.018],edge,.001)
+   for(let i=0;i<4;i++)c.block([s*(x+.054),y-.007,z+.035+i*.003],[.001,.005,.001],black,0)
+  }
+  // Body-mounted fuel flap at the passenger-side rear quarter.
+  if(s<0){
+   paths(c,26,t=>{
+    const x=4*Q*t
+    const f=(t:number)=>Math.sign(t)*Math.pow(Math.abs(t),.653)
+    return side(-1.548+.092*f(Math.cos(x)),.836+.069*f(Math.sin(x)),s,.0024)
+   },.002,shadow)
   }
   c.block([s*.871,.781,.728],[.017,.029,.08],brushed,.005)
   c.block([s*.881,.781,.748],[.014,.022,.03],red,0)
@@ -144,14 +180,15 @@ function doors(){
  return bend(c)
 }
 
+export function q2Side(s:number,u:number,v:number,offset=0):Vec{
+  const aZ=-1.942,bZ=.915
+  const z=lerp(aZ+.371*v,bZ-.763*v,u)
+  const x=lerp(span(z),sidesAt(z)-.176-.065*Math.pow(1-u,5),v)+.024*Math.sin(v*Math.PI)
+  return [s*(x+offset),lerp(waist(z),cap(z)-.028,v),z]
+}
 function glazing(windows:boolean){
  const c=new Casting()
- const aZ=-1.942,bZ=.915
- const pane=(s:number,u:number,v:number,offset=0):Vec=>{
-  const z=lerp(aZ+.312*v,bZ-.728*v,u)
-  const x=lerp(span(z),sidesAt(z)-.135-.045*Math.pow(1-u,9),v)+.031*Math.sin(v*Math.PI)
-  return [s*(x+offset),lerp(waist(z),cap(z)-.028,v),z]
- }
+ const pane=q2Side
  for(const s of sides){
   const patches:[
    [number,number],[number,number],boolean,string,
@@ -167,9 +204,9 @@ function glazing(windows:boolean){
   ]
   for(const [lo,hi,glass,tint]of patches){
    if(glass!==windows)continue
-   c.panel(8,10,(u,v)=>{
+   c.panel(13,11,(u,v)=>{
     const x=lerp(lerp(lo[0],lo[1],v),lerp(hi[0],hi[1],v),u)
-    return pane(s,x,v)
+    return pane(s,x,v,glass?-.0031:0)
    },tint,s>0)
   }
   if(windows)continue
@@ -180,13 +217,37 @@ function glazing(windows:boolean){
   for(const [i,j] of [[.155,.124],[.226,.202],[.589,.644],[.966,.951]]){
    paths(c,12,t=>pane(s,lerp(i,j,t),t,.002),.009,black)
   }
-  // Body-coloured blade, floating mirror cap and chrome turn repeater.
-  c.ball([s*.824,.975,.682],[.068,.064,.125],black,undefined,10)
-  c.line([[s*.797,.96,.687],[s*.904,1.008,.641],[s*.943,1.052,.598]],.023,edge,5)
-  c.ball([s*.919,1.058,.602],[.105,.056,.073],black,[.063,.192*s,0],15)
-  c.ball([s*.922,1.074,.607],[.102,.045,.073],indigo,[.063,.192*s,0],15)
-  c.ball([s*.918,1.054,.552],[.084,.039,.034],brushed,[.063,.192*s,0],12)
-  c.ball([s*.926,1.052,.669],[.073,.007,.012],ice,[.042,.193*s,0],9)
+  // Swept shell, stalk and recessed convex mirror. The mirror face uses
+  // a distinct finish code so its reflection follows the camera.
+  c.ball([s*.832,.954,.564],[.049,.045,.112],black,undefined,12)
+  c.line([[s*.821,.957,.533],[s*.877,.981,.489],[s*.902,1.008,.471]],.022,black,7)
+  const back=(u:number,v:number,t=0):Vec=>{
+   const a=Q*(2*v-1),q=(2*u-1)*Math.cos(a)
+   const yy=Math.sin(a)
+   return [s*(.923+.109*q),1.039+.059*yy+.009*q,.397+.024*q-t]
+  }
+  const cap=(u:number,v:number):Vec=>{
+   const a=Q*(2*u-1),b=Q*(2*v-1)
+   const p=back(.5+.5*Math.sin(a),v)
+   p[2]+=Math.cos(a)*Math.cos(b)*.129
+   return p
+  }
+  c.panel(23,5,(u,v)=>cap(u,.423*v),black,s<0)
+  c.panel(23,8,(u,v)=>cap(u,.423+.577*v),indigo,s<0)
+  c.panel(19,1,(u,v)=>{
+   const p=cap(.229+.721*u,.412+.043*v)
+   p[2]+=.0024
+   return p
+  },ice,s<0)
+  c.panel(12,9,(u,v)=>back(u,v),black,s<0)
+  c.panel(12,10,(u,v)=>back(.043+.914*u,.11+.78*v,.0025+.0024*Math.sin(u*Math.PI)*Math.sin(v*Math.PI)),'#91afba',s<0)
+  const details=(u:number,v:number):Vec=>{
+   const w=lerp(.071,.011,v)+.134*u
+   const p=pane(s,w,.141+v*.621,.007)
+   return p
+  }
+  c.panel(12,8,details,'#1b2029',s<0)
+  for(const a of [0,1])paths(c,11,t=>details(t,a),.0025,shadow)
  }
  for(const front of sides){
   const glass=(u:number,v:number,off=0):Vec=>{
@@ -223,9 +284,9 @@ function glazing(windows:boolean){
    const k=u*2-1,side=pane(1,v,1)
    return [k*side[0],side[1]+.035*(1-k*k),side[2]]
   },indigo,true)
-  c.block([0,1.436,-1.662],[1.271,.059,.179],indigo,.027,[-.139,0,0])
-  c.block([0,1.411,-1.75],[.479,.025,.014],red,.007,[-.178,0,0])
-  c.ball([0,1.5,-1.317],[.029,.028,.071],shadow,[.338,0,0],9)
+  c.block([0,1.399,-1.613],[1.207,.059,.182],indigo,.027,[-.139,0,0])
+  c.block([0,1.375,-1.699],[.479,.025,.014],red,.007,[-.178,0,0])
+  c.ball([0,1.489,-1.317],[.029,.028,.071],shadow,[.338,0,0],9)
  }
  return bend(c)
 }
@@ -258,106 +319,30 @@ function endFace(c:Casting,end:number){
 function nosePanel(){
  const c=new Casting()
  endFace(c,1)
- // Singleframe surround, honeycomb and four closely linked bright rings.
- const border=[[-.408,.772],[.408,.772],[.507,.667],[.418,.374],[.342,.293],[-.342,.293],[-.418,.374],[-.507,.667]]
- const section=(k:number,r=1,z=2.078):Vec=>{
-  const [x,y]=border[k%8]
-  return [r*x,.527+(y-.527)*r,z-.011*(x*r/.507)**2]
- }
- for(const [a,b,z,tone]of [[1,.944,2.095,edge],[.944,.923,2.098,black],[.923,.012,2.082,black]] as const){
-  c.panel(8,2,(u,v)=>section(Math.round(u*8),lerp(a,b,v),z),tone,true)
- }
- for(let i=-4;i<=4;i++)for(let j=-7;j<=7;j++){
-  const y=.527+i*.043,x=j*.059+(i%2?.0295:0)
-  if(Math.abs(x)>(.398-.014*Math.abs(i))|| (Math.abs(x)<.299&&y<.56&&y>.37))continue
-  const z=2.091-.009*(x/.507)**2
-  c.panel(6,1,(u,v)=>{
-   const a=4*Q*u+Q
-   return [x+(.033-.005*v)*Math.cos(a),y+(.028-.004*v)*Math.sin(a),z]
-  },edge)
- }
- rings(c,.647,2.095,.043)
- for(const s of sides){
-  const light=(u:number,v:number,dr=0):Vec=>{
-   const x=.453+.269*u-.056*v*(1-u)
-   return [s*x,.642+v*.132+.029*u-.014*Math.sin(Math.PI*u),2.077-.021*Math.pow(u,3)+dr]
-  }
-  c.panel(17,5,(u,v)=>light(u,v),black,s<0)
-  c.panel(15,3,(u,v)=>light(.046+.902*u,.072+.854*v,.004),edge,s<0)
-  c.panel(15,1,(u,v)=>light(.058+.877*u,.684+.097*v,.009),ice,s<0)
-  for(let i=0;i<5;i++){
-   c.panel(3,2,(u,v)=>light(.126+i*.133+u*.087+.042*v,.287+.221*v,.01),brushed,s<0)
-  }
-  paths(c,8,t=>light(.133+.748*t,.112,.009),.006,pearl)
-  for(const h of [0,1])paths(c,14,t=>light(t,h,.003),.005,shadow)
-  const flank=(u:number,v:number,dr=0):Vec=>{
-    const z=nose-.366*(1-u)
-    const w=lerp(.04,.137,Math.sqrt(u)),p=side(z,waist(z)-.085+.026*(1-u)+(v-.5)*w,s,.005+dr)
-    if(u>.891)p[0]*=1-.021*(u-.891)/.109
-    return p
-  }
-  c.panel(18,4,(u,v)=>flank(u,v),black,s>0)
-  c.panel(18,2,(u,v)=>flank(u,.261+v*.432,.003),edge,s>0)
-  c.panel(17,1,(u,v)=>flank(u,.679+v*.104,.005),ice,s>0)
-  const joint=(u:number,v:number,off=0):Vec=>{
-   const a=flank(.911,v,.012),b=light(.964,v,.005)
-   return [lerp(a[0],b[0],u)+s*(.026*Math.sin(Math.PI*u)+off),
-    lerp(a[1],b[1],u),lerp(a[2],b[2],u)+.013*Math.sin(Math.PI*u)+off]
-  }
-  c.panel(11,4,(u,v)=>joint(u,v),black,s>0)
-  c.panel(11,1,(u,v)=>joint(u,.68+.093*v,.003),ice,s>0)
-  const vent=(u:number,v:number,offset=0):Vec=>{
-   return [s*(.426+.246*u+.024*v),.246+.169*v+.022*u,2.081-.017*u*u+offset]
-  }
-  c.panel(8,4,(u,v)=>vent(u,v),black,s<0)
-  for(let j=0;j<3;j++)paths(c,7,u=>vent(.044+.889*u,.213+j*.263,.007),.009,edge)
-  paths(c,9,u=>vent(u,0,.01),.014,brushed)
-  c.block([s*.581,.217,2.041],[.318,.054,.084],black,.018,[0,.127*s,0])
- }
- c.block([0,.208,2.037],[1.343,.066,.132],edge,.018)
- c.block([0,.224,2.089],[.849,.026,.031],brushed,.009)
- c.block([0,.471,2.088],[.571,.134,.027],black,.008)
+ singleFrame(c)
+ fairing(c)
+ intakes(c)
+ rings(c,.647,2.1,.043)
  return bend(c)
 }
 
+function shield(){
+ const c=new Casting()
+ fairing(c,true)
+ return bend(c)
+}
+function tailLens(){
+ const c=new Casting()
+ brakeLights(c,true)
+ return bend(c)
+}
 function rearPanel(){
  const c=new Casting()
  endFace(c,-1)
  rings(c,.811,-2.085,.033)
- c.block([0,.578,-2.068],[.617,.177,.034],shadow,.009)
- c.block([0,.677,-2.082],[.589,.036,.044],indigo,.009)
- c.block([0,.224,-2.055],[1.457,.113,.103],edge,.026)
- c.block([0,.288,-2.077],[1.431,.022,.052],black,.009)
+ hatch(c)
+ brakeLights(c)
  for(const s of sides){
-  const face=(u:number,v:number,dr=0):Vec=>{
-   const x=.311+.387*u+.021*v
-   return [s*x,.743+.154*v-.011*u+.019*Math.cos(Math.PI*u),-2.084+.025*(u**6)-dr]
-  }
-  c.panel(20,6,(u,v)=>face(u,v),oxblood,s>0)
-  for(const k of [0,1]){
-   const off=.044+.459*k
-   c.panel(9,4,(u,v)=>face(off+.427*u,.139+.659*v,.005),red,s>0)
-   c.panel(9,3,(u,v)=>face(off+.036+.326*u,.293+.513*v,.008),oxblood,s>0)
-   c.panel(7,1,(u,v)=>face(off+.083+.256*u,.418+.138*v,.011),k?red:pearl,s>0)
-  }
-  c.panel(15,2,(u,v)=>face(.021+.921*u,.814+.093*v,.009),red,s>0)
-  for(const k of [0,1])paths(c,18,t=>face(t,k,.003),.007,black)
-  const band=(u:number,v:number,off=0):Vec=>{
-    const z=tail+.362*u
-    return side(z,waist(z)-.104+.033*u+(.163-.134*u)*(v-.5),s,.005+off)
-  }
-  c.panel(16,5,(u,v)=>band(u,v),oxblood,s>0)
-  c.panel(14,3,(u,v)=>band(u,.233+.641*v,.005),red,s>0)
-  c.panel(11,2,(u,v)=>band(.976*u,.451+.155*v,.008),oxblood,s>0)
-  c.panel(4,5,(u,v)=>{
-   const a=band(0,v,.009),b=face(1,v,.006)
-   return [lerp(a[0],b[0],u),lerp(a[1],b[1],u),lerp(a[2],b[2],u)]
-  },red,s<0)
-  c.block([s*.589,.378,-2.073],[.263,.059,.029],black,.016)
-  c.block([s*.589,.383,-2.091],[.221,.023,.019],red,.009)
-  c.block([s*.577,.21,-2.096],[.267,.067,.028],brushed,.013)
-  c.block([s*.577,.21,-2.106],[.226,.048,.021],black,.009)
-  paths(c,8,t=>[s*(.557+.014*Math.sin(Math.PI*t)),.317+.382*t,-2.072],.004,black)
   if(s>0){
    c.ring([.454,.657,-2.078],.017,.003,pearl,undefined,16)
    c.block([.441,.643,-2.078],[.018,.005,.006],pearl,0,[0,0,.741])
@@ -375,7 +360,9 @@ function rearPanel(){
 
 export const compact={
  'q2-front':nosePanel,
+ 'q2-lens':shield,
  'q2-rear':rearPanel,
+ 'q2-tail-lens':tailLens,
  'q2-skin':doors,
  'q2-cabin':()=>glazing(false),
  'q2-windows':()=>glazing(true),

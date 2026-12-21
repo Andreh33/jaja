@@ -1,3 +1,4 @@
+import {shelter} from './shelter'
 import {fibreSurface,moisture,visorFinish} from './maritime'
 import * as T from 'three'
 
@@ -27,18 +28,21 @@ export function dampness(weather:T.Vector3,dt:number,time:number,rain=0,swim=fal
  weather.z=time
 }
 
-function coating(){
+function coating(lumen?:T.Texture){
   const m=new T.MeshStandardMaterial({vertexColors:true, roughness:1})
   const humidity={value:new T.Vector3()}
   const pulse={value:0}, tint={value:new T.Color(aqua)}
-  m.customProgramCacheKey=()=> 'expedition-v4'
+  if(lumen)m.defines={...m.defines,FIELD_CEILING:1}
+  m.customProgramCacheKey=()=> 'expedition-v5'
   m.onBeforeCompile=s=>{
+    if(lumen)s.uniforms.fieldCeiling={value:lumen}
     s.uniforms.humidity=humidity
     s.uniforms.uPower=pulse
     s.uniforms.uSignal=tint
     s.vertexShader='attribute vec4 glaze; varying vec4 vGlaze; varying vec3 vClay;\n'+s.vertexShader.replace(
       '#include <begin_vertex>', '#include <begin_vertex>\n vGlaze=glaze; vClay=position;')
     s.fragmentShader=`
+      ${shelter}
       varying vec4 vGlaze;
       varying vec3 vClay;
       uniform float uPower;
@@ -162,9 +166,20 @@ function coating(){
         vec3 coating=mix(vec3(.088,.063,.045),vec3(.154,.234,.28),sky)*(.27+.73*skyline);
         totalEmissiveRadiance+=coating*(.29+.65*rim)+diffuseColor.rgb*(sky*.55+glare*.84);
       }
+      vec3 roomPoint=cameraPosition-(vec4(vViewPosition,0.)*viewMatrix).xyz;
+      float room=roofAt(roomPoint);
+      vec3 glossRay=inverseTransformDirection(reflect(-eye,normal),viewMatrix);
+      vec3 indoor=reflectedRoom(roomPoint,glossRay);
       ${visorFinish}
+      totalEmissiveRadiance+=indoor*room*(.138*visor+.072*chrome+.051*paint+.096*lens);
       `
-    )
+    ).replace('#include <lights_fragment_end>',`
+      #include <lights_fragment_end>
+      reflectedLight.directSpecular*=1.-room*.812;
+      reflectedLight.indirectSpecular*=1.-room*.617;
+      reflectedLight.directDiffuse*=1.-room*.438;
+      reflectedLight.indirectDiffuse+=room*diffuseColor.rgb*vec3(.117,.109,.084);
+    `)
   }
   return {m,pulse,tint,weather:humidity.value}
 }
@@ -414,7 +429,7 @@ export function workshop(compact=false){
    }
  }
 
- function fire(radius=1.22){
+ function fire(radius=1.22,lumen?:T.Texture){
   const g=new T.BufferGeometry()
   g.setAttribute('position',new T.Float32BufferAttribute(positions,3))
   g.setAttribute('normal',new T.Int16BufferAttribute(normals,3,true))
@@ -424,7 +439,7 @@ export function workshop(compact=false){
   g.setAttribute('skinWeight',new T.Uint8BufferAttribute(weights,4,true))
   g.setIndex(triangles)
   rig.updateMatrixWorld(true)
-  const {m,pulse,tint,weather}=coating(),mesh=new T.SkinnedMesh(g,m)
+  const {m,pulse,tint,weather}=coating(lumen),mesh=new T.SkinnedMesh(g,m)
   mesh.name='Traje'
   mesh.bind(new T.Skeleton(bones))
   mesh.boundingSphere=new T.Sphere(new T.Vector3(0,.84,0),radius)

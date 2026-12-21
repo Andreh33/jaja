@@ -1,3 +1,4 @@
+import {westCrown} from './poniente/flora-mesh';
 import * as T from 'three';
 import type {Part} from './city';
 
@@ -17,6 +18,7 @@ export function leaves(part:Part){
 // picking up, throwing or repairing a tree preserves each leaf's attachment.
 export function crown(part:Part,compact:boolean){
  const kind=part.foliage!;
+ if(kind==='pinar'||kind==='jara')return westCrown(kind);
  const vertices:number[]=[],normals:number[]=[],tints:number[]=[],coords:number[]=[],triangles:number[]=[],bends:number[]=[];
  let state=part.x+part.z<0?872283:382712;
  const next=()=>((state=(Math.imul(state,1664525)+1013904223)>>>0)/4294967296);
@@ -146,9 +148,9 @@ export function crown(part:Part,compact:boolean){
 
 // Branch tips flex most. The colour and depth passes use exactly the same bend,
 // so a patch of sun follows the movement of the leaves above it.
-export function orchard(compact:boolean,wet:{value:number},dusk:{value:number}){
+export function orchard(compact:boolean,wet:{value:number},dusk:{value:number},manager?:T.LoadingManager){
  const seconds={value:0};
- const image=new T.TextureLoader().load('/district/reflejo/hojas-'+(compact?1:2)+'k.webp');
+ const image=new T.TextureLoader(manager).load('/district/reflejo/hojas-'+(compact?1:2)+'k.webp');
  image.colorSpace=T.SRGBColorSpace;
  image.anisotropy=2;
  const mat=new T.MeshStandardMaterial({map:image,vertexColors:true,roughness:.71,metalness:.015,alphaTest:.32,side:T.DoubleSide});

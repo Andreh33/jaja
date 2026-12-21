@@ -113,7 +113,7 @@ function enamel(sheet:Set,wet:Wet,night:Wet){
  return {mat,signal};
 }
 const axis=new T.Vector3(0,1,0);
-const trim='#254e4c',ironBlue='#192e35',dark='#263334',nickel='#929997',gold='#ba8c4c',ivory='#ddcba7',rubber='#191c1a';
+const trim='#254e4c',ironBlue='#192e35',dark='#263334',nickel='#929997',gold='#ba8c4c',ivory='#ddcba7';
 type Row={matrix:T.Matrix4;colour:string;kind:number;seed:number};
 
 // The two leaves are built in hinge coordinates. All their visible parts,

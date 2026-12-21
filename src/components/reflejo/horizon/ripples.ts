@@ -82,7 +82,7 @@ export function ripples(root:T.Group,palette:Palette) {
   const mesh=new T.Mesh(buffer,material);
   mesh.name='Agua bajo la quilla';
   mesh.frustumCulled=false;
-  mesh.renderOrder=1;
+  mesh.renderOrder=1;  mesh.layers.set(2);
   let motion:T.InstancedBufferAttribute;
   return {
     add(hull:T.Mesh,length:number,width:number,stern:number,fine:boolean,wet:number){

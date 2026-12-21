@@ -1,5 +1,7 @@
+import {waterAt} from './geography';
+import {bakeTiles,regionUpload,type Patch} from './bake';
 import * as T from 'three';
-import { type Ground, clamp } from './ground';
+import { type Ground,type Piece, clamp } from './ground';
 import { bulbs } from './radiance';
 import { reflectionLayer } from './shopglass';
 
@@ -7,64 +9,79 @@ import { reflectionLayer } from './shopglass';
 // lamp is also removed from the bake. Only a handful of nearby direct lights
 // need to be evaluated on moving figures or reflective surfaces.
 export function lightMap(ground:Ground){
- const c=document.createElement('canvas');
- c.width=1180;c.height=944;
- const g=c.getContext('2d',{alpha:false})!;
- const sheet=new T.CanvasTexture(c);
- sheet.flipY=false;
+ const samples=5;
+ const grid=bakeTiles(ground,samples);
+ const {width,height}=grid;
+ const data=new Uint8Array(4*width*height);
+ const sheet=new T.DataTexture(data,width,height);
+ sheet.name='Sombras de contacto y refugios';
+ sheet.minFilter=T.LinearFilter;
+ sheet.magFilter=T.LinearFilter;
  sheet.anisotropy=2;
- const lamps=ground.pieces.filter(o=>o.part.surface==='light'&&o.box.max.y>1.3);
- const shade=ground.pieces.filter(({part,box})=>part.solid!==false&&box.min.y>=1.66&&box.max.y<44&&part.w*part.d>1.91&&!part.automobile&&part.carrier===undefined);
- const supports=ground.pieces.filter(({part,box})=>!part.automobile&&part.carrier===undefined&&part.solid!==false&&box.min.y<=.8&&box.max.y>=.24&&Math.max(part.w,part.d)<40);
- let revision=-1,bakeTime=-1;
- function bake(){
-  g.setTransform(1,0,0,1,0,0);g.fillStyle='black';g.fillRect(0,0,c.width,c.height);
-  g.setTransform(5,0,0,5,590,354);
-  for(const o of supports){
-   if(o.dead)continue;
-   const {x,z,w,d,h,ry=0}=o.part;
-   g.save();g.translate(x,z);g.rotate(-ry);
-   const length=clamp(h*.22,.19,1.22);
-   const alpha=clamp(.056*h,.065,.114);
-   for(let j=1;j<=6;j++){
-    const r=length*j/6;
-    g.fillStyle='rgba(255,0,0,'+(alpha*(1.15-j*.14))+')';
-    g.fillRect(-w*.5-r,-d*.5-r,w+2*r,d+2*r);
+ const upload=regionUpload(sheet);
+ const entries:{id:number;mode:number;cx:number;cz:number;w:number;d:number;cs:number;sn:number;reach:number;alpha:number;
+  x0:number;x1:number;z0:number;z1:number}[]=[];
+ function source(o:Piece,mode:number){
+  const {w,d,x,z,ry=0,y,h}=o.part;
+  const cs=Math.cos(ry),sn=Math.sin(ry);
+  const reach=mode===0?clamp(h*.22,.19,1.22):mode===1?.108:clamp(y+Math.max(w,h)*2,2.4,8.5);
+  const alpha=mode===0?clamp(.056*h,.065,.114):mode===1?1:clamp(w*h,.23,1)*clamp(7/y,.12,1);
+  const dx=mode===2?reach:Math.abs(cs)*(w*.5+reach)+Math.abs(sn)*(d*.5+reach);
+  const dz=mode===2?reach:Math.abs(cs)*(d*.5+reach)+Math.abs(sn)*(w*.5+reach);
+  const x0=Math.floor(grid.u(x-dx)),x1=Math.ceil(grid.u(x+dx));
+  const z0=Math.floor(grid.v(z-dz)),z1=Math.ceil(grid.v(z+dz));
+  grid.register(o.id,entries.length,x0,z0,x1,z1);
+  entries.push({id:o.id,mode,cx:grid.u(x)-.5,cz:grid.v(z)-.5,w:w*.5,d:d*.5,cs,sn,reach,alpha,x0,x1,z0,z1});
+ }
+ for(const o of ground.pieces){
+  const {part,box}=o;
+  if(part.automobile||part.carrier!==undefined)continue;
+  if(part.surface==='light'&&box.max.y>1.3)source(o,2);
+  if(part.solid===false)continue;
+  if(box.min.y>=1.66&&box.max.y<44&&part.w*part.d>1.91)source(o,1);
+  if(box.min.y<=.8&&box.max.y>=.24&&Math.max(part.w,part.d)<40)source(o,0);
+ }
+ function bake(patch:Patch,sources:number[]){
+  const left=patch.x,top=patch.z,right=left+patch.w,bottom=top+patch.h;
+  for(let z=top;z<bottom;z++)data.fill(0,4*(z*width+left),4*(z*width+right));
+  for(const index of sources){
+   const o=entries[index];
+   if(ground.pieces[o.id].dead)continue;
+   const {cx,cz,w,d,cs,sn,reach,alpha,mode}=o;
+   const x0=Math.max(o.x0,left),x1=Math.min(o.x1,right);
+   const z0=Math.max(o.z0,top),z1=Math.min(o.z1,bottom);
+   for(let z=z0;z<z1;z++){
+    const dz=(z-cz)/samples;
+    for(let x=x0;x<x1;x++){
+     const dx=(x-cx)/samples;
+     const i=4*(z*width+x);
+     if(mode===2){
+      const f=Math.sqrt(dx*dx+dz*dz)/reach;
+      if(f>=1)continue;
+      const falloff=f<.33?1-f*1.2424:(1-f)*.8806;
+      data[i+1]=Math.min(255,data[i+1]+255*alpha*falloff+.5);continue;
+     }
+     const u=Math.abs(dx*cs-dz*sn)-w;
+     const v=Math.abs(dx*sn+dz*cs)-d;
+     // Euclidean distance gives stone corners a curved penumbra even when
+     // their conservative physics hull is rectangular.
+     if(mode===1){
+      const cover=clamp(.5-Math.max(u,v)*samples,0,1);
+      data[i+2]=Math.min(255,data[i+2]+cover*255+.5);continue;
+     }
+     const xGap=Math.max(0,u),zGap=Math.max(0,v);
+     const normalized=Math.sqrt(xGap*xGap+zGap*zGap)/reach;
+     if(normalized>=1)continue;
+     const fade=(1-normalized)*(1-.59*normalized);
+     data[i]+=Math.round((255-data[i])*(1-(1-alpha)**4.23)*fade);
+    }
    }
-   g.restore();
   }
-  g.globalCompositeOperation='lighter';
-  // Blue stores the rain shadow of roofs. Re-bake together with lamp
-  // spill whenever a roof is detached, destroyed or restored.
-  g.fillStyle='rgb(0,0,255)';
-  for(const o of shade){
-   if(o.dead)continue;
-   const {x,z,w,d,ry=0}=o.part;
-   g.save();g.translate(x,z);g.rotate(-ry);
-   g.fillRect(-w*.5,-d*.5,w,d);
-   g.restore();
-  }
-  for(const o of lamps){
-   if(o.dead)continue;
-   const {x,z,w,h,y}=o.part;
-   const r=clamp(y+Math.max(w,h)*2,2.4,8.5);
-   const a=clamp(w*h,.23,1)*clamp(7/y,.12,1);
-   const beam=g.createRadialGradient(x,z,0,x,z,r);
-   beam.addColorStop(0,'rgba(0,255,0,'+a+')');
-   beam.addColorStop(.33,'rgba(0,255,0,'+a*.59+')');
-   beam.addColorStop(1,'rgba(0,255,0,0)');
-   g.fillStyle=beam;g.fillRect(x-r,z-r,r*2,r*2);
-  }
-  g.globalCompositeOperation='source-over';sheet.needsUpdate=true;
  }
  return {
   sheet,
-  update(time:number){
-   if(revision!==ground.revision&&time-bakeTime>.24){
-    bake();revision=ground.revision;bakeTime=time;
-   }
-  },
-  dispose(){sheet.dispose();c.width=1;c.height=1}
+  update(_time:number,renderer?:T.WebGLRenderer){return grid.update(bake,upload.send,renderer,6)},
+  prime:upload.prime,dispose:upload.dispose
  };
 }
 
@@ -90,7 +107,7 @@ export function lights(scene:T.Scene,ground:Ground){
     cam.getWorldDirection(forward);
     for(let i=0;i<sources.length;i++){
      const source=sources[i];
-     if(source.anchor.dead)continue;
+     if(source.anchor.dead||((source.position.y<-.3)!==(focus.y<-.3)))continue;
      offset.subVectors(source.position,focus);
      const d2=offset.lengthSq();
      if(d2>483)continue;
@@ -129,7 +146,7 @@ export function lights(scene:T.Scene,ground:Ground){
     lamp.position.copy(source.position);
     lamp.color.copy(source.kelvin);
     lamp.distance=source.reach*1.391;
-    lamp.intensity=T.MathUtils.damp(lamp.intensity,(1.59+17.61*amount)*source.power,13,dt);
+    lamp.intensity=T.MathUtils.damp(lamp.intensity,(source.position.y<-.3?17.27:1.59+17.61*amount)*source.power,13,dt);
    }
    lens.intensity=fit?.98:0;
    lens.position.copy(cam.position);lens.position.y+=2;lens.position.x+=1.38;
@@ -153,14 +170,14 @@ export function footprints(scene:T.Scene,ground:Ground){
   update(x:number,y:number,z:number,visible:boolean){
    pos.set(x,y+.28,z);
    const hit=ground.ray(pos,down,4.4,'camera');
-   let level=Math.max(ground.floor(x,z),hit.item?hit.point.y:0);
+   let level=Math.max(ground.floor(x,z,y),hit.item?hit.point.y:-Infinity);
    if(level<.145&&level>=0){
     for(const o of ground.local(x,z,.1)){
      const {min,max}=o.box;
      if(!o.dead&&o.part.fixed&&max.y<.14&&x>=min.x&&x<=max.x&&z>=min.z&&z<=max.z)level=Math.max(max.y,level);
     }
    }
-   shadow.visible=visible&&y>-.65&&y-level<3.1&&level-y<.22;
+   shadow.visible=visible&&!waterAt(x,z)&&y-level<3.1&&level-y<.22;
    if(!shadow.visible)return 0;
    const rise=clamp(y-level,0,2.8);
    shadow.position.set(x,level+.014,z);shadow.scale.set(1.71+rise*.25,1.16+rise*.25,1);

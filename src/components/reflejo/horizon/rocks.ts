@@ -1,5 +1,6 @@
 import { berths } from './berths';
 import { sea } from '../ground';
+import { basin } from '../geography';
 import { finish, limit, random, smooth, turn, type Point } from './batch';
 import type { wash } from './wash';
 import { Frame } from './frame';
@@ -38,9 +39,10 @@ export function revetment(context: Scenery, edge:ReturnType<typeof wash>) {
   const slips=berths(edges);
   const runs: [number,number,number,number,number[]][]=[
     [x,north,Math.PI,2*w,[-65,-25,25,65]],
-    [x,south,0,2*w,[0]],
+    [(west-basin.x)*.5,south,0,-basin.x-west,[-130,-basin.x]],
     [east,z,Math.PI*.5,2*d,[-31,12,62]],
     [west,z,-Math.PI*.5,2*d,[-31,12,62]],
+    [(east+basin.x)*.5,south,0,east-basin.x,[130,basin.x]],
   ];
   for (let side=0;side<runs.length;side++) {
     const [cx,cz,angle,width,lanes] = runs[side];
@@ -54,18 +56,18 @@ export function revetment(context: Scenery, edge:ReturnType<typeof wash>) {
         const f=new Frame(batch,cx,0,cz,angle);
         const inlet=(u:number)=>{
           const p=f.p(u,0,0);
-          const along = side<2?p[0]:p[2];
+          const along = angle===0||side===0?p[0]:p[2];
           let margin=1;
           for(const lane of lanes) margin*=smooth(3.83,6.36, Math.abs(along-lane));
           for(const slip of slips) {
-            if (slip.yaw===angle) margin*=smooth(4.79,7.23,Math.abs(along-(side<2?slip.x:slip.z)));
+            if (slip.yaw===angle) margin*=smooth(4.79,7.23,Math.abs(along-(angle===0||side===0?slip.x:slip.z)));
           }
           return margin;
         };
         const apron=(u:number)=>{
           const corner=smooth(.74,.97,2*Math.abs(u)/width);
           const rock=.43+.42*Math.cos(u*.17+angle)+.21*Math.sin(u*.39+side)+.18*Math.cos(u*.059+side);
-          return inlet(u)*(.16+corner*4.25+(side===1?4.9:2.86)*limit(rock));
+          return inlet(u)*(.16+corner*4.25+(angle===0?4.9:2.86)*limit(rock));
         };
         // Damp masonry under the walk and the mouldings of the seawall.
         const wall=f.at((start+end)*.5,-.88,0);
@@ -89,7 +91,7 @@ export function revetment(context: Scenery, edge:ReturnType<typeof wash>) {
               const level=Math.min(-.46,sea+.18+(next()-.5)*.56+j*-.22);
               const size=Math.min(3.78,1.92+extent*.54);
               const place=f.at(u,level,offset,next()*.67-.32);
-              edge.add(place.x,place.z,place.yaw,diameter,size,side===1?1.:.674);
+              edge.add(place.x,place.z,place.yaw,diameter,size,angle===0?1.:.674);
               if(j>0)batch.near(()=>boulder(place,next,diameter,h,size,true));
               else boulder(place,next,diameter,h,size,compact);
             }
@@ -98,6 +100,7 @@ export function revetment(context: Scenery, edge:ReturnType<typeof wash>) {
         }
         for (const sign of [-1,1]) {
           const u=sign*width*.5;
+          if(angle===0&&Math.abs(cx+u)<=basin.x+.5)continue;
           if(Math.abs(u-start)>.1&&Math.abs(u-end)>.1)continue;
           for(let j=0;j<(compact?9:17);j++){
             const offset=next()*4.21;

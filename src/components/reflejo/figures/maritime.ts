@@ -33,6 +33,7 @@ export const visorFinish=`
         vec3 dye=pow(max(diffuseColor.rgb,vec3(.0005)),vec3(.69));
         vec3 mirrored=dye*(horizon*interference+glass*2.7+.072);
         vec3 strip=mix(vec3(.132,.082,.041),vec3(.217,.304,.387),sky);
+        glare*=1.-room*.96;
         totalEmissiveRadiance+=energy*(mirrored*.641+strip*(.012+rim*.407)+glare*(.38+1.91*dye));
         float edge=smoothstep(.063,.117,abs(vClay.x));
         diffuseColor.rgb*=mix(vec3(.74),vec3(.28,.65,.87),edge);

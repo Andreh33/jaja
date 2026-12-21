@@ -1,4 +1,5 @@
-import {DynamicDrawUsage,InstancedMesh,Matrix4,PlaneGeometry,ShaderMaterial,type Scene} from 'three'
+import {waterAt} from '../geography'
+import {DynamicDrawUsage,MathUtils,InstancedMesh,Matrix4,PlaneGeometry,ShaderMaterial,type Scene} from 'three'
 import {sea,type Piece,type Ground} from '../ground'
 
 /** Tyre contact is only a few centimetres across. Project a tight patch
@@ -41,12 +42,14 @@ export function tyreContact(scene:Scene,ground:Ground,tyres:Piece[]){
   const i=ids.get(owner.id)
   if(i===undefined)return
   let value=hide
+  let contact=0
   if(matrix){
    const e=matrix.elements
    const x=e[12],z=e[14]
-   const floor=ground.surfaceHeight(x,z,ground.floor(x,z))
+   const floor=ground.surfaceHeight(x,z,ground.floor(x,z,e[13]))
    const delta=e[13]-owner.part.w*.5-floor
-   if(floor>sea&&Math.abs(delta)<.31){
+   if((floor>sea||!waterAt(x,z))&&Math.abs(delta)<.31){
+    contact=(1-MathUtils.smoothstep(Math.abs(delta),.024,.084))*(delta+.009)
     const norm=Math.hypot(e[4],e[6])||1
     const a=e[4]/norm,b=e[6]/norm
     const strength=1-Math.max(0,Math.abs(delta)-.027)/.283
@@ -58,6 +61,7 @@ export function tyreContact(scene:Scene,ground:Ground,tyres:Piece[]){
   mesh.setMatrixAt(i,value)
   mesh.instanceMatrix.needsUpdate=true
   mesh.boundingSphere=null
+  return contact
  }
  for(const tyre of tyres)stamp(tyre,tyre.dead?undefined:tyre.matrix)
  return {

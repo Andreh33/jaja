@@ -6,7 +6,8 @@ export type VehiclePose = {
 };
 export type Vehicle = VehiclePose & { driver: string | null };
 export type CraneId = 'oeste' | 'este';
-export type CranePosition = { turn: number; hoist: number };
+/** Send load on every update while the magnet holds a piece. Omit it on release. */
+export type CranePosition = { turn: number; hoist: number; load?: number; throw?: boolean; spin?: number };
 export type Cranes = Partial<Record<CraneId, CranePosition>>;
 export type World = { version: typeof import('./wire').ROOM_VERSION; revision: number; broken: string[]; bridge: number; bridgePosition?: number; cranes?: Cranes; damageUnchanged?: true };
 export type Change =

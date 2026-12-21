@@ -69,7 +69,22 @@ export function radial(base:Material){
  mat.onBeforeCompile=(shader,renderer)=>{
   base.onBeforeCompile(shader,renderer)
   shader.uniforms.tread={value:texture}
-  shader.vertexShader='varying vec2 treadUV;\n'+shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n treadUV=uv;')
+  shader.vertexShader='attribute float pressure; varying vec2 treadUV;\n'+shader.vertexShader.replace('#include <begin_vertex>', `
+   #include <begin_vertex>
+   treadUV=uv;
+   // Contact flattens the footprint, with a slight bulge near the bead.
+   // Transform the road normal into local tyre space; this remains valid
+   // while the wheel turns and the suspension moves under a load.
+   vec3 size=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));
+   vec3 up=vec3(instanceMatrix[0].y,instanceMatrix[1].y,instanceMatrix[2].y);
+   float lift=dot(up,position)+.5*size.x;
+   float footprint=1.-smoothstep(.0,.171*size.x,lift);
+   float pushing=smoothstep(.0001,.004,abs(pressure));
+   float flatten=max(0.,.009-lift);
+   float sink=footprint*pressure-flatten*pushing;
+   transformed-=up/max(size*size,vec3(.000001))*sink;
+   transformed.y*=1.+pushing*.036*footprint;
+  `)
   shader.fragmentShader='varying vec2 treadUV; uniform sampler2D tread;\n'+shader.fragmentShader
    .replace('#include <normal_fragment_maps>',`
     #include <normal_fragment_maps>

@@ -136,7 +136,7 @@ test('Reflejo · departing connections cannot reclaim a resumed seat and its 45-
 
 test('Reflejo · schema creation is repeatable and clean-up is confined to the room tables', async t => {
   const { connect, wait, client } = fixture(t);
-  const file = readFileSync('scripts/sql/reflejo.sql', 'utf8').replace(/\r\n?/g, '\n');
+  const file = readFileSync('scripts/sql/reflejo.sql', 'utf8');
   assert.deepEqual(file.split(';').map(s => s.trim()).filter(Boolean), roomTables);
   await client.executeMultiple(file);
   await client.executeMultiple(file);
@@ -387,5 +387,79 @@ test('Reflejo · one driver per car and one car per driver, stolen state and exp
   assert.equal(parked.x, 101);
   for (const bad of [{ id: 32768 }, { speed: -23 }, { lights: 16 }, { steer: -1.1 }]) {
     await fails(sync(id, i, 8, action('take', 70, bad)), 400);
+  }
+});
+
+test('Reflejo · crane payload is unique, persistent and released on repair or drop', async t => {
+  const { connect, sync } = fixture(t);
+  const { id } = await connect(1, 'create');
+  await connect(2);
+  const issue = async (seq: number, changes: unknown[]) =>
+    readWorld(await sync(id, 1, seq, { command: { seq, changes } }));
+  const arm = { kind: 'crane', id: 'oeste', turn: .5, hoist: .7 };
+  const full = { ...arm, load: 32767 };
+  const east = { ...arm, id: 'este', load: 0 };
+  assert.equal((await issue(1, [full]))?.cranes?.oeste?.load, undefined);
+  const lifted = await issue(2, [full, east, { kind: 'break', ids: ['0','32767'] }]);
+  assert.equal(lifted?.cranes?.oeste?.load, 32767);
+  assert.equal(lifted?.cranes?.este?.load, 0);
+  assert.deepEqual(readWorld(await connect(3))?.cranes, lifted?.cranes);
+  const conflict = await issue(3, [{ ...full, id: 'este' }]);
+  assert.equal(conflict?.cranes?.oeste?.load, 32767);
+  assert.equal(conflict?.cranes?.este?.load, undefined);
+  const restored = readWorld(await sync(id, 2, 1, {
+    command: { seq: 1, changes: [{ kind: 'repair', ids: ['32767'] }] },
+  }));
+  assert.deepEqual(restored?.broken, ['0']);
+  assert.deepEqual(restored?.cranes?.oeste, { turn: .5, hoist: .7 });
+  const stale = await issue(4, [full]);
+  assert.equal(stale?.cranes?.oeste?.load, undefined);
+  const holding = await issue(5, [{ ...full, load: 0 }]);
+  assert.equal(holding?.cranes?.oeste?.load, 0);
+  const dropped = await issue(6, [arm]);
+  assert.equal(dropped?.cranes?.oeste?.load, undefined);
+  assert.deepEqual(dropped?.broken, ['0']);
+  await issue(5, [{ ...full, load: 0 }]);
+  assert.deepEqual(readWorld(await connect(4))?.cranes, dropped?.cranes);
+  for (const load of [-1, 32768, 0.3, null, '32']) {
+    await fails(sync(id, 2, 2, { command: { seq: 2, changes: [{ ...arm, load }] } }), 400);
+  }
+});
+
+test('Reflejo · magnet release preserves throw impulse, pause or leave frees only that seat', async t => {
+  const { connect, sync, service } = fixture(t);
+  const { id } = await connect(1, 'create');
+  await connect(2);
+  await connect(3);
+  const arm = { kind: 'crane', id: 'oeste', turn: .5, hoist: .7 };
+  const full = { ...arm, load: 31 };
+  const east = { ...arm, id: 'este', load: 32 };
+  const issue = async (slot: number, seq: number, changes: unknown[]) =>
+    readWorld(await sync(id, slot, seq, { command: { seq, changes } }));
+  await issue(1, 1, [full, { kind: 'break', ids: ['31', '32'] }]);
+  await issue(2, 1, [east]);
+  const fly = await issue(1, 2, [{ ...arm, throw: true, spin: -.42 }]);
+  assert.deepEqual(fly?.cranes?.oeste, { turn: .5, hoist: .7, throw: true, spin: -.42 });
+  const held = await issue(1, 3, [{ ...arm, turn: .65 }]);
+  assert.equal(held?.cranes?.oeste?.throw, true);
+  assert.equal(held?.cranes?.oeste?.spin, -.42);
+  const second = await issue(1, 4, [full]);
+  assert.deepEqual(second?.cranes?.oeste, { turn: .5, hoist: .7, load: 31 });
+  const idle = (frame: number) => service({ action: 'pause', id, frame, connection: guest(1).connection }, guest(1));
+  await idle(2);
+  const running = readWorld(await sync(id, 3, 1));
+  assert.equal(running?.cranes?.oeste?.load, 31);
+  assert.equal(running?.cranes?.este?.load, 32);
+  await idle(5);
+  const paused = readWorld(await sync(id, 3, 2));
+  assert.equal(paused?.cranes?.oeste?.load, undefined);
+  assert.equal(paused?.cranes?.este?.load, 32);
+  await service({ action: 'leave', id, connection: guest(2).connection }, guest(2));
+  const final = readWorld(await sync(id, 3, 3));
+  assert.equal(final?.cranes?.este?.load, undefined);
+  assert.deepEqual(final?.broken, ['31', '32']);
+  assert.equal(final?.revision, 7);
+  for (const invalid of [{ spin: -1.01 }, { throw: 'true' }, { spin: 0, load: 31 }]) {
+    await fails(sync(id, 3, 4, { command: { seq: 1, changes: [{ ...arm, ...invalid }] } }), 400);
   }
 });

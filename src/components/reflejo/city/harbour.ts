@@ -128,7 +128,8 @@ export function harbour(city:Frame){
   for(const x of [104,108,112]) container(city.at(x,0,74.67,2),x===108?p.teal:p.sun);
   for(const s of sides){
     for(const z of [69.84,82.08,96.34,111.02]){
-      lamp(city.at(s*19.7,0,z));
+      // Leave clearance for the east crane's full working arc and the work lights.
+      lamp(city.at(s*(s>0&&z<86?18.88:19.7),0,z));
       bench(city.at(s*17.82,0,z,-s));
     }
     planter(city.at(13.71*s,0,74.2,1),11.98,p.sand);

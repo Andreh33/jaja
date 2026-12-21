@@ -71,7 +71,7 @@ export function contacts(ground:Ground){
    const r=clamp(radius*.26,.012,.144)
    const x0=from.x,y0=from.y,z0=from.z
    const dx=pos.x-x0,dy=pos.y-y0,dz=pos.z-z0
-   let top=ground.floor(pos.x,pos.z)
+   let top=ground.floor(pos.x,pos.z,pos.y)
    // Include the very same pavement field as the boots. A painted border
    // has no side wall, yet its top may hold a chip a few cm above asphalt.
    if(top===0&&pos.y-reach<.209){

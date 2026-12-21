@@ -98,8 +98,43 @@ export function wheel(f:Frame,r:number,d:number,side:number,model:Vehicle){
  const rim=f.pole(0,0,0,diameter,d*.948,['steel','#34373b'],{rz:Q,shape:'alloy',group})
  const basis=f.trimOn(rim).at(side*d*.443,0,0,side)
  basis.box(0,0,-.021,diameter,diameter,.072,['steel','#ffffff'],{shape:`alloy-${model}`})
- const caliper=model==='kuga'?'#98332a':model==='school'?'#797875':'#313337'
- basis.box(-.44*r,0,-.039,.079,.153,.045,['steel',caliper],{shape:'mould'})
- basis.box(-.441*r,0,-.021,.063,.112,.021,['steel',caliper],{shape:'mould'})
- basis.box(-.452*r,0,-.009,.009,.071,.005,['steel','#828991'])
+ f.at(0,0,0,side).box(0,0,0,diameter,diameter,d,['steel','#ffffff'],{shape:`caliper-${model}`,group,solid:false})
+}
+// Separate steering knuckle and calliper. They swing around the hub on
+// the steering axis but the brake rotor spins inside the stationary pads.
+export function caliper(model:Vehicle){
+ const c=new Casting()
+ const color=model==='kuga'?'#9b3125':model==='school'?'#727478':'#38393c'
+ const highlight=model==='kuga'?'#b84332':model==='school'?'#8f9094':'#4a5056'
+ const iron='#131819'
+ const bridge=(u:number,v:number,z:number):Vec=>{
+  const a=(u-.5)*1.087
+  const r=.108+.064*v-.004*Math.cos(u*TAU)
+  return [-r*Math.cos(a),r*Math.sin(a),z]
+ }
+ // Floating saddle, two piston bosses and pad spring.
+ for(const [a,b,z,w,hue]of [[0,0,.068,.071,color],[0,.087,.071,.074,highlight],
+  [.087,.209,.074,.075,highlight],[.209,.713,.075,.078,color],
+  [.713,.989,.078,.073,highlight],[.989,1,.073,.028,color]] as const){
+  c.panel(14,3,(u,v)=>bridge(u,a+(b-a)*v,z+(w-z)*v),hue)
+ }
+ for(const v of sides){
+  c.panel(4,3,(u,t)=>bridge(v>0?1:0,u,.033+.038*t),color,v<0)
+  c.pipe([-.133,v*.049,.072],.024,.016,color,along,14)
+  c.pipe([-.132,v*.053,.081],.01,.003,iron,along,11)
+  c.pipe([-.132,v*.053,.083],.006,.003,nickel,along,6)
+  c.block([-.145,v*.053,.038],[.034,.021,.061],anthracite,.007)
+ }
+ c.pipe([-.136,0,.076],.021,.009,highlight,along,15)
+ c.line([[-.124,-.054,.084],[-.118,-.031,.083],[-.126,-.021,.084],[-.127,.023,.084],[-.119,.032,.084],[-.124,.054,.084]],.0022,gray,11)
+ c.block([-.154,0,.081],[.008,.052,.004],anthracite,.001)
+ for(let i=0;i<4;i++)c.block([-.153,-.014+.009*i,.084],[.006,.004,.001],nickel,0,[0,0,.39])
+ // Cast backing plate and a flexible hose returning to the upright.
+ c.block([-.096,.019,.011],[.118,.077,.022],iron,.009,[0,0,-.224])
+ c.line([[-.12,.048,.03],[-.103,.083,.01],[-.071,.098,-.019],[-.013,.052,-.066],[.016,.031,-.072]],.005,black,14)
+ const g=c.finish()
+ const [x,y,z,w,h,d]=g.userData.hull
+ g.scale(w/.441,h/.441,d/.21)
+ g.translate(x/.441,y/.441,z/.21)
+ return g
 }

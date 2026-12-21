@@ -1,4 +1,6 @@
-import {forged} from '../vehicles/forged'
+import {interior} from '../vehicles/gangway'
+import {isInterior} from '../vehicles/interior'
+import {forged,caliper} from '../vehicles/forged'
 import {blueprint,keyFob} from '../vehicles/badges'
 import {compact} from '../vehicles/q2'
 import {roadMotorcycle,roadWheel,roadHelmet} from '../vehicles/road'
@@ -35,6 +37,7 @@ function alloy(){
 
 /** Generated only when the renderer creates an instancing batch. */
 export function coachwork(name:string):BufferGeometry|undefined{
+  if(isInterior(name))return interior(name)
   if(Object.hasOwn(compact,name))return compact[name as keyof typeof compact]()
   switch(name){
     case 'stop-sign':return new CylinderGeometry(.5389,.5389,1,8,1,false,Math.PI/8)
@@ -65,6 +68,9 @@ export function coachwork(name:string):BufferGeometry|undefined{
     case 'alloy-school':return forged('school')
     case 'alloy-kuga':return forged('kuga')
     case 'alloy-occasion':return forged('occasion')
+    case 'caliper-school':return caliper('school')
+    case 'caliper-kuga':return caliper('kuga')
+    case 'caliper-occasion':return caliper('occasion')
     case 'tyre':return tyre();
     case 'alloy':return alloy();
     default:return isTool(name)?tool(name):panelShape(name);

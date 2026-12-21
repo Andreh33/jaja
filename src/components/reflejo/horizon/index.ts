@@ -2,6 +2,7 @@ import * as T from 'three';
 import { bounds } from '../ground';
 import { jetties } from './berths';
 import { Batch } from './batch';
+import { innerBay } from './bay';
 import { shipShade } from './cabins';
 import { flotilla } from './boats';
 import { harbour } from './dock';
@@ -43,6 +44,7 @@ export function horizon(scene: T.Scene, mobile: boolean, renderer?: T.WebGLRende
   harbour(context);
   const edge = wash(root, sun);
   revetment(context,edge);
+  innerBay(context);
   shoals(context);
   jetties(context);
   trees.finish();
@@ -68,7 +70,7 @@ export function horizon(scene: T.Scene, mobile: boolean, renderer?: T.WebGLRende
         // stays valid through a yaw change, unlike the local bounding box.
         const far = mesh.userData.mobileHull ?
           at.copy(cam.position).sub(mesh.position).lengthSq() > (mobile ? 29*29 : 53*53) :
-          set.boundingBox!.distanceToPoint(cam.position) > (mobile ? 64 : 105);
+          set.boundingBox!.distanceToPoint(cam.position) > (mesh.userData.near ?? (mobile ? 64 : 105));
         set.setDrawRange(0,far ? set.userData.basicCount : Infinity);
       }
       edge.update(cam);

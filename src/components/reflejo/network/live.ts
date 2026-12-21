@@ -253,6 +253,7 @@ export function liveRoom(initial: RoomReply, room: SavedRoom, handlers: RoomHand
     // Mobile page dismissal can precede fetch completion. The server independently checks expiry.
     if (start >= room.until) return;
     room.until = Math.min(start + ROOM_GRACE_MS, expires);
+    changes.dropLoads();
     const command = changes.command(seq, performance.now(), true);
     room.pending = changes.save();
     rememberRoom(room);

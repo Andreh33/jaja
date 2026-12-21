@@ -1,3 +1,4 @@
+import {waterAt} from '../geography'
 import {clamp,RUN_SPEED,sea,type Body} from '../ground'
 import type {Pose} from '../network/types'
 import type {Motion} from './catalog'
@@ -54,6 +55,6 @@ export function remotePerformance(v:Pose,previous:Pose,dt:number,time:number,y:n
  return {
   speed,forward,strafe,grounded:!(v.action&1),vy:jumped?0:clamp(h/elapsed,-29,14),
   aim:v.pitch,bank:flying?clamp(strafe/Math.max(14,speed),-1,1):0,action:v.action,time,
-  swimming:v.y<sea+.02&&!flying,placement:{x:v.x,y,z:v.z,yaw:v.yaw,bodyY:v.y,surface}
+  swimming:v.y<sea+.02&&!flying&&waterAt(v.x,v.z),placement:{x:v.x,y,z:v.z,yaw:v.yaw,bodyY:v.y,surface}
  }
 }

@@ -1,6 +1,21 @@
 import {Frame,p,sides} from './kit'
 import {wheel} from './arcade'
 export {showroomCar as car} from '../vehicles/garage'
+
+/** Centred on the painted line, bays perpendicular to the kerb. */
+export function parking(f:Frame){
+  for(let i=0;i<4;i++){
+    const bay=f.at((i-1.5)*2.21,.007,(i===1?.232:i===3?-.073:0),i===2?1:-1)
+    const group='bike-'+f.city.parts.length
+    const chassis=bay.box(.02447,.61527,0,2.03603,1.21053,.791,['steel','#ffffff'],{shape:'moto-practice',group,map:'esmalte'})
+    for(const s of sides)bay.box(.703*s,.328,0,.656,.656,.179,['steel','#ffffff'],{shape:'moto-wheel'})
+    const rack=bay.trimOn(chassis)
+    rack.box(-.327,.171,.217,.037,.316,.044,p.iron,{rx:-.429,rz:.209})
+    rack.box(-.295,.025,.278,.102,.018,.081,p.rubber)
+    if(i!==1)bay.box(-.501,.873,-.027,.338,.331,.312,['steel','#ffffff'],{shape:'helmet-road',ry:.247+i*.722,group})
+  }
+  for(let i=-2;i<=2;i++)f.box(i*2.21,.005,0,.061,.01,2.863,p.ivory,{solid:false})
+}
 export function liftTruck(f:Frame){
   f.box(0,.65,0,1.89,.59,2.75,p.sun);
   f.box(0,1.13,-.78,1.86,.52,1.24,p.sun);

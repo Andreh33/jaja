@@ -300,3 +300,123 @@ test('Reflejo · fleet requires a confirmed driver, rejects impostors, interpola
   assert.equal(fleet.vehicles(now + 7510)[0].z, 21);
   assert.equal(fleet.vehicles(now + 7510)[0].driver, null);
 });
+
+test('Reflejo · remote turns cross ±π continuously with jitter and a missing HTTP frame', () => {
+  for (const angular of [2.85, -3.64]) {
+    const motion = new Motion();
+    const shot = (at: number) => compactPose({
+      ...peer.pose, yaw: Math.PI - .056 + angular * Math.min(4.5, at / 1000),
+      pitch: .76 * Math.sin(2.4 * Math.min(4.5, at / 1000)),
+    });
+    let packet = 0;
+    let previous = 0;
+    let frozen = 0;
+    for (let now = 150; now <= 6250; now += 10) {
+      const at = 190 * packet;
+      const delay = 140 + [0, 68, 6, 70, 5][packet % 5];
+      if (now >= at + delay) {
+        packet++;
+        if (packet !== 12) {
+          const frames: [number, number, number, number, number, number, number][] = [];
+          for (let t = Math.max(0, at - 540); t < at; t += 60) {
+            const pose = shot(t);
+            frames.push([t, 0, 1, 0, pose.yaw, pose.pitch, 0]);
+          }
+          motion.players([{ ...peer, frame: packet, pose: shot(at), trace: { at, frames } }], 'mine', now);
+        }
+      }
+      const { yaw, pitch } = motion.sample(now)[0].pose;
+      if (now > 1020 && now < 4590) {
+        const velocity = 100 * (yaw - previous);
+        if (Math.abs(velocity) < .01) frozen++;
+        assert.ok(velocity * angular >= 0, 'unwrapped rotation must never reverse');
+        assert.ok(Math.abs(velocity) < 1.53 * Math.abs(angular), 'a late packet must not snap the heading');
+      }
+      assert.ok(pitch >= -1.22 && pitch <= 1.19);
+      previous = yaw;
+    }
+    assert.equal(frozen, 0);
+    const final = motion.sample(7120)[0].pose;
+    const error = final.yaw - shot(4600).yaw;
+    assert.ok(Math.abs(Math.atan2(Math.sin(error), Math.cos(error))) < .0005);
+    assert.ok(Math.abs(final.pitch - shot(4600).pitch) < .0005);
+  }
+});
+
+test('Reflejo · a direct-link dropout blends its final heading back to the shared trace', () => {
+  const motion = new Motion();
+  const shot = (at: number) => compactPose({ ...peer.pose, yaw: -2.95 - .0028 * at });
+  motion.players([{ ...peer, pose: shot(0), trace: { at: 0, frames: [] } }], 'me', 0);
+  let previous = 0;
+  for (let t = 0; t <= 4800; t += 10) {
+    if (t % 50 === 0 && (t < 1450 || t >= 3250)) {
+      motion.direct(peer.id, peer.connection, shot(t), t, t);
+    }
+    if (t >= 200 && t % 200 === 0) {
+      const at = t - 160;
+      const frames: [number, number, number, number, number, number, number][] = [];
+      for (let tick = Math.max(0, at - 540); tick < at; tick += 60) {
+        frames.push([tick, 0, 1, 0, shot(tick).yaw, 0, 0]);
+      }
+      motion.players([{ ...peer, frame: t / 200, pose: shot(at), trace: { at, frames } }], 'me', t);
+    }
+    const p = motion.sample(t)[0].pose;
+    if (t > 400) assert.ok(Math.abs(previous - p.yaw) < .19, 'transport handoff should stay continuous');
+    previous = p.yaw;
+  }
+});
+
+test('Reflejo · crane payloads get priority during a long fracture and survive a reload', () => {
+  const edits = new Changes();
+  const ids = Array.from({ length: 510 }, (_, i) => String(i));
+  const arm = { kind: 'crane', id: 'este', turn: .5, hoist: .7, load: 509 } as const;
+  const west = { ...arm, id: 'oeste', load: 508 } as const;
+  edits.push({ kind: 'break', ids });
+  edits.push(arm);
+  edits.push(west);
+  const batch = edits.command(0, 40);
+  const first = batch?.changes.find(c => c.kind === 'break');
+  assert.ok(first && 'ids' in first);
+  assert.equal(first.ids.length, 256);
+  assert.deepEqual(first.ids.slice(0, 2), ['508','509']);
+  const resumed = new Changes();
+  resumed.restore(edits.save(), 0);
+  const world = { version: ROOM_VERSION, revision: 1, bridge: 0, broken: [] };
+  const predicted = resumed.overlay(world);
+  assert.equal(predicted.cranes?.este?.load, 509);
+  assert.equal(predicted.cranes?.oeste?.load, 508);
+  assert.equal(predicted.broken.length, 510);
+  assert.deepEqual(resumed.command(0, 50), batch);
+  const localRepair = new Changes();
+  localRepair.push({ kind: 'repair', ids: ['508'] });
+  const freed = localRepair.overlay(predicted);
+  assert.equal(freed.cranes?.oeste?.load, undefined);
+  assert.equal(freed.cranes?.este?.load, 509);
+  assert.equal(predicted.cranes?.oeste?.load, 508);
+  resumed.ack(1);
+  const rest = resumed.command(1, 150);
+  const last = rest?.changes.find(c => c.kind === 'break');
+  assert.ok(last && 'ids' in last);
+  assert.equal(last.ids.length, 254);
+  assert.equal(new Set([...last.ids, ...first.ids]).size, 510);
+  resumed.ack(2);
+  assert.equal(resumed.waiting, false);
+});
+
+test('Reflejo · steering does not erase pending release and pagehide cannot resurrect cargo', () => {
+  const edits = new Changes();
+  const arm = { kind: 'crane', id: 'oeste', turn: .5, hoist: .7 } as const;
+  const world = { version: ROOM_VERSION, revision: 1, bridge: 0, broken: ['31'] };
+  edits.push({ ...arm, throw: true, spin: -.5 });
+  edits.push({ ...arm, turn: .7 });
+  const throwNow = edits.command(0, 5);
+  assert.deepEqual(throwNow?.changes, [{ ...arm, turn: .7, throw: true, spin: -.5 }]);
+  edits.ack(1);
+  edits.push({ ...arm, load: 31 });
+  edits.command(1, 280);
+  edits.push({ ...arm, load: 31, turn: -.2 });
+  edits.dropLoads();
+  const restored = new Changes();
+  restored.restore(edits.save(), 1);
+  assert.deepEqual(restored.overlay(world).cranes?.oeste, { turn: -.2, hoist: .7 });
+});

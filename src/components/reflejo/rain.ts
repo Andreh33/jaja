@@ -1,3 +1,5 @@
+import {bakeTiles,regionUpload,type Patch} from './bake';
+import {glOrigin,glSize} from './geography';
 import * as T from 'three';
 import { type Ground, bounds, clamp } from './ground';
 
@@ -22,8 +24,8 @@ const fallVertex=`
   // acceleration on both sides of the wrap, also when the camera flies.
   vec2 drift=vec2(1.09*stamp-.267*cos(stamp*1.387),.316*stamp+.333*sin(stamp*.847));
   p.xz=mod(position.xz+drift+19.-center.xz,38.)-19.+center.xz;
-  vec2 map=(p.xz+vec2(118.,70.8))/vec2(236.,188.8);
-  float support=texture2D(rooftops,map).r*42.;
+  vec2 map=(p.xz+${glOrigin})/${glSize};
+  float support=texture2D(rooftops,map).r*60.;
   shade=step(support,p.y)*amount;
   vec4 mv=viewMatrix*vec4(p,1.);
   vec3 local=mat3(viewMatrix)*vec3(wind.x,-speed,wind.y);
@@ -70,9 +72,11 @@ export function shower(scene:T.Scene,ground:Ground,mobile:boolean){
  }
  geometry.setAttribute('position',new T.BufferAttribute(coordinates,3));
  geometry.setAttribute('delay',new T.BufferAttribute(delay,1));
- const w=590,h=472;
+ const grid=bakeTiles(ground,2.5);
+ const {width:w,height:h}=grid;
  const heights=new Uint8Array(w*h);
  const rooftops=new T.DataTexture(heights,w,h,T.RedFormat);
+ const upload=regionUpload(rooftops);
  const material=new T.ShaderMaterial({
   uniforms:{dusk:{value:0},stamp:{value:0},center:{value:new T.Vector3()},amount:{value:0},rooftops:{value:rooftops}},
   vertexShader:fallVertex,fragmentShader:fallFragment,transparent:true,depthWrite:false,
@@ -80,38 +84,47 @@ export function shower(scene:T.Scene,ground:Ground,mobile:boolean){
  const drops=new T.Points(geometry,material);
  drops.frustumCulled=false;drops.visible=false;
  scene.add(drops);
- let dirty=-1,last=-1;
- function bake(){
-  heights.fill(0);
-  for(const p of ground.pieces){
-   if(p.dead||p.part.solid===false||p.box.max.y<.85)continue;
-   const {min,max}=p.box;
-   const left=clamp(Math.round((min.x-bounds.west)*2.5),0,w);
-   const right=clamp(Math.round((max.x-bounds.west)*2.5),0,w);
-   const top=clamp(Math.round((min.z-bounds.north)*2.5),0,h);
-   const end=clamp(Math.round((max.z-bounds.north)*2.5),0,h);
-   const level=clamp(Math.ceil(max.y*255/42),0,255);
-   for(let z=top;z<end;z++){
-    for(let x=left;x<right;x++){
-     const i=z*w+x;
-     if(level>heights[i])heights[i]=level;
+ const covers=ground.pieces.filter(p=>p.part.solid!==false&&p.box.max.y>=.85&&p.part.carrier===undefined&&!p.part.automobile)
+ .map(({id,box:{min,max}},i)=>{
+  const left=Math.round(grid.u(min.x)),right=Math.round(grid.u(max.x));
+  const top=Math.round(grid.v(min.z)),end=Math.round(grid.v(max.z));
+  const level=clamp(Math.ceil(max.y*255/60),0,255);
+  if(left<right&&top<end)grid.register(id,i,left,top,right,end);
+  return {id,left,right,top,end,level};
+ });
+ function bake({x,z,w:width,h:height}:Patch,indices:number[]){
+  for(let i=z;i<z+height;i++)heights.fill(0,i*w+x,i*w+x+width);
+  for(const index of indices){
+   const o=covers[index];
+   if(ground.pieces[o.id].dead)continue;
+   const left=Math.max(x,o.left),right=Math.min(x+width,o.right);
+   const top=Math.max(z,o.top),end=Math.min(z+height,o.end);
+   for(let b=top;b<end;b++){
+    for(let a=left;a<right;a++){
+     const i=b*w+a;
+     if(o.level>heights[i])heights[i]=o.level;
     }
    }
   }
-  rooftops.needsUpdate=true;
  }
  return {
+  prime(renderer:T.WebGLRenderer){
+   grid.update(bake,upload.send,renderer,7);
+   upload.prime(renderer);
+   drops.visible=true;
+   return ()=>{drops.visible=false};
+  },
   exposure(x:number,y:number,z:number){
    if(amount<=0)return 0;
    const i=Math.floor((x-bounds.west)*2.5),j=Math.floor((z-bounds.north)*2.5);
    if(i<0||j<0||i>=w||j>=h)return amount;
-   return y+1.79<heights[j*w+i]*(42/255)?0:amount;
+   return y+1.79<heights[j*w+i]*(60/255)?0:amount;
   },
-  update(dt:number,time:number,cam:T.Camera,rain:boolean,dusk=0){
+  update(dt:number,time:number,cam:T.Camera,rain:boolean,dusk=0,renderer?:T.WebGLRenderer){
    amount=clamp(amount+(rain?dt:-dt)*1.6,0,1);
    drops.visible=amount>0;
    if(drops.visible){
-    if(ground.revision!==dirty&&time-last>.15){bake();dirty=ground.revision;last=time}
+    grid.update(bake,upload.send,renderer,7);
     material.uniforms.dusk.value=dusk;
     material.uniforms.stamp.value=time;
     material.uniforms.amount.value=amount;
@@ -121,7 +134,7 @@ export function shower(scene:T.Scene,ground:Ground,mobile:boolean){
    return amount;
   },
   dispose(){
-   drops.removeFromParent();rooftops.dispose();material.dispose();geometry.dispose();
+   drops.removeFromParent();upload.dispose();material.dispose();geometry.dispose();
   }
  };
 }

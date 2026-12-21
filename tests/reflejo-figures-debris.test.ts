@@ -294,7 +294,7 @@ test('rain lowers dust concentration, water suppresses the plume and repaired jo
   assert.ok(mesh instanceof Mesh&&mesh.geometry instanceof InstancedBufferGeometry)
   const g=mesh.geometry
   const tone=new Color(source.color)
-  sample.puff(new Vector3(0,sea-.2,0),1,tone,0,1)
+  sample.puff(new Vector3(0,sea-.2,45),1,tone,0,1)
   sample.update(.02,.02)
   assert.equal(g.instanceCount,0)
   sample.puff(at,.92,tone,.05,.97,block.id)

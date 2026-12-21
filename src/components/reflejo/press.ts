@@ -1,3 +1,4 @@
+import {extent,bounds,coastline} from './geography';
 import type {Ground} from './ground';
 import type {Place} from './city';
 
@@ -16,16 +17,18 @@ export function press(ground:Ground,places:Place[],bridge:number){
  const broken=ground.broken.size;
  g.fillStyle=sun;g.font='bold 80px monospace';g.textAlign='right';g.fillText(String(broken).padStart(4,'0'),1363,246);
  g.font='22px monospace';g.fillText('PIEZAS AUSENTES',1360,286);
- g.save();g.translate(720,738);g.scale(5.2,5.2);
- g.fillStyle=blue;g.fillRect(-124,-77,248,200);
- g.fillStyle=paper;g.fillRect(-118,-70.8,236,188.8);
- g.fillStyle=blue;g.fillRect(-59,39.7,118,15);
+ const scale=Math.min(1230/extent.x,982/extent.z);
+ g.save();g.translate(720,840);g.scale(scale,scale);
+ g.translate(-(bounds.west+bounds.east)/2,-(bounds.north+bounds.south)/2);
+ g.fillStyle=blue;g.fillRect(bounds.west-8,bounds.north-8,extent.x+16,extent.z+16);
+ g.fillStyle=paper;
+ for(const [w,n,e,s] of coastline)g.fillRect(w,n,e-w,s-n);
  g.save();
- g.beginPath();g.rect(-118,-70.8,236,188.8);g.clip();
+ g.beginPath();g.rect(bounds.west,bounds.north,extent.x,extent.z);g.clip();
  for(const y of [-1,0,1]){
   for(const item of ground.pieces){
    const {part,dead,box}=item;
-   if(dead)continue;
+   if(dead||box.max.y<-.01)continue;
    if(y===-1&&!part.fixed||y===0&&(part.fixed||box.max.y>=3.3)||y===1&&(part.fixed||box.max.y<3.3))continue;
    g.save();g.translate(part.x,part.z);g.rotate(-(part.ry??0));
    g.fillStyle=y<0?'#ead6a9':y===1?blue:'#87a99b';

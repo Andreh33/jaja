@@ -1,5 +1,6 @@
 import type {InstancedBufferAttribute, InstancedMesh, PerspectiveCamera} from 'three';
 import { Vector3 } from 'three';
+import {belowCity,portals} from './geography';
 import type {Part} from './city';
 
 // A physical ID is stable across every camera, quality level and room.
@@ -14,8 +15,10 @@ type Lot={
  x:number;z:number;y:number;
  radius:number;reach:number;
  slots:Slot[];
+ bounds?:Volume;
  active:boolean;
 };
+type Volume={west:number;east:number;low:number;high:number;north:number;south:number};
 type Orbit={x:number;y:number;z:number};
 const tile=9.6;
 const far=252;
@@ -55,6 +58,22 @@ function swap(zone:Batch,slot:Slot,active:boolean){
  }
 }
 
+// The ceiling slab is permanent. A sightline from the street to anything
+// beneath it must pass through one of its four real stair wells. Project the
+// eight corners to the slab without constructing a frustum per group.
+export function throughWell(box:Volume,eye:Orbit,pad=1.38){
+ if(eye.y<=.62||box.high>=-.5)return true;
+ const h=eye.y+.32;
+ const near=h/(eye.y-box.low),far=h/(eye.y-box.high);
+ const west=eye.x+(box.west-eye.x)*(box.west<eye.x?far:near);
+ const east=eye.x+(box.east-eye.x)*(box.east>eye.x?far:near);
+ const north=eye.z+(box.north-eye.z)*(box.north<eye.z?far:near);
+ const south=eye.z+(box.south-eye.z)*(box.south>eye.z?far:near);
+ if(north> -85+pad||south< -91-pad)return false;
+ for(const [a,,b] of portals)if(west<=b+pad&&east>=a-pad)return true;
+ return false;
+}
+
 // Use metre-scale hysteresis in both directions. An orbit past the edge of a
 // shop should not cause an entire row of bricks to blink on its boundary.
 function inView(lot:Lot,eye:Orbit,look:Orbit,cone:number,scale:number){
@@ -63,6 +82,7 @@ function inView(lot:Lot,eye:Orbit,look:Orbit,cone:number,scale:number){
  const max=lot.reach*(lot.reach>=far?1:scale)+diameter;
  const d2=dx*dx+dy*dy+dz*dz;
  if(d2>max*max)return false;
+ if(lot.bounds&&!throughWell(lot.bounds,eye,lot.active?2.12:1.482))return false;
  // Keep short throw shadows, shop window reflections and surroundings when turning.
  if(d2<(diameter+39)**2)return true;
  const projection=look.x*dx+look.y*dy+look.z*dz;
@@ -91,11 +111,23 @@ export function sightLines(compact:boolean){
   const reach=range(p,physical);
   if(!reach)return;
   const x=Math.floor(p.x/tile),z=Math.floor(p.z/tile),y=Math.floor(p.y/tile);
-  const key=x+'/'+z+'/'+y+'/'+reach;
+  const sub=p.y<-.5&&belowCity(p.x,p.z);
+  const key=x+'/'+z+'/'+y+'/'+reach+(sub?'t':'');
   let lot=cells.get(key);
   if(!lot){
    lot={x:(x+.5)*tile,y:(y+.5)*tile,z:(z+.5)*tile,reach,radius:0,active:true,slots:[]};
    cells.set(key,lot);
+  }
+  if(sub){
+   const b=lot.bounds??={west:Infinity,east:-Infinity,low:Infinity,high:-Infinity,north:Infinity,south:-Infinity};
+   const e=mesh.instanceMatrix.array,first=slot.i*16;
+   for(let k=0;k<3;k++){
+    const extent=.501*(Math.abs(e[first+k])+Math.abs(e[first+k+4])+Math.abs(e[first+k+8]));
+    const middle=e[first+12+k];
+    if(k===0){b.west=Math.min(b.west,middle-extent);b.east=Math.max(b.east,middle+extent)}
+    if(k===1){b.low=Math.min(b.low,middle-extent);b.high=Math.max(b.high,middle+extent)}
+    if(k===2){b.north=Math.min(b.north,middle-extent);b.south=Math.max(b.south,middle+extent)}
+   }
   }
   lot.radius=Math.max(lot.radius,Math.hypot(p.x-lot.x,p.y-lot.y,p.z-lot.z)+.51*Math.hypot(p.w,p.h,p.d));
   lot.slots.push(slot);
@@ -103,7 +135,7 @@ export function sightLines(compact:boolean){
  function prepare(camera:PerspectiveCamera){
   const eye=camera.position;
   camera.getWorldDirection(forward);
-  if(lastEye.distanceToSquared(eye)<.68&&forward.dot(lastLook)>.9961&&camera.aspect===previousAspect&&camera.fov===previousAngle)return;
+  if(lastEye.distanceToSquared(eye)<(belowCity(eye.x,eye.z)&&eye.y<5?.0144:.68)&&forward.dot(lastLook)>.9961&&camera.aspect===previousAspect&&camera.fov===previousAngle)return;
   lastEye.copy(eye);
   lastLook.copy(forward);
   previousAspect=camera.aspect;previousAngle=camera.fov;

@@ -1,3 +1,4 @@
+import {craneHandset,type CraneInput} from './figures/crane-handset'
 import * as T from 'three'
 import {dampness,workshop} from './figures/kiln'
 import {glove} from './figures/hand'
@@ -8,11 +9,11 @@ import type {Avatar} from './controls'
 
 /** First-person rig. Actual joints are rendered by the main scene, but occupy
  * the last opaque pass so a wall within arm's reach cannot clip the glove. */
-export function gauntlets(camera:T.PerspectiveCamera,avatar:Avatar,mobile:boolean){
+export function gauntlets(camera:T.PerspectiveCamera,avatar:Avatar,mobile:boolean,lumen?:T.Texture){
  const paint=glazes[avatar.color].color;
  const w=workshop(mobile);
  const arms=[glove(w,paint,-1,avatar.kind),glove(w,paint,1,avatar.kind)];
- const cast=w.fire(2.42);
+ const cast=w.fire(2.42,lumen);
  cast.root.name='Guantes de campo';
  cast.root.traverse(node=>{
   if(node instanceof T.Mesh){
@@ -29,6 +30,7 @@ export function gauntlets(camera:T.PerspectiveCamera,avatar:Avatar,mobile:boolea
   }
  });
  cast.root.renderOrder=20;
+ const crane=craneHandset(cast.root,mobile);
  cast.tint.value.set(paint);
  camera.layers.enable(2);camera.parent!.add(cast.root);
  const {max,sin,cos,min,tan,PI}=Math,damp=T.MathUtils.damp
@@ -41,12 +43,13 @@ export function gauntlets(camera:T.PerspectiveCamera,avatar:Avatar,mobile:boolea
  let shift=0,rise=0
  const tint=new T.Color(paint),aqua=new T.Color('#86ffdb')
  return {
-  update(dt:number,time:number,visible:boolean,load:number,shot:number,repair:number,carry:boolean,wave:number,flying:boolean,swimming:boolean,speed:number,air:boolean,inspect=false,stride?:Gait,climb=-1,wet=0){
+  update(dt:number,time:number,visible:boolean,load:number,shot:number,repair:number,carry:boolean,wave:number,flying:boolean,swimming:boolean,speed:number,air:boolean,inspect=false,stride?:Gait,climb=-1,wet=0,controller?:CraneInput){
    dampness(cast.weather,dt,time,wet,swimming)
    cast.root.visible=visible
    cast.root.position.copy(camera.position)
    cast.root.quaternion.copy(camera.quaternion)
    if(!visible){
+    crane.reset()
     raised=examine=reading=pressing=returning=held=greet=walk=balance=submerged=0
     lift=flight=recoil=shift=rise=0
     rate.setScalar(0)
@@ -65,7 +68,7 @@ export function gauntlets(camera:T.PerspectiveCamera,avatar:Avatar,mobile:boolea
     north=Math.atan2(check.x,-check.z)
    }
    const active=max(shot>0?.94:0,carry?1:0,load>=0?.58+.42*load:0)
-   const studying=inspect&&!flying&&!swimming&&!air&&wave<=0&&repair<=0&&active===0&&speed<.375
+   const studying=!controller&&inspect&&!flying&&!swimming&&!air&&wave<=0&&repair<=0&&active===0&&speed<.375
    // A linear time coordinate avoids the first-frame snap of an
    // exponential release. Keep the final wrist angle until the gesture
    // has completely returned to rest, also if interrupted by a shot.
@@ -213,7 +216,8 @@ export function gauntlets(camera:T.PerspectiveCamera,avatar:Avatar,mobile:boolea
     arms[i].north.rotation.z=-rotor.rotation.z
     crest.position.z=.0004*power
    }
+   crane.update(dt,time,controller,portrait,fieldX,fieldY,depth,arms)
   },
-  dispose:cast.dispose
+  dispose(){crane.dispose();cast.dispose()}
  }
 }

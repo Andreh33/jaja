@@ -150,3 +150,105 @@ test('the water film forms before fabric saturation and runs off first, at each 
   assert.ok(Math.abs(p.y-samples[0].y)<1e-8)
  }
 })
+
+test('camera-space wrists preserve bearing and subpixel agreement at 24, 60 and 144 Hz on a tight turn',()=>{
+ const samples:Vector3[]=[]
+ for(const fps of [24,60,144]){
+  const scene=new Scene()
+  const camera=new PerspectiveCamera(68,16/9,.05,480)
+  scene.add(camera)
+  const hands=gauntlets(camera,avatar,false)
+  const arm=scene.getObjectByName('Pulso')!
+  const dial=arm.getObjectByName('Compás')!
+  const needle=arm.getObjectByName('Aguja')!
+  const screen=new Vector3()
+  const previous=new Vector3()
+  const pixels=new Vector3(960,540,0)
+  for(let i=0;i<fps*3;i++){
+   const t=i/fps
+   const turn=t<1?0:t<1.8?t-1:t<2.6?2.6-t:0
+   const yaw=3.12+turn*7.43
+   camera.rotation.set(turn*1.39,yaw,0,'YXZ')
+   camera.position.set(145+2.5*t,1.6+.1*turn,-111+2*turn)
+   hands.update(1/fps,t,true,-1,0,0,false,0,false,false,0,false)
+   scene.updateMatrixWorld(true)
+   dial.getWorldPosition(screen).project(camera).multiply(pixels)
+   assert.ok(Math.cos(needle.rotation.z-Math.PI*.5+yaw)>.99999)
+   if(i>=fps)assert.ok(screen.distanceTo(previous)<6)
+   if(i===fps*1.5)samples.push(screen.clone())
+   previous.copy(screen)
+  }
+  hands.dispose()
+ }
+ for(const v of samples)assert.ok(v.distanceTo(samples[0])<.6)
+})
+
+test('releasing the watch does not reset the wrist angle before it returns to rest',()=>{
+ const scene=new Scene()
+ const camera=new PerspectiveCamera(68,16/9,.05,480)
+ scene.add(camera)
+ const hands=gauntlets(camera,avatar,false)
+ const arm=scene.getObjectByName('Pulso')!
+ const dial=arm.getObjectByName('Compás')!
+ const p=new Vector3(),last=new Vector3(),pixels=new Vector3(960,540,0)
+ for(let i=0;i<212;i++){
+  const t=i/60
+  hands.update(1/60,t,true,-1,0,0,false,0,false,false,0,false,i<165)
+  scene.updateMatrixWorld(true)
+  dial.getWorldPosition(p).project(camera).multiply(pixels)
+  if(i===165)assert.ok(p.distanceTo(last)<12)
+  if(i>165)assert.ok(p.distanceTo(last)<59)
+  last.copy(p)
+ }
+ hands.dispose()
+})
+
+test('magnetic crane remote reuses the glove program, follows both palms and releases cleanly',()=>{
+ for(const portrait of [false,true]){
+  const scene=new Scene()
+  const camera=new PerspectiveCamera(portrait?79:68,portrait?.492:1.75,.05,480)
+  scene.add(camera)
+  const hands=gauntlets(camera,avatar,portrait)
+  const rig=scene.getObjectByName('Guantes de campo')!
+  const radio=rig.getObjectByName('Radiocontrol')!
+  assert.ok(radio instanceof SkinnedMesh)
+  const skin=rig.getObjectByName('Traje')!
+  assert.ok(skin instanceof SkinnedMesh&&skin.material===radio.material)
+  assert.ok(!radio.parent!.visible&&radio.layers.isEnabled(2))
+  assert.ok(radio.geometry.index.count/3<(portrait?5200:10500))
+  const lamp=rig.getObjectByName('Testigo')!
+  const grip=new Vector3()
+  for(const [turn,lift,hold] of [[0,0,false],[1,-1,true],[-1,1,false]] as const){
+   for(let j=0;j<32;j++){
+    camera.position.set(44,4,-72)
+    camera.rotation.set(.22,Math.PI+j*.08,0)
+    hands.update(1/48,j/48,true,-1,0,0,false,0,false,false,0,false,false,undefined,-1,.4,{turn,lift,hold})
+   }
+   scene.updateMatrixWorld(true)
+   assert.ok(radio.parent!.visible)
+   assert.equal(lamp.position.y>.035,hold)
+   for(let i=0;i<2;i++){
+    const arm=rig.getObjectByName(i?'Pulso':'Restauración')!
+    const shaft=rig.getObjectByName(i?'Izado':'Giro')!
+    assert.ok(Math.abs((i?shaft.rotation.x:shaft.rotation.z)+.33*(i?lift:turn))<.012)
+    for(let n=0;n<5;n++){
+     const tip=arm.getObjectByName('Yema '+n)!
+     shaft.worldToLocal(tip.getWorldPosition(grip))
+     const distance=Math.hypot(grip.x,grip.z)
+     assert.ok(distance>.022&&distance<.034)
+     assert.ok(grip.y>.049&&grip.y<.133)
+    }
+   }
+  }
+  for(let i=0;i<20;i++)hands.update(1/60,1,true,-1,0,0,false,0,false,false,0,false)
+  assert.ok(!radio.parent!.visible)
+  let releases=0
+  radio.skeleton.computeBoneTexture()
+  radio.skeleton.boneTexture!.addEventListener('dispose',()=>releases++)
+  radio.geometry.addEventListener('dispose',()=>releases++)
+  skin.material.addEventListener('dispose',()=>releases++)
+  hands.dispose()
+  assert.equal(releases,3)
+  assert.equal(scene.children.length,1)
+ }
+})

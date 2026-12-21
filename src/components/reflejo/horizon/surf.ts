@@ -83,7 +83,7 @@ export function whitecaps(root: T.Group, sun: Palette, context: Scenery) {
   });
   const mesh = new T.Mesh(geometry,material);
   mesh.name='Crestas de la bahía';
-  mesh.renderOrder=2;
+  mesh.renderOrder=2;  mesh.layers.set(2);
   root.add(mesh);
   return material;
 }
@@ -148,7 +148,7 @@ export function trail(root: T.Group, sun: Palette, length: number, breadth: numb
   const mesh=new T.Mesh(new T.PlaneGeometry(1,1,26,2),material);
   mesh.geometry.boundingSphere=new T.Sphere(new T.Vector3(),length*2.6);
   mesh.name='Estela';
-  mesh.renderOrder=3;
+  mesh.renderOrder=3;  mesh.layers.set(2);
   root.add(mesh);
   return {
     follow(vessel:T.Mesh, power:number, curve:number) {

@@ -15,7 +15,19 @@ export function validPiece(id: string) {
 const craneIds = ['oeste', 'este'] as const;
 function validArm(position: CranePosition | undefined): position is CranePosition {
   return !!position && Number.isFinite(position.turn) && Math.abs(position.turn) <= 1 &&
-    Number.isFinite(position.hoist) && Math.abs(position.hoist) <= 1;
+    Number.isFinite(position.hoist) && Math.abs(position.hoist) <= 1 &&
+    (position.throw === undefined || typeof position.throw === 'boolean') &&
+    (position.spin === undefined || (Number.isFinite(position.spin) && Math.abs(position.spin) <= 1)) &&
+    (position.load === undefined || (Number.isInteger(position.load) && position.load >= 0 && position.load < MAX_PARTS &&
+      position.throw === undefined && position.spin === undefined));
+}
+
+function armState({ turn, hoist, load, throw: fling, spin }: CranePosition, prior?: CranePosition): CranePosition {
+  if (load !== undefined) return { turn, hoist, load };
+  if (fling !== undefined || spin !== undefined) return { turn, hoist, throw: fling ?? false, spin: spin ?? 0 };
+  // Do not lose a release if another steering input arrives before the next write.
+  if (prior?.throw !== undefined) return { turn, hoist, throw: prior.throw, spin: prior.spin };
+  return { turn, hoist };
 }
 
 export function validSnapshot(snapshot: RoomReply['snapshot']) {
@@ -102,10 +114,21 @@ export class Changes {
     if (saved.bridge !== undefined) this.push({ kind: 'bridge', value: saved.bridge });
   }
 
+  /** A paused driver must not reacquire a released load on resume. */
+  dropLoads() {
+    for (const id of craneIds) {
+      const arm = this.cranes?.[id];
+      if (arm?.load !== undefined) delete arm.load;
+    }
+    for (const change of this.sending?.changes ?? []) {
+      if (change.kind === 'crane' && change.load !== undefined) delete change.load;
+    }
+  }
+
   push(change: Change) {
     if (change.kind === 'crane') {
       if (craneIds.includes(change.id) && validArm(change)) {
-        (this.cranes ??= {})[change.id] = { turn: change.turn, hoist: change.hoist };
+        (this.cranes ??= {})[change.id] = armState(change, this.cranes[change.id]);
       }
     } else if (change.kind === 'bridge') {
       if (Number.isFinite(change.value)) this.bridge = Math.min(1, Math.max(0, change.value));
@@ -119,6 +142,20 @@ export class Changes {
     const changes: Change[] = [];
     const broken: string[] = [];
     const repaired: string[] = [];
+    // The magnet may arrive during a large collapse. Prioritize its
+    // matching bit so the pickup is atomic within this same 256-ID batch.
+    const armsDue = flush || now >= this.nextCrane;
+    if (this.cranes && armsDue) {
+      for (const crane of craneIds) {
+        const arm = this.cranes[crane];
+        if (arm?.load === undefined) continue;
+        const id = String(arm.load);
+        if (this.pieces.get(id)) {
+          broken.push(id);
+          this.pieces.delete(id);
+        }
+      }
+    }
     for (const [id, value] of this.pieces) {
       this.pieces.delete(id);
       (value ? broken : repaired).push(id);
@@ -128,7 +165,7 @@ export class Changes {
     if (repaired.length) changes.push({ kind: 'repair', ids: repaired });
     if (this.bridge !== undefined) changes.push({ kind: 'bridge', value: this.bridge });
     this.bridge = undefined;
-    if (this.cranes && (flush || now >= this.nextCrane)) {
+    if (this.cranes && armsDue) {
       for (const id of craneIds) {
         const arm = this.cranes[id];
         if (arm) changes.push({ kind: 'crane', id, ...arm });
@@ -151,7 +188,7 @@ export class Changes {
     let bridge = world.bridge;
     let cranes: Cranes | undefined;
     for (const change of this.sending?.changes ?? []) {
-      if (change.kind === 'crane') (cranes ??= {})[change.id] = { turn: change.turn, hoist: change.hoist };
+      if (change.kind === 'crane') (cranes ??= {})[change.id] = armState(change);
       else if (change.kind === 'bridge') bridge = change.value;
       else for (const id of change.ids) {
         if (change.kind === 'break') broken.add(id);
@@ -165,6 +202,12 @@ export class Changes {
     const next = { ...world, broken: Array.from(broken), bridge: this.bridge ?? bridge };
     if (this.pieces.size || this.sending?.changes.some(c => 'ids' in c)) delete next.damageUnchanged;
     if (cranes || this.cranes) next.cranes = { ...world.cranes, ...cranes, ...this.cranes };
+    for (const id of craneIds) {
+      const arm = next.cranes?.[id];
+      if (arm?.load !== undefined && !broken.has(String(arm.load))) {
+        next.cranes = { ...next.cranes, [id]: { turn: arm.turn, hoist: arm.hoist } };
+      }
+    }
     return next;
   }
 }

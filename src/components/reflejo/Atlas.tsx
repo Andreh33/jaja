@@ -10,6 +10,10 @@ const number=(n:number)=>String(n+1).padStart(2,'0');
 const degrees=(n:number)=>n*180/Math.PI;
 const gap=(p:Place,f:Frame)=>Math.round(Math.hypot(p.x-f.pose.x,p.z-f.pose.z));
 function coordinate(p:Place){
+ if(p.id==='intercambiador')return {x:-22,z:-88};
+ if(p.id==='ayuntamiento')return {x:0,z:-112};
+ if(p.id==='teleferico-cima')return {x:-204,z:54};
+ if(p.id==='oculo-poniente')return {x:-174,z:32};
  if(p.id==='maqueta')return {x:12,z:2};
  if(p.id==='banos')return {x:-96,z:65};
  if(p.id==='espigon')return {x:-87,z:94};
@@ -24,12 +28,15 @@ function coordinate(p:Place){
  return {x:p.x-12*Math.sin(p.yaw),z:p.z-12*Math.cos(p.yaw)};
 }
 const roads=[
- ...[-65,-25,25,65].map(x=>'M'+x+' -71V118'),
- ...[-31,12,35,62,87].map(z=>'M-118 '+z+'H118'),
+ 'M-130 -160H130V144 M-130 144V-160 M-174 -76H216 M143 34H216 M143 -76V34 M216 -76V144',
+ ...[-65,-25,25,65].map(x=>'M'+x+' -76V118'),
+ ...[-31,12,35,62,87].map(z=>'M-130 '+z+'H130'),
  'M0 -3V86','M-92 -55 V26','M95 -55V40','M-118 109H118',
 
 ];
-const lake='M-59 39.7H59V54.7H-59Z';
+const lake='M-59 39.7H59V54.7H-59Z M-96 164V118H96V164Z';
+const atlasX=(x:number)=>(x+242)/4.84+'%';
+const atlasZ=(z:number)=>(z+196)/3.8+'%';
 const directions=['N','NO','O','SO','S','SE','E','NE'];
 const fold=(s:string)=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
 const searchTerms=new Map(shops.map(s=>[s.id,fold([s.location,s.hint,s.domain,s.sector,s.action,s.sign].join(' '))]));
@@ -56,14 +63,18 @@ export default function Atlas({places,frame,go,back,shop}:{places:Place[];frame:
  <div className={css.atlasBody}>
  <div className={css.chart}>
  <div className={css.pan} data-zoom={enlarge}><div className={css.plot}>
- <svg viewBox="-130 -78 260 204" aria-hidden="true" focusable="false">
+ <svg viewBox="-242 -196 484 380" aria-hidden="true" focusable="false">
  <defs>
  <pattern id="grid" width="11.8" height="11.8" patternUnits="userSpaceOnUse"><path d="M11.8 0 H0 V11.8" stroke="#477278" strokeWidth=".35" fill="none"/></pattern>
  <pattern id="tide" width="4" height="2.4" patternUnits="userSpaceOnUse"><path d="M0 1.2Q1 .1 2 1.2T4 1.2" stroke="#3b848b" strokeWidth=".25" fill="none"/></pattern>
  </defs>
- <rect x="-130" y="-78" width="260" height="204" fill="url(#tide)"/>
- <rect x="-118" y="-70.8" width="236" height="188.8" fill="#d6be93" stroke="#fdf3cc" strokeWidth=".72"/>
- <rect x="-118" y="-70.8" width="236" height="188.8" fill="url(#grid)" opacity=".42"/>
+ <rect x="-242" y="-196" width="484" height="380" fill="url(#tide)"/>
+ <rect x="-222" y="-176" width="444" height="340" fill="#d6be93" stroke="#fdf3cc" strokeWidth=".72"/>
+ <rect x="-222" y="-176" width="444" height="340" fill="url(#grid)" opacity=".42"/>
+ <path d="M-221 -175H-138V163H-221Z M139 -152H211V27H139Z" fill="#809778"/>
+ <path d="M-136 87C-175 85 -143 147 -187 146S-204 116 -182 103S-162 53 -198 47" fill="none" stroke="#fdf2d6" strokeWidth="5"/>
+ <path d="M-148 -62L-196 43" stroke="#12353e" strokeWidth="1.85" strokeDasharray="3 2" fill="none"/>
+ <path d="M-58 -148H58V-101H-58Z M-116 -144H-70V-95H-116Z M70 -146H121V-95H70Z" fill="#ad7650" stroke="#fdf3cc"/>
  <path d={roads.join(' ')} stroke="#fdf2d6" strokeWidth="4.25" fill="none"/>
  <path d="M-65 -70H-26V-34H-65Z M-115 64 H-68 V84H-115Z M69 65H116 V85H69Z M25 -58H64 V-34H25Z" fill="#567f6a" opacity=".65"/>
  <path d={lake} stroke="#fff3d4" strokeWidth="1.3" fill="#185366"/>
@@ -71,18 +82,18 @@ export default function Atlas({places,frame,go,back,shop}:{places:Place[];frame:
  <path d="M-1 39.5V55M1 39.5V55" stroke={frame.bridge?'#f37547':'#fff6dd'} strokeWidth="1.7" strokeDasharray={frame.bridge?'2 3':undefined}/>
  <circle cx="0" cy="94.4" r="6" fill="#f97344" stroke="#fdf3cc" strokeWidth="2"/>
  <circle cx={position.x} cy={position.z} r="9" fill="#fffde1" opacity=".82"/>
- <g transform="translate(108,-60)" fill="#112d32"><path d="M0 -7L-3.5 2L0 .6L3.5 2Z"/><text y="7" textAnchor="middle" fontSize="4.5" fontWeight="bold">N</text></g>
- <path d="M-111 109V112H-91V109" stroke="#173234" strokeWidth=".68" fill="none"/>
- <text x="-101" y="108" fontSize="4" fill="#173234" textAnchor="middle">20 m</text>
+ <g transform="translate(203,-156) scale(1.5)" fill="#112d32"><path d="M0 -7L-3.5 2L0 .6L3.5 2Z"/><text y="7" textAnchor="middle" fontSize="4.5" fontWeight="bold">N</text></g>
+ <path d="M-118 142V145H-98V142" stroke="#173234" strokeWidth=".68" fill="none"/>
+ <text x="-108" y="140" fontSize="6" fill="#173234" textAnchor="middle">20 m</text>
  </svg>
  {places.map((p,i)=>{
  const c=coordinate(p);
  return <button key={p.id} aria-label={p.name} aria-pressed={p.id===chosen.id} title={p.name}
- style={{left:(c.x+130)/2.6+'%',top:(c.z+78)/2.04+'%'}} data-muted={!list.includes(p)}
+ style={{left:atlasX(c.x),top:atlasZ(c.z)}} data-muted={!list.includes(p)}
  onClick={()=>pick(p)}>{number(i)}</button>
  })}
- {frame.people.map(p=><span className={css.friend} title={'Figura '+number(p.seat)} key={p.id} style={{left:(p.pose.x+130)/2.6+'%',top:(p.pose.z+78)/2.04+'%',background:glazes[p.avatar.color].color}}>{p.seat+1}</span>)}
- <span className={css.me} style={{left:(frame.pose.x+130)/2.6+'%',top:(frame.pose.z+78)/2.04+'%',transform:'translate(-50%, -50%) rotate('+(-degrees(frame.pose.yaw))+'deg)'}}><Navigation size={19} fill="currentColor"/></span>
+ {frame.people.map(p=><span className={css.friend} title={'Figura '+number(p.seat)} key={p.id} style={{left:atlasX(p.pose.x),top:atlasZ(p.pose.z),background:glazes[p.avatar.color].color}}>{p.seat+1}</span>)}
+ <span className={css.me} style={{left:atlasX(frame.pose.x),top:atlasZ(frame.pose.z),transform:'translate(-50%, -50%) rotate('+(-degrees(frame.pose.yaw))+'deg)'}}><Navigation size={19} fill="currentColor"/></span>
  </div></div>
  <div className={css.legend}><span><Navigation size={14} fill="currentColor"/> Tú · {directions[z]}</span><button className={css.zoom} onClick={()=>setEnlarge(!enlarge)} aria-pressed={enlarge}>{enlarge?'Ver todo':'Ampliar'}</button><span className={css.state}>{frame.bridge?'Puente arriba':'Puente abajo'}</span>
  <button onClick={()=>{setRegion('');search('');setChosen(frame.place)}}><LocateFixed/> Mi zona</button></div>

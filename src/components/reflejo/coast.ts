@@ -1,9 +1,10 @@
+import {headland,basin} from './geography';
 import * as T from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import {reflectionLayer} from './shopglass';
 import {skyFragment} from './horizon/sky';
 import { horizon } from './horizon';
-import { bounds,canal, clamp, sea } from './ground';
+import { bounds,clamp, sea } from './ground';
 
 const skyVertex=`
  varying vec3 vRay;
@@ -34,6 +35,7 @@ const waterFragment=`
  uniform int wakeCount;
  void main(){
  vec2 p=vP.xz;
+ if(p.y< -70.&&abs(p.x)<77.&&p.y> -152.)discard;
  vec3 eye=normalize(cameraPosition-vP);
  float t=seconds;
  vec2 waves=vec2(sin(p.x*.9+t)+.5*sin(p.x*3.7+p.y*1.35+t*1.9),cos(p.y*2.4-t*.83)+.43*sin(p.x*1.6-p.y*4.+t));
@@ -145,7 +147,7 @@ export function coast(scene:T.Scene,renderer:T.WebGLRenderer,mobile:boolean){
   const distance=Math.hypot(Math.max(0,Math.abs(x)-59),Math.max(0,Math.abs(z-47.2)-7.5));
   const inside=Math.abs(x)<=59 && Math.abs(z-47.2)<7.5;
   const reach=(mobile?23:39)+Math.max(0,cam.position.y-4);
-  const shore=(x-bounds.west<reach&&gaze.x<.26)||(bounds.east-x<reach&&gaze.x>-.26)||
+  const shore=(z>basin.near-reach&&Math.abs(x)<basin.x+reach)||(x-bounds.west<reach&&gaze.x<.26)||(bounds.east-x<reach&&gaze.x>-.26)||
    (z-bounds.north<reach&&gaze.z<.26)||(bounds.south-z<reach&&gaze.z>-.26);
   const active=mirror&&cam.position.y>sea&&(shore||(distance<reach&&(inside||(47.2-z)*gaze.z>-2)));
   uniforms.mirrored.value=active?1:0;
@@ -156,12 +158,10 @@ export function coast(scene:T.Scene,renderer:T.WebGLRenderer,mobile:boolean){
  };
  const soil=new T.MeshStandardMaterial({color:'#d1af8a',roughness:.88});
  const bed=new T.BoxGeometry(1,1,1);
- const land=new T.InstancedMesh(bed,soil,4);
- function strip(i:number,x0:number,z0:number,x1:number,z1:number){
+ const land=new T.InstancedMesh(bed,soil,headland.length);
+ headland.forEach(([x0,z0,x1,z1],i)=>{
   land.setMatrixAt(i,new T.Matrix4().makeScale(x1-x0,2.4,z1-z0).setPosition((x0+x1)/2,-1.2,(z0+z1)/2));
- }
- strip(0,-118,-70.8,118,canal.near);strip(1,-118,canal.far,118,118);
- strip(2,-118,canal.near,-59,canal.far);strip(3,59,canal.near,118,canal.far);
+ });
  for(const node of [hemi,sun,rim,sky,land])node.layers.enable(reflectionLayer);
  land.receiveShadow=true;scene.add(land);
 
@@ -174,6 +174,7 @@ export function coast(scene:T.Scene,renderer:T.WebGLRenderer,mobile:boolean){
  const unit=74/size;
  const evening=new T.Color('#ffce98'),moon=new T.Color('#a7d6ff');
  const landDay=new T.Color('#f4d2aa'),landDark=new T.Color('#21304c');
+ const tunnelColour=new T.Color('#15272a');
  const tintDay=new T.Color('#b6dafe'),tintNight=new T.Color('#7098da');
  return {
   splash,atlas:background.atlas,waterLens:(cam:T.Camera)=>water.getReflectionCamera(cam),
@@ -188,8 +189,9 @@ export function coast(scene:T.Scene,renderer:T.WebGLRenderer,mobile:boolean){
    sun.intensity=(4.62-3.68*u)*(1-.55*wet);sun.color.copy(evening).lerp(moon,u);
    rim.intensity=.19-.076*u;
    hemi.color.copy(tintDay).lerp(tintNight,u);hemi.intensity=.769-.364*u;
-   fog.density=.00672+.00498*wet;
-   fog.color.copy(landDay).lerp(landDark,u);
+   const interior=cam.position.z< -72&&cam.position.z> -152&&Math.abs(cam.position.x)<77?T.MathUtils.smoothstep(-cam.position.y,.1,3.7):0;
+   fog.density=T.MathUtils.lerp(.00672+.00498*wet,.0126,interior);
+   fog.color.copy(landDay).lerp(landDark,u).lerp(tunnelColour,interior);
    background.update(dt,time,cam,u,wet);
    uniforms.seconds.value=time;uniforms.dusk.value=u;
    cam.getWorldDirection(gaze);

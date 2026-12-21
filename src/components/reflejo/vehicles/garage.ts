@@ -4,59 +4,29 @@ import {Frame,Q,p,sides,type Paint} from '../city/kit'
 import type {Part} from '../city/types'
 import type {Vehicle} from '../city/coachwork'
 import {frameBoxes,type Body,type Shell} from './bounds'
-import {arc} from '../city/masonry'
+import {measures,sockets,type InteriorPart} from './interior'
 
 const agora='autoescuela-agora',autos='autos-rs-montijo'
 const pearl:Paint=['steel','#f1f3f5'], black:Paint=['steel','#13161a'],blue:Paint=['steel','#013882']
 const glint:Paint=['steel','#ffffff']
 
 
-function interior(f:Frame,suv:boolean){
- const upholstery:Paint=['cloth',suv?'#302e31':'#2e3135']
- const seatHeight=suv?.89:.771
- for(const s of sides){
-  const t=f.at(s*(suv?.442:.4),seatHeight,suv?-.312:-.23)
-  const back=t.box(0,0,0,.463,.551,.136,black,{rx:-.211,shape:'mould'})
-  const edge=t.trimOn(back)
-  edge.box(0,-.252,.145,.466,.158,.477,black,{shape:'mould'})
-  edge.box(0,.026,.057,.366,.461,.069,upholstery,{rx:-.211,shape:'mould'})
-  for(const j of sides){
-   edge.orb(j*.197,-.03,.072,.113,.511,.149,black,{rx:-.211})
-   edge.pole(.069*j,.291,-.074,.015,.151,p.nickel)
-   edge.box(.163*j,.01,.095,.006,.449,.007,suv?p.red:p.zinc,{rx:-.211})
-  }
-  edge.box(0,.393,-.091,.271,.184,.131,black,{rx:-.166,shape:'mould'})
-  edge.box(0,.358,-.884,.269,.176,.136,upholstery,{shape:'mould'})
+function interior(f:Frame,model:Vehicle,chassis:Part){
+ const d=measures(model)
+ const attach=(frame:Frame,slot:InteriorPart,angle=0)=>{
+  const [x,y,z,w,h,depth]=sockets[slot]
+  return frame.box(x,y,z,w,h,depth,glint,{shape:`${slot}-${model}`,rx:angle})
  }
- f.box(0,seatHeight-.054,-1.192,1.397,.606,.189,black,{shape:'mould',rx:-.19})
- const dash=f.box(0,seatHeight+.061,.591,1.442,.159,.372,black,{shape:'mould'})
- const detail=f.trimOn(dash).at(0,seatHeight+.041,.382,2)
- detail.box(0,0,0,1.312,.022,.057,p.nickel)
- detail.box(0,.081,.027,.269,.17,.052,p.iron,{shape:'mould'})
- detail.box(0,.086,.055,.229,.114,.021,p.sea,{opaque:true})
- for(const s of sides){
-  detail.pole(-.416+s*.071,.066,.038,.129,.045,p.zinc,{rx:Q})
-  detail.pole(-.416+s*.071,.066,.046,.114,.044,black,{rx:Q})
-  detail.box(-.418+s*.071,.059,.069,.069,.005,.006,p.red,{rz:s*.47})
-  detail.box(s*.229,.079,.023,.129,.081,.059,p.steel,{shape:'mould'})
-  for(let i=-1;i<=1;i++)detail.box(s*.229,.08+i*.021,.055,.121,.011,.01,black)
- }
- const steering=f.at(.409,seatHeight+.099,.247,2)
- const hub=steering.pole(0,0,0,.121,.139,p.iron,{rx:Q})
- const rim=steering.trimOn(hub)
- arc(rim,.164,.164,.027,.027,.034,black,20,0,Q*4)
- for(const a of [-Q,Q,0]){
-  rim.box(.096*Math.sin(a),-.096*Math.cos(a),0,.044,.164,.042,p.lead,{rz:a})
- }
- rim.pole(0,0,.069,.117,.037,black,{rx:Q})
- rim.pole(0,0,.091,.053,.019,p.nickel,{rx:Q})
- const mirror=f.box(0,suv?1.445:1.291,suv?.44:.418,.231,.076,.056,black,{shape:'mould'})
- const face=f.trimOn(mirror).at(0,suv?1.445:1.291,suv?.44:.418)
- face.box(0,0,-.026,.211,.059,.023,p.mirror,{opaque:true,shape:'mould'})
- face.pole(0,.044,.013,.024,.088,black)
- if(suv){
-  f.box(-.389,1.129,.844,.246,.201,.011,blue,{rx:-.627,solid:false})
-  f.box(-.389,1.144,.844,.201,.055,.012,pearl,{rx:-.627,solid:false,text:'FORD KUGA',ink:black[1],decal:true})
+ for(const s of sides)attach(f.at(s*d.side,d.base,d.head-.1),'bucket')
+ attach(f.at(0,d.base,-1.161),'bench')
+ attach(f,'fascia')
+ attach(f.at(d.side,d.wheel,d.column),'helm',d.recline)
+ attach(f.at(0,model==='kuga'?1.39:model==='school'?1.273:1.291,model==='kuga'?.359:model==='occasion'?.319:.436),'rearview')
+ attach(f.trimOn(chassis),'cards')
+ if(model==='kuga'){
+  const group='ticket-'+f.city.parts.length
+  f.box(-.389,1.129,.844,.246,.201,.011,blue,{rx:-.627,solid:false,group})
+  f.box(-.389,1.144,.844,.201,.055,.012,pearl,{rx:-.627,solid:false,group,text:'FORD KUGA',ink:black[1],decal:true})
  }
 }
 
@@ -111,10 +81,11 @@ export function showroomCar(bay:Frame,model:Vehicle){
 function assemble(f:Frame,model:Vehicle){
  const suv=model==='kuga',learner=model==='school'
  if(model==='occasion'){
+  const initial=f.city.parts.length
   const [rear,front]=compactBody(f)
   plate(f.at(0,.47,2.112),front,false)
   plate(f.at(0,.574,-2.095,2),rear,false)
-  interior(f,false)
+  interior(f,model,f.city.parts[initial])
   return
  }
  const body:Body=suv?'kuga':'golf'
@@ -134,7 +105,7 @@ function assemble(f:Frame,model:Vehicle){
  // remain attached to the floor pan when a wheel is knocked off.
  const underside:Paint=['rubber','#121417']
  pan.box(0,.333*h,0,1.49*w,.224*h,4.421*d,underside,{shape:'mould'})
- pan.box(0,.551*h,-.007,1.362*w,.437*h,3.994*d,black)
+ pan.box(0,.249*h,-.007,1.362*w,.1*h,3.994*d,black)
  for(const i of sides){
   pan.box(i*.813*w,.284*h,0,.175*w,.119*h,2.067*d,underside,{shape:'mould'})
   pan.pole(i*.291*w,.22*h,-.37*d,.096,2.951*d,p.iron,{rx:Q})
@@ -151,6 +122,7 @@ function assemble(f:Frame,model:Vehicle){
  }
  for(const s of sides){
   const hood=zone(f,`${body}-${s===1?'front':'rear'}`,enamel,group('bumper'))
+  if(s===1)zone(f.trimOn(hood),`${body}-lens`,['glass','#b8ced5'])
   const y=s===1?(suv?.424:.599):.713
   if(suv&&s===-1){
    f.at(0,.898*h,-2.433*d,2).box(0,0,0,.421,.079,.0021,black,{decal:true,solid:false,text:'K U G A',ink:'#dde2e4',group:hood.group})
@@ -169,5 +141,5 @@ function assemble(f:Frame,model:Vehicle){
   zone(f.trimOn(skin),'golf-wrap',glint)
   learnerCrown(f.at(0,1.71*h,-.851*d))
  }
- interior(f,suv)
+ interior(f,model,skin)
 }

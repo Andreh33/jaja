@@ -24,7 +24,7 @@ function within(p: Vector3) {
  * first positive intersection with the box. A camera may start inside that
  * box, in the open part of the arch or above the cloth of a triangular sail. */
 export function refineSilhouette(ray: Ray, shape: Part['shape'], out: Vector3): boolean {
-  if(shape==='mainsail'||shape==='staysail')return sailHit(ray,shape,out);
+  if (shape === 'mainsail' || shape === 'staysail') return sailHit(ray, shape, out);
   if (shape !== 'spandrel' && shape !== 'wedge') return true;
   const { origin: p, direction: d } = ray;
   const inside = within(p);

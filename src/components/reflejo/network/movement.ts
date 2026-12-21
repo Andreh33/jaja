@@ -139,7 +139,9 @@ function position(track: Track, target: number): Pose {
   // heading during a packet gap would compress a quarter-second turn into
   // one rendered frame. Predict only a short arc, with a shorter range on
   // pitch, and abandon a flick immediately after a direction change.
-  const old = i > 0 ? frames[i - 1] : undefined;
+  let j = i - 1;
+  while (j > 0 && frames[i].at - frames[j].at < 42) j--;
+  const old = j >= 0 ? frames[j] : undefined;
   const predict = (axis: 'yaw' | 'pitch', max: number, cap: number) => {
     const turn = wrap(a[axis] - b[axis]);
     const prior = old ? wrap(b[axis] - old.pose[axis]) : 0;
@@ -148,13 +150,15 @@ function position(track: Track, target: number): Pose {
     // receives a short bridge, even when a whole packet went missing.
     const velocity = clamp(turn / span, -max, max);
     const previous = old ? prior / (frames[i].at - old.at) : 0;
-    const steady = Math.abs(velocity - previous) < .00029 + .14 * Math.abs(velocity);
-    const horizon = local ? 66 : steady ? 213 : 83;
-    const braking = local ? 42 : steady ? 94 : 56;
+    const steady = Math.abs(velocity - previous) < .00034 + .17 * Math.abs(velocity);
+    const horizon = local ? 66 : steady ? 224 : 89;
+    const braking = local ? 42 : steady ? 102 : 59;
     const slow = clamp((extra - horizon) / braking, 0, 1);
     const travel = Math.min(extra, horizon) + braking * slow * (1 - .5 * slow);
-    const predict = travel * Math.min(1, (limit + 1050 - extra) / 850);
-    return clamp(predict * velocity, -cap, cap);
+    // Hold a decelerated heading until the sender can plausibly have
+    // stopped. Returning early during a slow poll reverses a steady turn.
+    const progress = travel * Math.min(1, (limit + 1050 - extra) / 475);
+    return clamp(progress * velocity, -cap, cap);
   };
   return {
     ...a,
@@ -250,10 +254,11 @@ function receive(track: Track, pose: Pose, now: number, local: boolean, trace?: 
   const prior = track.cursor !== undefined && track.cursor > previous.at ? position(track, track.cursor) : undefined;
   const delta = now - at;
   const switched = local !== track.local;
-  const stationary = !moved(previous.pose, pose) && !trace?.frames.some(([, x, y, z, , , action]) =>
-    pose.x !== x || pose.y !== y || pose.z !== z || pose.action !== action);
+  const stationary = !moved(previous.pose, pose) && !trace?.frames.some(([, x, y, z, yaw, pitch, action]) =>
+    pose.x !== x || pose.y !== y || pose.z !== z || pose.action !== action ||
+    pose.yaw !== yaw || pose.pitch !== pitch);
   const reset = stamped !== track.stamped || dt > 1500 || now - track.arrival > 1650 ||
-    (stamped && track.offset - delta > 260);
+    (stamped && track.offset - delta > 950);
   if (reset) {
     track.frames.length = 0;
     track.pending = track.until = 0;

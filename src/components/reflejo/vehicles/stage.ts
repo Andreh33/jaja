@@ -1,3 +1,4 @@
+import {coachFinish,surfaceCodes} from './lacquer'
 import {tyreContact} from './track'
 import {radial} from './tread'
 import * as T from 'three'
@@ -17,6 +18,9 @@ type Host={
  finish:Record<Surface,Channels>
  surface(part:Part):Channels
  reflectionLayer:number
+ probe?:T.CubeTexture
+ lumen?:T.Texture
+ lettering?(owner:Piece,matrix?:T.Matrix4):void
 }
 type Instance={owner:Piece;part:Part;bind:T.Matrix4}
 type Address={batch:T.InstancedMesh;index:number;bind:T.Matrix4}
@@ -26,6 +30,10 @@ type Address={batch:T.InstancedMesh;index:number;bind:T.Matrix4}
  * and a chassis never shares a mutable GPU slot with a shop façade. */
 export function cars(host:Host){
  const {scene,ground,baseShape,inlay,mat,crystal,finish,surface,reflectionLayer}=host
+ const finishSet=coachFinish(crystal,host.probe,host.lumen)
+ const indicators=new Map<number,{state:T.InstancedBufferAttribute;dash:boolean}[]>()
+ const occupied=new Set<number>()
+ const tickets=new Map<number,{piece:Piece;last?:T.Matrix4}[]>()
  const fleet=new Map<number,Piece[]>()
  const addresses=new Map<number,Address[]>()
  const groups:{chassis:Piece;near:T.Group;far:T.Group;distant:boolean}[]=[]
@@ -40,6 +48,10 @@ export function cars(host:Host){
  for(const piece of ground.pieces){
   const id=piece.part.automobile?piece.id:piece.part.carrier
   if(id===undefined)continue
+  if(piece.part.group?.startsWith('ticket-')){
+   if(!tickets.has(id))tickets.set(id,[])
+   tickets.get(id)!.push({piece})
+  }
   if(!fleet.has(id))fleet.set(id,[])
   fleet.get(id)!.push(piece)
  }
@@ -47,6 +59,7 @@ export function cars(host:Host){
   let original=frames.get(shape)
   if(!original){
    original=baseShape(shape)
+   surfaceCodes(original,shape)
    frames.set(shape,original)
    geometries.add(original)
   }
@@ -66,10 +79,13 @@ export function cars(host:Host){
   geometries.add(geometry)
   return geometry
  }
+ const tyres=ground.pieces.filter(o=>o.part.carrier!==undefined&&o.part.shape==='tyre')
+ const contact=tyreContact(scene,ground,tyres)
  function rig(root:T.Group,pieces:Piece[],distant=false){
   const groups=new Map<string,Instance[]>()
   function add(owner:Piece,part:Part,bind:T.Matrix4){
    if(part.decal&&part.d<.005)return
+   if(distant&&part.shape?.startsWith('caliper-'))return
    if(distant&&owner.part!==part&&part.shape!=='golf-wrap')return
    const glass=part.surface==='glass'&&!part.opaque
    const key=(glass?'glass-':'')+(part.shape??'box')
@@ -96,7 +112,26 @@ export function cars(host:Host){
    g.setAttribute('materialInfo',info)
    g.setAttribute('block',block)
    let coating=glass?crystal:g.hasAttribute('color')?inlay:mat
+   if(!distant&&g.hasAttribute('motor')){
+    if(glass)coating=finishSet.glass
+    else{
+     const state=new T.InstancedBufferAttribute(new Float32Array(n*4),4)
+     state.setUsage(T.DynamicDrawUsage)
+     g.setAttribute('signals',state)
+     const id=pieces[0].part.carrier??pieces[0].id
+     if(!indicators.has(id))indicators.set(id,[])
+     indicators.get(id)!.push({state,dash:g.hasAttribute('display')})
+     coating=g.hasAttribute('display')?finishSet.dash:finishSet.jacket
+    }
+   }
    if(!distant&&shape==='tyre'){
+    const pressure=new T.InstancedBufferAttribute(new Float32Array(n),1)
+    pressure.setUsage(T.DynamicDrawUsage)
+    for(let i=0;i<items.length;i++){
+     const {owner}=items[i]
+     pressure.setX(i,contact?.stamp(owner,owner.dead?undefined:owner.matrix)??0)
+    }
+    g.setAttribute('pressure',pressure)
     rubber??=radial(mat)
     if(rubber)coating=rubber.material
    }
@@ -134,20 +169,48 @@ export function cars(host:Host){
   scene.add(near,far)
   groups.push({chassis,near,far,distant:false})
  }
- const tyres=ground.pieces.filter(o=>o.part.carrier!==undefined&&o.part.shape==='tyre')
- const contact=tyreContact(scene,ground,tyres)
- return {
-  update(owner:Piece,matrix?:T.Matrix4){
-   if(owner.part.shape==='tyre')contact?.stamp(owner,matrix??(owner.dead?undefined:owner.matrix))
+ function update(owner:Piece,matrix?:T.Matrix4){
+   const car=owner.part.carrier
+   if(car!==undefined&&owner.part.group?.startsWith('ticket-')){
+    const sale=tickets.get(car)?.find(p=>p.piece===owner)
+    if(sale)sale.last=matrix
+    if(occupied.has(car))matrix=parked
+   }
+   if(owner.part.text)host.lettering?.(owner,matrix)
+   const pressure=owner.part.shape==='tyre'?contact?.stamp(owner,matrix??(owner.dead?undefined:owner.matrix)):undefined
    const slots=addresses.get(owner.id)
    if(!slots)return
    for(const {batch,index,bind} of slots){
     const value=matrix??(owner.dead?undefined:owner.matrix)
     batch.setMatrixAt(index,value&&value.elements[13]>-400?transform.multiplyMatrices(value,bind):parked)
     batch.instanceMatrix.needsUpdate=true
+    if(pressure!==undefined){
+     const patch=batch.geometry.getAttribute('pressure')
+     if(patch){patch.setX(index,pressure);patch.needsUpdate=true}
+    }
     // A held part can leave the authored bounding sphere. Do not lose it
     // from the active view or the shadow map while crossing the street.
     batch.boundingSphere=null
+   }
+ }
+ return {
+  update,
+  signals(id:number,lights:number,speed:number,driven=false){
+   if(occupied.has(id)!==driven){
+    if(driven)occupied.add(id)
+    else occupied.delete(id)
+    const stock=tickets.get(id)
+    if(stock)for(const card of stock)update(card.piece,card.last)
+   }
+   const panels=indicators.get(id)
+   if(!panels)return
+   const driving=lights&1,braking=(lights>>1)&1
+   for(const {state:signals,dash} of panels){
+    const direction=dash?Math.fround(speed):speed<-.24?-1:0
+    const awake=dash&&(driven||Math.abs(speed)>.24)?1:0
+    if(signals.getX(0)===driving&&signals.getY(0)===braking&&signals.getZ(0)===direction&&signals.getW(0)===awake)continue
+    for(let i=0;i<signals.count;i++)signals.setXYZW(i,driving,braking,direction,awake)
+    signals.needsUpdate=true
    }
   },
   prepare(camera:T.PerspectiveCamera){
@@ -164,7 +227,7 @@ export function cars(host:Host){
    for(const mesh of batches)mesh.dispose()
    for(const g of geometries)g.dispose()
    rubber?.dispose();contact?.dispose()
-   addresses.clear()
+   addresses.clear();indicators.clear();occupied.clear();tickets.clear();finishSet.dispose()
    frames.clear();distantShapes.clear()
    groups.length=batches.length=0
    geometries.clear()

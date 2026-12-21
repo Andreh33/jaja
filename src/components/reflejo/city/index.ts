@@ -1,3 +1,7 @@
+import { archive } from './extensions/archive';
+import { monument } from './extensions/theater';
+import { extendedRoads } from './extensions/roads';
+import { council } from './town';
 import type { City } from './types';
 import {Frame} from './kit';
 import {quay} from './streets';
@@ -31,5 +35,9 @@ export function buildCity(): City {
   alameda(frame);
   boulevard(frame);
   walks(frame);
+  council(frame);
+  extendedRoads(frame);
+  monument(frame);
+  archive(frame);
   return city;
 }

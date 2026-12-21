@@ -1,3 +1,5 @@
+import {avenue} from './avenue';
+import {glOrigin,glSize} from './geography';
 import * as T from 'three';
 import { lighthouseBeam } from './beacon';
 import { penumbra,grazing } from './beam-field';
@@ -85,7 +87,7 @@ function paint(noise:T.Texture,wet:{value:number},lumen:T.Texture,sunset:{value:
  vBlock=block;
  vec3 street=(instanceMatrix*vec4(position,1.)).xyz;
  vStreet=street;vMapKind=materialInfo;vBasis=normalize(mat3(instanceMatrix)*(normal/(vSize*vSize)));
- vAltitude=street.y;vDistrict=(street.xz+vec2(118.,70.8))/vec2(236.,188.8);
+ vAltitude=street.y;vDistrict=(street.xz+${glOrigin})/${glSize};
  vSeed=fract(0.594*instanceMatrix[3].x+0.791*instanceMatrix[3].z+0.254*instanceMatrix[3].y);
  vFinish=finish;
  `
@@ -176,9 +178,10 @@ vec3 microNormal(vec3 P, vec3 N, float z){
  float shade=1.+(.085*haze+.176*largeScale+.116*grain.y);
 
  float polish=(1.-smoothstep(.0,.018,edge))*vBlock*visibility;
- float nearBase=1.-smoothstep(.06,.68,vAltitude);
+ float interior=(1.-smoothstep(-2.,-.05,vAltitude))*step(vStreet.z,-72.)*step(-152.,vStreet.z)*step(abs(vStreet.x),77.);
+ float nearBase=(1.-smoothstep(.06,.68,vAltitude))*(1.-interior);
  float weather=clamp((.31+grain.b*.08+haze*.24)*nearBase,0.,.51);
- float wetness=uWet*smoothstep(-.45,.31,haze+.29*largeScale)*step(.65,vFace.y)*step(recipe,7.);
+ float wetness=(1.-interior)*uWet*smoothstep(-.45,.31,haze+.29*largeScale)*step(.65,vFace.y)*step(recipe,7.);
  float absorb=weather+wetness*.21;
  vec3 modulate=grainColour(materialIndex,raw,distortion,weight)*shade;
  diffuseColor.rgb*=mix(vec3(1.),modulate,vMapKind.w)*(1.-absorb);
@@ -217,21 +220,28 @@ vec3 microNormal(vec3 P, vec3 N, float z){
  roughnessFactor=mix(roughnessFactor,.12,wetness*.87);
  metalnessFactor=mix(metalnessFactor,.27,wetness);
  vec2 groundInfo=texture2D(uLumen,vDistrict).rg;
- float fade=1.-smoothstep(.06,1.35,vAltitude);
+ float fade=(1.-interior)*(1.-smoothstep(.06,1.35,vAltitude));
  diffuseColor.rgb*=1.-groundInfo.r*fade*.79;
  if(recipe==5.){
   float lit=step(.51,vSeed);
   float shutters=.66+.25*smoothstep(-.4,.4,vSpace.y/vSize.y);
   vec3 windows=mix(vec3(.022,.086,.095),vec3(.76,.38,.115),lit);
-  totalEmissiveRadiance+=uDusk*shutters*windows;
+  totalEmissiveRadiance+=(1.-interior)*uDusk*shutters*windows;
  }
  ${grazing}
  vec3 lampEnergy=texture(irradianceField,(vStreet.xzy+fieldBias)*fieldFactor).rgb;
  lampEnergy*=1.-smoothstep(8.7,11.3,vAltitude);
  float diffuseBounce=.34+.66*clamp(vBasis.y+.71,.0,1.);
- totalEmissiveRadiance+=diffuseColor.rgb*lampEnergy*(.358+2.598*uDusk)*diffuseBounce;
- totalEmissiveRadiance+=diffuseColor.rgb*vFinish.w*(1.+uDusk);
+ totalEmissiveRadiance+=diffuseColor.rgb*lampEnergy*mix(.358+2.598*uDusk,3.98,interior)*diffuseBounce;
+ totalEmissiveRadiance+=diffuseColor.rgb*vFinish.w*(1.+mix(uDusk,.927,interior));
  totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.35,.67,.24)*groundInfo.g*fade*(uDusk+.026);
+ `).replace('#include <lights_fragment_end>',`
+ #include <lights_fragment_end>
+ reflectedLight.directDiffuse*=1.-interior*.34;
+ reflectedLight.directSpecular*=1.-interior*.49;
+ reflectedLight.indirectDiffuse*=mix(vec3(1.),vec3(.183,.235,.284),interior);
+ reflectedLight.indirectSpecular*=1.-interior*.63;
+ totalEmissiveRadiance+=interior*diffuseColor.rgb*vec3(.071,.098,.117);
  `);
  };
  return material;
@@ -287,7 +297,12 @@ function lettering(items:Piece[],sunset:{value:number},art:T.ImageLoader){
  });
  batch.computeBoundingSphere();
  batch.receiveShadow=true;
- return {batch,update(o:Piece,hidden:T.Matrix4){const i=index.get(o.id);if(i===undefined)return;batch.setMatrixAt(i,o.dead?hidden:transforms[i]);batch.instanceMatrix.needsUpdate=true},dispose(){disposed=true;batch.removeFromParent();sheet.dispose();base.dispose();mat.dispose();batch.dispose()}};
+ const moving=new T.Matrix4(),offsetZ=new T.Matrix4();
+ return {batch,update(o:Piece,hidden:T.Matrix4,pose?:T.Matrix4){
+  const i=index.get(o.id);if(i===undefined)return;
+  const transform=pose?moving.multiplyMatrices(pose,offsetZ.makeTranslation(0,0,.5+(o.part.decal?.0015:.009)/o.part.d)):o.dead?hidden:transforms[i];
+  batch.setMatrixAt(i,transform);batch.instanceMatrix.needsUpdate=true;
+ },dispose(){disposed=true;batch.removeFromParent();sheet.dispose();base.dispose();mat.dispose();batch.dispose()}};
 }
 
 type Shape=NonNullable<Piece['part']['shape']>;
@@ -306,11 +321,11 @@ export function baseShape(shape:Shape){
  return new T.ConeGeometry(.5,1,16);
 }
 
-export function structures(scene:T.Scene,ground:Ground,textureLimit=8192){
+export function structures(scene:T.Scene,ground:Ground,textureLimit=8192,manager?:T.LoadingManager){
  const beacon=lighthouseBeam(scene,ground);
  const spill=radiance(ground);
  const light=lightMap(ground),sunset={value:0};
- const atlasSet=atlas(textureLimit);const wet={value:0},noise=grain(),mat=paint(noise,wet,light.sheet,sunset,atlasSet,spill,beacon);
+ const atlasSet=atlas(textureLimit,manager);const wet={value:0},noise=grain(),mat=paint(noise,wet,light.sheet,sunset,atlasSet,spill,beacon);
  const compact=navigator.maxTouchPoints>0;
  // A painted trim mesh supplies its own per-vertex tints. Plain geometry
  // has no colour buffer, so it only multiplies the per-instance pigment.
@@ -320,19 +335,21 @@ export function structures(scene:T.Scene,ground:Ground,textureLimit=8192){
  const paving=pools.bind(paint(noise,wet,light.sheet,sunset,atlasSet,spill,beacon));
  const marble=pools.bind(paint(noise,wet,light.sheet,sunset,atlasSet,spill,beacon));
  marble.vertexColors=true;
- const grove=orchard(compact,wet,sunset);
+ const grove=orchard(compact,wet,sunset,manager);
  const fabric={
   sheet:tension('sheet',paint(noise,wet,light.sheet,sunset,atlasSet,spill,beacon),grove.seconds,wet),
   hem:tension('hem',paint(noise,wet,light.sheet,sunset,atlasSet,spill,beacon),grove.seconds,wet)
  };
- const displays=showroom(scene,ground,compact || textureLimit<4096,sunset);
+ const displays=showroom(scene,ground,compact || textureLimit<4096,sunset,manager);
  const storefront=shopGlass(ground,compact,wet,sunset,noise);
  const crystal=storefront.material;
- const fleet=cars({scene,ground,baseShape,inlay,mat,crystal,finish,surface,reflectionLayer});
+ const probe=avenue(manager);
+ const fleet=cars({scene,ground,probe,lumen:light.sheet,baseShape,inlay,mat,crystal,finish,surface,reflectionLayer,lettering(o,matrix){for(const board of boards)board.update(o,blank,matrix)}});
  type Address={batch:T.InstancedMesh;i:number;rest:T.Matrix4};
  const idx:Address[]=[];
  const selection=sightLines(compact);
  const trim=new Map<number,Address[]>();
+ const relative=new T.Matrix4(),attachment=new T.Matrix4();
  const parent=new Map<Piece,number>();
  const batches:T.InstancedMesh[]=[];
  const blank=new T.Matrix4().makeScale(.00001,.00001,.00001).setPosition(0,-500,0);
@@ -392,34 +409,41 @@ export function structures(scene:T.Scene,ground:Ground,textureLimit=8192){
  batch.computeBoundingSphere();scene.add(batch);batches.push(batch);
  }
  const plates=ground.pieces.filter(o=>o.part.text),boards:ReturnType<typeof lettering>[]=[];
- const art=new T.ImageLoader();
+ const art=new T.ImageLoader(manager);
  for(let i=0;i<plates.length;i+=80){
   const board=lettering(plates.slice(i,i+80),sunset,art);
   board.batch.layers.enable(reflectionLayer);boards.push(board);scene.add(board.batch);
  }
  return {
- prepare(camera:T.PerspectiveCamera){selection.prepare(camera);fleet.prepare(camera)},wet,sunset,light,atlasSet,beacon,spill:pools.contact,
+ prime(renderer:T.WebGLRenderer){
+  pools.update(0,renderer);
+  spill.prime(renderer);light.prime(renderer);pools.prime(renderer);
+ },
+ signals:fleet.signals,prepare(camera:T.PerspectiveCamera){selection.prepare(camera);fleet.prepare(camera)},wet,sunset,light,atlasSet,beacon,spill:pools.contact,
  reflect(renderer:T.WebGLRenderer,scene:T.Scene,camera:T.PerspectiveCamera,time:number,quality:boolean){
-  pools.update(renderer,scene,camera,time,quality);
+  pools.update(time,renderer);
   storefront.update(renderer,scene,camera,time,quality);
- },canopy:grove.image,wind(time:number){grove.seconds.value=time;spill.update(time)},
+ },canopy:grove.image,wind(time:number,renderer?:T.WebGLRenderer){grove.seconds.value=time;spill.update(renderer)},
  update(o:Piece,matrix?:T.Matrix4){
  if(o.part.automobile||o.part.carrier!==undefined){
   fleet.update(o,matrix);
-  if(o.part.text)for(const board of boards)board.update(o,blank);
   return;
  }
  const {batch,i}=idx[o.id];
  if(!o.part.decal||o.part.d>=.005){batch.setMatrixAt(i,matrix??(o.dead?blank:o.matrix));batch.instanceMatrix.needsUpdate=true;}
  const attached=trim.get(o.id);
- if(attached)for(const d of attached){
-  d.batch.setMatrixAt(d.i,o.dead||matrix?blank:d.rest);d.batch.instanceMatrix.needsUpdate=true;
+ if(attached){
+  if(matrix)relative.multiplyMatrices(matrix,o.inverse);
+  for(const d of attached){
+   const pose=matrix?attachment.multiplyMatrices(relative,d.rest):o.dead?blank:d.rest;
+   d.batch.setMatrixAt(d.i,pose);d.batch.instanceMatrix.needsUpdate=true;
+  }
  }
  if(o.part.showroom)displays.update(o,matrix);
  if(o.part.text)for(const board of boards)board.update(o,blank);
  },
  dispose(){
- fleet.dispose();displays.dispose();grove.dispose();for(const board of boards)board.dispose();
+ fleet.dispose();probe.dispose();displays.dispose();grove.dispose();for(const board of boards)board.dispose();
  for(const mesh of batches){mesh.removeFromParent();mesh.geometry.dispose();mesh.dispose()}
  fabric.hem.dispose();fabric.sheet.dispose();
  beacon.dispose();marble.dispose();paving.dispose();spill.dispose();pools.dispose();

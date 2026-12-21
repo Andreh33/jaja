@@ -1,5 +1,6 @@
 import {useRef,type PointerEvent as ReactPointerEvent,type RefObject} from 'react';
-import { ArrowUp,Hand,Radio,Send,ScanEye,Undo2,HandMetal, Watch } from 'lucide-react';
+import {Magnet,X, ArrowUp,Hand,Radio,Send,ScanEye,Undo2,HandMetal, Watch } from 'lucide-react';
+import type {CranePanel} from './gantries';
 import type { Action,Engine } from './controls';
 import {readStick} from './locomotion';
 import {pointerSpace} from './landscape';
@@ -7,7 +8,7 @@ import css from './Experience.module.css';
 
 type Finger={id:number;x:number;y:number};
 const finger=(e:ReactPointerEvent<HTMLElement>):Finger=>({id:e.pointerId,...pointerSpace(e.currentTarget,e.clientX,e.clientY)});
-export default function Touch({api,holding,tip,flight}:{flight:boolean;api:RefObject<Engine|null>;holding:boolean;tip:boolean}){
+export default function Touch({api,holding,tip,flight,crane}:{crane?:CranePanel;flight:boolean;api:RefObject<Engine|null>;holding:boolean;tip:boolean}){
  const move=useRef<Finger|null>(null);
  const fire=useRef<Finger|null>(null);
  const grip=useRef<HTMLSpanElement>(null);
@@ -39,7 +40,7 @@ export default function Touch({api,holding,tip,flight}:{flight:boolean;api:RefOb
   e.preventDefault();api.current?.action(name);
  };
  return <div className={css.pad}>
- {tip&&<span className={css.teach}>Arrastra para mirar · Mantén para cargar</span>}
+ {tip&&!crane&&<span className={css.teach}>Arrastra para mirar · Mantén para cargar</span>}
  <button type="button" aria-label="Joystick" className={css.stick}
  onPointerDown={e=>{
   if(move.current)return;
@@ -55,6 +56,11 @@ export default function Touch({api,holding,tip,flight}:{flight:boolean;api:RefOb
  }} onPointerMove={axis} onLostPointerCapture={end} onPointerCancel={end} onPointerUp={end}>
  <span aria-hidden className={css.compass}><span ref={grip}/></span></button>
  <div className={css.actions}>
+ {crane?<>
+  <button className={css.break} onClick={()=>api.current?.action('grab')}><Magnet/><span>{crane.hold?'Soltar':'Imán'}</span></button>
+  <button className={css.grip} onClick={()=>api.current?.action('pulse',false)} disabled={!crane.hold}><Send/><span>Lanzar</span></button>
+  <button className={css.jump} onClick={()=>api.current?.action('lever')}><X/><span>Salir</span></button>
+ </>:<>
  <button className={css.break} aria-label={holding?'Lanzar':'Pulso'} onPointerDown={e=>{
    if(fire.current)return;
    fire.current=finger(e);e.currentTarget.setPointerCapture(e.pointerId);api.current?.action('pulse');
@@ -68,12 +74,13 @@ export default function Touch({api,holding,tip,flight}:{flight:boolean;api:RefOb
  <button className={css.repair} aria-label="Reparar" onPointerDown={tap('repair')} onClick={e=>{if(!e.detail)api.current?.action('repair')}}><Undo2/><span>Reparar</span></button>
  <button className={css.jump} aria-label="Saltar" onPointerDown={tap('leap')} onClick={e=>{if(!e.detail)api.current?.action('leap')}}><ArrowUp/><span>Saltar</span></button>
  <button className={css.grip} aria-label={holding?'Soltar':'Coger'} aria-pressed={holding} onClick={()=>api.current?.action('grab')}><Hand/><span>{holding?'Soltar':'Coger'}</span></button>
+ </>}
  </div>
- <div className={css.secondary}>
+ {!crane&&<div className={css.secondary}>
  <button aria-label="Cambiar cámara" onClick={()=>api.current?.action('focus')}><ScanEye/></button>
  <button aria-label={flight?'Plegar el ala':'Desplegar el ala'} aria-pressed={flight} onClick={()=>api.current?.action('flight')}><Send/></button>
  <button aria-label="Mirar el reloj" onClick={()=>api.current?.action('inspect')}><Watch/></button>
  <button aria-label="Saludar" onClick={()=>api.current?.action('hello')}><HandMetal/></button>
- </div>
+ </div>}
  </div>
 }

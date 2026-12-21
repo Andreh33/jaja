@@ -35,7 +35,7 @@ export function surface(part:Part):readonly [number,number,number,number]{
  return [i,metres[i],relief[i],influence] as const;
 }
 
-export function atlas(limit=8192){
+export function atlas(limit=8192,manager?:T.LoadingManager){
  const blank=new T.DataTexture(new Uint8Array([220,220,220,255]),1,1);
  const neutral=new T.DataTexture(new Uint8Array([128,128,159,255]),1,1);
  blank.needsUpdate=neutral.needsUpdate=true;
@@ -44,7 +44,7 @@ export function atlas(limit=8192){
  let stopped=false;
  const touch=navigator.maxTouchPoints>0;
  const device=navigator as Navigator&{deviceMemory?:number;connection?:{saveData?:boolean}};
- const loader=new T.TextureLoader();
+ const loader=new T.TextureLoader(manager);
  const handset=touch||(device.deviceMemory??8)<8;
  const low=!!device.connection?.saveData||(device.deviceMemory??8)<=3;
  const size=low||limit<4096?2:handset||limit<8192?4:8;

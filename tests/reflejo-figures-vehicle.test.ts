@@ -1,3 +1,4 @@
+import {assembly} from '../src/components/reflejo/vehicles/assembly'
 import {tyreContact} from '../src/components/reflejo/vehicles/track'
 import {coachwork} from '../src/components/reflejo/city/panels'
 import {silhouette} from '../src/components/reflejo/vehicles/distance'
@@ -165,5 +166,49 @@ test('compressed body shells preserve every family and reduce vertex traffic out
    full.dispose()
   }
   assert.ok(farFaces<nearFaces*.32,model+' '+farFaces+' / '+nearFaces)
+ }
+})
+
+test('driving matrices retain every vehicle mount, front differential steer and exact rest transform',()=>{
+ for(const yaw of [0,Q,-Q,2*Q]){
+  const registry:City={parts:[],places:[]}
+  const bay=new Frame(registry,-12,.27,53,yaw)
+  const ids=models.map((model,i)=>{
+   const id=registry.parts.length
+   showroomCar(bay.at(i*4.9,0,-1.7),model)
+   return id
+  })
+  const g=new Ground(registry.parts)
+  const sim=assembly(g)
+  for(const id of ids){
+   const spec=sim.spec(id),eye=sim.seat(id)
+   assert.ok(eye.y>1.1&&eye.y<spec.height&&eye.x>0&&eye.z<0)
+   near(eye.yaw,Math.PI)
+   assert.ok(spec.track>1.4&&spec.track<1.7)
+   assert.ok(spec.wheelbase>2.48&&spec.wheelbase<2.8)
+   assert.ok(spec.radius>.32&&spec.radius<.39)
+   const poses=new Map<number,Matrix4>()
+   let frontL=0,frontR=0
+   sim.pose({...spec.rest,x:2,y:4,z:6,yaw:0,steer:1},0,0,1.14,(part,matrix)=>{
+    assert.equal(part.part.carrier??part.id,id)
+    poses.set(part.id,matrix)
+    if(part.part.shape==='tyre'){
+     const p=new Vector3().setFromMatrixPosition(matrix)
+     const axis=new Vector3(0,1,0).transformDirection(matrix)
+     near(p.y,4+spec.radius)
+     if(p.z<6)near(axis.z,0)
+     else if(p.x<2)frontR=Math.abs(axis.z)
+     else frontL=Math.abs(axis.z)
+    }
+   })
+   assert.ok(frontR>frontL&&frontL>.31)
+   for(let j=0;j<20;j++){
+    sim.pose({...spec.rest,x:20*j,y:2-j,z:110,yaw:j*.5,steer:.42},.16,-.05,j,()=>{})
+   }
+   sim.pose(spec.rest,0,0,0,(part,matrix)=>{
+    assert.equal(poses.get(part.id),matrix)
+    for(let i=0;i<16;i++)near(matrix.elements[i],part.matrix.elements[i],.000001)
+   })
+  }
  }
 })

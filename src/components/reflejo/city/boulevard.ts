@@ -1,3 +1,4 @@
+import {bathhouse} from './bath';
 import { vaultedLoggia } from './arcades';
 import {Frame, p, sides} from './kit';
 import { awning, crate } from './arcade';
@@ -5,45 +6,7 @@ import { theatre } from './cinema';
 import { kiosk } from './kiosk';
 import { bench, cypress, lamp, orangeTree, planter, umbrella } from './streets';
 
-// The winter garden at the western end of the breakwater is a shallow
-// cloister. Unlike the large shops, every opening is walkable.
-function bathhouse(f:Frame) {
-  f.visit('banos','Baños de Poniente','Ribera','El paseo cubierto rodea un patio de palmeras y mosaicos.',undefined,0,7.5);
-  f.pave(0,-6.2,42.71,14.4,p.aqua,.093);
-  f.pave(0,-6.2,36.64,9.97,p.salt,.116);
-  f.pave(0,-6.2,31.29,5.34,p.teal,.145);
-  f.pave(0,-6.2,30.71,4.76,p.mirror,.165);
-  for(const s of sides){
-    const c=f.at(0,0,-6.2+s*5.93);
-    for(let i=-5;i<=5;i++){
-      const x=i*4;
-      if(i===0&&s===1){
-        c.box(x+2,3.88,0,4,.46,1.76,p.sand);
-        c.box(x+2,4.24,0,4,.32,3.16,p.clay);
-        continue;
-      }
-      c.pole(x,.44,0,.91,.89,p.teal);
-      c.pole(x,2.1,0,.49,2.81,p.chalk);
-      c.pole(x,3.54,0,.87,.31,p.gold);
-      if(i!==5){
-        c.box(x+2,3.88,0,4,.46,1.76,p.sand);
-        c.box(x+2,4.24,0,4,.32,3.16,p.clay);
-      }
-    }
-    f.box(s*20,3.89,-6.2,1.76,.46,11.86,p.sand);
-    f.box(s*20,4.24,-6.2,3.16,.32,11.86,p.clay);
-    f.pole(s*20,2.1,-6.2,.72,4.2,p.teal);
-    f.box(s*17.64,4.55,-6.2,6.37,5.65,7.23,p.teal,{shape:'dome'});
-    f.pole(s*17.64,4.28,-6.2,6.48,.65,p.sand);
-    f.orb(s*17.64,7.42,-6.2,.71,.71,.71,p.brass);
-    f.box(s*16,3.88,-6.2,1.47,.46,11.86,p.cream);
-    palm(f.at(s*11.31,0,-6.2),7.52);
-    for(const x of [3.7,7.98,15.87])bench(f.at(s*x,0,-10));
-  }
-  f.sign(0,3.96,1.42,10.38,.95,'BAÑOS DE PONIENTE');
-}
-
-function palm(f:Frame,h:number){
+export function palm(f:Frame,h:number){
   const planter=f.pole(0,.249,0,1.916,.51,p.stone);
   const ring=f.trimOn(planter);
   ring.pole(0,.522,0,2.024,.175,p.cornice);
@@ -55,7 +18,7 @@ function palm(f:Frame,h:number){
 }
 
 export function boulevard(city:Frame){
-  bathhouse(city.at(-92,0,68.81,2));
+  bathhouse(city.at(-92,0,68.81,2),palm);
   theatre(city.at(92,0,53.35,2));
   vaultedLoggia(city.at(-104.41,0,-21.38,2),p.cream,0);
   vaultedLoggia(city.at(-80.24,0,-21.38,2),p.ochre,1);
@@ -75,7 +38,7 @@ export function boulevard(city:Frame){
     palm(city.at(s*31.12,0,58.17),6.82);
     palm(city.at(s*54.74,0,58.17),8.43);
     for(const z of [-8,31,77,97]){
-      const corner=city.at(s*114.94,0,z);
+      const corner=city.at(s>0&&z===31?122.447:s*114.94,0,z===31?24.871:z);
       cypress(corner,7.71);
       cypress(corner.at(0,0,5),9.04);
     }

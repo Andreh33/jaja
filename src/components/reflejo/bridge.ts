@@ -1,3 +1,4 @@
+import {coastline} from './geography';
 import * as T from 'three';
 import { reflectionLayer } from './shopglass';
 import { drawbridge } from './drawbridge';
@@ -87,10 +88,8 @@ function diorama(ground:Ground){
  function bank(x0:number,z0:number,x1:number,z1:number){
   tile.push([(x0+x1-2*x)*.5*size,.006,(z0+z1-2*z)*.5*size,(x1-x0)*size,.008,(z1-z0)*size,paper]);
  }
- bank(bounds.west,bounds.north,bounds.east,canal.near);
- bank(bounds.west,canal.far,bounds.east,bounds.south);
+ for(const strip of coastline)bank(...strip);
  for(const side of [1,-1]){
-  bank(side<0?bounds.west:canal.x,canal.near,side<0?-canal.x:bounds.east,canal.far);
   tile.push([side*.739,.012,0,.009,.025,1.398,gold],[0,.012,side*.684,1.482,.025,.009,gold]);
   for(let j=-10;j<=10;j++){
    tile.push([side*(hw*.5+.002),.016,j*hh/22,j%5===0?.033:.014,.005,.0032,gold]);
