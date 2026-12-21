@@ -1,0 +1,312 @@
+'use client';
+import {useCallback,useEffect,useRef,useState} from 'react';
+import {useLandscape} from './landscape';
+import { RotateCw, ArrowLeft, ArrowUpRight, CircleHelp, CloudRain, Pause, Sun, Moon, Volume2, VolumeX, UsersRound, ChevronRight, Orbit, Map as Paper, Play, RotateCcw, Camera, Maximize, ChevronLeft, Minimize, ArrowUp, Check, Keyboard, X } from 'lucide-react';
+import type {Avatar,Engine,Frame,Place,Player,RoomClient,View} from './controls';
+import { keys } from './controls';
+import {glazes,figurines} from './figures/catalog';
+import { canResumeRoom, inviteFromHash, createRoom,joinRoom,resumeRoom,type World,type RoomHandlers } from './network/client';
+import { Salon,type Choice } from './Salon';
+import Postcard from './Postcard';
+import Atlas from './Atlas';
+import Boutique, { Logo } from './Boutique';
+import type { Exhibit } from './controls';
+import Touch from './Touch';
+import css from './Experience.module.css';
+
+const initial:Avatar={kind:0,color:0};
+const keeper='latech-reflejo-figura';
+function readAvatar():Avatar{
+ try{
+ const code=JSON.parse(localStorage.getItem(keeper)??'null');
+ if(code&&Number.isInteger(code.kind)&&Number.isInteger(code.color)&&figurines[code.kind]&&glazes[code.color])return code;
+ }catch{}
+ return initial;
+}
+
+function Mark(){
+ return <svg viewBox="0 0 82 66" width="69" height="56" aria-hidden="true" fill="currentColor"><path d="M12,30a29,29,0,1,1,58,0Z"/><rect y="34" width="82" height="5"/><path d="M11 43H71L67 48H15Z M20 52H62L55 56H27Z M30 60H52L44 63H38Z"/></svg>;
+}
+export default function Experience(){
+ const canvas=useRef<HTMLCanvasElement>(null);
+ const root=useRef<HTMLDivElement>(null);
+ const api=useRef<Engine|null>(null);
+ const landscape=useLandscape(root,api);
+ const mode=useRef<View>('cover');
+ const entered=useRef(false);
+ const status=useRef(0);
+ const night=useRef(false);
+ const room=useRef<RoomClient|null>(null);
+ const [current,store]=useState<Exhibit|null>(null);
+ const [destination,setDestination]=useState<Place|null>(null);
+ const [view,setView]=useState<View>('cover');
+ const [player,setPlayer]=useState<Avatar>(initial);
+ const [ready,setReady]=useState(false);
+ const [sound,setSound]=useState(false);
+ const [rain,setRain]=useState(false);
+ const [dark,setDark]=useState(false);
+ const [wide,setWide]=useState(false);
+ const [touch,setTouch]=useState(false);
+ const [southpaw,setSouthpaw]=useState(false);
+ const [invite,setInvite]=useState<string|null>(null);
+ const [canResume,setResume]=useState(false);
+ const [error,setError]=useState('');
+ const [event,setEvent]=useState('');
+ const [frame,setFrame]=useState<Frame|null>(null);
+ const [places,setPlaces]=useState<Place[]>([]);
+ const [link,setLink]=useState('/distrito');
+ const [full,setFull]=useState(false);
+ const [hint,setHint]=useState(true);
+ const [confirm,setConfirm]=useState(false);
+ const [connected,showRoom]=useState<RoomClient|null>(null);
+ const [busy,setBusy]=useState(false);
+ const epoch=useRef(0);
+ const waiting=useRef(false);
+ const inRoom=!!connected;
+ const [members,setMembers]=useState<Player[]>([]);
+ const [network,setNetwork]=useState('');
+ const notify=useCallback((message:string)=>{
+  clearTimeout(status.current);
+  setEvent(message);
+  status.current=window.setTimeout(()=>setEvent(''),2550);
+ },[]);
+ function panel(next:View){
+  if(next==='fitting'||next==='boutique'){clearTimeout(status.current);setEvent('')}
+  mode.current=next;
+  api.current?.view(next);
+  setView(next);setConfirm(false);
+  if(next==='play'&&!entered.current){
+   entered.current=true;
+   window.setTimeout(()=>setHint(false),8200);
+  }
+ }
+ function resume(){panel(entered.current?'play':'cover')}
+ function changeLight(){
+  night.current=!night.current;
+  api.current?.night(night.current);
+  setDark(night.current);
+ }
+ useEffect(()=>{
+  let dead=false;
+  epoch.current=0;
+  const surface=canvas.current!;
+  const hash=()=>{setInvite(inviteFromHash(location.hash));setResume(canResumeRoom())};
+  const fullScreen=()=>setFull(Boolean(document.fullscreenElement));
+  function key(e:KeyboardEvent){
+   if(root.current?.querySelector('dialog[open]'))return;
+   if(e.key==='Escape'&&!waiting.current&&mode.current!=='play'&&mode.current!=='cover'&&!document.pointerLockElement){
+    if(mode.current==='pause'||mode.current==='boutique'){panel('play');e.stopImmediatePropagation()}
+    else panel(entered.current?'pause':'cover');
+   }
+  }
+  const main=async()=>{
+   try{
+    hash();
+    const avatar=readAvatar();
+    const refer=new URL(location.href).searchParams.get('origen')??'';
+    const project=/^[a-z0-9-]{1,60}$/.test(refer)?refer:'';
+    if(project)setLink('/distrito#'+project);
+    setTouch(navigator.maxTouchPoints>0||window.matchMedia('(pointer:coarse)').matches);
+    setWide(!!document.fullscreenEnabled);
+    setPlayer(avatar);
+    const {open}=await import('./engine');
+    if(dead)return;
+    api.current=open(surface,avatar,project,{
+     paint(f){if(mode.current==='play'||mode.current==='map'||mode.current==='pause'||mode.current==='social'||mode.current==='boutique'||mode.current==='cover'&&f.place.project)setFrame(f)},store,
+     panel,notify,switchLight:changeLight,fail:setError,
+     loaded(places){if(dead)return;setPlaces(places);setReady(true);if(new URL(location.href).searchParams.get('visita')==='1')setDestination(places.find(p=>p.project===project)??null)}
+    });
+    const args=new URL(location.href).searchParams;
+    if(args.get('luz')==='noche')changeLight();
+    if(args.get('lluvia')==='1'){api.current.rain(true);setRain(true)}
+   }catch(e){if(!dead){console.error(e);setError('No se pudo iniciar el entorno 3D. Comprueba que tu navegador tiene WebGL 2 y vuelve a intentarlo.')}}
+  };
+  window.addEventListener('keydown',key,true);
+  window.addEventListener('hashchange',hash);
+  document.addEventListener('fullscreenchange',fullScreen);
+  void main();
+  return ()=>{
+    dead=true;epoch.current=Number.NEGATIVE_INFINITY;
+    window.removeEventListener('keydown',key,true);
+    window.removeEventListener('hashchange',hash);
+    document.removeEventListener('fullscreenchange',fullScreen);
+    clearTimeout(status.current);
+    room.current?.dispose();api.current?.dispose();api.current=null;
+  };
+ },[notify]);
+ function detach(){
+  epoch.current++;
+  api.current?.connect(null,0);
+  const old=room.current;room.current=null;showRoom(null);
+  setMembers([]);setNetwork('');setResume(false);
+  return old;
+ }
+ async function leave(){
+  const old=detach();
+  panel('play');
+  notify('Sigues jugando a solas');
+  try{await old?.leave()}catch{old?.dispose()}
+ }
+ async function enter(choice:Choice){
+  if(waiting.current||!api.current)return;
+  void landscape.request();
+  const id=++epoch.current;
+  waiting.current=true;setBusy(true);setNetwork('');
+  const pending:{world:World|null;players:Player[]}={world:null,players:[]};
+  const handlers:RoomHandlers={
+   world(snapshot){
+    if(epoch.current!==id)return;
+    pending.world=snapshot;
+    if(room.current)api.current?.sync(snapshot,false);
+   },
+   players(list){
+    if(epoch.current!==id)return;
+    pending.players=list;
+    if(room.current)setMembers(list);
+   },
+   status(state,text){
+    if(epoch.current!==id)return;
+    const label=text??(state==='slow'?'La conexión va despacio':state==='reconnecting'?'Reconectando…':state==='ended'?'La sala se ha cerrado. Puedes seguir a solas.':'');
+    if(state==='ended'&&room.current){
+     detach()?.dispose();panel('pause');
+    }
+    setNetwork(label);
+    if(state!=='live'&&label)notify(label);
+   }
+  };
+  try{
+   const pose=api.current.pose();
+   const client=choice==='create'?await createRoom(player,pose,handlers):choice==='resume'?await resumeRoom(handlers):await joinRoom(invite!,player,pose,handlers);
+   if(epoch.current!==id||!api.current){client.dispose();return}
+   const mine=pending.players.find(p=>p.id===client.playerId);
+   if(choice==='resume'&&mine)select(mine.avatar);
+   if(pending.world)api.current.sync(pending.world,true);
+   room.current=client;
+   api.current.connect(client,mine?.seat??0,choice==='resume'?mine?.pose:undefined);
+   showRoom(client);setMembers(pending.players);
+   setInvite(null);setResume(false);
+   if(location.hash)history.replaceState(null,'',location.pathname+location.search);
+   if(choice==='create')panel('social');else panel('play');
+  }catch(e){
+   if(epoch.current!==id)return;
+   setNetwork(e instanceof Error?e.message:'No se pudo abrir la sala. Vuelve a intentarlo.');
+   setResume(canResumeRoom());
+  }finally{if(epoch.current===id){setBusy(false);waiting.current=false}}
+ }
+ function solo(){
+  void landscape.request();
+  if(invite){history.replaceState(null,'',location.pathname+location.search);setInvite(null)}
+  if(destination?.project){entered.current=true;setHint(false);api.current?.shop(destination.project);setDestination(null);return}
+  panel('play');
+ }
+ function select(next:Avatar){
+  setPlayer(next);api.current?.avatar(next);
+  try{localStorage.setItem(keeper,JSON.stringify(next))}catch{}
+ }
+ function rotateAvatar(n:number){select({...player,kind:((player.kind+figurines.length+n)%figurines.length) as Avatar['kind']})}
+ async function fullscreen(){
+  try{
+   if(document.fullscreenElement){landscape.release();await document.exitFullscreen()}
+   else if(touch)await landscape.request();
+   else await root.current?.requestFullscreen();
+  }catch{notify('No se pudo ampliar la vista')}
+ }
+ const tools=<div className={css.tools}>
+ <button aria-pressed={rain} className={css.weather} title="Lluvia" onClick={()=>{api.current?.rain(!rain);setRain(!rain)}} aria-label={rain?'Parar la lluvia':'Lluvia'}><CloudRain/></button>
+ <button onClick={changeLight} title={dark?'Atardecer':'Noche'} aria-label={dark?'Volver al atardecer':'Ver de noche'}>{dark?<Sun/>:<Moon/>}</button>
+ <button onClick={()=>setSound(api.current?.sound(!sound)??false)} title={sound?'Silenciar':'Sonido'} aria-label={sound?'Silenciar':'Activar sonido'}>{sound?<Volume2/>:<VolumeX/>}</button>
+ {wide&&<button onClick={()=>void fullscreen()} aria-label={full?'Salir de pantalla completa':'Pantalla completa'} title="Pantalla completa">{full?<Minimize/>:<Maximize/>}</button>}
+ </div>;
+ const exit=<a onClick={landscape.release} className={css.exit} href={link}><ArrowLeft size={17}/> Distrito Latech</a>;
+ const go=()=>panel('play');
+ const readyToPlay=ready&&!error;
+ const rotate=landscape.prompt&&readyToPlay;
+ return <div ref={root} className={css.glass} data-rotate={landscape.forced}>
+ {rotate&&<section className={css.tilt} role="dialog" aria-modal="true" aria-label="Gira el móvil">
+  <div className={css.turnPhone}><i><Mark/></i><RotateCw/></div>
+  <h2>Gira el móvil</h2>
+  <p>Juega en horizontal con el joystick a un lado y las acciones al otro.</p>
+  <button onClick={landscape.rotate}>Girar el juego <RotateCw size={18}/></button>
+  <span>Úsalo si tienes el giro bloqueado.</span>
+  {exit}
+ </section>}
+ <div className={css.viewport}><div inert={rotate} className={css.game} data-view={view} data-ready={readyToPlay} data-touch={touch} data-left={southpaw}>
+ <canvas ref={canvas} tabIndex={-1} aria-label="Vista en tres dimensiones del Distrito Latech" className={css.scene}/>
+ {error?<section className={css.failure} role="alert"><Mark/><h1>Reflejo</h1><p>{error}</p><button className={css.gold} onClick={()=>location.reload()}>Volver a intentar</button>{exit}</section>:
+ <>
+ {!ready&&<section className={css.loading}><div><Mark/><p>Abriendo el distrito</p></div></section>}
+ {view==='cover'&&<section className={css.cover}>
+  <header>{exit}{tools}</header>
+  <div className={css.hero}>
+   <div className={css.brand}><Mark/><span>Distrito Latech<br/>Juegos de taller</span></div>
+   <h1>Reflejo</h1>
+   <p>{destination?<>{destination.name}<br/>Entra en su espacio en el distrito.</>:<>Rompe la ciudad. Vuelve a levantarla.<br/>A tu aire o con cuatro amigos.</>}</p>
+   <div className={css.menu}>
+    {invite||canResume?<button disabled={!ready} className={css.gold} onClick={()=>panel('social')}>{invite?'Ver invitación':'Recuperar sala'}<ChevronRight/></button>:null}
+    <button disabled={!ready} className={invite||canResume?css.light:css.gold} onClick={solo}>{destination?'Entrar':invite||canResume?'Jugar a solas':'Jugar'}<ArrowUpRight/></button>
+    {!invite&&!canResume&&<button disabled={!ready} className={css.light} onClick={()=>panel('social')}><UsersRound/>Jugar con amigos</button>}
+   </div>
+   <div className={css.options}><button disabled={!ready} onClick={()=>panel('fitting')}><Orbit/> Elegir avatar</button><button disabled={!ready} onClick={()=>panel('help')}><CircleHelp/> Controles</button></div>
+  </div>
+ </section>}
+ {view==='play'&&<>
+  <div className={css.hud}>
+   <button className={css.location} aria-label="Abrir mapa" onClick={()=>panel('map')}>
+    {frame?.place.project?<Logo id={frame.place.project}/>:<Paper/>}<span><small>{frame?.place.zone??'Distrito'}</small><strong>{frame?.place.name??'Reflejo'}</strong></span>
+   </button>
+   <div className={css.tools}>
+    {inRoom&&<button aria-label="Ver sala" onClick={()=>panel('social')}><UsersRound/>{members.length}</button>}
+    <button aria-label="Pausa" onClick={()=>panel('pause')}><Pause fill="currentColor"/></button>
+   </div>
+  </div>
+  <div aria-hidden className={css.reticle} data-hold={frame?.carrying}><svg viewBox="0 0 40 40"><circle r="16" cx="20" cy="20" pathLength={100} strokeDasharray={Math.max(0,frame?.charge??0)*100+' 100'} /></svg></div>
+  {touch&&!rotate&&<Touch key={landscape.forced?'side':'native'} api={api} holding={frame?.carrying??false} flight={!!((frame?.pose.action??0)&128)} tip={hint&&!event}/>}
+  {hint&&!touch&&<div className={css.guide}><span><kbd>WASD</kbd> Moverte</span><span><kbd>Clic</kbd> Pulso</span><span><kbd>R</kbd> Reparar</span><span><kbd>M</kbd> Mapa</span><span><kbd>G</kbd> Volar</span><span><kbd>Esc</kbd> Menú</span></div>}
+  {frame?.station&&<button className={css.lever} onClick={()=>api.current?.action('lever')}>{!touch&&<kbd>E</kbd>}{frame.station}{frame.station==='Entrar'&&!touch&&frame.place.project?' en '+frame.place.name:''}</button>}
+ </>}
+ {view==='pause'&&<section className={css.sheet}>
+  <div className={css.pane}>
+   <header>{exit}{tools}</header>
+   <div className={css.middle}>
+    <h2>{inRoom?'Tu sala':'Pausa'}</h2>
+    <p>{frame?.place.name} · {frame?.lost||0} piezas por reparar</p>
+    <button className={css.gold} onClick={go}>Continuar <Play size={18}/></button>
+    <div className={css.commands}>
+     {landscape.forced&&<button onClick={landscape.reset}><RotateCw/>Giro automático</button>}
+     <button onClick={()=>panel('map')}><Paper/>Mapa</button><button onClick={()=>panel('social')}><UsersRound/>{inRoom?'Mi sala':'Invitar'}</button>
+     <button onClick={()=>panel('fitting')}><Orbit/>Avatar</button><button onClick={()=>panel('postcard')}><Camera/>Foto</button>
+     <button onClick={()=>panel('help')}><Keyboard/>Controles</button><button onClick={()=>{go();api.current?.action('focus')}}><ArrowUp/>Cámara</button>
+    </div>
+    {!inRoom&&<button className={css.reset} onClick={()=>{if(!confirm){setConfirm(true);return}api.current?.reset();go()}}><RotateCcw/>{confirm?'Confirmar y volver al inicio':'Restaurar toda la ciudad'}</button>}
+   </div>
+  </div>
+ </section>}
+ {view==='fitting'&&<section className={css.fitting}>
+  <div className={css.figure}>
+   <small>Avatar 0{player.kind+1} / 05</small>
+   <div className={css.choose}>
+    <button aria-label="Avatar anterior" onClick={()=>rotateAvatar(-1)}><ChevronLeft/></button>
+    <h2>{figurines[player.kind].name}</h2>
+    <button aria-label="Avatar siguiente" onClick={()=>rotateAvatar(1)}><ChevronRight/></button>
+   </div>
+   <p>{figurines[player.kind].detail}</p>
+   <div className={css.colors}>{glazes.map((g,i)=><button key={i} style={{color:g.color}} title={g.name} aria-pressed={i===player.color} aria-label={'Color '+g.name} onClick={()=>select({...player,color:i})}>{player.color===i&&<Check/>}</button>)}</div>
+   <button className={css.gold} onClick={resume}>Listo<ChevronRight/></button>
+  </div>
+ </section>}
+ {view==='help'&&<section className={css.sheet}><div className={css.pane}>
+ <header><h2>Controles</h2><button aria-label="Cerrar controles" onClick={resume}><X/></button></header>
+ <p>Mantén el pulso para cargarlo. Coge una pieza y usa el pulso para lanzarla. Apunta al hueco para reconstruir.</p>
+ {touch?<><p>Muévete con el joystick. Desliza el otro pulgar para mirar. Puedes apuntar mientras cargas. Toca el ala para volar. Avanza y mira arriba para ganar altura.</p>
+ <button className={css.light} onClick={()=>setSouthpaw(v=>!v)}>Joystick a la {southpaw?'izquierda':'derecha'}</button></>:null}
+ <dl className={css.instructions}>{keys.map(([label,action])=><div key={label}><dt>{label}</dt><dd>{action}</dd></div>)}</dl>
+ <button className={css.gold} onClick={resume}>Entendido <Check/></button>
+ </div></section>}
+ {view==='boutique'&&current&&<Boutique key={current.id} current={current} api={api} back={go} map={()=>panel('map')} notify={notify}/>}
+ {view==='map'&&frame&&<Atlas shop={id=>api.current?.shop(id)} places={places} frame={frame} go={p=>{api.current?.move(p);go()}} back={resume}/>}
+ {view==='social'&&<Salon room={connected} players={members} invite={!!invite} recover={canResume} busy={busy} message={network} close={inRoom?go:resume} enter={enter} leave={leave} solo={solo} notify={notify}/>}
+ {(view==='postcard'||view==='print')&&<Postcard print={view==='print'} api={api} notify={notify} back={resume}/>}
+ </>}
+ {event&&<div className={css.toast} role="status">{event}</div>}
+ </div></div></div>
+}

@@ -1,0 +1,55 @@
+import type { Avatar, Pose, RoomClient, RoomHandlers } from './types';
+import { exchange, randomHex, RoomFailure } from './http';
+import { forgetRoom, savedRoom } from './session';
+import { compactPose } from './movement';
+import { liveRoom } from './live';
+import { directAvailable } from './local-links';
+import type { RequestData } from './wire';
+import type { PendingChanges } from './changes';
+export type { Avatar, Pose, RoomClient, RoomHandlers, Player, Change, World, RoomStatus } from './types';
+export { canResumeRoom } from './session';
+
+export function inviteFromHash(hash: string): string | null {
+  return /^#sala=([a-f0-9]{48})$/.exec(hash)?.[1] ?? null;
+}
+
+async function enter(input: RequestData, token: string, invite: string, handlers: RoomHandlers, pending?: PendingChanges): Promise<RoomClient> {
+  const start = Date.now();
+  const reply = await exchange(input, token).catch(async error => {
+    // Repeat the same admission request once when the server could have already reserved the seat.
+    if (!(error instanceof RoomFailure) || error.permanent || error.status === 429) throw error;
+    await new Promise(resolve => setTimeout(resolve, 350));
+    return exchange(input, token);
+  });
+  return liveRoom(reply, {
+    id: reply.id, invite, token, connection: input.connection,
+    until: start + reply.heldUntil - reply.now, pending,
+  }, handlers);
+}
+
+export async function createRoom(avatar: Avatar, pose: Pose, handlers: RoomHandlers): Promise<RoomClient> {
+  const invite = randomHex(24);
+  return enter({
+    action: 'create', avatar, pose: compactPose(pose), invite, rtc: directAvailable(), connection: randomHex(12),
+  }, randomHex(32), invite, handlers);
+}
+
+export async function joinRoom(invite: string, avatar: Avatar, pose: Pose, handlers: RoomHandlers): Promise<RoomClient> {
+  if (!inviteFromHash('#sala=' + invite)) throw new Error('La invitación no es válida.');
+  return enter({
+    action: 'join', avatar, pose: compactPose(pose), invite, rtc: directAvailable(), connection: randomHex(12),
+  }, randomHex(32), invite, handlers);
+}
+
+export async function resumeRoom(handlers: RoomHandlers): Promise<RoomClient> {
+  const saved = savedRoom();
+  if (!saved) throw new Error('La reserva de tu plaza ha caducado. Vuelve a entrar con la invitación.');
+  try {
+    return await enter({
+      action: 'resume', id: saved.id, connection: randomHex(12), previous: saved.connection, rtc: directAvailable(),
+    }, saved.token, saved.invite, handlers, saved.pending);
+  } catch (error) {
+    if (error instanceof RoomFailure && error.permanent) forgetRoom(saved.token);
+    throw error;
+  }
+}

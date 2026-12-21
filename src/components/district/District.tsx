@@ -26,6 +26,7 @@ import {
   CloudRain,
   Download,
   Expand,
+  Gamepad2,
   List,
   Map as Bird,
   MessageCircle,
@@ -82,6 +83,7 @@ export default function District({ compact = false }: { compact?: boolean }) {
   const [panel, setPanel] = useState<Panel>(null);
   const [moment, setMoment] = useState<ReturnType<typeof localTime>>(initialTime);
   const [fixed, setFixed] = useState<Time | null>(null);
+  const [crossing, setCrossing] = useState(false);
   const [rain, setRain] = useState(false);
   const [sound, setSound] = useState(false);
   const [paused, setPaused] = useState(false);
@@ -729,6 +731,28 @@ export default function District({ compact = false }: { compact?: boolean }) {
           </button>
         </div>
       )}
+      {!compact && !opening && !near && !tour && (
+        <a
+          className={css.portal}
+          aria-label="Jugar a Reflejo en 3D"
+          href={'/distrito/reflejo?origen=' + current.id + (phase === 'Noche' ? '&luz=noche' : '') + (rain ? '&lluvia=1' : '')}
+          onClick={(event) => {
+            if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button) return;
+            event.preventDefault();
+            if (crossing) return;
+            const href = event.currentTarget.href;
+            setCrossing(true);
+            window.setTimeout(() => {
+              location.assign(href);
+              window.setTimeout(() => setCrossing(false), 900);
+            }, 550);
+          }}
+        >
+          <Gamepad2 size={21} />
+          Jugar <span>en 3D</span>
+        </a>
+      )}
+      {crossing && <div className={css.wake} aria-hidden="true"><i /><i /><i /></div>}
       {opening && <div className={css.preparing}>Encendiendo escaparates…</div>}
       <div className={css.dock} hidden={opening}>
         <div className={css.meta}>

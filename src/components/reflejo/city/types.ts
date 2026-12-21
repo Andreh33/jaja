@@ -1,0 +1,70 @@
+import type { StreetMesh } from './street-mesh';
+import type { Pattern } from './drapery';
+import type { CraneId } from './cranes';
+import type { Ironwork } from './ironwork';
+import type { Coachwork } from './coachwork';
+
+export type Surface =
+  | 'lime' | 'stone' | 'brick' | 'wood' | 'steel' | 'glass' | 'gold' | 'slate'
+  | 'cloth' | 'plant' | 'rubber' | 'light' | 'tile';
+
+export type SurfaceMap =
+  | 'cal'|'plaza'|'ladrillo'|'calzada'|'roble'|'acero'|'losa'|'teja'|'adoquin'
+  | 'azulejo'|'tela'|'cubierta'|'corteza'|'corcho'|'granito'|'bronce'|'esmalte';
+
+export type Part = {
+  x: number; y: number; z: number;
+  w: number; h: number; d: number;
+  color: string;
+  surface: Surface;
+  map?: SurfaceMap;
+  automobile?: 'school'|'kuga'|'occasion';
+  /** Chassis ID for movable members of one vehicle. */
+  carrier?: number;
+  /** Visibility hint for purely ornamental geometry. The host still collides. */
+  detail?: 'near'|'medium'|'far';
+  serif?: boolean;
+  shape?: 'box' | 'cylinder' | 'disc' | 'sphere' | 'cone' | 'dome' | 'wedge' | Coachwork | Ironwork | Pattern | StreetMesh;
+  rx?: number; ry?: number; rz?: number;
+  solid?: boolean;
+  fixed?: boolean;
+  text?: string;
+  brand?: string;
+  /** One address marker per storefront, shared with the interaction ray. */
+  entrance?: true;
+  decal?: true;
+  showroom?:{project:string;slot?:number;side?:'front'|'back'|'left'|'right'};
+  ink?: string;
+  group?: string;
+  screen?: boolean;
+  opaque?: boolean;
+  crane?: CraneId;
+  control?: CraneId;
+  lift?: 'magnet' | 'cable';
+  hook?: true;
+  foliage?: 'orange'|'cypress'|'palm'|'bush'|'pot'|'vine';
+  /** World-space trim that follows its physical host without a separate ID. */
+  extra?: Part[];
+  /** Articulated details only; base transform is always the authored one. */
+  motion?: {
+    pivot:[number,number,number];
+    axis:'x'|'y'|'z';
+    rate:number;
+    swing?:number;
+    phase?:number;
+  };
+};
+
+export type Place = {
+  id: string;
+  name: string;
+  zone: string;
+  x: number;
+  z: number;
+  yaw: number;
+  y?: number;
+  project?: string;
+  hint: string;
+};
+
+export type City = { parts: Part[]; places: Place[] };

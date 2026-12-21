@@ -25,12 +25,12 @@ export const revalidate = 900;
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const base = 'https://serviciosonlineweb.com';
   const fixed = [
-    '/distrito', '/tienda/seo', ...projects.map(casePath),
+    '/distrito', '/distrito/reflejo', '/tienda/seo', ...projects.map(casePath),
     '', '/sobre-nosotros', '/blog', '/tienda', '/tienda/web', '/tienda/online', '/tienda/agente-ia', '/proyectos', '/empleo', '/contacto', '/cobertura', '/terminos', '/privacidad',
   ];
   const fixedEntries: MetadataRoute.Sitemap = fixed.map((p) => ({
     url: `${base}${p}`,
-    lastModified: ['/distrito', '/tienda/seo', '/cobertura'].includes(p) || p.startsWith('/proyectos/') ? STUDIO_UPDATE_DATE : SEO_UPDATED_ROUTES.has(p) ? new Date('2026-10-02') : UPDATED_ROUTES.has(p) ? RELEASE_UPDATE : SITE_LAST_UPDATE,
+    lastModified: (p === '/distrito' || p === '/distrito/reflejo') ? new Date('2026-12-21') : ['/tienda/seo', '/cobertura'].includes(p) || p.startsWith('/proyectos/') ? STUDIO_UPDATE_DATE : SEO_UPDATED_ROUTES.has(p) ? new Date('2026-10-02') : UPDATED_ROUTES.has(p) ? RELEASE_UPDATE : SITE_LAST_UPDATE,
     changeFrequency: 'weekly' as const,
     priority: p === '' ? 1.0 : 0.7,
   }));

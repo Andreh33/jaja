@@ -1,4 +1,4 @@
-import { sqliteTable, text, integer, index, uniqueIndex, check, primaryKey } from 'drizzle-orm/sqlite-core';
+import { sqliteTable, text, integer, real, index, uniqueIndex, check, primaryKey } from 'drizzle-orm/sqlite-core';
 import { sql } from 'drizzle-orm';
 
 /**
@@ -494,6 +494,42 @@ export const demoRooms = sqliteTable('demo_rooms', {
   expires: integer('expires').notNull(),
   seen: integer('seen', { mode: 'boolean' }).notNull(),
 });
+
+/** Private game sessions. All timestamps are in milliseconds. See scripts/sql/reflejo.sql. */
+export const reflejoRooms = sqliteTable('reflejo_rooms', {
+  id: text('id').primaryKey(),
+  version: text('version').notNull(),
+  created: integer('created').notNull(),
+  expires: integer('expires').notNull(),
+  creator: text('creator').notNull(),
+  revision: integer('revision').notNull().default(0),
+  damage: text('damage', { mode: 'json' }).$type<number[]>().notNull(),
+  bridge: real('bridge').notNull().default(0),
+  author: text('author'),
+}, () => [
+  check('reflejo_bridge', sql`bridge BETWEEN 0 AND 1`),
+]);
+
+export const reflejoSeats = sqliteTable('reflejo_seats', {
+  room: text('room').notNull(),
+  seat: integer('seat').notNull(),
+  player: text('player').notNull(),
+  credential: text('credential').notNull(),
+  network: text('network').notNull(),
+  connection: text('connection').notNull(),
+  avatar: text('avatar', { mode: 'json' }).$type<import('../src/components/reflejo/network/types').Avatar>().notNull(),
+  pose: text('pose', { mode: 'json' }).$type<import('../src/components/reflejo/network/types').Pose>().notNull(),
+  seen: integer('seen').notNull(),
+  frame: integer('frame').notNull().default(0),
+  seq: integer('seq').notNull().default(0),
+  rtc: integer('rtc', { mode: 'boolean' }).notNull(),
+  paused: integer('paused').notNull().default(0),
+  signals: text('signals').notNull().default('{}'),
+  signaled: integer('signaled').notNull().default(0),
+}, (table) => [
+  primaryKey({ columns: [table.room, table.seat] }),
+  check('reflejo_seat', sql`seat BETWEEN 0 AND 4`),
+]);
 
 /** Only readTrack() patterns of six steps are accepted. Slots rotate modulo 128. */
 export const labEchoTracks = sqliteTable('lab_echo_tracks', {

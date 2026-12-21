@@ -1,0 +1,250 @@
+import * as T from 'three';
+import type { Change, World } from './network/types';
+import { type Body, type Ground, type Piece, intersects, clamp } from './ground';
+import type { instrument } from './sound';
+import type { structures } from './materials';
+import type { effects } from './figures';
+import { Support } from './structure';
+import { shards } from './shards';
+
+type Toolset={
+ scene:T.Scene; ground:Ground; blocks:ReturnType<typeof structures>; sound:ReturnType<typeof instrument>;
+ sparks:ReturnType<typeof effects>; body:Body;
+ commit(change:Change):void; record(at:T.Vector3,parts:number[],direct:number):void; notify(label:string):void
+};
+
+type Flying={part:Piece;velocity:T.Vector3;pos:T.Vector3;remaining:number;held:boolean};
+type Rising={start:number;duration:number;part:Piece};
+const center=new T.Vector3(),a=new T.Vector3(),b=new T.Vector3();
+const mat=new T.Matrix4(),q=new T.Quaternion(),scale=new T.Vector3();
+const origin=new T.Vector3(),spin=new T.Quaternion(),turn=new T.Euler();
+
+export function workshop({scene,ground,blocks,sound,sparks,body,commit,record,notify}:Toolset){
+ const support=new Support(ground);
+ const falls=new Map<number,{start:number;height:number;axis:number}>();
+ const fragments=shards(scene,ground,p=>sparks.burst(p,'#85eff9','splash',.4),blocks.atlasSet);
+ const rising=new Map<number,Rising>();
+ let clock=0,flight:Flying|null=null;
+ const hidden=new T.Matrix4().makeScale(.0001,.0001,.0001).setPosition(0,-510,0);
+ const outline=new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry()),new T.LineBasicMaterial({color:'#fff29c',transparent:true,opacity:.68,depthWrite:false}));
+ outline.matrixAutoUpdate=false;
+ outline.visible=false;
+ scene.add(outline);
+ const pulse=new T.Mesh(new T.RingGeometry(.955,1,80),new T.MeshBasicMaterial({color:'#ffe7a2',side:T.DoubleSide,transparent:true,depthWrite:false}));
+ pulse.visible=false;scene.add(pulse);
+ let ring=0;
+ function release(){
+  if(!flight)return;
+  blocks.update(flight.part);
+  flight=null;
+ }
+ function apply(ids:number[],dead:boolean,centerPoint:T.Vector3,energy:number,animate=true){
+  const done:number[]=[];
+  let recover=false;
+  for(const id of ids){
+   const o=ground.set(id,dead);
+   if(!o)continue;
+   if(flight?.part.id===id)release();
+   rising.delete(id);falls.delete(id);
+   if(dead){
+    blocks.update(o);
+    if(animate&&done.length<62)fragments.launch(o,centerPoint,energy);
+   }else{
+    if(animate&&!o.part.text){
+     rising.set(id,{start:clock,duration:.32+.018*(id%11),part:o});
+     blocks.update(o,hidden);
+    }else blocks.update(o);
+    if(o.part.solid!==false&&intersects(body,o.box))recover=true;
+   }
+   done.push(id);
+  }
+  if(recover)ground.recover(body);
+  return done;
+ }
+ function fire(point:T.Vector3,r:number,power:number,hit?:Piece){
+  const ids=ground.cluster(point,r,false,hit);
+  const target=ground.pieces[ids[0]];
+  if(!target){sound.hit('swoop');sparks.burst(point,'#f9d182','wave',.52);return 0}
+  const out=apply(ids,true,point,power);
+  if(out.length){
+   const unseated=support.unstable(out);
+   for(const id of unseated){
+    const block=ground.set(id,true);
+    if(!block)continue;
+    out.push(id);
+    rising.delete(id);
+    const y=block.part.y;
+    falls.set(id,{start:clock+Math.min(.62,block.box.distanceToPoint(point)*.023),height:Math.max(.05,y),axis:Math.sin(id*135.42)});
+   }
+   record(point,out,out.length-unseated.length);
+   commit({kind:'break',ids:out.map(String)});
+  }
+  sound.hit(target.part.surface);
+  sparks.burst(point,target.part.color,'break',power);
+  pulse.position.copy(point);ring=.38;
+  return out.length;
+ }
+ function destroy(from:T.Vector3,direction:T.Vector3,charge:number){
+  if(flight?.held){
+   flight.held=false;
+   flight.velocity.copy(direction).multiplyScalar(23+charge*15);flight.velocity.y+=2.9;
+   sound.hit('swoop');return;
+  }
+  const {item,point}=ground.ray(from,direction,68);
+  if(!item&&direction.y<0&&from.y>0)point.copy(from).addScaledVector(direction,Math.min(68,-from.y/direction.y));
+  fire(point,1.08+charge*4.06,.25+.75*charge,item);
+ }
+ function restore(from:T.Vector3,direction:T.Vector3){
+  if(flight?.held){
+   const o=flight.part;
+   release();
+   repair([o.id],o.box.getCenter(center));return;
+  }
+  if(!ground.broken.size){notify('Todo está en pie');return}
+  const hit=ground.ray(from,direction,68,'repair');
+  if(!hit.item){
+   let best=Infinity;
+   const player=a.set(body.x,body.y+1,body.z);
+   for(const id of ground.broken){
+    const t=ground.pieces[id];
+    const d=t.box.distanceToPoint(player);
+    if(d<best){best=d;hit.item=t}
+   }
+   if(!hit.item)return;
+   hit.item.box.clampPoint(player,hit.point);
+  }
+  repair(ground.cluster(hit.point,4.55,true,hit.item),hit.point);
+ }
+ function repair(ids:number[],point:T.Vector3){
+  const out=apply(support.connected(ids),false,point,0);
+  if(!out.length)return;
+  commit({kind:'repair',ids:out.map(String)});
+  sparks.burst(point,'#94ffe9','repair',.95);
+  sound.hit('restore');
+  notify(out.length===1?'Pieza restaurada':out.length+' piezas restauradas');
+ }
+ function carry(from:T.Vector3,direction:T.Vector3){
+  if(flight?.held){flight.held=false;flight.velocity.copy(direction).multiplyScalar(5);return}
+  const hit=ground.ray(from,direction,13);
+  const o=hit.item;
+  if(!o||o.part.fixed||Math.max(o.part.w,o.part.h,o.part.d)>4.4){
+   notify('Apunta a una pieza pequeña y cercana');return;
+  }
+  release();
+  if(!ground.set(o.id,true))return;
+  commit({kind:'break',ids:[String(o.id)]});
+  rising.delete(o.id);blocks.update(o);
+  flight={part:o,velocity:new T.Vector3(),pos:o.box.getCenter(new T.Vector3()),held:true,remaining:2.5};
+  sound.hit('bell',0,.42);
+  notify('Pulso para lanzar · Reparar para devolver');
+ }
+ function tickFlight(dt:number,from:T.Vector3,dir:T.Vector3){
+  if(!flight)return;
+  const {part,pos,velocity}=flight;
+  if(flight.held){
+   const reach=clamp(from.distanceTo(origin.set(body.x,body.y+1.5,body.z))+2.6,2.4,8);
+   const p=a.copy(from).addScaledVector(dir,reach).addScaledVector(b.set(-dir.z,0,dir.x),.54);
+   p.y=Math.max(ground.floor(p.x,p.z)+.21,p.y-.16);
+   pos.lerp(p,1-Math.exp(-14*dt));
+  }else{
+   flight.remaining-=dt;
+   velocity.y-=18*dt;
+   const aim=velocity.length()?a.copy(velocity).normalize():a.set(0,-1,0);
+   const hit=ground.ray(pos,aim,velocity.length()*dt+.14);
+   pos.addScaledVector(velocity,dt);
+   if(hit.item||pos.y<ground.floor(pos.x,pos.z)+.18||flight.remaining<0){
+    fire(pos,2.28,.72,hit.item);
+    part.matrix.decompose(a,q,scale);
+    fragments.launch({...part,matrix:mat.compose(pos,q,scale)},pos,.53);
+    release();return;
+   }
+  }
+  part.matrix.decompose(a,q,scale);
+  mat.compose(pos,q,scale);
+  blocks.update(part,mat);
+ }
+ return {
+  destroy,restore,carry,
+  get carrying(){return !!flight?.held},
+  show(from:T.Vector3,direction:T.Vector3,visible:boolean){
+   outline.visible=false;
+   if(!visible)return;
+   const {item}=ground.ray(from,direction,60);
+   if(item&&!item.part.fixed){
+    outline.visible=true;
+    outline.matrix.copy(item.matrix);
+    outline.matrixWorldNeedsUpdate=true;
+   }
+  },
+  sync(snapshot:World,quiet=false){
+   const expected=new Set(snapshot.broken.map(Number).filter(n=>ground.pieces[n]&&!ground.pieces[n].part.fixed));
+   for(const dead of [true,false]){
+    const from=dead?expected:ground.broken,to=dead?ground.broken:expected;
+    const ids=Array.from(from).filter(id=>!to.has(id));
+    const o=ground.pieces[ids[0]];
+    if(!o)continue;
+    const point=o.box.getCenter(new T.Vector3());
+    const here=point.distanceTo(a.set(body.x,body.y,body.z));
+    const visible=!quiet&&here<56;
+    apply(ids,dead,point,.64,visible);
+    if(visible){
+     sparks.burst(point,o.part.color,dead?'break':'repair',.81);
+     sound.hit(dead?o.part.surface:'restore',0,1/(1+here*.14));
+    }
+   }
+  },
+  reset(){
+   release();
+   for(const step of rising.values())blocks.update(step.part);
+   for(const id of falls.keys())blocks.update(ground.pieces[id]);falls.clear();
+   rising.clear();fragments.clear();
+   apply(Array.from(ground.broken),false,origin,0,false);
+  },
+  update(dt:number,time:number,cam:T.Camera,from:T.Vector3,direction:T.Vector3){
+   clock=time;
+   tickFlight(dt,from,direction);
+   let debris=0;
+   for(const [id,fall] of falls){
+    const block=ground.pieces[id];
+    const t=time-fall.start;
+    if(t<0)continue;
+    const descent=10.4*t*t;
+    block.matrix.decompose(a,q,scale);
+    a.y-=descent;
+    a.x+=fall.axis*descent*.24;
+    a.z+=Math.cos(id*46.3)*descent*.28;
+    if(!block.dead||descent>=fall.height){
+     blocks.update(block);falls.delete(id);
+     if(block.dead&&debris++<2&&a.distanceToSquared(from)<1900){
+      fragments.launch({...block,matrix:mat.compose(a,q,scale)},a,.33);
+      if(debris===1)sparks.burst(a,block.part.color,'break',.35);
+     }
+    }else{
+     q.multiply(spin.setFromEuler(turn.set(t*fall.axis*.73,0,t*fall.axis*1.12)));
+     blocks.update(block,mat.compose(a,q,scale));
+    }
+   }
+   for(const [id,step] of rising){
+    const u=clamp((time-step.start)/step.duration,0,1);
+    const t=1-(1-u)**3;
+    const o=step.part;
+    if(u>=1){blocks.update(o);rising.delete(id);continue}
+    o.matrix.decompose(a,q,scale);
+    a.y-=.71*(1-t);
+    mat.compose(a,q,scale.multiplyScalar(.0001+.9999*t));
+    blocks.update(o,mat);
+   }
+   if(ring>0){
+    ring=Math.max(0,ring-dt);
+    pulse.quaternion.copy(cam.quaternion);pulse.scale.setScalar(.2+(.38-ring)*7);
+    pulse.material.opacity=ring*1.63;
+   }
+   pulse.visible=ring>0;
+   fragments.update(dt,time);
+  },
+  dispose(){
+   fragments.dispose();
+   for(const o of [outline,pulse]){o.removeFromParent();o.material.dispose();o.geometry.dispose()}
+  }
+ };
+}

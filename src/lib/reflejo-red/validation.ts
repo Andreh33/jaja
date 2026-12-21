@@ -1,0 +1,67 @@
+import { z } from 'zod';
+import { onlyLocal } from '../../components/reflejo/network/local-sdp';
+import { validPiece } from '../../components/reflejo/network/changes';
+import { HORIZONTAL_LIMIT, MAX_PATCH, MAX_SEATS, ROOM_VERSION, VERTICAL_LIMIT } from '../../components/reflejo/network/wire';
+
+const token = z.string().regex(/^[0-9a-f]{24}$/);
+const hex64 = z.string().regex(/^[0-9a-f]{64}$/);
+const counter = z.int().min(0).max(2147483647);
+const position = z.number().min(-HORIZONTAL_LIMIT).max(HORIZONTAL_LIMIT);
+const altitude = z.number().min(-VERTICAL_LIMIT).max(VERTICAL_LIMIT);
+const angle = z.number().min(-Math.PI * 2).max(Math.PI * 2);
+const avatar = z.strictObject({
+  kind: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3), z.literal(4)]),
+  color: z.int().min(0).max(7),
+});
+const pose = z.strictObject({
+  x: position, y: altitude, z: position, yaw: angle, pitch: angle,
+  action: z.int().min(0).max(255),
+});
+
+const piece = z.string().refine(validPiece);
+const changes = z.array(z.union([
+  z.strictObject({ kind: z.enum(['break', 'repair']), ids: z.array(piece).min(1).max(MAX_PATCH) }),
+  z.strictObject({ kind: z.literal('bridge'), value: z.number().min(0).max(1) }),
+])).min(1).max(3).refine(list => list.reduce((n, c) => n + (c.kind === 'bridge' ? 0 : c.ids.length), 0) <= MAX_PATCH);
+
+// A data-only session description. No trickle ICE, audio or video tracks.
+const signal = z.strictObject({
+  type: z.enum(['offer', 'answer']),
+  call: token, to: token,
+  sdp: z.string().max(8000).refine(sdp => onlyLocal(sdp) === sdp),
+});
+
+const enter = {
+  invite: z.string().regex(/^[0-9a-f]{48}$/), connection: token, avatar, pose, rtc: z.boolean(),
+};
+const seat = { id: hex64, connection: token };
+const frame = {
+  ...seat, frame: counter.min(1), pose: pose.optional(), avatar: avatar.optional(),
+  command: z.strictObject({ seq: counter.min(1), changes }).optional(),
+};
+export const roomRequest = z.discriminatedUnion('action', [
+  z.strictObject({ action: z.literal('create'), ...enter }),
+  z.strictObject({ action: z.literal('join'), ...enter }),
+  z.strictObject({ action: z.literal('resume'), ...seat, previous: token, rtc: z.boolean() }),
+  z.strictObject({ action: z.literal('peek'), ...seat, revision: counter }),
+  z.strictObject({ action: z.literal('leave'), ...seat, frame: counter.min(1).optional(), command: frame.command }),
+  z.strictObject({ action: z.literal('pause'), ...frame }),
+  z.strictObject({
+    action: z.literal('sync'), ...frame, revision: counter,
+    signals: z.record(token, signal).refine(map => Object.keys(map).length < MAX_SEATS).optional(),
+  }),
+]);
+
+export class RoomError extends Error {
+  constructor(public readonly status: number, message: string) { super(message); }
+}
+
+export function parseRequest(value: unknown) {
+  const valid = roomRequest.safeParse(value);
+  if (!valid.success) throw new RoomError(400, 'La solicitud de la sala no es válida.');
+  return valid.data;
+}
+
+export function checkVersion(version: string | null) {
+  if (version !== ROOM_VERSION) throw new RoomError(409, 'Actualiza la página para usar esta versión del Distrito.');
+}

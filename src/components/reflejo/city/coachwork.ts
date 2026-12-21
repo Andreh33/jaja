@@ -1,0 +1,5 @@
+import type {CompactPart} from '../vehicles/compact'
+import type {Tool} from '../vehicles/equipment'
+import type {Shell} from '../vehicles/bounds'
+export type Vehicle='school'|'kuga'|'occasion'
+export type Coachwork=CompactPart|Shell|'tyre'|'alloy'|'mould'|'orea'|'orea-saddle'|Tool|'kick-dual'|'kick-mini'|'kick-wheel'|'mtb'|'mtb-rim'|'atv'|'atv-wheel'|'runner'|'lace'|'racket'|'padel'|'basket'|'basketball'|'tennis-ball'|'moto-practice'|'moto-wheel'|'stop-sign'|'yield-sign'|'helmet-road'|'fob'|'line-q2'|'line-kuga'

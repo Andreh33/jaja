@@ -1,0 +1,244 @@
+import type { Client, InStatement, Row } from '@libsql/client';
+import { createHash, createHmac, randomBytes } from 'node:crypto';
+import type { Avatar, Pose } from '../../components/reflejo/network/types';
+import { ROOM_GRACE_MS, ROOM_VERSION, type Peer, type RoomReply, type Signal, type Sync } from '../../components/reflejo/network/wire';
+import { ensureTables } from './schema';
+import { damagePatch, intact } from './damage';
+import { parseRequest, RoomError } from './validation';
+
+const lifetime = 2 * 60 * 60 * 1000;
+const presence = 7500;
+const signalLifetime = 12_000;
+// In local development there may be no auth configuration. Fall back to an
+// ephemeral key, so the public room identifier can never disclose IP hashes.
+const privacyKey = process.env.AUTH_SECRET || randomBytes(32);
+const digest = (value: string) => createHash('sha256').update(value).digest('hex');
+type Input = ReturnType<typeof parseRequest>;
+type PublicRoom = RoomReply | { ended: boolean };
+type Caller = { token: string; ip: string };
+type Participant = {
+  id: string;
+  player: string;
+  credential: string;
+  network: string;
+  connection: string;
+  now: number;
+};
+
+function identify(input: Input, caller: Caller, now: number): Participant {
+  if (!/^[0-9a-f]{64}$/.test(caller.token)) throw new RoomError(401, 'Falta la llave del jugador.');
+  const id = 'invite' in input ? digest('room:' + input.invite) : input.id;
+  const credential = digest('seat:' + id + ':' + caller.token);
+  const player = digest('player:' + credential).slice(0, 24);
+  // Only compare coarse network membership within one room, never persist raw addresses.
+  const network = createHmac('sha256', privacyKey).update(
+    'network:' + id + ':' + (caller.ip === 'unknown' ? player : caller.ip.slice(0, 80)),
+  ).digest('hex');
+  return { id, player, credential, network, connection: input.connection, now };
+}
+
+function enter(
+  input: Extract<Input, { action: 'create' | 'join' }>,
+  user: Participant,
+  ip: string,
+): InStatement[] {
+  const { id, now, credential, player, network, connection } = user;
+  const statements: InStatement[] = [];
+  if (input.action === 'create') {
+    const creator = createHmac('sha256', privacyKey)
+      .update('reflejo:' + ip.slice(0, 80)).digest('hex');
+    statements.push(
+      {
+        sql: `DELETE FROM reflejo_seats WHERE seen<=?
+          OR room IN (SELECT id FROM reflejo_rooms WHERE expires<=?)`,
+        args: [now - ROOM_GRACE_MS, now],
+      },
+      'DELETE FROM reflejo_rooms WHERE NOT EXISTS (SELECT 1 FROM reflejo_seats WHERE room=reflejo_rooms.id)',
+      {
+        sql: `INSERT OR IGNORE INTO reflejo_rooms(id,version,created,expires,creator,damage)
+          SELECT ?,?,?,?,?,?
+          WHERE (SELECT COUNT(*) FROM reflejo_rooms WHERE creator = ? AND created > ?) < 12
+            AND (SELECT COUNT(*) FROM reflejo_rooms) < 120`,
+        args: [id, ROOM_VERSION, now, now + lifetime, creator, intact, creator, now - 10 * 60_000],
+      },
+    );
+  }
+  // Serialize seat allocation in the write batch. Duplicated requests from the same
+  // credential return the original seat, including when a successful reply was lost.
+  statements.push({
+    sql: `WITH slots(n) AS (VALUES(0),(1),(2),(3),(4))
+      INSERT INTO reflejo_seats(room,seat,player,credential,network,connection,avatar,pose,seen,rtc)
+      SELECT r.id,slots.n,?,?,?,?,?,?,?,? FROM reflejo_rooms r CROSS JOIN slots
+      WHERE r.id=? AND r.expires>? AND r.version=?
+      AND ${input.action === 'create' ? 'changes()=1' :
+        'EXISTS(SELECT 1 FROM reflejo_seats WHERE room=r.id AND seen>?)'}
+      AND NOT EXISTS(SELECT 1 FROM reflejo_seats WHERE room=r.id AND credential=?)
+      AND NOT EXISTS(SELECT 1 FROM reflejo_seats WHERE room=r.id AND seat=slots.n AND seen>?)
+      ORDER BY slots.n LIMIT 1
+      ON CONFLICT(room,seat) DO UPDATE SET
+        player=excluded.player, credential=excluded.credential, network=excluded.network,
+        connection=excluded.connection, avatar=excluded.avatar, pose=excluded.pose,
+        seen=excluded.seen, frame=0, seq=0, rtc=excluded.rtc, paused=0, signals='{}', signaled=0`,
+    args: [
+      player, credential, network, connection, JSON.stringify(input.avatar), JSON.stringify(input.pose), now, input.rtc,
+      id, now, ROOM_VERSION, ...(input.action === 'join' ? [now - ROOM_GRACE_MS] : []),
+      credential, now - ROOM_GRACE_MS,
+    ],
+  });
+  return statements;
+}
+
+function recover(input: Extract<Input, { action: 'resume' }>, user: Participant): InStatement {
+  const { id, now, credential, connection, network } = user;
+  return {
+    sql: `UPDATE reflejo_seats SET connection=?, seen=?, network=?, frame=0, rtc=?, paused=0, signals='{}', signaled=0
+      WHERE room=? AND credential=? AND connection=? AND seen>?
+      AND EXISTS(SELECT 1 FROM reflejo_rooms WHERE id=? AND expires>? AND version=?)`,
+    args: [connection, now, network, input.rtc, id, credential, input.previous, now - ROOM_GRACE_MS, id, now, ROOM_VERSION],
+  };
+}
+
+function update(input: Sync, user: Participant, pause = false): InStatement[] {
+  const { id, player, credential, connection, network, now } = user;
+  const tasks: InStatement[] = [];
+  if (input.command) {
+    const patch = damagePatch(input.command.changes);
+    tasks.push({
+      sql: `UPDATE reflejo_rooms SET revision=revision+1, damage=${patch.expression},
+        bridge=COALESCE(?,bridge), author=?
+        WHERE id=? AND version=? AND expires>? AND EXISTS(
+          SELECT 1 FROM reflejo_seats WHERE room=? AND credential=? AND connection=?
+          AND seen>? AND seq=? AND frame<?)`,
+      args: [patch.bridge, player, id, ROOM_VERSION, now, id, credential, connection, now - ROOM_GRACE_MS,
+        input.command.seq - 1, input.frame],
+    });
+  }
+  const signals = input.signals ? JSON.stringify(input.signals) : null;
+  const pose = input.pose ? JSON.stringify(input.pose) : null;
+  const avatar = input.avatar ? JSON.stringify(input.avatar) : null;
+  // A read of an idle world does not rewrite any rows until a heartbeat is due.
+  tasks.push({
+    sql: `UPDATE reflejo_seats SET seen=MAX(?,seen), frame=?, network=?, paused=?,
+      seq=seq+${input.command ? 'changes()' : '0'},
+      pose=COALESCE(?,pose), avatar=COALESCE(?,avatar),
+      signals=CASE WHEN ? IS NOT NULL THEN ? WHEN signaled<=? OR network!=? THEN '{}' ELSE signals END,
+      signaled=CASE WHEN ? IS NOT NULL THEN ? ELSE signaled END
+      WHERE room=? AND credential=? AND connection=? AND seen>? AND frame<?
+      AND (seen<=? OR paused=1 OR network!=? OR ? IS NOT NULL OR ? IS NOT NULL OR ? IS NOT NULL OR ?=1)
+      AND EXISTS(SELECT 1 FROM reflejo_rooms WHERE id=? AND version=? AND expires>?)`,
+    args: [
+      now, input.frame, network, pause, pose, avatar, signals, signals, now - signalLifetime, network, signals, now,
+      id, credential, connection, now - ROOM_GRACE_MS, input.frame,
+      now - 2500, network, signals, pose, avatar, input.command ? 1 : 0,
+      id, ROOM_VERSION, now,
+    ],
+  });
+  return tasks;
+}
+
+function snapshot(user: Participant, knownRevision: number): InStatement[] {
+  const { id, now, credential, connection } = user;
+  return [
+    {
+      sql: `SELECT revision, version, expires, bridge, author,
+        CASE WHEN revision != ? THEN damage END AS damage,
+        EXISTS(SELECT 1 FROM reflejo_seats WHERE room=? AND seen>?) AS occupied
+        FROM reflejo_rooms WHERE id=? AND expires>?`,
+      args: [knownRevision, id, now - ROOM_GRACE_MS, id, now],
+    },
+    {
+      sql: `SELECT seat,player,avatar,pose,frame,seq,connection,seen,paused,
+        (credential=? AND connection=?) AS self,
+        (network=? AND rtc=1) AS direct,
+        CASE WHEN signaled>? AND network=? THEN json_extract(signals,?) END AS signal
+        FROM reflejo_seats WHERE room=? AND seen>? ORDER BY seat`,
+      args: [credential, connection, user.network, now - signalLifetime, user.network, '$."' + user.player + '"',
+        id, now - ROOM_GRACE_MS],
+    },
+  ];
+}
+
+function asPeer(row: Row, user: Participant): Peer {
+  const direct = !!row.direct;
+  const signal: Signal | undefined = row.signal ? JSON.parse(String(row.signal)) : undefined;
+  return {
+    id: String(row.player), connection: String(row.connection), seat: Number(row.seat),
+    frame: Number(row.frame), online: !row.paused && Number(row.seen) > user.now - presence,
+    avatar: JSON.parse(String(row.avatar)) as Avatar,
+    pose: JSON.parse(String(row.pose)) as Pose,
+    rtc: direct,
+    ...(direct && signal?.to === user.connection ? { signal } : {}),
+  };
+}
+
+function reply(input: Input, user: Participant, room: Row | undefined, seats: Row[]): RoomReply {
+  if (input.action === 'create' && !room) throw new RoomError(429, 'Hay varias salas abiertas. Prueba en unos minutos.');
+  if (!room || !room.occupied) throw new RoomError(410, 'La sala ha terminado. Puedes crear otra.');
+  if (room.version !== ROOM_VERSION) throw new RoomError(409, 'El mapa ha cambiado. Abre otra sala.');
+  const self = seats.find(seat => !!seat.self);
+  if (!self) {
+    if (input.action === 'join' && seats.length >= 5) throw new RoomError(409, 'Sala completa. Ya hay cinco plazas ocupadas.');
+    throw new RoomError(410, 'Esta plaza ya no está disponible. Vuelve a entrar con la invitación.');
+  }
+  if (input.action === 'sync' && input.command && input.command.seq > Number(self.seq)) {
+    throw new RoomError(409, 'Recupera la sala para volver a sincronizar los cambios.');
+  }
+  return {
+    id: user.id, playerId: user.player, version: ROOM_VERSION, now: user.now, expires: Number(room.expires),
+    heldUntil: Math.min(Number(room.expires), Number(self.seen) + ROOM_GRACE_MS),
+    revision: Number(room.revision), seq: Number(self.seq),
+    peers: seats.map(row => asPeer(row, user)),
+    ...(room.damage ? { snapshot: {
+      damage: JSON.parse(String(room.damage)), bridge: Number(room.bridge),
+      ...(room.author ? { author: String(room.author) } : {}),
+    } } : {}),
+  };
+}
+
+export function createRoomService(client: Client, clock = Date.now) {
+  const setup = ensureTables(client);
+  return async function execute(value: unknown, caller: Caller): Promise<PublicRoom> {
+    const input = parseRequest(value);
+    const user = identify(input, caller, clock());
+    const { id, connection, credential } = user;
+    if (input.action === 'leave') {
+      const final = input.frame && input.command
+        ? update({ ...input, action: 'sync', revision: 0, frame: input.frame }, user)
+        : [];
+      await client.batch([
+        ...final,
+        { sql: 'DELETE FROM reflejo_seats WHERE room=? AND credential=? AND connection=?', args: [id, credential, connection] },
+        { sql: `DELETE FROM reflejo_rooms WHERE id=? AND changes()=1
+            AND NOT EXISTS(SELECT 1 FROM reflejo_seats WHERE room=?)`, args: [id, id] },
+      ], 'write');
+      return { ended: true };
+    }
+    if (input.action === 'pause') {
+      await client.batch(update({ ...input, action: 'sync', revision: 0, signals: {} }, user, true), 'write');
+      return { ended: false };
+    }
+    if (input.action === 'peek') {
+      // Read-only polls don't contend for the write lock. A replica can lag the last
+      // acknowledged write. In that case consult the primary before ending a seat.
+      const queries = snapshot(user, input.revision);
+      let [state, seats] = await client.batch(queries, 'read');
+      if (!state.rows[0] || Number(state.rows[0].revision) < input.revision ||
+          !seats.rows.some(row => !!row.self && !row.paused && Number(row.seen) > user.now - presence)) {
+        [state, seats] = await client.batch(queries, 'write');
+      }
+      return reply(input, user, state.rows[0], seats.rows);
+    }
+    let tasks: InStatement[];
+    if (input.action === 'create' || input.action === 'join') {
+      if (input.action === 'create') await setup();
+      tasks = enter(input, user, caller.ip);
+    } else if (input.action === 'resume') {
+      tasks = [recover(input, user)];
+    } else {
+      tasks = update(input, user);
+    }
+    tasks.push(...snapshot(user, input.action === 'sync' ? input.revision : -1));
+    const results = await client.batch(tasks, 'write');
+    return reply(input, user, results[results.length - 2].rows[0], results[results.length - 1].rows);
+  };
+}

@@ -1,0 +1,41 @@
+import type { Place } from './city';
+import type { Avatar, Player, Pose, RoomClient, World } from './network/types';
+
+export type View='cover'|'play'|'pause'|'map'|'help'|'fitting'|'social'|'postcard'|'print'|'boutique';
+export type Action='pulse'|'leap'|'repair'|'grab'|'lever'|'hello'|'focus'|'dash'|'flight';
+export type Frame={
+ place:Place;pose:Pose;range:number;charge:number;
+ people:Player[];bridge:number;station:string;carrying:boolean;lost:number;
+}
+export type Exhibit={id:string;active:boolean;detail:boolean;ready:boolean;error?:boolean};
+export type ExhibitCommand='toggle'|'detail'|'closer'|'wider'|'reset';
+export type Hooks={
+ store(exhibit:Exhibit):void;
+ paint(frame:Frame):void;
+ notify(label:string):void;
+ panel(view:View):void;
+ switchLight():void;
+ fail(reason:string):void;
+ loaded(places:Place[]):void;
+}
+export type Engine={
+ shop(id:string):void;
+ interact(cmd:ExhibitCommand):void;
+ view(view:View):void;avatar(avatar:Avatar):void;night(value:boolean):void;rain(value:boolean):void;
+ sound(value:boolean):boolean;action(name:Action,down?:boolean):void;look(dx:number,dy:number):void;
+ steer(forward:number,strafe:number):void;reset():void;move(place:Place):void;cancel():void;
+ pose():Pose;
+ connect(room:RoomClient|null,seat:number,initial?:Pose):void;
+ sync(world:World,quiet:boolean):void;
+ picture():Promise<Blob>;print():Promise<Blob>;
+ dispose():void;
+}
+export const commands:Record<string,Action>={
+ KeyG:'flight',KeyR:'repair',Space:'leap',KeyF:'grab',KeyE:'lever',KeyQ:'hello',KeyV:'focus',ShiftLeft:'dash',ShiftRight:'dash',KeyX:'pulse',
+};
+export const menus:Record<string,View>={KeyM:'map',KeyH:'help',KeyP:'pause',KeyI:'social',KeyC:'postcard',KeyB:'fitting'};
+export const keys=[
+ ['W A S D','Caminar'],['Ratón','Mirar · arrastra si el cursor está libre'],
+ ['Clic · X','Pulso · mantén para cargar'],['Derecho · F','Coger o soltar una pieza'],['R','Reconstruir lo que miras'],['Espacio','Saltar'],['Mayús','Correr'],['E','Entrar en una tienda o accionar mecanismos'],['G','Desplegar o plegar el ala'],['En vuelo','Avanza mirando arriba o abajo · Espacio para subir'],['V','Primera persona o cámara exterior'],['Q','Saludar'],['M','Mapa y viaje rápido'],['B','Cambiar de avatar'],['I','Sala e invitaciones'],['L','Día o noche'],['C','Hacer una foto'],['Esc · P','Pausa']
+] as const;
+export type { Avatar, Player, Pose, RoomClient, World, Place };
