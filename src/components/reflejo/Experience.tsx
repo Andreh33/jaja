@@ -6,7 +6,9 @@ import art from './Title.module.css';
 import {usePresence} from './presence';
 import {readBookmark} from './checkpoint';
 import type {CarEdit} from './controls';
-import {Wrench,Save,FolderOpen} from 'lucide-react';
+import {Wrench,Save,FolderOpen,SlidersHorizontal} from 'lucide-react';
+import GraphicsPanel from './GraphicsPanel';
+import {readGraphics,keepGraphics,type GraphicsSettings,type GraphicsValues} from './graphics';
 import MiniMap from './MiniMap';
 import {BattleHud} from './war/BattleHud';
 import {combatPosture} from './posture';
@@ -73,6 +75,20 @@ export default function Experience(){
  const [progress,setProgress]=useState({stage:0,fraction:0});
  const [sound,setSound]=useState(true);
  const [levels,setLevels]=useState(defaultMix);
+ const graphicsButton=useRef<HTMLButtonElement>(null);
+ const [graphicsOpen,setGraphicsOpen]=useState(false);
+ const [graphicsSaved,setGraphicsSaved]=useState(true);
+ const [graphics,setGraphics]=useState<GraphicsSettings>({profile:'auto'});
+ const [quality,setQuality]=useState<GraphicsValues>();
+ function changeGraphics(settings:GraphicsSettings){
+  api.current?.setGraphics(settings);
+  setGraphics(settings);
+  setGraphicsSaved(keepGraphics(settings));
+ }
+ function closeGraphics(){
+  setGraphicsOpen(false);
+  requestAnimationFrame(()=>graphicsButton.current?.focus());
+ }
  function listen(enabled:boolean,value:Mix=levels){
   const on=api.current?.sound(enabled)??false;
   api.current?.mix(value);
@@ -112,6 +128,7 @@ export default function Experience(){
   status.current=window.setTimeout(()=>setEvent(''),2550);
  },[]);
  function panel(next:View){
+  setGraphicsOpen(false);
   if(next==='garage'||next==='fitting'||next==='boutique'){clearTimeout(status.current);setEvent('')}
   mode.current=next;
   api.current?.view(next);
@@ -134,7 +151,7 @@ export default function Experience(){
   const hash=()=>{setInvite(inviteFromHash(location.hash));setResume(canResumeRoom())};
   const fullScreen=()=>setFull(Boolean(document.fullscreenElement));
   function key(e:KeyboardEvent){
-   if(root.current?.querySelector('dialog[open]'))return;
+   if(root.current?.querySelector('dialog[open],[data-graphics]'))return;
    if(e.key==='Escape'&&!waiting.current&&mode.current!=='play'&&mode.current!=='cover'&&!document.pointerLockElement){
     if(mode.current==='pause'||mode.current==='garage'||mode.current==='boutique'){panel('play');e.stopImmediatePropagation()}
     else panel(entered.current?'pause':'cover');
@@ -145,6 +162,8 @@ export default function Experience(){
     hash();
     saved(readBookmark()?.date??0);
     const mixer=readMix();
+    const preferences=readGraphics();
+    setGraphics(preferences);
     setSound(mixer.enabled);setLevels(mixer.levels);
     const avatar=readAvatar();
     const refer=new URL(location.href).searchParams.get('origen')??'';
@@ -162,6 +181,7 @@ export default function Experience(){
     await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
     if(dead)return;
     api.current=open(surface,avatar,project,{
+     preferences,graphics(values){if(!dead)setQuality(values)},
      paint(f){if(mode.current==='play'||mode.current==='map'||mode.current==='pause'||mode.current==='social'||mode.current==='boutique'||mode.current==='cover'&&f.place.project)setFrame(f)},store,editCar,saved,
      weather(dark,wet){night.current=dark;setDark(dark);setRain(wet)},
      panel,notify,wardrobe(next){setPlayer(next);try{localStorage.setItem(keeper,JSON.stringify(next))}catch{}},switchLight:changeLight,fail:setError,
@@ -371,7 +391,8 @@ export default function Experience(){
  {error?<section className={css.failure} role="alert"><Mark/><h1>Reflejo</h1><p>{error}</p><button className={css.gold} onClick={()=>location.reload()}>Volver a intentar</button>{exit}</section>:
  <>
  {!ready&&<Flight {...progress}/>}
- {view==='cover'&&<section className={art.cover} data-live={live||!!destination} data-stage={ready?'open':'loading'}>
+ {graphicsOpen&&quality&&<GraphicsPanel settings={graphics} values={quality} saved={graphicsSaved} change={changeGraphics} close={closeGraphics}/>}
+ {view==='cover'&&!graphicsOpen&&<section className={art.cover} data-live={live||!!destination} data-stage={ready?'open':'loading'}>
   <div className={art.artwork} aria-hidden="true" />
   <div className={art.shade} aria-hidden="true"/>
   <header>{exit}{tools}</header>
@@ -391,6 +412,7 @@ export default function Experience(){
   <footer className={art.bottom}>
     {!invite&&!!bookmark&&<button disabled={!ready||busy} title={date} onClick={()=>void recover()}><FolderOpen/> Cargar partida</button>}
     <button disabled={!ready} onClick={()=>panel('fitting')}><Orbit/> Elegir avatar</button>
+    <button ref={graphicsButton} disabled={!ready||!quality} onClick={()=>setGraphicsOpen(true)}><SlidersHorizontal/> Gráficos</button>
     <button disabled={!ready} onClick={()=>panel('help')}><CircleHelp/> Controles</button>
     {!destination&&<button disabled={!ready} className={art.live} aria-pressed={live} onClick={()=>setLive(!live)}><i/>{live?'Ver portada':'Vista 3D'}</button>}
   </footer>
@@ -462,7 +484,7 @@ export default function Experience(){
   </div>}
   {hint&&!frame?.court&&!frame?.activity&&!frame?.hero&&!perk&&!war&&!frame?.driving&&!frame?.crane&&!touch&&<div className={css.guide}><span><kbd>WASD</kbd> Moverte</span><span><kbd>Clic</kbd> Pulso</span><span><kbd>R</kbd> Reparar</span><span><kbd>M</kbd> Mapa</span><span><kbd>G</kbd> Volar</span><span><kbd>Esc</kbd> Menú</span></div>}
  </>}
- {view==='pause'&&<section className={css.sheet}>
+ {view==='pause'&&!graphicsOpen&&<section className={css.sheet}>
   <div className={css.pane}>
    <header>{exit}{tools}</header>
    <div className={css.middle}>
@@ -475,6 +497,7 @@ export default function Experience(){
     {war&&<p>{touch?'Dispara y arrastra para girar. Pulsa Mira para acercar la vista.':'Clic para disparar, botón derecho para apuntar, 1–4 para cambiar de arma, R para recargar, G para granada, Q para misil y T para reparar.'} Empiezas con la M4. En Mapa, filtra por Armas y pisa los aros dorados de las tiendas. Cada cinco bajas ganas un misil. Recuperas vida a cubierto.</p>}
     {perk&&ability&&<button className={css.light} onClick={()=>{go();api.current?.action('unequip')}}>Quitar poder · {ability.action}</button>}
     <div className={css.commands}>
+     <button ref={graphicsButton} disabled={!quality} onClick={()=>setGraphicsOpen(true)}><SlidersHorizontal/>Gráficos</button>
      {landscape.forced&&<button onClick={landscape.reset}><RotateCw/>Giro automático</button>}
      <button onClick={()=>panel('map')}><Paper/>Mapa</button>{(!war||inRoom)&&<button onClick={()=>panel('social')}><UsersRound/>{inRoom?'Mi sala':'Invitar'}</button>}{!war&&<>
      <button onClick={()=>panel('fitting')}><Orbit/>Avatar</button><button onClick={()=>panel('postcard')}><Camera/>Foto</button>

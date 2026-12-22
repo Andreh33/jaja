@@ -205,7 +205,7 @@ export function shopGlass(ground:Ground,compact:boolean,wet:{value:number},dusk:
  const strength={value:0};
  const mask=new T.PlaneGeometry();
  const view=new Reflector(mask,{textureWidth:760,textureHeight:471,clipBias:.00009,multisample:0});
- const street={value:view.getRenderTarget().texture};
+ const street={value:null as T.Texture|null};
  const mat=new T.ShaderMaterial({
   uniforms:{time,wet,dusk,opposite,facade,street,strength,noiseMap:{value:grain}},
   vertexShader:glassVertex,fragmentShader:glassFragment,transparent:true,depthWrite:false,side:T.FrontSide
@@ -224,6 +224,17 @@ export function shopGlass(ground:Ground,compact:boolean,wet:{value:number},dusk:
  let then=-10,revision=-1,intensity=0;
  function update(renderer:T.WebGLRenderer,scene:T.Scene,camera:T.PerspectiveCamera,seconds:number,quality:boolean){
   time.value=seconds;
+  // Keep the glass, sky highlights and rain but skip a second camera and
+  // the search through every facade while the low-cost mode is selected.
+  if(!quality){
+   if(street.value){
+    street.value=null;
+    view.getRenderTarget().dispose();
+   }
+   strength.value=intensity=0;
+   then=-Infinity;
+   return;
+  }
   camera.getWorldDirection(facing);
   let best=-1;
   let next:typeof panes[number]|undefined;
@@ -249,8 +260,8 @@ export function shopGlass(ground:Ground,compact:boolean,wet:{value:number},dusk:
   const old=facade.value;
   const planeChanged=Math.abs(old.w-height)>.163||old.x*normal.x+old.z*normal.z<.999;
   const cameraMoved=lastPoint.distanceToSquared(camera.position)>.0001||lastAim.dot(facing)<.999842;
-  const gap=cameraMoved||ground.revision!==revision?(quality?.034:.138):.081;
-  if(planeChanged||seconds-then>gap){
+  const gap=cameraMoved||ground.revision!==revision?.034:.081;
+  if(planeChanged||seconds<then||seconds-then>gap){
    view.position.copy(point);
    view.quaternion.setFromUnitVectors(plus,normal);
    view.updateMatrixWorld(true);
@@ -258,6 +269,7 @@ export function shopGlass(ground:Ground,compact:boolean,wet:{value:number},dusk:
    virtual.layers.set(reflectionLayer);
    // No mesh sampled by this pass reads the target it writes into.
    view.onBeforeRender(renderer,scene,camera,mask,view.material as T.Material,shell);
+   street.value=view.getRenderTarget().texture;
    const matrix=(view.material as T.ShaderMaterial).uniforms.textureMatrix.value as T.Matrix4;
    opposite.value.multiplyMatrices(matrix,inverse.copy(view.matrixWorld).invert());
    facade.value.set(normal.x,normal.y,normal.z,height);

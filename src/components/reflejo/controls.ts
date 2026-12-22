@@ -1,4 +1,5 @@
 import type {Tuning} from './vehicles/custom/catalog';
+import type { GraphicsSettings, GraphicsValues } from './graphics';
 import type {CranePanel} from './gantries';
 import type { Place } from './city';
 import type { Avatar, Player, Pose, RoomClient, World } from './network/types';
@@ -16,6 +17,8 @@ export type Frame={
 export type Exhibit={id:string;branch?:Place;active:boolean;detail:boolean;ready:boolean;error?:boolean};
 export type ExhibitCommand='court'|'equip'|'toggle'|'detail'|'closer'|'wider'|'reset';
 export type Hooks={
+ preferences?:GraphicsSettings;
+ graphics?(values:GraphicsValues):void;
  editCar?(edit:CarEdit):void;
  saved?(date:number):void;
  store(exhibit:Exhibit):void;
@@ -29,6 +32,7 @@ export type Hooks={
  loaded(places:Place[]):void;
 }
 export type Engine={
+ setGraphics(settings:GraphicsSettings):void;
  save():boolean;load():Promise<boolean>;
  workshop():void;chooseCar(model:number):void;preview(style:Tuning):void;turnCar(dx:number,zoom:number):void;finishCar(style:Tuning):void;
  shop(id:string):void;

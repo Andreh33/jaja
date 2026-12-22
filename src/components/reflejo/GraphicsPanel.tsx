@@ -1,0 +1,89 @@
+import {useEffect,useRef,type KeyboardEvent} from 'react';
+import {Check,Gauge,Layers3,MonitorCog,SlidersHorizontal,Sparkles,X} from 'lucide-react';
+import {graphicsLevels,type GraphicsSettings,type GraphicsValues} from './graphics';
+import css from './GraphicsPanel.module.css';
+
+const profiles=[
+ {id:'auto',name:'Automático',icon:MonitorCog},
+ {id:'performance',name:'Rendimiento',icon:Gauge},
+ {id:'balanced',name:'Equilibrado',icon:Layers3},
+ {id:'ultra',name:'Ultra',icon:Sparkles},
+] as const;
+const rows=[
+ {key:'shadows',label:'Sombras',options:['Bajas','Medias','Altas']},
+ {key:'reflections',label:'Reflejos',options:['Bajos','Medios','Altos']},
+ {key:'effects',label:'Efectos de luz',options:['Bajos','Medios','Altos']},
+ {key:'world',label:'Detalle del entorno',options:['Bajo','Medio','Alto']},
+] as const;
+type Props={
+ settings:GraphicsSettings;
+ values:GraphicsValues;
+ saved:boolean;
+ change:(next:GraphicsSettings)=>void;
+ close:()=>void;
+};
+
+export default function GraphicsPanel({settings,values,saved,change,close}:Props){
+ const sheet=useRef<HTMLElement>(null);
+ useEffect(()=>{
+  const panel=sheet.current!;
+  const selected=panel.querySelector<HTMLElement>('[data-profile][aria-pressed=true]');
+  (selected??panel.querySelector('input'))?.focus({preventScroll:true});
+ },[]);
+ function key(event:KeyboardEvent<HTMLElement>){
+  event.stopPropagation();
+  if(event.key==='Escape'){event.preventDefault();close();return}
+  if(event.key!=='Tab')return;
+  const items=event.currentTarget.querySelectorAll<HTMLElement>('button,input');
+  const start=items[0],end=items[items.length-1];
+  if(event.shiftKey?event.target===start:event.target===end){
+   event.preventDefault();
+   (event.shiftKey?end:start).focus();
+  }
+ }
+ function edit(partial:Partial<GraphicsValues>){
+  change({profile:'custom',values:{...values,...partial}});
+ }
+ const descriptions={
+  auto:'Se adapta mientras juegas. Ahora usa el modo '+profiles.find(p=>p.id===values.world)?.name+'.',
+  performance:'Prioriza la fluidez y reduce el consumo gráfico.',
+  balanced:'Combina una imagen nítida con efectos moderados.',
+  ultra:'Usa la resolución nativa y el máximo detalle.',
+  custom:'Personalizado · Mantiene tus ajustes mientras juegas.',
+ };
+ return <div className={css.backdrop}>
+  <section className={css.sheet} data-graphics="" ref={sheet} role="dialog" aria-modal="true" aria-labelledby="graphics-title" onKeyDown={key}>
+   <header>
+    <h2 id="graphics-title">Gráficos</h2>
+    <button className={css.close} aria-label="Cerrar gráficos" onClick={close}><X/></button>
+   </header>
+   <div className={css.content}>
+    <div className={css.choices}>
+     <div className={css.profiles} role="group" aria-label="Modo gráfico">
+      {profiles.map(({id,name,icon:Icon})=><button key={id} data-profile={id} aria-pressed={settings.profile===id} onClick={()=>change({profile:id})}>
+       <Icon aria-hidden="true"/>{name}
+      </button>)}
+     </div>
+     <p role="status">{descriptions[settings.profile]}</p>
+    </div>
+    <div className={css.controls}>
+     <label className={css.scale}>
+      <span>Resolución 3D</span>
+      <input type="range" min="50" max="100" step="5" aria-label="Resolución 3D" aria-valuetext={values.scale+' %'} value={values.scale} onChange={event=>edit({scale:event.target.valueAsNumber})}/>
+      <output>{values.scale} %</output>
+     </label>
+     {rows.map(({key,label,options})=><div className={css.row} key={key} role="group" aria-label={label}>
+      <span>{label}</span>
+      <div>
+       {graphicsLevels.map((level,i)=><button key={level} aria-pressed={values[key]===level} onClick={()=>edit({[key]:level})}>{options[i]}</button>)}
+      </div>
+     </div>)}
+    </div>
+   </div>
+   <footer>
+    <span role="status"><SlidersHorizontal size={16} aria-hidden="true"/>{saved?'Se guarda en este dispositivo':'Solo para esta sesión'}</span>
+    <button className={css.done} onClick={close}>Listo <Check aria-hidden="true"/></button>
+   </footer>
+  </section>
+ </div>;
+}

@@ -1,0 +1,80 @@
+.backdrop{
+ position:absolute;inset:0;display:flex;justify-content:flex-end;
+ background:linear-gradient(90deg,transparent 22%,#091d24a6);
+}
+.sheet{
+ --gap:clamp(16px,3.8cqh,40px);--edge:clamp(22px,3.4cqw,52px);
+ width:min(100%,560px);background:#0b242af7;box-shadow:-14px 0 52px #051b2226;
+ display:flex;flex-direction:column;gap:var(--gap);overflow-y:auto;overscroll-behavior:contain;
+ padding:max(4cqh,var(--safe-t)) max(var(--edge),var(--safe-r)) max(4cqh,var(--safe-b)) max(var(--edge),var(--safe-l));
+ scrollbar-color:#446367 transparent;
+}
+.sheet>*{flex-shrink:0}
+.sheet header h2{font-size:clamp(40px,6.6cqh,66px)}
+.sheet .close{background:#ffffff0d;box-shadow:inset 0 0 0 1px #ffffff38;border-radius:50%}
+.content{margin:auto 0;display:grid;gap:var(--gap)}
+.profiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.sheet .profiles button{
+ min-height:clamp(50px,7cqh,72px);border-radius:11px;justify-content:flex-start;padding:0 1.15em;
+ font-size:16px;gap:.72em;background:#ffffff0b;box-shadow:inset 0 0 0 1px #ffffff26;
+}
+.sheet .profiles button svg{color:var(--sun)}
+.sheet .close:hover,.sheet .profiles button:hover,.sheet .row button:hover{background:#ffffff21}
+.sheet .profiles button[aria-pressed=true]{color:var(--ink);background:var(--sun)}
+.sheet .profiles button[aria-pressed=true] svg{color:inherit}
+.sheet .choices p{margin:14px 0 0;color:#cedfda;font-size:14px;min-height:1.46em}
+.controls{border-bottom:1px solid #ffffff24;font-size:15px;font-weight:550;letter-spacing:-.02em}
+.controls>*{
+ display:grid;grid-template-columns:minmax(0,1fr) 59%;align-items:center;
+ min-height:clamp(54px,7.7cqh,76px);gap:10px;border-top:1px solid #ffffff24;
+}
+.row>div{display:grid;grid-template-columns:repeat(3,1fr);gap:2px;background:#041a1e;border-radius:9px;padding:3px}
+.sheet .row button{padding:0 4px;min-height:38px;background:transparent;font-size:13px;border-radius:7px;color:#c5d3d5}
+.sheet .row button[aria-pressed=true]{background:#295158;color:var(--aqua);box-shadow:inset 0 0 0 1px #8ef6e648}
+.controls .scale{grid-template-columns:minmax(0,1fr) calc(59% - 65px) 55px}
+.scale input{width:100%;margin:0;min-width:0;height:44px;accent-color:var(--sun);touch-action:pan-y;cursor:pointer}
+.scale input:focus-visible{outline:2px solid var(--aqua);outline-offset:1px}
+.scale output{text-align:right;font-size:15px;color:var(--sun);font-variant-numeric:tabular-nums}
+.sheet footer,.sheet footer span{display:flex;align-items:center;gap:10px}
+.sheet footer{justify-content:space-between}
+.sheet footer span{color:#bbd1d0;font-size:13px}
+.sheet footer span svg{flex-shrink:0}
+.sheet .done{background:var(--sun);color:var(--ink);padding:0 22px;gap:26px;min-height:50px;border-radius:32px;font-size:16px}
+.sheet .done:hover{background:#ffe5a7}
+@container (max-width:475px){
+ .sheet{--edge:16px}
+ .sheet .profiles button{padding:0 9px;font-size:14px;gap:7px}
+ .controls{font-size:13px}
+ .sheet .row button{font-size:12px;padding:0 2px}
+ .sheet .done{padding:0 15px;gap:10px}
+ .sheet footer span{font-size:12px}
+}
+@container (max-height:640px) and (min-width:560px){
+ .sheet{--edge:clamp(14px,3cqw,32px);--gap:clamp(8px,3cqh,20px);width:min(100%,880px);padding-block:max(2.4cqh,var(--safe-t)) max(2.4cqh,var(--safe-b))}
+ .sheet header h2{font-size:clamp(32px,8cqh,44px)}
+ .content{grid-template-columns:42% 1fr;gap:min(3cqw,26px);align-items:center}
+ .profiles{gap:6px}
+ .sheet .profiles button{font-size:14px;min-height:clamp(44px,13cqh,64px);padding:0 8px;gap:6px}
+ .sheet .choices p{margin-top:10px;font-size:13px}
+ .controls{font-size:13px}
+ .controls>*{min-height:clamp(44px,12cqh,60px);gap:6px}
+ .sheet .row button{min-height:34px;font-size:12px;padding:0 2px}
+ .scale input{height:40px}
+ .controls .scale{grid-template-columns:minmax(0,1fr) calc(59% - 52px) 46px}
+ .scale output{font-size:13px}
+ .sheet .done{min-height:44px}
+}
+@container (max-height:640px) and (min-width:560px) and (max-width:740px){
+ .sheet .profiles button{justify-content:center;flex-direction:column;font-size:12px;gap:3px;padding:4px}
+ .sheet .profiles button svg{width:16px;height:16px}
+ .sheet .row button{font-size:11px}
+ .controls{font-size:12px}
+}
+@container (max-height:350px) and (min-width:560px){
+ .sheet{--gap:4px;padding-block:max(4px,var(--safe-t)) max(4px,var(--safe-b))}
+ .controls>*{min-height:43px}
+}
+@media (prefers-reduced-motion:no-preference){
+ .sheet{animation:appear .24s cubic-bezier(.16,.83,.3,1)}
+ @keyframes appear{from{transform:translateX(26px);opacity:0}}
+}

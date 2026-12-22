@@ -6,6 +6,105 @@ import {reflectionLayer} from './shopglass';
 import {skyFragment} from './horizon/sky';
 import { horizon } from './horizon';
 import { bounds,clamp, sea } from './ground';
+import type { GraphicsLevel } from './graphics';
+
+// Keep the shadow projection and the visibility footprint together.
+// Between depth passes neither the light matrix nor its origin may drift.
+export function sunShadows(sun:T.DirectionalLight,lightDir:T.Vector3,mobile:boolean,maxTextureSize:number){
+ const half=mobile?27.75:37;
+ const {shadow}=sun;
+ sun.castShadow=true;
+ shadow.autoUpdate=false;
+ shadow.bias=-.000086;
+ Object.assign(shadow.camera,{left:-half,right:half,top:half,bottom:-half,near:.25,far:207});
+ shadow.camera.updateProjectionMatrix();
+ const right=new T.Vector3(lightDir.z,0,-lightDir.x).normalize();
+ const up=new T.Vector3().crossVectors(lightDir,right);
+ const anchor=new T.Vector3(),gaze=new T.Vector3();
+ const footprint={anchor:sun.target.position,right,up,half,fine:true};
+ let last=-Infinity,interval=0,unit=0,current:GraphicsLevel|undefined;
+ function graphics(level:GraphicsLevel,world:GraphicsLevel='balanced'){
+  // The mobile visibility pass also reads this footprint. Its draw distance
+  // belongs to the world setting, independently of shadow resolution.
+  footprint.fine=world!=='performance';
+  if(level===current)return;
+  current=level;
+  const ultra=level==='ultra',fast=level==='performance';
+  const high=mobile?1152:3072;
+  const size=Math.min(maxTextureSize,ultra?high:fast?(mobile?768:1280):(mobile?1024:2048));
+  interval=mobile?(ultra?1/20:fast?1/11:1/15):ultra?0:fast?1/15:1/30;
+  unit=2*half/size;
+  // mapSize is used on first allocation only. Resize the same live target
+  // so Three releases the previous framebuffer, keeping its depth sampler.
+  shadow.mapSize.set(size,size);
+  shadow.map?.setSize(size,size);
+  const scale=Math.sqrt(size/Math.min(maxTextureSize,high));
+  shadow.radius=1.71*scale;
+  shadow.normalBias=.015/scale;
+  shadow.needsUpdate=true;
+  last=-Infinity;
+ }
+ graphics('ultra');
+ function update(camera:T.Camera,focus:T.Vector3,time:number){
+  if(mobile)mobileSun.set(camera,footprint);
+  camera.getWorldDirection(gaze);
+  anchor.copy(focus).addScaledVector(gaze,5.25);
+  // Always refresh on cuts. Expire even for a stationary camera: traffic,
+  // crowds and other dynamic casters can move independently of the player.
+  if(shadow.map&&time>=last&&time-last+.001<interval&&anchor.distanceToSquared(sun.target.position)<=2.25)return;
+  const x=anchor.dot(right),y=anchor.dot(up);
+  sun.target.position.copy(anchor).addScaledVector(right,Math.round(x/unit)*unit-x)
+   .addScaledVector(up,Math.round(y/unit)*unit-y);
+  sun.position.copy(sun.target.position).addScaledVector(lightDir,94);
+  shadow.needsUpdate=true;
+  last=time;
+ }
+ return {graphics,update};
+}
+
+// Wave normals, ripples and the analytic sky keep animating on the main
+// pass even when planar captures are disabled or reused for a few frames.
+export function waterReflections(water:Reflector,mobile:boolean,seconds:T.IUniform<number>){
+ const reflect=water.onBeforeRender;
+ const mirror=(water.material as T.ShaderMaterial).uniforms.mirrored;
+ const gaze=new T.Vector3(),eye=new T.Vector3(),aim=new T.Vector3();
+ let last=-Infinity,interval=0,current:GraphicsLevel|undefined;
+ function graphics(level:GraphicsLevel){
+  if(current===level)return;
+  current=level;
+  last=-Infinity;
+  mirror.value=0;
+  const target=water.getRenderTarget();
+  if(level==='performance'){
+   target.setSize(1,1);
+   return;
+  }
+  const width=(level==='ultra'?768:576)*(mobile?.5:1);
+  target.setSize(width,width*2/3);
+  interval=mobile?(level==='ultra'?.081:.1):level==='ultra'?0:1/30;
+ }
+ graphics('ultra');
+ water.onBeforeRender=function(...args){
+  if(current==='performance')return;
+  const cam=args[2];
+  cam.getWorldDirection(gaze);
+  const {x,y,z}=cam.position;
+  const distance=Math.hypot(Math.max(0,Math.abs(x)-59),Math.max(0,Math.abs(z-47.2)-7.5));
+  const inside=Math.abs(x)<=59&&Math.abs(z-47.2)<7.5;
+  const reach=(mobile?23:39)+Math.max(0,y-4);
+  const shore=(z>basin.near-reach&&Math.abs(x)<basin.x+reach)||(x-bounds.west<reach&&gaze.x<.26)||(bounds.east-x<reach&&gaze.x>-.26)||
+   (z-bounds.north<reach&&gaze.z<.26)||(bounds.south-z<reach&&gaze.z>-.26);
+  const active=x<393&&y>sea&&(shore||(distance<reach&&(inside||(47.2-z)*gaze.z>-2)));
+  mirror.value=active?1:0;
+  if(!active){last=-Infinity;return}
+  const now=seconds.value;
+  if(now>=last&&now-last+.001<interval&&eye.distanceToSquared(cam.position)<.22&&aim.dot(gaze)>.997)return;
+  eye.copy(cam.position);aim.copy(gaze);last=now;
+  water.getReflectionCamera(cam).layers.disable(2);
+  reflect.apply(this,args);
+ };
+ return graphics;
+}
 
 const skyVertex=`
  varying vec3 vRay;
@@ -129,18 +228,7 @@ export function coast(scene:T.Scene,renderer:T.WebGLRenderer,mobile:boolean){
  const sun=new T.DirectionalLight('#ffdbaf',3.24);
  const rim=new T.DirectionalLight('#b7e5ff',.91);
  rim.position.set(-5,7,-6);
- sun.castShadow=true;
- // Reduce area and depth resolution together to keep the size of one
- // shadow texel at street level. The desktop footprint stays untouched.
- const half=mobile?27.75:37;
- const size=Math.min(renderer.capabilities.maxTextureSize,mobile?1152:3072);
- sun.shadow.autoUpdate=!mobile;
- sun.shadow.mapSize.set(size,size);
- sun.shadow.normalBias=.015;
- sun.shadow.bias=-.000086;
- Object.assign(sun.shadow.camera,{left:-half,right:half,top:half,bottom:-half,near:.25,far:207});
- sun.shadow.camera.updateProjectionMatrix();
- sun.shadow.radius=1.71;
+ const shadows=sunShadows(sun,lightDir,mobile,renderer.capabilities.maxTextureSize);
  scene.add(hemi,sun,sun.target,rim);
  const water=new Reflector(mobile?seaSurface():new T.PlaneGeometry(890,890),{
   textureWidth:mobile?384:768,textureHeight:mobile?256:512,clipBias:.001,multisample:0,
@@ -159,33 +247,7 @@ export function coast(scene:T.Scene,renderer:T.WebGLRenderer,mobile:boolean){
   ripples[index++%12].set(x,z,disturbance,weight);
   uniforms.wakeCount.value=Math.min(index,12);
  }
- const reflect=water.onBeforeRender;
- const gaze=new T.Vector3();
- let mirror=true,mirrorTime=-Infinity;
- const lastWaterEye=new T.Vector3(),lastWaterGaze=new T.Vector3();
- water.onBeforeRender=function(...args){
-  const cam=args[2];
-  cam.getWorldDirection(gaze);
-  const z=cam.position.z;
-  const x=cam.position.x;
-  const distance=Math.hypot(Math.max(0,Math.abs(x)-59),Math.max(0,Math.abs(z-47.2)-7.5));
-  const inside=Math.abs(x)<=59 && Math.abs(z-47.2)<7.5;
-  const reach=(mobile?23:39)+Math.max(0,cam.position.y-4);
-  const shore=(z>basin.near-reach&&Math.abs(x)<basin.x+reach)||(x-bounds.west<reach&&gaze.x<.26)||(bounds.east-x<reach&&gaze.x>-.26)||
-   (z-bounds.north<reach&&gaze.z<.26)||(bounds.south-z<reach&&gaze.z>-.26);
-  const active=x<393&&mirror&&cam.position.y>sea&&(shore||(distance<reach&&(inside||(47.2-z)*gaze.z>-2)));
-  uniforms.mirrored.value=active?1:0;
-  if(active){
-    // Reflector stores world-to-texture coordinates. Reuse that projection
-    // between refreshes while the wave field still animates at frame rate.
-    const now=seconds.value;
-    if(mobile&&now>=mirrorTime&&now-mirrorTime<.081&&
-       lastWaterEye.distanceToSquared(cam.position)<.22&&lastWaterGaze.dot(gaze)>.997)return;
-    lastWaterEye.copy(cam.position);lastWaterGaze.copy(gaze);mirrorTime=now;
-    water.getReflectionCamera(cam).layers.disable(2);
-    reflect.apply(this,args);
-  }
- };
+ const reflections=waterReflections(water,mobile,seconds);
  const soil=new T.MeshStandardMaterial({color:'#d1af8a',roughness:.88});
  const bed=new T.BoxGeometry(1,1,1);
  const land=new T.InstancedMesh(bed,soil,headland.length);
@@ -196,14 +258,6 @@ export function coast(scene:T.Scene,renderer:T.WebGLRenderer,mobile:boolean){
  land.receiveShadow=true;scene.add(land);
 
  const background=horizon(scene,mobile,renderer,lightDir);
- // Snap within the light basis. Rounding world x/z moves the silhouette
- // by an arbitrary fraction of a texel at each step.
- const lightU=new T.Vector3(lightDir.z,0,-lightDir.x).normalize();
- const lightV=new T.Vector3().crossVectors(lightDir,lightU);
- const anchor=new T.Vector3();
- const unit=2*half/size;
- const footprint={anchor:sun.target.position,right:lightU,up:lightV,half,fine:true};
- let shadowTime=-Infinity;
  const evening=new T.Color('#ffce98'),moon=new T.Color('#a7d6ff');
  const landDay=new T.Color('#f4d2aa'),landDark=new T.Color('#21304c');
  const tunnelColour=new T.Color('#15272a');
@@ -213,7 +267,10 @@ export function coast(scene:T.Scene,renderer:T.WebGLRenderer,mobile:boolean){
  const wetFog=new T.Color();
  return {
   splash,atlas:background.atlas,waterLens:(cam:T.Camera)=>water.getReflectionCamera(cam),
-  quality(expensive:boolean){mirror=footprint.fine=expensive;mirrorTime=-Infinity},
+  graphics(shadowLevel:GraphicsLevel,reflectionLevel:GraphicsLevel,world?:GraphicsLevel){
+   shadows.graphics(shadowLevel,world);
+   reflections(reflectionLevel);
+  },
   update(dt:number,time:number,cam:T.Camera,focus:T.Vector3,night:boolean,wet:number,transition?:number){
    seconds.value=time;clouds.value=wet;
    if(time-disturbance>1.93)uniforms.wakeCount.value=index=0;
@@ -242,18 +299,7 @@ export function coast(scene:T.Scene,renderer:T.WebGLRenderer,mobile:boolean){
     .lerp(stormLight,.14*pulse).lerp(tunnelColour,interior);
    background.update(dt,time,cam,u,wet);
    uniforms.seconds.value=time;uniforms.dusk.value=u;uniforms.storm.value=wet;
-   cam.getWorldDirection(gaze);
-   anchor.copy(focus).addScaledVector(gaze,5.25);
-   if(mobile)mobileSun.set(cam,footprint);
-   // Keep the map and its view matrix in lockstep. Fast camera cuts and
-   // large changes of focus always get a fresh depth pass immediately.
-   if(!mobile||!sun.shadow.map||time<shadowTime||time-shadowTime>=(mirror ? .049 : .089)||
-      anchor.distanceToSquared(sun.target.position)>2.25){
-    const u0=anchor.dot(lightU),v0=anchor.dot(lightV);
-    sun.target.position.copy(anchor).addScaledVector(lightU,Math.round(u0/unit)*unit-u0).addScaledVector(lightV,Math.round(v0/unit)*unit-v0);
-    sun.position.copy(sun.target.position).addScaledVector(lightDir,94);
-    if(mobile){sun.shadow.needsUpdate=true;shadowTime=time}
-   }
+   shadows.update(cam,focus,time);
   },
   dispose(){
    for(const node of [water,sky,hemi,rim,sun,sun.target,land])node.removeFromParent();

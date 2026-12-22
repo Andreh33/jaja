@@ -35,7 +35,7 @@
 .live{margin-left:auto}
 .live i{width:.64em;height:.64em;border-radius:100%;background:#ffbf58;box-shadow:0 0 0 4px #ffbf5829}
 .live[aria-pressed=true] i{background:#80f8d8;box-shadow:0 0 0 4px #80f8d829}
-@container glass (max-height:550px){
+@container (max-height:550px){
  .cover{--gutter:3cqw;padding-block:max(1.7cqh,var(--safe-t)) max(1.4cqh,var(--safe-b))}
  .name{font-size:9px;margin-bottom:2.5cqh}
  .name svg{width:22px}
@@ -48,14 +48,15 @@
  .bottom{padding-top:.6cqh;gap:2.7cqw}
  .cover .bottom button{font-size:13px}
 }
-@container glass (max-width:700px){
+@container (max-width:700px){
  .cover .actions button{padding-inline:10px;font-size:13px}
  .cover .actions .primary{gap:.8em}
- .cover .bottom button{font-size:12px}
+ .cover .bottom button{font-size:12px;gap:.45em}
+ .bottom{gap:1.75cqw;flex-wrap:wrap}
  .cover .bottom button svg{width:16px}
 }
-@container glass (max-height:365px){.name{display:none}.cover .start h1{width:59cqh}.actions{margin-top:3cqh}}
-@container glass (max-aspect-ratio: 11/10){
+@container (max-height:365px){.name{display:none}.cover .start h1{width:59cqh}.actions{margin-top:3cqh}}
+@container (max-aspect-ratio: 11/10){
  .artwork{background-position:66% 45%}
  .shade{background:linear-gradient(0deg,#04181aff 0%,#051618a6 39%,transparent 76%)}
  .start{align-self:end;margin:0 0 5cqh}

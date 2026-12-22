@@ -1,5 +1,6 @@
 import { railCountdown, railPlatform, regional, nextService } from './rail-service';
 import type { instrument } from '../sound';
+import type { GraphicsLevel } from '../graphics';
 import type {TrafficSound} from '../road-audio';
 type ValleyAudio = TrafficSound & Pick<ReturnType<typeof instrument>, 'emit'>;
 import { contours } from './contours';
@@ -82,13 +83,32 @@ function release(group: T.Group, common?: T.Texture) {
   for (const mat of materials) mat.dispose();
   group.userData.dispose?.();
 }
-type Patch = { body: T.Mesh; trees?: T.InstancedMesh; detail?: T.Group; dist: number };
+type Patch = { body: T.Mesh; trees?: T.InstancedMesh; detail?: T.Group; shops?: T.Group[]; dist: number };
+
+// Tile distances are measured from the centre of an 80 m square. Even the
+// shortest range covers the corners, shop entrances and the 6 m update step.
+function visualRanges(mobile: boolean, level: GraphicsLevel) {
+  if (level === 'performance') return {
+    fronts: mobile ? 82 : 94, streets: mobile ? 204 : 235, trees: mobile ? 160 : 190,
+    shops: 36, river: 0.5,
+  };
+  if (level === 'balanced') return {
+    fronts: mobile ? 94 : 120, streets: mobile ? 257 : 298, trees: mobile ? 228 : 260,
+    shops: 65, river: 0.75,
+  };
+  return {
+    fronts: mobile ? 105 : 145, streets: mobile ? 311 : 360, trees: Infinity,
+    shops: Infinity, river: 1,
+  };
+}
+
 function district(
   scene: T.Scene,
   ground: Ground,
   mobile: boolean,
   textures: Textures,
   data: Valley,
+  level: GraphicsLevel,
   sound?: ValleyAudio,
 ) {
   const fixtures = foundations(data, ground);
@@ -221,8 +241,20 @@ function district(
   let lastX = Infinity,
     lastZ = Infinity,
     settled = false;
-  const far = mobile ? 311 : 360,
-    near = mobile ? 105 : 145;
+  // Keep the original tile lifetime for terrain, destruction and restoration.
+  // Retain already built detail within its original eviction margin when a
+  // player switches quality, so returning to Ultra can reuse the same meshes.
+  const ultra = visualRanges(mobile, 'ultra');
+  const far = ultra.streets;
+  let ranges = visualRanges(mobile, level);
+  function applyDetail(patch: Patch, x: number, z: number) {
+    if (patch.trees) patch.trees.visible = patch.dist <= ranges.trees;
+    if (!patch.detail) return;
+    patch.detail.visible = ranges.fronts === ultra.fronts || patch.dist < ranges.fronts;
+    if (patch.shops) for (const shop of patch.shops) {
+      shop.visible = Math.hypot(shop.position.x - x, shop.position.z - z) < ranges.shops;
+    }
+  }
   function update(
     x: number,
     z: number,
@@ -242,7 +274,7 @@ function district(
     relief.update(x, z, elapsed, y);
     port.update(x, z);
     water.update(x, z, elapsed, y);
-    banks.update(x, z, elapsed, textures.sunset.value);
+    banks.update(x, z, elapsed, textures.sunset.value, ranges.river);
     cars.update(x, z, epoch, textures.sunset.value, peers, y);
     const inside = insideHall(x, z, y);
     for (const [h, item] of chambers) item.group.visible = inside === h;
@@ -291,11 +323,12 @@ function district(
     for (const g of streets) {
       if (g.userData.familias) g.userData.familias.visible = !combat;
       const shell = g.userData.shellId;
-      g.visible = Math.hypot(g.position.x - x, g.position.z - z) < (g.userData.carmenRange ?? far) &&
+      g.visible = Math.hypot(g.position.x - x, g.position.z - z) < Math.min(g.userData.carmenRange ?? far, ranges.streets) &&
         (shell === undefined || !masks.has(shell));
       if (g.visible) g.userData.tick?.(elapsed, textures.sunset.value);
     }
     if (settled && Math.hypot(x - lastX, z - lastZ) < 6) return;
+    const near = ranges.fronts;
     lastX = x;
     lastZ = z;
     settled = true;
@@ -321,10 +354,12 @@ function district(
       } else {
         p.body.castShadow = p.dist < 120;
         if (p.trees) p.trees.castShadow = p.dist < 110;
-        if (p.detail && p.dist > near + 24) {
+        if (p.detail && p.dist > ultra.fronts + 24) {
           release(p.detail);
           p.detail = undefined;
+          p.shops = undefined;
         }
+        applyDetail(p, x, z);
       }
     }
     queue.sort((a, b) => a.dist - b.dist);
@@ -357,6 +392,7 @@ function district(
             );
           }
           mesh.castShadow = dist < 110;
+          mesh.visible = dist <= ranges.trees;
           mesh.receiveShadow = true;
           root.add(mesh);
           patch.trees = mesh;
@@ -391,9 +427,11 @@ function district(
               if (m instanceof T.Mesh) masks.object(m, f.shellId);
             });
             patch.detail.add(shop);
+            (patch.shops ??= []).push(shop);
           }
         }
         root.add(patch.detail);
+        applyDetail(patch, x, z);
         built = true;
       }
     }
@@ -499,6 +537,10 @@ function district(
     street,
     facing,
     update,
+    graphics(level: GraphicsLevel) {
+      ranges = visualRanges(mobile, level);
+      settled = false;
+    },
     dispose() {
       for (const { group, clear } of chambers.values()) {
         clear();
@@ -540,10 +582,11 @@ export function extension(
     loading = false,
     next = 0;
   let damage = new Set<number>();
+  let level: GraphicsLevel = 'ultra';
   let effects: Dust | undefined;
   const load = (data: Valley) => {
     if (disposed || local) return;
-    local = district(scene, ground, mobile, textures, data, sound);
+    local = district(scene, ground, mobile, textures, data, level, sound);
     local.cars.bind(() => damage);
     local.props.sync(damage);
     local.houses.sync(damage, true);
@@ -565,6 +608,11 @@ export function extension(
   }
   request();
   return {
+    graphics(next: GraphicsLevel) {
+      if (disposed || next === level) return;
+      level = next;
+      local?.graphics(level);
+    },
     ambient: () => local?.cars.targets() ?? [],
     withdrawAmbient: (id:number) => local?.cars.withdraw(id),
     motorDamage: () => damage,

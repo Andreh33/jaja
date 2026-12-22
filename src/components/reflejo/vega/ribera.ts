@@ -349,14 +349,16 @@ function life(mobile:boolean,canopy:T.Texture){
 
 export function ribera(scene:T.Scene,mobile:boolean,canopy:T.Texture){
   const sites:Site[]=[],moving:Site[]=[];
-  let oldX=Infinity,oldZ=Infinity;
+  let oldX=Infinity,oldZ=Infinity,oldScale=1;
   let local:ReturnType<typeof life>|undefined;
   const near=mobile?119:181,radius=mobile?293:403;
-  function update(x:number,z:number,elapsed:number,night:number){
+  function update(x:number,z:number,elapsed:number,night:number,treeScale=1){
     const area=available();
     if(!area)return;
-    const refresh=(oldX-x)**2+(oldZ-z)**2>17*17;
-    if(refresh){
+    // Switch to the existing silhouette earlier without cutting off the
+    // horizon or changing water, birds and boats at lower quality.
+    const moved=(oldX-x)**2+(oldZ-z)**2>17*17;
+    if(moved){
       oldX=x;oldZ=z;sites.length=moving.length=0;
       const square=(a:Site)=>(a.x-x)**2+(a.z-z)**2;
       for(let i=cell(x-radius);i<=cell(x+radius);i++)for(let j=cell(z-radius);j<=cell(z+radius);j++){
@@ -369,10 +371,15 @@ export function ribera(scene:T.Scene,mobile:boolean,canopy:T.Texture){
       local.group.visible=true;
     }
     if(!local?.group.visible)return;
+    const refresh=moved||oldScale!==treeScale;
     local.start(elapsed,refresh);
-    if(refresh)for(const a of sites){
-      if(a.type===0)local.shore(a,(a.x-x)**2+(a.z-z)**2>near*near);
-      else moving.push(a);
+    if(refresh){
+      oldScale=treeScale;
+      const limit=(near*treeScale)**2;
+      for(const a of sites){
+        if(a.type===0)local.shore(a,(a.x-oldX)**2+(a.z-oldZ)**2>limit);
+        else if(moved)moving.push(a);
+      }
     }
     local.flush(x,z,sites,elapsed,night);
     for(const a of moving)local.swim(a,elapsed,night);

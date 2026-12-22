@@ -1,4 +1,5 @@
 import * as T from 'three';
+import type { GraphicsLevel } from './graphics';
 
 // The scene stays at native resolution. Reconstruct only scalar occlusion
 // and shafts from the lower-resolution depth guide. Nothing accumulates
@@ -15,6 +16,7 @@ uniform sampler2D depthImage;
 uniform vec4 lens;
 uniform vec2 clipping;
 uniform vec2 pixel;
+uniform int taps;
 float zAt(vec2 uv) {
  float d=textureLod(depthImage,uv,0.).r;
  return clipping.x/(clipping.y-d);
@@ -33,6 +35,7 @@ uniform highp sampler2DShadow directSun;
 uniform mat4 eyeToSun;
 uniform vec3 sunVector;
 uniform float aerial;
+uniform int steps;
 // March along the actual sightline. Each sample is compared against the
 // current sun depth buffer so doors, moving leaves and breaches occlude light.
 // Interleaving is spatial only. No temporal history is used in this pass.
@@ -49,8 +52,8 @@ float atmosphere(vec3 eyePoint){
  float strata=weave(gl_FragCoord.xy+vec2(4.,1.));
  float density=0.;
  float obstruction=0.;
- for(int i=0;i<STEPS;i++){
-  float t=(float(i)+strata)/float(STEPS);
+ for(int i=0;i<steps;i++){
+  float t=(float(i)+strata)/float(steps);
   float dist=span*t;
   vec3 q=start+stepRay*dist;
   float border=max(abs(q.x-.5),abs(q.y-.5));
@@ -60,10 +63,10 @@ float atmosphere(vec3 eyePoint){
   density+=visible*haze;
   obstruction+=(1.-visible)*haze;
  }
- float contrast=smoothstep(.04,.44,obstruction/float(STEPS));
+ float contrast=smoothstep(.04,.44,obstruction/float(steps));
  float veil=(1.-.84*smoothstep(29.,103.,distanceToEye))*(1.-.4*smoothstep(25.,57.,distanceToEye));
  float crossLight=contrast*(.36+.84*sunward);
- return min(density*(1./float(STEPS))*min(span,25.)*.0241*(phase+crossLight)*aerial*veil,.77);
+ return min(density*(1./float(steps))*min(span,25.)*.0241*(phase+crossLight)*aerial*veil,.77);
 }
 #endif
 void main(){
@@ -101,8 +104,8 @@ void main(){
  float sum=0.;
  float jitter=.83+.27*weave(gl_FragCoord.yx);
  float offset=.0023+.0019*range;
- for(int k=0;k<TAPS;k++){
-  float f=(float(k)+.589)/float(TAPS);
+ for(int k=0;k<taps;k++){
+  float f=(float(k)+.589)/float(taps);
   float span=max(1.6,px*max(.037,f*f)*jitter);
   vec2 q=uv0+pixel*floor(span*dir+.5);
   vec3 v=pointAt(q)-p;
@@ -113,7 +116,7 @@ void main(){
   sum+=horizon*power*safe.x*safe.y;
   dir=mat2(-.737368879,.675490294,-.675490294,-.737368879)*dir;
  }
- float occ=sum*(3.28/float(TAPS));
+ float occ=sum*(3.28/float(taps));
  occ*=1.-smoothstep(horizonStart,horizonEnd,range);
  gl_FragColor=vec4(exp(-occ),guide,scattering,1.);
 }`;
@@ -143,26 +146,29 @@ vec2 transmission(float guide){
 }
 void main(){
  vec3 colour=texture2D(hdr,uv0).rgb;
- float z=zAt(uv0);
- float guide=clamp(.5+.124*log2(z*.15),0.,1.);
- #ifdef HANDHELD
-  // At the horizon the contact weight is already zero. One sample
-  // preserves distant sunbeams without four depth-aware lookups per pixel.
-  vec2 fields=z>=39.?vec2(1.,textureLod(contacts,uv0,0.).b):transmission(guide);
- #else
-  vec2 fields=transmission(guide);
- #endif
- float ambient=z<74.?fields.r:1.;
  float luminance=dot(colour,vec3(.2126,.7152,.0722));
- float contact=clamp((1.-ambient)*strength,0.,.77);
- colour*=1.-contact*mix(vec3(.984,.938,.839),vec3(.842),smoothstep(.19,1.27,luminance));
+ float fog=0.;
+ if(taps>0){
+  float z=zAt(uv0);
+  float guide=clamp(.5+.124*log2(z*.15),0.,1.);
+  #ifdef HANDHELD
+   // At the horizon the contact weight is already zero. One sample
+   // preserves distant sunbeams without four depth-aware lookups per pixel.
+   vec2 fields=z>=39.?vec2(1.,textureLod(contacts,uv0,0.).b):transmission(guide);
+  #else
+   vec2 fields=transmission(guide);
+  #endif
+  float ambient=z<74.?fields.r:1.;
+  float contact=clamp((1.-ambient)*strength,0.,.77);
+  colour*=1.-contact*mix(vec3(.984,.938,.839),vec3(.842),smoothstep(.19,1.27,luminance));
+  fog=fields.g;
+ }
  // Lift indirect exposure under the eaves without bleaching sunlit plaster.
  float shadow=1.-smoothstep(.0,.357,luminance);
  float shoulder=1.-smoothstep(.57,2.4,luminance);
  vec3 balance=mix(vec3(.984,1.016,1.039),vec3(1.,.992,.98),smoothstep(.045,.76,luminance));
  colour*=balance*gain*(1.+shadow*mix(.221,.082,night)*shoulder);
  colour=mix(vec3(dot(colour,vec3(.2126,.7152,.0722))),colour,.976+printLight*.024);
- float fog=fields.g;
  vec3 dust=mix(vec3(1.,.641,.362),vec3(.118,.179,.31),night);
  colour=colour*(1.-fog*.148)+dust*fog*(.439-.124*night);
  gl_FragColor=vec4(colour,1.);
@@ -177,13 +183,21 @@ export type Develop=(scene:T.Scene,camera:T.PerspectiveCamera,interior?:boolean,
 
 // The colour attachment and geometry always match the drawing buffer.
 // Avoid a second full multisample colour/depth pair on dense touch screens.
-export function lightBudget(compact:boolean,full:boolean,x:number,y:number,samples:number){
+export function lightBudget(compact:boolean,full:boolean,x:number,y:number,samples:number,effects:GraphicsLevel='ultra'){
+ // Shrinking a previously used target releases its attachments. At this
+ // level it stays unbound, so even the placeholder costs no GPU memory.
+ if(effects==='performance')return {aa:0,w:2,h:2};
  const area=x*y;
- const scale=compact?(full?.465:.352):full?.822:.536;
- const limit=compact?(full?428000:256000):1730000;
+ const balanced=effects==='balanced';
+ const scale=balanced
+  ?compact?(full?.34:.27):full?.5:.378
+  :compact?(full?.465:.352):full?.822:.536;
+ const limit=balanced
+  ?compact?(full?224000:136000):(full?748000:392000)
+  :compact?(full?428000:256000):1730000;
  const ratio=Math.min(scale,Math.sqrt(limit/area));
  return {
-  aa:area>(compact?493000:3780000)?0:samples,
+  aa:balanced||area>(compact?493000:3780000)?0:samples,
   w:Math.max(2,Math.round(x*ratio)),h:Math.max(2,Math.round(y*ratio))
  };
 }
@@ -192,9 +206,14 @@ export function photometry(renderer:T.WebGLRenderer,mobile:boolean){
  const gl=renderer.getContext() as WebGL2RenderingContext;
  const memory=(navigator as Navigator&{deviceMemory?:number}).deviceMemory??8;
  const direct:Develop=(scene,camera)=>renderer.render(scene,camera);
+ let effects:GraphicsLevel='ultra',verify=true;
+ function graphics(level:GraphicsLevel){
+  if(level!==effects)verify=true;
+  effects=level;
+ }
  // The ordinary forward renderer remains usable if float targets are missing.
  if(!renderer.extensions.has('EXT_color_buffer_float')||memory<3)return {
-  draw:direct,quality(){},dispose(){},
+  draw:direct,graphics,quality(){},dispose(){},
   prepare(scene:T.Scene,camera:T.PerspectiveCamera){return renderer.compileAsync(scene,camera)}
  };
  const compact=mobile||memory<6;
@@ -213,7 +232,7 @@ export function photometry(renderer:T.WebGLRenderer,mobile:boolean){
   lens:{value:new T.Vector4()},clipping:{value:new T.Vector2()},
   pixel:{value:new T.Vector2()},size:{value:new T.Vector2()},
   directSun:{value:null as T.DepthTexture|null},eyeToSun:{value:new T.Matrix4()},sunVector:{value:new T.Vector3()},
-  aerial:{value:0},
+  aerial:{value:0},taps:{value:0},steps:{value:0},
   strength:{value:1.28},gain:{value:1},night:{value:0},printLight:{value:0}
  };
  const props={uniforms,vertexShader,depthTest:false,depthWrite:false,blending:T.NoBlending};
@@ -221,14 +240,13 @@ export function photometry(renderer:T.WebGLRenderer,mobile:boolean){
  // A shadow sampler requires a comparison depth texture even when the
  // shader's runtime branch skips it. The showroom has no directional map.
  const guide={...props,fragmentShader:visibility,toneMapped:false};
- const contacts={...defines,TAPS:compact?8:17};
- const evaluate=new T.ShaderMaterial({...guide,defines:{...contacts,SUN_SHAFTS:1,STEPS:compact?7:23}});
- const indoor=new T.ShaderMaterial({...guide,defines:contacts});
+ const evaluate=new T.ShaderMaterial({...guide,defines:{...defines,SUN_SHAFTS:1}});
+ const indoor=new T.ShaderMaterial({...guide,defines});
  const finish=new T.ShaderMaterial({...props,defines,fragmentShader:develop});
  const panel=new T.Mesh(quad,evaluate);
  panel.frustumCulled=false;
  const presenter=new T.OrthographicCamera(-1,1,1,-1,0,1);
- let full=true,usable=true,verify=true;
+ let full=true,usable=true,guideUsable=true;
  function valid(){
   return gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE;
  }
@@ -236,9 +254,14 @@ export function photometry(renderer:T.WebGLRenderer,mobile:boolean){
   if(!usable||renderer.getRenderTarget())return direct(scene,camera);
   renderer.getDrawingBufferSize(size);
   const x=Math.max(2,size.x),y=Math.max(2,size.y);
-  if(x!==source.width||y!==source.height)verify=true;
-  const {aa,w,h}=lightBudget(compact,full,x,y,samples);
-  if(source.samples!==aa){source.dispose();source.samples=aa;verify=true}
+  const level=guideUsable?effects:'performance';
+  const {aa,w,h}=lightBudget(compact,full,x,y,samples,level);
+  const resized=x!==source.width||y!==source.height;
+  if(resized||aa!==source.samples||w!==occlusion.width||h!==occlusion.height)verify=true;
+  if(source.samples!==aa){
+   if(!resized)source.dispose();
+   source.samples=aa;
+  }
   source.setSize(x,y);
   occlusion.setSize(w,h);
   const mat=camera.projectionMatrix.elements;
@@ -251,16 +274,24 @@ export function photometry(renderer:T.WebGLRenderer,mobile:boolean){
   uniforms.gain.value=gain;
   uniforms.printLight.value=interior?1:0;
   uniforms.strength.value=interior?1.31:1.39;
+  // Keep the scene in linear HDR on every live profile. Switching all
+  // scene materials to canvas output would compile a second set of shaders
+  // and lose night grading and showroom exposure. Performance has one
+  // colour fetch per pixel, no depth lookups, guide pass or MSAA resolve.
+  const balanced=level==='balanced';
+  uniforms.taps.value=level==='performance'?0:balanced?(compact?6:10):(compact?8:17);
+  uniforms.steps.value=level==='performance'?0:balanced?(compact?4:12):(compact?7:23);
+  uniforms.directSun.value=null;
+  uniforms.aerial.value=0;
   try{
    renderer.setRenderTarget(source);
    if(verify&&!valid())usable=false;
-   if(usable){
-    renderer.render(scene,camera);
+   if(usable)renderer.render(scene,camera);
+   if(usable&&uniforms.taps.value){
     const key=interior?undefined:scene.children.find(o=>o instanceof T.DirectionalLight&&o.castShadow) as T.DirectionalLight|undefined;
     const texture=key?.shadow.map?.depthTexture;
     const available=texture?.compareFunction===T.LessEqualCompare;
     uniforms.directSun.value=available?texture:null;
-    uniforms.aerial.value=0;
     if(key&&available){
      uniforms.eyeToSun.value.multiplyMatrices(key.shadow.matrix,camera.matrixWorld);
      uniforms.sunVector.value.subVectors(key.position,key.target.position).transformDirection(camera.matrixWorldInverse);
@@ -268,15 +299,21 @@ export function photometry(renderer:T.WebGLRenderer,mobile:boolean){
      uniforms.aerial.value=compact?strength*T.MathUtils.smoothstep(strength,.013,.081):strength;
     }
     renderer.setRenderTarget(occlusion);
-    if(verify&&!valid())usable=false;
-    verify=false;
-    if(usable){
+    if(verify&&!valid()){
+     guideUsable=false;
+     uniforms.taps.value=0;
+     uniforms.steps.value=0;
+     uniforms.directSun.value=null;
+     uniforms.aerial.value=0;
+    }else{
      panel.material=available?evaluate:indoor;
      renderer.render(panel,presenter);
     }
    }
+   verify=false;
   }finally{renderer.setRenderTarget(null)}
   if(!usable)return direct(scene,camera);
+  uniforms.contacts.value=uniforms.taps.value?occlusion.texture:source.texture;
   panel.material=finish;
   renderer.render(panel,presenter);
  };
@@ -284,10 +321,14 @@ export function photometry(renderer:T.WebGLRenderer,mobile:boolean){
   const before=renderer.getRenderTarget();
   try{
    renderer.setRenderTarget(source);
-   return renderer.compileAsync(scene,camera);
+   // Prime both guide variants even when starting in performance mode.
+   // All live level changes use uniforms on these same programs.
+   const guides=new T.Mesh(quad,[evaluate,indoor]);
+   return Promise.all([renderer.compileAsync(scene,camera),renderer.compileAsync(guides,presenter)])
+    .then(([world])=>world);
   }finally{renderer.setRenderTarget(before)}
  }
- return {draw,prepare,quality(value:boolean){full=value},dispose(){
+ return {draw,prepare,graphics,quality(value:boolean){full=value},dispose(){
   source.dispose();occlusion.dispose();evaluate.dispose();indoor.dispose();finish.dispose();quad.dispose();
  }};
 }

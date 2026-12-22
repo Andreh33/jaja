@@ -67,6 +67,7 @@ import { photometry } from './photometry';
 import { coast } from './coast';
 import { structures } from './materials';
 import { commands, menus, type Action, type Hooks, type Engine, type View, type Avatar, type Player, type Pose, type RoomClient } from './controls';
+import { graphicsController } from './graphics';
 
 type Visitor={
  weapon?:ReturnType<typeof ally>;
@@ -375,7 +376,8 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  let frame=0,last=0,stamp=0,elapsed=0;
  let started=false,disposed=false,fault=false,warmFrame=0;
  let nearest=start,range=0;
- let dpi=1,cap=1,slow=0,fast=0,adaptAt=0,detail=true;
+ const graphics=graphicsController(mobile,hooks.preferences??{profile:'auto'});
+ let cap=1,scale=0;
  const gl=renderer.getContext();
  const bufferSide=Math.min(renderer.capabilities.maxTextureSize,gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) as number);
  const viewport=gl.getParameter(gl.MAX_VIEWPORT_DIMS) as Int32Array;
@@ -525,10 +527,10 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  }
  function resize(){
   const w=Math.max(1,canvas.clientWidth),h=Math.max(1,canvas.clientHeight);
-  // Pixel-for-pixel output, including HiDPI and mobile landscape. Change
-  // secondary lighting budgets under load, never the main viewing surface.
+  // Only the scene buffer scales. The HUD, menus and map stay at native DPI.
   cap=window.devicePixelRatio||1;
-  dpi=Math.min(cap,bufferSide/w,bufferSide/h,viewport[0]/w,viewport[1]/h);
+  scale=graphics.current().scale;
+  const dpi=Math.min(cap*scale/100,bufferSide/w,bufferSide/h,viewport[0]/w,viewport[1]/h);
   renderer.setDrawingBufferSize(w,h,dpi);
   camera.aspect=w/h;camera.updateProjectionMatrix();stamp=0;
  }
@@ -1314,16 +1316,13 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   const playingNow=pastime();
   hooks.paint({workshop,activity:canoe.active?canoe.status():fishing.active?fishing.status():playingNow?{...playingNow.status(),button:playingNow===sport?'Tirar':'Beber'}:undefined,court:courtSide?court.status():undefined,hero:room&&!courtSide&&!war&&!driver.driving&&(duel.heldBy||duel.holding||duel.energy<1)?{energy:duel.energy,holding:!!duel.holding,held:!!duel.heldBy}:undefined,perk:!war&&!driver.driving&&!gantry.current&&(perk||mayor)?{id:perk,time:timer,mayor}:undefined,driving:driver.panel(),leader:room?.squad().host,war:war?.panel(),signals:people.length?markers(people,camera):undefined,relief,pose:pose(),place:nearest,range,people,charge,bridge:opening,station:cue(),ticket:fare.ticket(body),crane:gantry.panel(),inspecting:inspect>0,carrying:workshopView.carrying||!!duel.holding||!!heldCivilian(),lost:ground.broken.size+valley.damage.size});
  }
- function adjust(dt:number){
-  if(elapsed<1.8)return;
-  slow=dt>.04?slow+1:Math.max(0,slow-.6);
-  fast=dt<.021?fast+1:0;
-  if(elapsed-adaptAt<3.6)return;
-  const next=detail?slow<9:fast>141;
-  if(next===detail)return;
-  detail=next;
-  coastLine.quality(detail);film.quality(detail);
-  adaptAt=elapsed;slow=fast=0;
+ function applyGraphics(){
+  const values=graphics.current();
+  coastLine.graphics(values.shadows,values.reflections,values.world);
+  film.graphics(values.effects);
+  valley.graphics(values.world);
+  if(scale!==values.scale)resize();
+  hooks.graphics?.(values);
  }
  function tick(now:number){
   if(disposed||fault)return;
@@ -1435,7 +1434,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   valley.update(body.x,body.z,elapsed,body.y,epoch,people,passenger.active,!!war);
   visitors.update(epoch,camera,people);
   blocks.prepare(camera);
-  if(started||warmFrame>0)blocks.reflect(renderer,scene,camera,elapsed,detail);
+  if(started||warmFrame>0)blocks.reflect(renderer,scene,camera,elapsed,graphics.current().reflections!=='performance');
   const priming=!started&&warmFrame===0;
   if(priming)blocks.prime(renderer);
   const weather=priming?drizzle.prime(renderer):undefined;
@@ -1448,11 +1447,11 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    // input time so a delayed first paint cannot advance a held key.
    started=true;last=0;report(4,1);hooks.loaded(city.places)
   }
-  if(playing)adjust(interval);
+  if(playing&&graphics.sample(interval))applyGraphics();
   ui(now);
  }
 
- move(start);resize();
+ applyGraphics();move(start);
  // Start compiling concealed shards, dust and camera tools alongside the
  // first scene. A first impact should only pay for the fracture simulation.
  void film.prepare(scene,camera).then(()=>{programs=true},()=>{programs=true});
@@ -1470,6 +1469,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   rain(value){rain=value;room?.change({kind:'sky',sky:{rain}})},
   sound(value){return sound.set(value)},
   mix(value){sound.mix(value)},
+  setGraphics(settings){graphics.select(settings);applyGraphics()},
   action:act,
   look:turn,steer(forward,strafe,at=performance.now()){if(view==='play')travel.thumb(forward,strafe,at)},
   reset(){if(!room){valley.sync([]);gadgets.clear();undress();driver.reset();movie.reset();trails.reset();gantry.reset();crowd.reset();visitors.reset();fare.reset();passenger.reset();workshopView.reset();ground.opening=opening=0;move(start);hooks.notify('Distrito restaurado')}},
