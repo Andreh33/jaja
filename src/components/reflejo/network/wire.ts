@@ -4,7 +4,7 @@ import type { Avatar, Change, Cranes, Strike, Player, Pose, Vehicle, VehiclePose
 
 export const ROOM_VERSION = 'reflejo3' as const;
 export const DRIVE_GRACE_MS = 7000;
-export const MAX_VEHICLES = 32;
+export const MAX_VEHICLES = 40;
 export const ROOM_GRACE_MS = 45_000;
 export const BRIDGE_PER_MS = 0.00062;
 export const MAX_PARTS = 32768;

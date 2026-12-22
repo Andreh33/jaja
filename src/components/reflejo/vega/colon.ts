@@ -84,12 +84,39 @@ function zebra(f:Yard,z:number,label:Lettering){
   }
 }
 
+function promenadePalm(f:Yard,p:Pose,mobile:boolean){
+  const h=p.z< -273?5.839:5.302,steps=mobile?9:15;
+  for(let i=0;i<steps;i++){
+    const t=i/steps,r=.192+.094*t**4;
+    f.rod([0,.132+(h-.132)*t,0],[0,.143+(h-.132)*(i+1)/steps,0],
+      r,i%2?0x936b47:0x815e41,bark,r+.048,mobile?6:9);
+  }
+  // Each compound leaf follows a drooping rachis. The paired leaflets
+  // taper outwards, exposing the sky between the tips in silhouette.
+  const count=mobile?13:19,segments=mobile?6:11;
+  for(let i=0;i<count;i++){
+    const age=i/count;
+    f.place(p.x,p.z,p.a+i*2.39996);
+    const point=(t:number,s:number):Point=>[
+      s*.457*Math.pow(Math.max(0,sin(PI*t)),.548),
+      h+2.28*t-(1.14+2.372*age)*t*t-.19*Math.abs(s),
+      t*(1.3+1.384*age)+.241*Math.abs(s),
+    ];
+    const tint=[0x65883d,0x597539,0x465f2e][i%3];
+    for(let j=0;j<segments;j++){
+      const t=j/segments,u=(j+1)/segments;
+      for(const s of [-1,1])f.quad(point(t,0),point(t,s),point(u-.015,s),point(u,0),tint);
+    }
+  }
+}
+
 function tree(f:Yard,heads:Spray[],p:Pose,mobile:boolean){
   const n=mobile?6:9,small=p.z< -190,w=small?.14:.213,h=small?2.36:2.926;
   f.place(p.x,p.z,p.a);
   const chalk=0xe5dfcf,wood=0x81725b,seed=p.z*.823;
   f.rod([0,.068,0],[0,.124,0],.671,0xb5aa98,0,.633,n+3);
   f.rod([0,.123,0],[0,.135,0],.551,0x554537,0,.551,n+3);
+  if(p.z< -264&&p.z> -282&&p.x>line(p.z).x)return promenadePalm(f,p,mobile);
   if(!mobile)for(let j=0;j<7;j++){
     const a=j*PI*2/7;
     f.rod([.481*cos(a),.139,.481*sin(a)],[0,.376,0],.026,0x897963,bark,.097,4);

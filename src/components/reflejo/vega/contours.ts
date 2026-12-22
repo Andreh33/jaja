@@ -12,6 +12,8 @@ const smooth = (n:number) => n<=0 ? 0 : n>=1 ? 1 : n*n*(3-2*n);
 // Keep the survey untouched. The Puebla plinth is already modelled above
 // its carriageway, so the survey bump must not lift its staircases twice.
 const squares = [
+  // The dance floor and roof share the slab of the warehouse on Concepción Arenal.
+  [3274, -383, 192.77, 0, 0, 24],
   [3469.19, -675.32, 193.92, -0.00335, -0.01158, 42],
   [2722.25, 876.75, 191, 0, 0, 38],
   [6172, 3040, 191, 0, 0, 34],

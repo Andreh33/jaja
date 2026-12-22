@@ -235,9 +235,10 @@ const wetStone = `
  vec2 valleyWave=vec2(0.);
  float valleyChurn=0.;
  float valleyDark=0.;
+ float valleyGrit=0.;
  vec2 valleyPos=vRainSite.xz;
  vec2 valleyRate=fwidth(valleyPos);
- float valleyFade=1.-smoothstep(20.,57.,valleyDepth);
+ float valleyFade=flooded*(1.-smoothstep(20.,57.,valleyDepth));
  float valleyBlur=clamp(max(valleyRate.x,valleyRate.y),.002,.7);
  #ifdef VEGA_STREET
  float valleyRoad=1.-step(.5,abs(pattern-3.));
@@ -271,7 +272,8 @@ const wetStone = `
   float wetBed=clamp(valleyDark*.42+valleyRain*.19*valleyFade+valleyGutter*.107*valleyFade,0.,1.);
   diffuseColor.rgb*=1.-wetBed;
   roughnessFactor=mix(roughnessFactor,.214,wetBed);
-  roughnessFactor=mix(roughnessFactor,.116,valleyBasin);
+  valleyGrit=sand.x+.4*micro;
+  roughnessFactor=mix(roughnessFactor,.17+.048*valleyGrit,valleyBasin);
   if(valleyBasin>.001){
     vec2 wind=textureLod(uNoise,valleyPos*.007+waterTime*vec2(.00033,.00016),0.).xy-.5;
     vec2 ringsHere=vec2(0.);
@@ -292,7 +294,7 @@ const wetStone = `
       valleyChurn=surf.z;
     }
     vec3 surface=normalize(mat3(viewMatrix)*vec3(valleyWave.x,1.,valleyWave.y));
-    normal=normalize(mix(normal,surface,valleyBasin*.96));
+    normal=normalize(mix(normal,surface,valleyBasin*.82));
   }
  }
 `;
@@ -322,11 +324,9 @@ const shine = `
  }
  if(valleyBasin>.001){
   vec3 eye=normalize(cameraPosition-vRainSite.xyz);
-  float incidence=1.-clamp(eye.y,.0,1.);
-  float weight=(.13+.73*incidence*incidence*incidence+.047*valleyRoad);
   vec3 mirrored=vegaSky(eye,valleyWave,valleyPos);
-  vec3 albedo=totalDiffuse*.6+totalSpecular*.42+totalEmissiveRadiance;
-  outgoingLight=mix(outgoingLight,mix(albedo,mirrored*vec3(.92,.97,1.),weight),valleyBasin);
+  vec3 pool=puddleLight(outgoingLight,totalSpecular,mirrored,eye.y,valleyRoad,valleyGrit);
+  outgoingLight=mix(outgoingLight,pool,valleyBasin);
   outgoingLight+=vec3(.39,.48,.52)*valleyBasin*valleyChurn*(1.-valleyNight*.76);
  }
  if(carsVisible>0&&valleyDepth<54.&&vRainSite.y<3.8){
@@ -421,7 +421,7 @@ export function afterRain(
     if (seen.has(mat)) return;
     seen.add(mat);
     const old = mat.onBeforeCompile;
-    const key = mat.customProgramCacheKey() + '-despues-lluvia-03-' + Number(mobile) + '-' + Number(street);
+    const key = mat.customProgramCacheKey() + '-despues-lluvia-04-' + Number(mobile) + '-' + Number(street);
     mat.customProgramCacheKey = () => key;
     mat.onBeforeCompile = (s, r) => {
       old.call(mat, s, r);

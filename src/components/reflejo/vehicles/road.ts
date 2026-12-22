@@ -1,5 +1,6 @@
 import {Casting,type Vec} from './casting'
 import {Q,sides} from '../city/kit'
+import {bikeSize} from './motorcycles'
 
 // Geometry is authored at road scale in the plane of the wheels, pointing +X.
 const pearl='#f5f4ed',indigo='#49215f',blue='#16468a',navy='#202342',rubber='#19191c',
@@ -63,14 +64,7 @@ function chassis(c:Casting){
   c.pipe([-.214,.343,.193*s],.017,.143,rubber,axle,8)
   c.line([[-.164,.544,z],[-.282,.419,.205*s],[-.386,.662,.136*s]],.009,nickel,3)
   c.pipe([-.283,.418,.207*s],.016,.087,graphite,axle)
-  // Lower front fork legs, an inverted fork with gold anodised crowns.
-  c.line([[.704,.33,.109*s],[.606,.589,.109*s]],.019,nickel,2)
-  c.line([[.705,.308,.112*s],[.665,.409,.112*s]],.032,graphite,2)
-  c.line([[.615,.555,.108*s],[.464,.933,.108*s]],.028,gold,2)
-  for(const y of [.464,.764,.888])c.line([[.66-(y-.46)*.39,y,.11*s],[.648-(y-.46)*.39,y+.031,.11*s]],.031,graphite,1)
-  c.pipe([.707,.326,.133*s],.024,.018,nickel,axle,8)
  }
- c.block([.607,.384,.079],[.064,.115,.068],gold,.021,[0,0,-.292])
  // Collector, heat shield and rear can on the side facing the aisle.
  c.line([[-.043,.255,0],[-.231,.219,.119],[-.374,.287,.189],[-.466,.333,.218]],.039,steel,7)
  c.loft([[-.733,.455,.238,.063,.071],[-.708,.449,.231,.081,.074],[-.438,.337,.214,.067,.067],[-.371,.296,.18,.039,.037]],graphite,10,2)
@@ -87,6 +81,9 @@ function chassis(c:Casting){
   const t=i/41
   return [-.379+.158*t+.042*Math.sin(t*37),.392+t*.26-.024*Math.sin(t*37),.039*Math.cos(t*37)]
  }),.009,coil,44)
+}
+
+function stand(c:Casting){
  c.line([[-.229,.321,.118],[-.267,.197,.159],[-.44,.021,.291]],.012,graphite,4)
  c.block([-.431,.019,.286],[.089,.018,.062],dark,0)
 }
@@ -98,7 +95,7 @@ function tank(c:Casting){
  c.block([.129,1.011,0],[.035,.005,.009],graphite,0)
  c.loft([[-.889,.866,0,.002,.003],[-.807,.856,0,.041,.09],[-.559,.779,0,.067,.139],[-.381,.742,0,.066,.148],[-.234,.756,0,.049,.138],[-.121,.773,0,.003,.022]],navy,14)
  c.loft([[-.835,.884,0,.003,.017],[-.767,.875,0,.051,.097],[-.595,.843,0,.05,.148],[-.524,.825,0,.051,.139],[-.473,.797,0,.033,.131],[-.355,.778,0,.031,.116],[-.223,.791,0,.037,.119],[-.094,.836,0,.019,.109],[-.114,.832,0,.002,.041]],rubber,16,3)
- c.ball([-.843,.852,0],[.045,.032,.091],red,[0,0,-.197],10)
+ c.ball([-.843,.852,0],[.045,.032,.091],'#bc1826',[0,0,-.197],10)
  c.line([[-.716,.785,0],[-.886,.707,0],[-.961,.624,0]],.018,dark,4)
  c.block([-.947,.639,0],[.019,.133,.211],graphite,.004,[0,0,-.449])
  c.block([-.963,.641,0],[.011,.114,.199],pearl,0,[0,0,-.449])
@@ -114,8 +111,10 @@ function tank(c:Casting){
   c.line([[-.14,.872,.163*s],[.037,.954,.153*s],[.22,.932,.154*s]],.009,indigo,7)
   c.line([[.167,.869,.211*s],[.289,.868,.169*s],[.339,.842,.151*s]],.011,blue,6)
  }
- // Arched mudguards retain a constant radial clearance over the tyres.
- for(const s of sides){
+}
+
+// Arched mudguards retain a constant radial clearance over the tyres.
+function mudguard(c:Casting,s:number){
   const x=s*.703
   const f=(t:number,v:number):Vec=>{
    const a=(s>0?.433:.904)+t*(s>0?2.379:1.524)
@@ -125,17 +124,25 @@ function tank(c:Casting){
   c.panel(16,6,f,s>0?pearl:graphite)
   c.panel(16,5,(u,v)=>{const [x,y,z]=f(u,v);return [x,y-.008,z]},dark,true)
   for(const side of sides)c.line(Array.from({length:13},(_,i)=>f(i/12,(1+side)/2)),.011,graphite,14)
- }
 }
 
 function bar(c:Casting){
+ // Lower front fork legs, an inverted fork with gold anodised crowns.
+ for(const s of sides){
+  c.line([[.704,.33,.109*s],[.606,.589,.109*s]],.019,nickel,2)
+  c.line([[.705,.308,.112*s],[.665,.409,.112*s]],.032,graphite,2)
+  c.line([[.615,.555,.108*s],[.464,.933,.108*s]],.028,gold,2)
+  for(const y of [.464,.764,.888])c.line([[.66-(y-.46)*.39,y,.11*s],[.648-(y-.46)*.39,y+.031,.11*s]],.031,graphite,1)
+  c.pipe([.707,.326,.133*s],.024,.018,nickel,axle,8)
+ }
+ c.block([.607,.384,.079],[.064,.115,.068],gold,.021,[0,0,-.292])
  for(const y of [.764,.898])c.block([.649-(y-.46)*.39,y,0],[.079,.041,.284],graphite,.011,[0,0,.393])
  c.pipe([.449,.943,0],.046,.169,steel,[0,0,.389])
  c.line([[.398,1.016,-.289],[.399,1.023,-.201],[.443,.98,-.079],[.443,.98,.079],[.399,1.023,.201],[.398,1.016,.289]],.014,steel,9)
  c.block([.52,1.012,0],[.059,.121,.189],dark,.019,[0,0,.642])
  c.block([.491,1.026,0],[.027,.089,.147],lens,.008,[0,0,.642])
  c.loft([[.488,.816,0,.014,.021],[.54,.812,0,.096,.109],[.608,.811,0,.106,.114],[.654,.789,0,.081,.078],[.649,.793,0,.011,.02]],navy,13)
- c.block([.651,.803,0],[.059,.136,.152],lens,.019,[0,0,.271])
+ c.block([.651,.803,0],[.059,.136,.152],'#d4edff',.019,[0,0,.271])
  c.block([.678,.771,0],[.021,.067,.123],graphite,.013,[0,0,.326])
  c.block([.564,.959,0],[.026,.146,.194],graphite,.011,[0,0,.549])
  for(const s of sides){
@@ -153,12 +160,17 @@ function bar(c:Casting){
  }
 }
 
-export function roadMotorcycle(){
+export function roadMotorcycle(section?:'moto-frame'|'moto-fork'|'moto-stand'){
  const c=new Casting()
- chassis(c)
- tank(c)
- bar(c)
- return c.finish()
+ if(!section||section==='moto-frame'){chassis(c);tank(c);mudguard(c,-1)}
+ if(!section||section==='moto-fork'){bar(c);mudguard(c,1)}
+ if(!section||section==='moto-stand')stand(c)
+ const g=c.finish()
+ if(!section)return g
+ // Restore the drawing's metres, then normalise every moving part in
+ // one +Z chassis space. No movement can displace the steering pivot.
+ const [x,y,z,w,h,d]=g.userData.hull
+ return g.scale(w,h,d).translate(x,y-bikeSize.h*.5,z).rotateY(-Q).scale(1/bikeSize.w,1/bikeSize.h,1/bikeSize.d)
 }
 
 // Integral helmet, smoked wrap-around visor and separate chin spoiler.

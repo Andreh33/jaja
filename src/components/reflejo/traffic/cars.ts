@@ -15,11 +15,12 @@ const wheelbase=2.601
 type Level='near'|'medium'|'far'
 type Source=Map<CompactPart,T.BufferGeometry>
 
-function stamping(source:Source,level:Level){
+function* stamping(source:Source,level:Level){
  const windows:T.BufferGeometry[]=[],body:T.BufferGeometry[]=[]
  for(const [shape,g] of source){
   const [x,y,z,w,h,d]=compactSizes[shape]
   const glass=shape==='q2-windows'||shape.endsWith('lens')
+  if(level==='far'&&glass&&shape!=='q2-windows')continue
   const density=level==='far'&&(shape==='q2-front'||shape==='q2-rear')?1.65:1
   const reduced=level==='near'?undefined:silhouette({x,y,z,w:w*density,h:h*density,d:d*density,shape,color:'#ffffff',surface:glass?'glass':'steel'},g,level==='medium')
   const part=reduced??g.clone()
@@ -27,6 +28,8 @@ function stamping(source:Source,level:Level){
   for(const name in part.attributes)if(!keep.includes(name))part.deleteAttribute(name)
   for(const name of keep){
    const src=part.attributes[name]
+   // Cloned float attributes can already be merged directly.
+   if(src instanceof T.BufferAttribute && src.array instanceof Float32Array && !src.normalized)continue
    const size=src.itemSize
    const data=new T.Float32BufferAttribute(new Float32Array(src.count*size),size)
    for(let j=0;j<src.count;j++)for(let k=0;k<size;k++)data.setComponent(j,k,src.getComponent(j,k))
@@ -35,12 +38,12 @@ function stamping(source:Source,level:Level){
   part.scale(w,h,d)
   part.translate(x,y,z)
   if(level==='far'&&glass){
-   if(shape!=='q2-windows'){part.dispose();continue}
    const tint=part.attributes.color
    for(let i=0;i<tint.count;i++)tint.setXYZ(i,.043,.066,.094)
   }
   if(glass&&level!=='far')windows.push(part)
   else body.push(part)
+  yield
  }
  const shell=mergeGeometries(body)
  const panes=windows.length?mergeGeometries(windows):undefined
@@ -95,20 +98,24 @@ function rider(i:number){
 
 /** Two castings shared by all eight cars. Only local transforms, lamps
  * and pigments vary. No per-frame geometry generation or texture loads. */
-export function commutersCars(mobile:boolean){
+export function* buildCommuterCars(mobile:boolean){
  const source:Source=new Map()
  for(const shape of Object.keys(compactSizes) as CompactPart[]){
   const g=compact[shape]()
   surfaceCodes(g,shape)
   source.set(shape,g)
+  yield
  }
- const near=stamping(source,mobile?'medium':'near')
- const far=stamping(source,'far')
+ const near=yield* stamping(source,mobile?'medium':'near')
+ const far=yield* stamping(source,'far')
  for(const g of source.values())g.dispose()
+ yield
  const glass=new T.MeshStandardMaterial({color:'#7396a7',roughness:.139,metalness:.133,transparent:true,opacity:.236,depthWrite:false,envMapIntensity:1.04})
  const alloy=new T.MeshStandardMaterial({vertexColors:true,roughness:.392,metalness:.245,side:T.DoubleSide})
  const wheel=runningGear(!mobile),simple=runningGear(false)
+ yield
  const seats=cab(!mobile),empty=cab(!mobile,false)
+ yield
  const pad=new T.PlaneGeometry(2.449,4.676)
  const shade=new T.ShaderMaterial({transparent:true,depthWrite:false,
   vertexShader:'varying vec2 center;void main(){center=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
@@ -182,4 +189,12 @@ export function commutersCars(mobile:boolean){
   for(const g of [near.shell,far.shell,near.panes,pad,wheel,simple,seats,empty])g?.dispose()
   for(const material of [shade,glass,alloy])material.dispose()
  }}
+}
+
+export function commutersCars(mobile:boolean){
+ const job=buildCommuterCars(mobile)
+ for(;;){
+  const step=job.next()
+  if(step.done)return step.value
+ }
 }

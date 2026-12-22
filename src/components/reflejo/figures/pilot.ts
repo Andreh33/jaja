@@ -1,7 +1,8 @@
 import { MathUtils, Quaternion, Vector3, type PerspectiveCamera } from 'three'
 import { helmAngle } from '../vehicles/assembly'
+import {bikeAxle,bikeEye,bikeRadius,bikeSteering} from '../vehicles/motorcycles'
 import { measures, type Interior } from '../vehicles/interior'
-import type { Chassis } from './chassis'
+import { upper as femur, lower as shin, hipWidth, type Chassis } from './chassis'
 
 const {sin,cos,sqrt}=Math
 const down=new Vector3(0,-1,0)
@@ -34,7 +35,7 @@ export function drivingPose(c:Chassis,seat:number){
  const parent=new Quaternion(),sleeve=new Quaternion(),wrist=new Quaternion()
  let glance=0
  function grip(limb:Chassis['arms'][number],d:Interior,turn:number,entering:number){
-  const {arm,elbow,hand,rotor,s}=limb
+  const {s}=limb
   // Ten-to-two grip, including the rimY bottom segment of the rim.
   const neutralX=s*d.axis*cos(.246),neutralY=d.axis*sin(.246)
   const rimX=neutralX*cos(turn)+neutralY*sin(turn)
@@ -46,26 +47,61 @@ export function drivingPose(c:Chassis,seat:number){
    target.y-=entering*.071
    target.z+=entering*.296
   }
+  reachTarget(limb,turn)
+ }
+ function reachTarget({arm,elbow,hand,rotor,s}:Chassis['arms'][number],turn:number){
   shoulder.copy(arm.position).applyQuaternion(chest.quaternion).add(chest.position).add(hips.position)
   axis.subVectors(target,shoulder)
-  const length=MathUtils.clamp(axis.length(),.07,upper+reach-.0001)
-  axis.normalize()
-  // The elbow pole points down and slightly away from the torso. Solve
-  // shoulder-to-grip analytically, without translating or scaling any bone.
+  // The elbow pole points down and slightly away from the torso.
   bend.set(.32*s,-1,.064)
-  bend.addScaledVector(axis,-bend.dot(axis)).normalize()
-  const across=(length*length+upper*upper-reach*reach)/(2*length)
-  const low=sqrt(Math.max(0,upper*upper-across*across))
-  upperDirection.copy(axis).multiplyScalar(across).addScaledVector(bend,low).normalize()
-  lowerDirection.copy(axis).multiplyScalar(length-across).addScaledVector(bend,-low).normalize()
-  sleeve.setFromUnitVectors(down,upperDirection)
-  wrist.setFromUnitVectors(down,lowerDirection)
+  solve(upper,reach)
   arm.quaternion.copy(parent).multiply(sleeve)
   elbow.quaternion.copy(sleeve).invert().multiply(wrist)
   hand.rotation.set(0,turn*.73-s*.135,0)
   rotor.scale.setScalar(.001)
  }
- return function pilot(dt:number,steer:number,time:number,model:Interior['model']='school',age=1){
+ // Two-bone solution shared by elbow and knee, without stretching bones.
+ function solve(first:number,second:number){
+  const length=MathUtils.clamp(axis.length(),.07,first+second-.0001)
+  axis.normalize()
+  bend.addScaledVector(axis,-bend.dot(axis)).normalize()
+  const across=(length*length+first*first-second*second)/(2*length)
+  const low=sqrt(Math.max(0,first*first-across*across))
+  upperDirection.copy(axis).multiplyScalar(across).addScaledVector(bend,low).normalize()
+  lowerDirection.copy(axis).multiplyScalar(length-across).addScaledVector(bend,-low).normalize()
+  sleeve.setFromUnitVectors(down,upperDirection)
+  wrist.setFromUnitVectors(down,lowerDirection)
+ }
+ const forkAxis=new Vector3(0,1,.39).normalize()
+ function ride(steer:number,time:number){
+  // The head is over the tank, the pelvis over the saddle and both
+  // hands track the moving ends of the same inclined handlebar.
+  const turn=-steer*bikeSteering
+  hips.position.set(0,.906-bikeEye.y,.28+bikeEye.z)
+  hips.rotation.set(0,0,0)
+  chest.position.z=0
+  chest.rotation.set(-.687+.004*sin(time*2.35),turn*.45,0)
+  head.rotation.set(-chest.rotation.x,turn*.19,0)
+  parent.copy(chest.quaternion).invert()
+  for(const limb of arms){
+   target.set(.324*limb.s,1.016-bikeRadius,bikeAxle-.397).applyAxisAngle(forkAxis,turn)
+   target.y+=bikeRadius-bikeEye.y
+   target.z+=bikeEye.z-bikeAxle
+   reachTarget(limb,turn)
+  }
+  for(const {thigh,calf,shoe,s} of legs){
+   // Knees clear the sides of the tank, boots turn back onto the pegs.
+   axis.set(s*(.226-hipWidth),.435-.906,.214-.28)
+   bend.set(.45*s,0,-1)
+   solve(femur,shin)
+   thigh.quaternion.copy(sleeve)
+   calf.quaternion.copy(sleeve).invert().multiply(wrist)
+   shoe.quaternion.copy(wrist).invert()
+   shoe.rotateX(-.09)
+  }
+ }
+ return function pilot(dt:number,steer:number,time:number,model:Interior['model']|'motorcycle'='school',age=1){
+  if(model==='motorcycle'){ride(steer,time);return}
   const d=cabins[model]
   const turn=helmAngle(Number.isFinite(steer)?steer:0)
   const t=(Number.isFinite(time)?time:0)+seat*.847

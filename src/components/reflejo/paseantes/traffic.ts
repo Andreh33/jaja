@@ -13,8 +13,8 @@ export function traffic(ground:Ground){
  const cars:Car[]=chassis.map(o=>{
   const model=o.part.automobile;
   return {id:o.id,x:o.part.x,y:o.part.y,z:o.part.z,yaw:o.part.ry??0,vx:0,vz:0,
-   width:o.part.traffic!==undefined?o.part.w:model==='kuga'?1.854:model==='school'?1.799:1.794,
-   length:o.part.traffic!==undefined?o.part.d:model==='kuga'?4.674:model==='school'?4.312:4.22,active:!o.dead};
+   width:o.part.traffic!==undefined||model==='motorcycle'?o.part.w:model==='kuga'?1.854:model==='school'?1.799:1.794,
+   length:o.part.traffic!==undefined||model==='motorcycle'?o.part.d:model==='kuga'?4.674:model==='school'?4.312:4.22,active:!o.dead};
  });
  const cooldown=new Map<Person,number>();
  const point=new Vector3(),velocity=new Vector3();

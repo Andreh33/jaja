@@ -56,6 +56,19 @@ vec3 eveningWater(vec3 sky,float altitude,float dusk,float rain){
  return mix(sky,vec3(1.37,.362,.089),low*(1.-rain*.79)*.78*exp(-max(0.,altitude)*3.54));
 }
 
+// A shallow film over rough stone still transmits the colour and texture
+// beneath it. The reflected skyline and the sun in the specular lobe can
+// otherwise both paint the same bright spot, especially near the horizon.
+vec3 puddleLight(vec3 lit,vec3 specular,vec3 sky,float eyeY,float road,float grit){
+ float grazing=1.-clamp(eyeY,0.,1.);
+ float square=grazing*grazing;
+ float fresnel=(.026+.014*road+.54*square*square)*(1.+.16*grit);
+ vec3 substrate=max(vec3(0.),lit-specular)+specular/(1.7+1.3*specular);
+ vec3 incoming=sky*vec3(.92,.97,1.);
+ float peak=max(incoming.r,max(incoming.g,incoming.b));
+ return mix(substrate,incoming/(1.+.39*peak),fresnel);
+}
+
 vec2 drips(vec2 p,float seconds){
  vec2 cell=floor(p);
  vec3 variables=textureLod(uNoise,(cell+.5)/256.,0.).rgb;
@@ -94,7 +107,7 @@ const weather=`
  float level=texture2D(basins,basinCoords+grain.rg*.000763).r;
  float road=1.-step(.5,abs(materialIndex-3.));
  float shelter=texture2D(uLumen,vDistrict).b;
- float openAir=(1.-smoothstep(.15,.83,shelter))*smoothstep(.81,.985,vBasis.y);
+ float openAir=flooded*(1.-smoothstep(.15,.83,shelter))*smoothstep(.81,.985,vBasis.y);
  float gutter=1.-smoothstep(.19,.97,edge);
  #ifdef MOBILE_POOLS
  float aggregate=haze*.6+.4*grain.b;
@@ -111,7 +124,7 @@ const weather=`
  float remaining=clamp(basin+darkEdge*.37+uWet*.16*openAir,0.,1.);
  diffuseColor.rgb*=1.-(.357+.012*road)*darkEdge;
  roughnessFactor=mix(roughnessFactor,.226+.06*grain.r,remaining);
- roughnessFactor=mix(roughnessFactor,.112,basin);
+ roughnessFactor=mix(roughnessFactor,.17+.048*grain.r,basin);
  metalnessFactor=mix(metalnessFactor,.056+.058*road,remaining);
  vec2 disturbance=vec2(0.);
  float churn=0.;
@@ -139,7 +152,7 @@ const weather=`
   }
   vec2 slopeWater=.0107*rippled+.052*disturbance+.009*grain.rg;
   vec3 waterNormal=normalize(mat3(viewMatrix)*vec3(slopeWater.x,1.,slopeWater.y));
-  normal=normalize(mix(normal,waterNormal,basin*.967));
+  normal=normalize(mix(normal,waterNormal,basin*.82));
  }
 `;
 const optical=`
@@ -210,12 +223,8 @@ const optical=`
    if(opacity>.98)break;
   }
   #endif
-  float grazed=pow(1.-clamp(direction.y,.0,1.),3.);
-  float coverage=(.096+.751*grazed+.042*road)*(.94+.113*grain.r-.14*pit);
-  coverage*=.69+smoothstep(.5,.85,sump)*.31;
-  vec3 attenuated=totalDiffuse*.63+totalSpecular*.386+totalEmissiveRadiance;
-  vec3 glass=attenuated*(1.-coverage)+incoming*vec3(.913,.971,1.)*coverage;
-  outgoingLight=mix(outgoingLight,glass,wash);
+  vec3 glass=puddleLight(outgoingLight,totalSpecular,incoming,direction.y,road,grain.r-pit);
+  outgoingLight=mix(outgoingLight,glass,wash*(.69+.31*smoothstep(.5,.85,sump)));
   outgoingLight+=vec3(.39,.48,.52)*wash*churn*(1.-uDusk*.76);
  }
  #include <opaque_fragment>
@@ -323,9 +332,10 @@ function wheelTracks(ground:Ground,compact:boolean){
    if(o.dead)continue;
    const e=o.matrix.elements,p=o.part;
    const slot=p.traffic,service=slot!==undefined;
-   const y=service?p.h*.5+(slot<5?.269:.17):.68;
-   sample(o.id,e[12],e[13]-y,e[14],Math.atan2(e[8],e[10]),service?p.w:1.84,
-    service?p.d:p.automobile==='kuga'?4.67:4.29,time,eye);
+   const bike=p.automobile==='motorcycle';
+   const y=service?p.h*.5+(slot<5?.269:.17):bike?p.h*.5:.68;
+   sample(o.id,e[12],e[13]-y,e[14],Math.atan2(e[8],e[10]),service?p.w:bike?0:1.84,
+    service||bike?p.d:p.automobile==='kuga'?4.67:4.29,time,eye);
   }
   if(traffic)for(const t of traffic)sample(-1-t.id,t.x,t.y,t.z,t.yaw,t.w,t.d,time,eye);
   if(time>cleanup||time<cleanup-2){
@@ -348,9 +358,13 @@ export function lowTide(ground:Ground,compact:boolean,wet:{value:number}){
  const profile=streetscape(ground,compact);
  const entries=Array.from({length:compact?4:10},()=>new T.Vector4());
  const tracks=wheelTracks(ground,compact);
+ // Height data records where water can stand. The same retained rain
+ // controls the film in both street shaders and the footsteps on the CPU.
+ let retained=wet.value;
+ const film=()=>T.MathUtils.smoothstep(retained,.06,.86);
  const uniforms={
   ...tracks.uniforms,
-  basins:{value:texture},streetProfile:{value:profile.field},waterTime:{value:0},flooded:{value:0},
+  basins:{value:texture},streetProfile:{value:profile.field},waterTime:{value:0},flooded:{value:film()},
   rings:{value:0},wavelets:{value:entries}
  };
  let previous=-2,ring=0,disturbance=-10;
@@ -359,15 +373,16 @@ export function lowTide(ground:Ground,compact:boolean,wet:{value:number}){
   previous=time;
   uniforms.waterTime.value=time;
   tracks.update(time,eye);
-  const amount=uniforms.flooded;
-  amount.value=T.MathUtils.damp(amount.value,wet.value,amount.value<wet.value?.78:.071,dt);
+  retained=T.MathUtils.damp(retained,wet.value,retained<wet.value?.78:.071,dt);
+  uniforms.flooded.value=film();
   if(time-disturbance>1.17)uniforms.rings.value=ring=0;
   profile.update(renderer);
  }
  function contact(x:number,y:number,z:number,t:number,weight:number){
-  if(y<-.085||y>.218)return 0;
-  const h=at(x,z)+.083*uniforms.flooded.value;
-  const volume=T.MathUtils.smoothstep(h,.544,.698);
+  const water=uniforms.flooded.value;
+  if(water===0||y<-.085||y>.218)return 0;
+  const h=at(x,z)+.083*water;
+  const volume=water*T.MathUtils.smoothstep(h,.544,.698);
   if(volume>.13){
    disturbance=t;
    entries[ring++%entries.length].set(x,z,t,weight*(.44+.56*volume));
@@ -377,7 +392,7 @@ export function lowTide(ground:Ground,compact:boolean,wet:{value:number}){
  }
  function bind(material:T.MeshStandardMaterial){
   const paint=material.onBeforeCompile;
-  material.customProgramCacheKey=()=>compact?'wet-paving-mobile-05':'wet-paving-profile-05';
+  material.customProgramCacheKey=()=>compact?'wet-paving-mobile-06':'wet-paving-profile-06';
   material.onBeforeCompile=(shader,renderer)=>{
    paint.call(material,shader,renderer);
    Object.assign(shader.uniforms,uniforms);

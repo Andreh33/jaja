@@ -1,12 +1,16 @@
 import { roadInk, roadWear } from '../road-wear';
 import { fieldShader } from './parcelas';
 import { settFinish } from './adoquines';
+import { elevation, exteriorFinish, unpackElevation } from './medianeras';
+import { sheetMetal, shedFinish } from './naves-cubierta';
+import { domesticFinish, unpackHome } from './hogar-acabados';
 import { streamCut } from './cabrillas-lecho';
 import { entry, walls, landmarks } from './access';
 import { pavingHead, roadFinish, type paving } from './paving';
 import { sidewalk as lane } from './aceras';
 import { cubiertaPuente } from './puente-cubierta';
 import { rondaPaint } from './ronda-vigara';
+import { colonEdges, colonPaint } from './colon-edificios';
 import { aljucen } from './aljucen';
 import { azoteaPozo, cal, casaPozoquebrao, muroPozo } from './casa-pozoquebrao';
 
@@ -25,7 +29,7 @@ export type Textures = Pick<ReturnType<typeof structures>, 'atlasSet' | 'wet' | 
 export type RainInputs = ReturnType<typeof structures>['rainSurface'];
 export function finish({ atlasSet, wet, sunset, paving: p }: Textures) {
   const paint = new T.MeshStandardMaterial({ roughness: 0.89, vertexColors: true, side: T.DoubleSide });
-  paint.customProgramCacheKey = () => 'vega-piedra-aseos-campos-8';
+  paint.customProgramCacheKey = () => 'vega-piedra-aseos-campos-fachadas-hogar-11';
   paint.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, {
       vegaNormal: atlasSet.normalSheet,
@@ -58,13 +62,15 @@ export function finish({ atlasSet, wet, sunset, paving: p }: Textures) {
       pavingHead +
       'varying vec3 vRegion; uniform float storm; uniform float dusk;\n' +
       s.fragmentShader
-        .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + roadFinish + settFinish +
+        .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + roadFinish + settFinish + shedFinish +
           '\nif(pattern==18.)normal=vegaBump(px,py,du,dv,normal,fieldSlope);\n')
         .replace(
           '#include <color_fragment>',
           `
    #include <color_fragment>
    float pattern=floor(vRegion.z+.5);
+   ${unpackHome}
+   ${unpackElevation}
    // Bathroom finishes use the existing material and draw call. UVs are
    // metres in the face plane. Do not project the outside pavement indoors.
    vec2 bathAA=max(fwidth(vRegion.xy),vec2(.0001));
@@ -77,6 +83,7 @@ export function finish({ atlasSet, wet, sunset, paving: p }: Textures) {
    float nearDetail=1.-smoothstep(68.,205.,length(vViewPosition));
    float amount=pattern>=16.?0.:mapped*nearDetail;
    diffuseColor.rgb*=grainColour(clamp(pattern,0.,15.),tint,lift,amount*(.84+.37*tiles));
+   ${exteriorFinish}
    diffuseColor.rgb*=1.-storm*(road*.36+stone*.21);
    if(pattern==${roadInk}.)diffuseColor.rgb=trafficPaint(diffuseColor.rgb,vStreetWorld.xz)*(1.-storm*.21);
    if(pattern==17.)totalEmissiveRadiance+=vec3(1.,.62,.23)*(.27+3.*dusk);
@@ -92,6 +99,7 @@ export function finish({ atlasSet, wet, sunset, paving: p }: Textures) {
           `
     #include <clearcoat_normal_fragment_begin>
     roughnessFactor-=storm*(.54*road+.31*stone);
+    ${domesticFinish}
     if(pattern==19.||pattern==20.){
       bool glazed=pattern==19.;
       vec2 unitSize=glazed?vec2(.30,.15):vec2(.40);
@@ -191,9 +199,9 @@ export class Batch {
     light = 1,
     along = 0,
     rise = 0,
+    scale = map===2 ? 1.12 : 2.2,
   ) {
     const k = this.pts.length / 3,
-      scale=map===2?1.12:2.2,
       start=along/scale,end=(along+Math.hypot(u-x,v-z))/scale,
       low=rise*.5,high=(rise+top-y)*.5;
     this.point(x, y, z, col, start, low, map, bottom);
@@ -285,6 +293,8 @@ function gradePaving(b: Batch) {
   }
 }
 export function wallPaint(row: Shell) {
+  const colon = colonPaint(row[4]);
+  if (colon) return colon;
   if(aljucen(row[4]))return {col:0xf5f2e9,brick:false};
   const fitted = rondaPaint(row[4]);
   if (fitted !== undefined) return {col:fitted,brick:false};
@@ -325,37 +335,41 @@ export function building(b: Batch, row: Shell, roofOnly = false) {
     industrial = kind === 1;
   if (!roofOnly) {
     const { col, brick } = wallPaint(row);
-    const pozo = casaPozoquebrao(id), ronda = rondaPaint(id) !== undefined;
+    const pozo = casaPozoquebrao(id);
     segments(row,(j,k)=>walls(row,j,k,(x,z,u,v,base,top)=>pozo
       ? muroPozo(b,x,z,u,v,base,top)
-      : b.wall(x,z,u,v,base,top,col,brick ? 2 : 0,ronda ? .51+.57*base/h : .51,1.08)));
+      : elevation(b,row,j,k,col,brick,x,z,u,v,base,top)));
   }
   if (casaPozoquebrao(id)) return azoteaPozo(b,row);
   if (id === 16744) {
     cubiertaPuente(b, row);
     return;
   }
-  const roof = industrial ? 0x9a9993 : tile[id % 5];
+  const points = roofPoints(row);
+  const zinc = industrial ? sheetMetal(row, points) : undefined;
+  const roof = tile[id % 5];
   const start = b.pts.length / 3;
   for (let j = 0; j < xy.length; j += 2) {
     const x = xy[j] * 0.01,
       z = xy[j + 1] * 0.01;
-    b.point(x, h, z, roof, x / 1.82, z / 1.82, industrial ? 11 : 7);
+    if (zinc) zinc(b,x,h,z);
+    else b.point(x, h, z, roof, x / 1.82, z / 1.82, 7);
   }
   for (let i = 0; i < tri.length; i += 3)
     b.ids.push(start + tri[i], start + tri[i + 2], start + tri[i + 1]);
-  const points = roofPoints(row);
   if (points) {
     const at = b.pts.length / 3;
-    for (const {x,y,z} of points)
-      b.point(x, y, z, roof, x / 1.82, z / 1.82, industrial ? 11 : 7);
+    for (const {x,y,z} of points) {
+      if (zinc) zinc(b,x,y,z);
+      else b.point(x, y, z, roof, x / 1.82, z / 1.82, 7);
+    }
     for (const t of roofIndices) b.ids.push(at + t);
   }
 }
 export function frontage(rows: Shell[], data: Valley) {
   const result: Front[] = [];
   for (const row of rows)
-    for (const [i, p] of row[8]) {
+    for (const [i, p] of colonEdges(row)) {
       if(landmarks.has(row[4]))continue;
       const door=entry(row);
       const f = { ...edge(row, i, (i + 1) % row[5][0]), shellId: row[4], edgeId: i, threshold:door?.face===i?door.half:undefined };

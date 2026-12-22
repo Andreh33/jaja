@@ -48,7 +48,8 @@ export function atlas(limit=8192,manager?:T.LoadingManager){
  const handset=touch||(device.deviceMemory??8)<8;
  const low=!!device.connection?.saveData||(device.deviceMemory??8)<=3;
  const size=low||limit<4096?2:handset||limit<8192?4:8;
- function stream(kind:'materiales'|'relieve',k:number,target:{value:T.Texture},weight:{value:number}){
+ const retries=new Set<ReturnType<typeof setTimeout>>();
+ function stream(kind:'materiales'|'relieve',k:number,target:{value:T.Texture},weight:{value:number},retry=false){
   loader.load('/district/reflejo/'+kind+'-'+k+'k.webp',texture=>{
    if(stopped){texture.dispose();return}
    texture.flipY=false;texture.colorSpace=T.NoColorSpace;texture.anisotropy=kind==='relieve'?2:4;
@@ -56,11 +57,25 @@ export function atlas(limit=8192,manager?:T.LoadingManager){
    texture.needsUpdate=true;
    const before=target.value;target.value=texture;
    weight.value=1;before.dispose();
-  },undefined,()=>{if(!stopped&&k>(kind==='relieve'?1:2))stream(kind,k/2,target,weight)});
+  },undefined,()=>{
+   if(stopped)return;
+   if(k>(kind==='relieve'?1:2))stream(kind,k/2,target,weight);
+   else if(!retry){
+    // Retry only the smallest atlas after the normal resolution fallback.
+    const timer=setTimeout(()=>{
+     retries.delete(timer);
+     if(!stopped)stream(kind,k,target,weight,true);
+    },kind==='relieve'?1050:850);
+    retries.add(timer);
+   }
+  });
  }
  stream('materiales',size,albedo,active);
  stream('relieve',size/2,normalSheet,heightActive);
  return {albedo,active,normalSheet,heightActive,dispose(){
-  stopped=true;albedo.value.dispose();normalSheet.value.dispose();
+  stopped=true;
+  for(const timer of retries)clearTimeout(timer);
+  retries.clear();
+  albedo.value.dispose();normalSheet.value.dispose();
  }};
 }

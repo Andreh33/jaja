@@ -178,6 +178,29 @@ test('Reflejo · walking speed survives jitter, repeated HTTP frames and a misse
   assert.ok(motion.sample(8400)[0].pose.x <= shot(6000).x);
 });
 
+test('Reflejo · a late stop after two lost HTTP packets eases back at 30 Hz', () => {
+  const motion = new Motion();
+  const shot = (at:number) => ({...peer.pose,x: Math.min(at,760) * .00668});
+  let packet = 0, prior = 0, farthest = 0;
+  for (let frame=0; frame<97; frame++) {
+    const now = frame*1000/30;
+    while (packet*190 <= now) {
+      const at = packet++ * 190;
+      if (at===950 || at===1140) continue;
+      const frames: [number, number, number, number, number, number, number][] = [];
+      for (let t=Math.max(0,at-600); t<at; t+=60)
+        frames.push([t,shot(t).x,1,0,peer.pose.yaw,0,0]);
+      motion.players([{...peer,frame:packet,pose:shot(at),trace:{at,frames}}],'mine',now);
+    }
+    const x = motion.sample(now)[0].pose.x;
+    assert.ok(prior-x <= 5/30+.001, 'overshoot recovery in one frame '+(prior-x));
+    farthest = Math.max(x,farthest);
+    prior = x;
+  }
+  assert.ok(farthest > shot(760).x+1);
+  assert.ok(Math.abs(prior-shot(760).x)<.002);
+});
+
 test('Reflejo · a late two-frame gesture is played once and old HTTP data cannot rewind direct poses', () => {
   const motion = new Motion();
   const stamp = (frame: number, x: number, at: number) => ({

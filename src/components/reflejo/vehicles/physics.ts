@@ -1,6 +1,7 @@
 import {Vector3} from 'three'
 import type {VehiclePose} from '../network/types'
 import type {VehicleSpec} from './assembly'
+import {bikeLean} from './motorcycles'
 import {canal,waterAt} from '../geography'
 import {clamp,type Ground,type Piece} from '../ground'
 import {supportTop,rampOffset} from '../city/pavement'
@@ -57,6 +58,7 @@ const soft=new Set(['cloth','glass','plant','light'])
 const yielding=new Set(['wood','lime','tile','rubber'])
 export function vehiclePhysics(ground: Ground, spec: VehicleSpec, turbo=false,smash?:Impact){
  const bus=spec.length>8
+ const bike=!!spec.motorcycle
  const strike=new Vector3()
  let lastCrash:Piece|undefined,delay=0,impactSpeed=0
  const loss=bus?.78:1
@@ -88,6 +90,13 @@ export function vehiclePhysics(ground: Ground, spec: VehicleSpec, turbo=false,sm
 
  function terrain(x:number,z:number,y:number,s:number,c:number){
   const fx=s*axle,fz=c*axle,lx=c*track,lz=-s*track
+  if(bike){
+   const front=support(x+fx,z+fz,y),back=support(x-fx,z-fz,y)
+   const level=(front+back)*.5
+   if(abs(front-back)>.69||abs(level-y)>.34)return NaN
+   roadPitch=atan2(back-front,spec.wheelbase)
+   return level
+  }
   const fl=support(x+fx+lx,z+fz+lz,y),fr=support(x+fx-lx,z+fz-lz,y)
   const bl=support(x-fx+lx,z-fz+lz,y),br=support(x-fx-lx,z-fz-lz,y)
   const high=max(fl,fr,bl,br),low=min(fl,fr,bl,br)
@@ -209,18 +218,21 @@ export function vehiclePhysics(ground: Ground, spec: VehicleSpec, turbo=false,sm
   const magnitude=abs(v)
   const brake=v*throttle<0
   const grip=1/(1+.00535*magnitude*magnitude)
-  const limit=lock?max(.57,grip):max(.154,grip)
+  // Limit lateral acceleration on two wheels instead of snapping into a
+  // full-lock turn at speed. The bike can still turn tightly while parking.
+  const limit=bike?Math.min(1,Math.atan(8.45*spec.wheelbase/Math.max(1,v*v))/spec.steering):
+    lock?max(.57,grip):max(.154,grip)
   pose.steer+=(steering*limit-pose.steer)*(1-exp(-h*(abs(steering)>.01?10:14)))
   const damage=pose.damage??0
   // Keep enough torque in the low gear to back out of a crushed façade.
   const power=1-.816*damage**1.46*(throttle<0?.16:1)
-  const pull=(throttle>0?(bus?3.8:turbo?17.9:7.34):bus?2.91:4.83)*power
+  const pull=(throttle>0?(bike?9.8:bus?3.8:turbo?17.9:7.34):bike?2.1:bus?2.91:4.83)*power
   const start=lock||damage>=1?coast(v,h*(bus?9.8:14.64)):brake?coast(v,h*(bus?10.73:15.3)*abs(throttle)):v+throttle*h*pull
-  const speed=clamp(coast(start,h*((abs(throttle)>.04?.261:1.04)+(turbo?.0052:bus?.0071:.0117)*v*v)),bus?-5.15:-8.6,bus?22.1:turbo?54:27.5)
+  const speed=clamp(coast(start,h*((abs(throttle)>.04?.261:1.04)+(turbo?.0052:bus?.0071:bike?.0077:.0117)*v*v)),bike?-1.65:bus?-5.15:-8.6,bike?34:bus?22.1:turbo?54:27.5)
   pose.speed=speed
   const distance=(v+speed)*.5*h
   if(abs(distance)<1e-8)return
-  const yawStep=-distance*tan(pose.steer*spec.steering)/spec.wheelbase*(lock?1.32:1)
+  const yawStep=-distance*tan(pose.steer*spec.steering)/spec.wheelbase*(lock&&!bike?1.32:1)
   const yaw=pose.yaw+yawStep
   const s=sin(yaw),c=cos(yaw)
   const forward=pose.yaw+yawStep*.5
@@ -268,7 +280,8 @@ export function vehiclePhysics(ground: Ground, spec: VehicleSpec, turbo=false,sm
   pose.x=x;pose.z=z;pose.y=altitude
   pose.yaw=yaw>Math.PI?yaw-TAU:yaw< -Math.PI?yaw+TAU:yaw
   pitchLoad+=(-clamp((pose.speed-v)/h,-18,9)*.00184-pitchLoad)*(1-exp(-h*12))
-  rollLoad+=(clamp(yawStep*speed/h,-14,14)*.00266-rollLoad)*(1-exp(-h*14))
+  const bankAngle=bike?bikeLean(pose.speed,pose.steer):clamp(yawStep*speed/h,-14,14)*.00266
+  rollLoad+=(bankAngle-rollLoad)*(1-exp(-h*(bike?8:14)))
  }
 
  function step(pose:VehiclePose,dt:number,throttle:number,steering:number,handbrake:boolean){

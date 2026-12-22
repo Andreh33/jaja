@@ -3,11 +3,13 @@ import type {Ground} from './ground';
 import type {instrument} from './sound';
 import {cafe,casino,drinks,seats,service,top} from './terrazas-mesas';
 import {recycle} from './pistas-formas';
+import {salaLocal,salaWorld,salaYaw} from './vega/bazar-entrada';
 
 type Point={x:number;y:number;z:number};
 type Seat=Point&{yaw:number;pitch:number};
 type Score={title:string;score:string;hint:string;meter?:number};
-export function terrazas(scene:T.Scene,ground:Ground,mobile:boolean,sound?:Pick<ReturnType<typeof instrument>,'hit'>){
+const club='Barra de la discoteca';
+export function terrazas(scene:T.Scene,ground:Ground,mobile:boolean,sound?:Pick<ReturnType<typeof instrument>,'hit'>,barReady=()=>false){
  const root=new T.Group();root.name='Terrazas de las dos plazas';
  let tables:ReturnType<typeof cafe>|undefined,order:ReturnType<typeof service>|undefined;
  let seat:typeof seats[number]|undefined;
@@ -15,6 +17,13 @@ export function terrazas(scene:T.Scene,ground:Ground,mobile:boolean,sound?:Pick<
  const {abs,min,max}=Math;
  function nearest(b:Point){
   if(b.y<-.12||b.y>.44||b.x<2700||b.x>3510)return;
+  if(barReady()){
+   const {x,z}=salaLocal(b.x,b.z);
+   if(x>=-3.11&&x< -1.95&&z>=-8.05&&z<=-3.68){
+    const glass=salaWorld(-3.29,z);
+    return {...salaWorld(-2.585,z),y:1.635,yaw:salaYaw+Math.PI/2,pitch:-.39,cx:glass.x,cz:glass.z,name:club};
+   }
+  }
   if(abs(b.z+675)>28&&abs(b.z-866)>8)return;
   let choice:typeof seat,best=1.79**2;
   for(const s of seats){
@@ -24,8 +33,9 @@ export function terrazas(scene:T.Scene,ground:Ground,mobile:boolean,sound?:Pick<
   return choice;
  }
  function cue(body:Point){
-  if(active)return 'Levantarse';
-  return nearest(body)?'Sentarse en la terraza':undefined;
+  if(active)return seat?.name===club?'Dejar la copa':'Levantarse';
+  const place=nearest(body);
+  return place?.name===club?'Pedir una copa':place?'Sentarse en la terraza':undefined;
  }
  function start(body:Point){
   if(active)return;
@@ -33,7 +43,7 @@ export function terrazas(scene:T.Scene,ground:Ground,mobile:boolean,sound?:Pick<
   if(!s||!ground.safe(body))return;
   seat=s;active=true;clock=lift=tone=index=0;fill=1;press=-1;
   if(!order){order=service(mobile);root.add(order.root)}
-  order.root.position.set(s.cx,top,s.cz);order.root.rotation.y=s.yaw;order.root.visible=true;
+  order.root.position.set(s.cx,s.name===club?1.223:top,s.cz);order.root.rotation.y=s.yaw;order.root.visible=true;
   order.select(index);update(0,0,body,s.yaw,s.pitch);
   sound?.hit('wood',0,.227,.871);
   return {yaw:s.yaw,pitch:s.pitch};
@@ -56,6 +66,7 @@ export function terrazas(scene:T.Scene,ground:Ground,mobile:boolean,sound?:Pick<
   root.visible=near||!!seat;
   if(root.visible&&!root.parent)scene.add(root);
   if(!seat||!order)return;
+  if(seat.name===club&&!barReady()){stop();lift=0}
   if((body.x-seat.x)**2+(body.z-seat.z)**2>5||body.y>.69){stop();lift=0}
   const step=T.MathUtils.clamp(dt,0,.16);
   clock+=step;

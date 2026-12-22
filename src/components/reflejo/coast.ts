@@ -235,7 +235,8 @@ export function coast(scene:T.Scene,renderer:T.WebGLRenderer,mobile:boolean){
    hemi.color.copy(tintDay).lerp(tintNight,u).lerp(violet,amber*.69).lerp(stormLight,pulse*.55);
    hemi.intensity=.769-.364*u+.274*pulse;
    const interior=cam.position.z< -72&&cam.position.z> -152&&Math.abs(cam.position.x)<77?T.MathUtils.smoothstep(-cam.position.y,.1,3.7):0;
-   fog.density=T.MathUtils.lerp(.00672+.00498*wet,.0126,interior);
+   const haze=cam.position.x>350?(mobile?.00583:.00536):.00672;
+   fog.density=T.MathUtils.lerp(T.MathUtils.lerp(haze,.0117,wet),.0126,interior);
    wetFog.copy(slate).lerp(landDark,u);
    fog.color.copy(landDay).lerp(landDark,u).lerp(glow,amber*.83).lerp(wetFog,wet*.72)
     .lerp(stormLight,.14*pulse).lerp(tunnelColour,interior);

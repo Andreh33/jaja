@@ -20,6 +20,12 @@ export function loadRivers(): Promise<Rivers> {
     const rivers: Rivers = await response.json();
     if (!rivers.names?.length || !rivers.rows?.length || !rivers.lakes?.length)
       throw Error('Hidrografía incompleta');
+    // The road mask left a gap between the polylines under the auxiliary
+    // track. Keep the rendered water and the contact query continuous.
+    const id=rivers.names.indexOf('Río Guadiana');
+    const west=rivers.rows.find(([n,k,,p])=>n===id&&k===1&&p[0]===40712&&p[1]===44397);
+    const east=rivers.rows.find(([n,k,,p])=>n===id&&k===1&&p.at(-2)===41015&&p.at(-1)===44357);
+    if(west&&east)east[3].push(west[3][0],west[3][1]);
     return data = rivers;
   }).catch(error => {
     promise = undefined;
@@ -94,13 +100,14 @@ function mineral() {
 function banks(clock: T.IUniform<number>, wet: T.IUniform<number>) {
   const noise = mineral();
   const mat = new T.MeshStandardMaterial({ roughness: .87, polygonOffset: true, polygonOffsetFactor:-1, polygonOffsetUnits:-1 });
-  mat.customProgramCacheKey = () => 'vegas-cauces-v1';
+  const swimmer={value:new T.Vector3(0,0,0)};
+  mat.customProgramCacheKey = () => 'vegas-cauces-v2';
   mat.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, { streamNoise: {value:noise}, streamClock:clock, streamRain:wet });
+    Object.assign(shader.uniforms, { streamNoise: {value:noise}, streamClock:clock, streamRain:wet, swimmer });
     shader.vertexShader = 'attribute vec2 channel; varying vec4 vChannel;\n' +
       shader.vertexShader.replace('#include <begin_vertex>',
         '#include <begin_vertex>\n vChannel=vec4(position.xz,channel);');
-    shader.fragmentShader = 'varying vec4 vChannel; uniform sampler2D streamNoise; uniform float streamClock,streamRain;\n' +
+    shader.fragmentShader = 'varying vec4 vChannel; uniform sampler2D streamNoise; uniform float streamClock,streamRain; uniform vec3 swimmer;\n' +
       shader.fragmentShader.replace('#include <color_fragment>', `
       #include <color_fragment>
       vec2 bankUV = vChannel.xy;
@@ -126,6 +133,12 @@ function banks(clock: T.IUniform<number>, wet: T.IUniform<number>) {
       gravel = mix(gravel,vec3(.085,.108,.042),smoothstep(.71,.99,shore+bars*.34)*(1.-lined)*.8);
       vec3 reeds = mix(vec3(.021,.071,.061),vec3(.082,.126,.089),silt.a);
       vec3 current = mix(reeds,vec3(.048,.107,.116),pool*.61+lined*.22);
+      float deep=(1.-seasonal)*(1.-lined)*(1.-smoothstep(.24,.77,shore+bars*.11));
+      current=mix(current,vec3(.031,.052,.023)*(.72+.38*silt.r),deep*.91);
+      vec2 wake=bankUV-swimmer.xy;
+      float wakeDist=length(wake);
+      float reach=swimmer.z*(1.-smoothstep(.29,2.1,wakeDist))*smoothstep(.07,.24,wakeDist);
+      riffle+=.49*reach*sin(22.*wakeDist-8.*streamClock+stones.r*.78)*wake/max(.08,wakeDist);
       current *= .8 + .3*swell.y+.17*ripple.y;
       float foam = smoothstep(.83,.96,stones.b)*smoothstep(.47,.67,shore)*flooded;
       diffuseColor.rgb = mix(gravel,current,flooded)+foam*vec3(.35,.38,.32);
@@ -134,12 +147,15 @@ function banks(clock: T.IUniform<number>, wet: T.IUniform<number>) {
       roughnessFactor = mix(.89,.18 + .16*ripple.x,flooded);
       `).replace('#include <normal_fragment_maps>',`
       #include <normal_fragment_maps>
-      vec3 smallWave = vec3(riffle.x,0.,riffle.y)*(.24+.08*streamRain);
+      vec3 smallWave = vec3(riffle.x,0.,riffle.y)*(.146+.08*streamRain);
       normal = normalize(normal + mat3(viewMatrix)*smallWave*mix(.32,1.,flooded));
       `).replace('#include <opaque_fragment>',`
       float streamFresnel = pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.);
-      vec3 skyOnWater = vec3(.37,.56,.67)*min(1.25,.04+9.*outgoingLight.g);
-      outgoingLight = mix(outgoingLight,skyOnWater,flooded*(.095+streamFresnel*.63));
+      float daylit=min(1.,.04+9.*outgoingLight.g);
+      float glint=smoothstep(.35,.76,ripple.g*.56+swell.r*.44);
+      vec3 shade=mix(vec3(.041,.060,.026),vec3(.089,.12,.064),glint);
+      vec3 skyOnWater=mix(shade,vec3(.25,.33,.31),glint*deep)*daylit;
+      outgoingLight = mix(outgoingLight*.89,skyOnWater,flooded*(.067+streamFresnel*.37));
       // Suppress the reflected sky below the skewed concrete slab.
       vec2 culvert=bankUV-vec2(3065.75,388.16);
       if(abs(culvert.y)<6. && abs(culvert.x)<13.){
@@ -149,7 +165,7 @@ function banks(clock: T.IUniform<number>, wet: T.IUniform<number>) {
       #include <opaque_fragment>
       `);
   };
-  return { mat, dispose() { noise.dispose(); mat.dispose(); } };
+  return { mat, swimmer, dispose() { noise.dispose(); mat.dispose(); } };
 }
 
 function ring(line: number[]) {
@@ -287,9 +303,10 @@ export function cauces(root: T.Object3D, height: Height, mobile: boolean, wet: T
     mesh.removeFromParent();
     mesh.geometry.dispose();
   }
-  function update(x: number, z: number, time: number) {
+  function update(x: number, z: number, time: number, y=0) {
     if(disposed || !Number.isFinite(x) || !Number.isFinite(z)) return;
     clock.value = time;
+    material.swimmer.value.set(x,z,y<-.08?1:0);
     group.visible = x>210 || x< -460 || abs(z)>800;
     if(!group.visible) return;
     const crossing = hypot(x-max(2733,min(x,3066)),z-426);

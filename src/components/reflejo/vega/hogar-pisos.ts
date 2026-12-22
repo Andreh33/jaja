@@ -2,6 +2,7 @@ import type { Part } from '../city';
 import type { Plan, Failure } from './fracture';
 import type { Batch } from './geometry';
 import { deckPanel } from './forjados';
+import { homeFloor, lining, opal } from './hogar-acabados';
 import { world, overlap, type Rect, type Storeys, type Divider, type Stair } from './hogar-planta';
 
 const { cos, sin, min, max, atan2, PI } = Math;
@@ -16,6 +17,9 @@ export function clearHeight(rooms: Storeys, level: number) {
   return rooms.rise - (level + 1 < rooms.levels ? slabH : soffitDepth);
 }
 export const bathroomOpening = (h: number) => min(2.12, h - 0.055);
+// The shop authors the ground-floor aisles. Stairs and upper floors still
+// use the same supports, including during a partial collapse.
+export const openShopFloor = (plan: Plan, level: number) => plan.row[4] === 7146 && level === 0;
 export function anchor(plan: Plan, rooms: Storeys, level: number, column: number) {
   const band = min(plan.levels - 1, max(0, Math.floor((level * rooms.rise - 0.04) / plan.base[0].h)));
   return plan.base[column].key + plan.n * band;
@@ -59,7 +63,7 @@ function box(
   };
 }
 
-function draw(b: Batch, p: Part, top: number, map: number, side = top) {
+function draw(b: Batch, p: Part, top: number, map: number, side = top, jamb = 0) {
   const { x, z, w, d, y, h } = p;
   const c = cos(p.ry!),
     s = sin(p.ry!);
@@ -71,8 +75,14 @@ function draw(b: Batch, p: Part, top: number, map: number, side = top) {
     lo = y - h * 0.5;
   b.strip(x - a, z + v, x + a, z - v, hi, d, top, map);
   b.strip(x - a, z + v, x + a, z - v, lo, d, side, 0);
-  b.wall(x - a + j, z + v + k, x + a + j, z - v + k, lo, hi, side, map);
-  b.wall(x + a - j, z - v - k, x - a - j, z + v - k, lo, hi, side, map);
+  if (jamb) {
+    // Both sides use distances measured from their own door trim.
+    b.wall(x - a + j, z + v + k, x + a + j, z - v + k, lo, hi, side, lining, .65, .99, jamb < 0 ? -w : 0, 0, 1);
+    b.wall(x + a - j, z - v - k, x - a - j, z + v - k, lo, hi, side, lining, .65, .99, jamb < 0 ? 0 : -w, 0, 1);
+  } else {
+    b.wall(x - a + j, z + v + k, x + a + j, z - v + k, lo, hi, side, map);
+    b.wall(x + a - j, z - v - k, x - a - j, z + v - k, lo, hi, side, map);
+  }
   b.wall(x - a - j, z + v - k, x - a + j, z + v + k, lo, hi, side, map);
   b.wall(x + a + j, z - v + k, x + a - j, z - v - k, lo, hi, side, map);
 }
@@ -84,6 +94,7 @@ function door(
   b?: Batch,
   detail = false,
   index = 0,
+  home = false,
 ) {
   const gap = 1.2,
     top = min(2.24, h - 0.085),
@@ -93,7 +104,13 @@ function door(
     const side = box(r, r.gap + sign * (span + gap) * 0.5, 0, span, r.d, base, h, 'stone');
     part(side);
     if (!b) continue;
-    draw(b, side, tint, 0);
+    const lamp = home && h > 2.08 && span > .727 && (sign === (index % 2 ? 1 : -1) || span > 3.5);
+    draw(b, side, tint, 0, tint, lamp ? sign : 0);
+    if (lamp) {
+      const u = r.gap + sign * (gap * .5 + .433);
+      draw(b, box(r, u, 0, .142, r.d + .054, base + 1.666, .3, 'wood'), 0x59402e, 4);
+      draw(b, box(r, u, 0, .118, r.d + .119, base + 1.704, .224, 'glass'), 0xffe6bc, opal);
+    }
     draw(b, box(r, r.gap + sign * (gap * 0.5 + 0.021), 0, 0.085, r.d + 0.071, base, top, 'wood'), walnut, 4);
     if (!detail) continue;
     draw(
@@ -222,6 +239,7 @@ export function roomsAt(
 ) {
   const { rise, panels, dividers, stair, levels } = rooms;
   const y = floorY + level * rise;
+  const finish = level && b ? homeFloor(plan.row, level) : undefined;
   const emit = (column: number) => (p: Part) => receive?.(p, anchor(plan, rooms, level, column));
   const survives = (column: number) =>
     !falling(plan, rooms, state, level, column) && (!after || falling(plan, rooms, after, level, column));
@@ -230,11 +248,11 @@ export function roomsAt(
       if (!survives(panel.column)) continue;
       const slab = box(panel, 0, 0, panel.w, panel.d, y - slabH, slabH, 'stone');
       receive?.(slab, anchor(plan, rooms, level, panel.column));
-      if (b) deckPanel(b, panel, y, slabH, level % 2 ? 0xb59171 : 0xbba47b);
+      if (b) deckPanel(b, panel, y, slabH, level % 2 ? 0xb59171 : 0xbba47b, finish);
     }
   const active = (f: Divider | Stair, status: Failure) =>
     !falling(plan, rooms, status, level, f.column) && !aboveGap(plan, rooms, status, level, f);
-  for (const d of dividers) {
+  for (const d of openShopFloor(plan, level) ? [] : dividers) {
     if (!active(d, state) || (after && active(d, after))) continue;
     door(
       d,
@@ -244,6 +262,7 @@ export function roomsAt(
       b,
       detail,
       plan.row[4] + level + d.column,
+      plan.row[1] === 0,
     );
   }
   if (!stair) return;

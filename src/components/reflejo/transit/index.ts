@@ -4,6 +4,14 @@ import { axles, carriage, leaf, tyre } from './coach';
 import { services, transfers } from './signs';
 
 export function fleet(mobile: boolean) {
+  const job = buildFleet(mobile);
+  for (;;) {
+    const step = job.next();
+    if (step.done) return step.value;
+  }
+}
+
+export function* buildFleet(mobile: boolean) {
   const paint = new T.MeshStandardMaterial({ vertexColors: true, metalness: 0.18, roughness: 0.48 });
   const glass = new T.MeshStandardMaterial({
     vertexColors: true,
@@ -51,7 +59,9 @@ export function fleet(mobile: boolean) {
   });
   const wheel = tyre(mobile),
     door = leaf();
+  yield;
   const signs = transfers(mobile);
+  yield;
   const size = 64,
     h = 192,
     data = new Uint8Array(size * h * 4);
@@ -79,7 +89,9 @@ export function fleet(mobile: boolean) {
   const wheels: T.Mesh[][] = [],
     doors: T.Mesh[][] = [];
   const pilots: T.Mesh[] = [];
-  const buses = services.map(([city, color], i) => {
+  const buses: T.Group[] = [];
+  for (const [i, [city, color]] of services.entries()) {
+    yield;
     const coach = new T.Group();
     coach.name = 'Línea ' + city;
     const { body, glass: panes, lights: bulbs, driver } = carriage(color, i, mobile);
@@ -116,8 +128,8 @@ export function fleet(mobile: boolean) {
         mesh.position.set(-1.194, 1.528, z + side * 0.274);
         doors[i].push(mesh);
       }
-    return coach;
-  });
+    buses.push(coach);
+  }
   function motion(
     index: number,
     wheelAngle: number,

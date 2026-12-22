@@ -3,6 +3,7 @@ import type { Plan, Failure, Bay } from './fracture';
 import { Batch } from './geometry';
 import type { Part } from '../city';
 import { furnish } from './hogar-mobiliario';
+import { curtains } from './hogar-ventanas';
 
 import {
   storeys,
@@ -14,8 +15,8 @@ import {
   type Point,
   type Rect,
 } from './hogar-planta';
-import { roomsAt, aboveGap, floorRubble, floorY, clearHeight, bathroomOpening } from './hogar-pisos';
-import { entry } from './access';
+import { roomsAt, aboveGap, floorRubble, floorY, clearHeight, bathroomOpening, openShopFloor } from './hogar-pisos';
+import { entry, thresholdOffset } from './access';
 import { bazarOpening } from './bazar-entrada';
 const { abs, cos, sin, min, max, PI } = Math;
 // Width, depth, minimum height for placement, surface. All dimensions in metres.
@@ -106,7 +107,7 @@ function arrange(plan: Plan, data: Valley, rooms: Storeys, level: number) {
   const styles =
     rooms.levels > 1 && row[1] === 0 ? (level > 0 ? sleeping : downstairs) : programme(plan, data);
   const items: Fixture[] = [];
-  if (!styles || area < 1.9) return items;
+  if (!styles || area < 1.9 || openShopFloor(plan, level)) return items;
   const streets = new Set(row[8].map(([i]) => i));
   const streetDoor = entry(row);
   const outline: { a: Point; b: Point }[] = [];
@@ -379,6 +380,8 @@ export function hogar(
   if (!programme(plan, data)) return;
   const { rooms, furnishings } = layout(plan, data);
   const door = entry(plan.row);
+  const skin = state.gone.size || state.roof ? .244 : 0;
+  const home = plan.row[1] === 0;
   floorRubble(plan, rooms, state, rubble, mobile);
   // Skirting is attached to surviving panels rather than a continuous loop,
   // leaving every opening free even on long, very narrow service annexes.
@@ -389,25 +392,26 @@ export function hogar(
       if (
         bay.w < 0.38 ||
         state.gone.has(bay.key) ||
-        (door?.face === bay.face && abs(bay.along) < door.half + bay.w * 0.5)
+        (door?.face === bay.face && abs(bay.along - thresholdOffset(plan.row[4])) < door.half + bay.w * 0.5)
       )
         continue;
       const c = cos(bay.ry),
         s = sin(bay.ry),
         half = bay.w * 0.5;
-      const x = bay.x - s * 0.258,
-        z = bay.z - c * 0.258;
+      const x = bay.x - s * (skin + .014),
+        z = bay.z - c * (skin + .014);
       const a = x - c * half,
         d = z + s * half,
         h = x + c * half,
         j = z - s * half;
       if (!inside(plan.row, a, d) || !inside(plan.row, h, j)) continue;
-      b.wall(a, d, h, j, floorY, 0.141, plan.row[1] === 1 ? 0x4d5656 : 0x715341, 4, 0.34, 0.65);
+      b.wall(a, d, h, j, floorY, floorY + .102, plan.row[1] === 1 ? 0x4d5656 : 0x715341, 4, 0.34, .78);
     }
   for (let level = 0; level < rooms.levels; level++) {
     if (light && level > 1) break;
     roomsAt(plan, rooms, state, level, undefined, b, !mobile && !light);
     if (light && level > 0) break;
+    if (!light && home) curtains(b, plan, rooms, level, furnishings[level], state, mobile);
     const y = floorY + level * rooms.rise;
     for (const f of furnishings[level]) {
       const broken = gone(plan, rooms, f, state, level);
@@ -442,7 +446,7 @@ export function hogar(
           }
         }
       }
-      furnish(broken ? rubble : b, f, mobile || light, broken, fell ? floorY : y, high && !light);
+      furnish(broken ? rubble : b, f, mobile || light, broken, fell ? floorY : y, high && !light, home && !light, skin);
     }
   }
 }
@@ -463,7 +467,7 @@ export function caidas(
     roomsAt(plan, rooms, before, level, undefined, batch, !mobile, state);
     for (const f of furnishings[level]) {
       if (!gone(plan, rooms, f, before, level) && gone(plan, rooms, f, state, level))
-        furnish(batch, f, mobile, false, y, true);
+        furnish(batch, f, mobile, false, y, true, plan.row[1] === 0, prior ? .244 : 0);
     }
     if (batch.ids.length) result.push({ batch, x: plan.cx, z: plan.cz, y });
   }

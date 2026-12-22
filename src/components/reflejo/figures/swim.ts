@@ -44,7 +44,8 @@ export function swimmer(c:Chassis,seat:number){
   const chin=lerp(.207+rise,.129+.106*breath+.012*sin(t),travel)
   // The rig origin stays at the visual surface sampled by the host. A
   // crouching player crossing the bank never shifts physics below the quay.
-  const level=m.placement?MathUtils.clamp(sea-m.placement.y,-.072,.748):.66
+  const p=m.placement
+  const level=p?MathUtils.clamp((p.surface.waterLevel?.(p.x,p.z)??sea)-p.y,-.072,.748):.66
   const dy=level+chin-.232*cos(waist)-.442*cos(rib)-.015*sin(rib)
   const dz=-.232*sin(waist)-.442*sin(rib)-.183-.041*travel
   hips.position.x=lerp(hips.position.x,.011*sin(t),amount)

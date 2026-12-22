@@ -1,12 +1,15 @@
 import * as T from 'three';
 import { riversReady, type Rivers } from './cauces';
-import { clump, duck, heron, skiff, willow } from './ribera-modelos';
+import { clump, duck, heron, skiff, eucalyptus, aquaticPlants, distantGrove } from './ribera-modelos';
+import { crown } from '../orchard';
+import { valleyReady, field, sector } from './data';
+import { channelStart,channelEnd,incision,streamZ } from './cabrillas-lecho';
 
 const { abs, sin, cos, atan2, floor, hypot, min, max } = Math;
 const key = (i:number,j:number) => i*1024+j;
 const span = 160;
 const cell = (x:number) => floor(x/span);
-type Segment = { x:number; z:number; u:number; v:number; length:number; wet:number };
+type Segment = { x:number; z:number; u:number; v:number; length:number; wet:number; joinStart:boolean; joinEnd:boolean };
 type Site = { x:number; z:number; dx:number; dz:number; side:number; phase:number; type:number };
 type Cell = { channels:Segment[]; sites:Site[] };
 
@@ -45,7 +48,13 @@ function habitat(data:Rivers){
     const b=grid.get(key(cell(x),cell(z)));
     if(b)for(const e of b.channels){
       const a=x-e.x,c=z-e.z,t=a*e.u+c*e.v;
-      if(t>=0 && t<=e.length && abs(a*e.v-c*e.u)<e.wet)return true;
+      if(t>=-.0001 && t<=e.length+.0001 && abs(a*e.v-c*e.u)<e.wet)return true;
+      // Join adjacent segments at the bends. Never send a swimmer back to
+      // land for one frame when the perpendicular projection crosses a knot.
+      if(t<0?e.joinStart:t>e.length&&e.joinEnd){
+        const overshoot=t<0?-t:t-e.length;
+        if(overshoot<e.wet*.65 && (a*e.v-c*e.u)**2+overshoot**2<(e.wet*.96)**2)return true;
+      }
     }
     return false;
   }
@@ -53,6 +62,15 @@ function habitat(data:Rivers){
   const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
   function put(x:number,z:number,dx:number,dz:number,side:number,type:number){
     bin(cell(x),cell(z)).sites.push({x,z,dx,dz,side,type,phase:rnd()*64});
+  }
+  const rows=data.rows.filter(([name,kind])=>kind===1 && data.names[name]==='Río Guadiana');
+  const joints=new Map<number,number>();
+  const knot=(x:number,z:number)=>x*1000000+z;
+  for(const [,,,line] of rows){
+    for(const i of [0,line.length-2]){
+      const id=knot(line[i],line[i+1]);
+      joints.set(id,(joints.get(id)??0)+1);
+    }
   }
   function shore(line:number[],width:number,island=false){
     const pond=width===0;
@@ -67,7 +85,9 @@ function habitat(data:Rivers){
       if(length<.01)continue;
       const u=a/length,v=b/length;
       if(!pond){
-        const e={x,z,u,v,length,wet:width*.037};
+        const e={x,z,u,v,length,wet:width*.037,
+          joinStart:i>0||(joints.get(knot(line[i],line[i+1]))??0)>1,
+          joinEnd:j<line.length-2||(joints.get(knot(line[j],line[j+1]))??0)>1};
         for(let l=cell(x+min(0,a)-10);l<=cell(x+max(0,a)+10);l++)
           for(let k=cell(z+min(0,b)-10);k<=cell(z+max(0,b)+10);k++)
             bin(l,k).channels.push(e);
@@ -77,7 +97,7 @@ function habitat(data:Rivers){
         const side=pond?bank:rnd()<.5?1:-1;
         const edge=pond?0:width*.037;
         put(px+v*side*edge,pz-u*side*edge,u,v,side,0);
-        if(!pond && rnd()<.5)put(px-v*side*edge,pz+u*side*edge,u,v,-side,0);
+        if(!pond)put(px-v*side*edge,pz+u*side*edge,u,v,-side,0);
         const inset=pond?11+rnd()*12:0;
         const wx=px-v*side*inset,wz=pz+u*side*inset;
         // Don't moor on short chords crossing the shore at a tight turn.
@@ -96,8 +116,7 @@ function habitat(data:Rivers){
       distance-=length;boat-=length;birds-=length;
     }
   }
-  for(const [name,kind,width,line] of data.rows)
-    if(kind===1 && data.names[name]==='Río Guadiana')shore(line,width);
+  for(const [,,width,line] of rows)shore(line,width);
   if(lake){
     shore(lake[3],0);
     for(const island of lake[4]??[])shore(island,0,true);
@@ -119,19 +138,65 @@ export function aguaDePesca(x:number,z:number):boolean{
   return available()?.water(x,z)??false;
 }
 
-function life(mobile:boolean){
+/** Simulation metres, before the terrain shader's camera-relative rise. */
+export function aguaNavegable(x:number,z:number):number|undefined{
+  if(x>350&&x<5500&&z>-1000&&z<2200)return;
+  if(aguaDePesca(x,z))return .047;
+}
+
+export function nivelDeNado(x:number,z:number):number|undefined{
+  if(x>channelStart+.4&&x<channelEnd&&z>382&&z<481&&abs(z-streamZ(x))<1.09){
+    const cut=incision(x);
+    if(cut>1.3)return .047-cut;
+  }
+  return aguaNavegable(x,z);
+}
+
+function launch(x:number,z:number){
+  return (x-3805.8)**2+(z-4508.7)**2<7.7**2 || (x-4075.7)**2+(z-4432.5)**2<8.5**2 ||
+    (x-11174.47)**2+(z+7315.89)**2<6**2;
+}
+
+// Evaluate the roadside setback just when a new bank comes into view.
+function planting(x:number,z:number){
+  if(launch(x,z)||aguaDePesca(x,z))return false;
+  const data=valleyReady();
+  if(!data)return true;
+  const a=field(x),b=field(z);
+  for(let i=a-1;i<=a+1;i++)for(let j=b-1;j<=b+1;j++){
+    const tile=data.tiles[sector(i,j)];
+    if(!tile)continue;
+    for(const [u,v,p,q,w] of tile[1]){
+      const dx=p-u,dz=q-v;
+      const k=max(0,min(1,((100*x-u)*dx+(100*z-v)*dz)/(dx*dx+dz*dz||1)));
+      if((100*x-u-k*dx)**2+(100*z-v-k*dz)**2<(.5*w+232)**2)return false;
+    }
+  }
+  return true;
+}
+
+function life(mobile:boolean,canopy:T.Texture){
   const time={value:0};
   const mat=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.89});
-  mat.customProgramCacheKey=()=>'vegas-ribera-v1';
+  mat.customProgramCacheKey=()=>'vegas-ribera-v2';
   mat.onBeforeCompile=shader=>{
     shader.uniforms.bankTime=time;
     shader.vertexShader='attribute float coat; uniform float bankTime;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>', `
       #include <begin_vertex>
       if(coat>.5 && coat<1.5){
-        float a=sin(bankTime*6.32)*.65*smoothstep(-.46,.21,sin(.84*bankTime));
-        transformed.y+=abs(position.x)*sin(a);
-        transformed.x*=cos(a);
+        float launch=1.-smoothstep(.5,4.,instanceMatrix[3].y);
+        float a=sin(bankTime*7.82)*.69*max(launch,smoothstep(-.46,.21,sin(.84*bankTime)));
+        float lift=smoothstep(.57,.98,instanceMatrix[3].y);
+        transformed.y+=abs(position.x)*mix(-.103,sin(a),lift);
+        transformed.z-=.19*abs(position.x)*(1.-lift);
+        transformed.x*=mix(.139,cos(a),lift);
+      }else if(coat>3.5){
+        float angle=(1.-smoothstep(.59,1.77,instanceMatrix[3].y))*1.36;
+        transformed.y+=sin(angle)*(position.z+.23);
+        transformed.z=(position.z+.23)*cos(angle)-.23;
+      }else if(coat>2.5){
+        transformed.y+=.007*sin(bankTime*2.7+position.z+instanceMatrix[3].x);
       }else if(coat>1.5){
         float phase=bankTime*1.73+dot(instanceMatrix[3].xz,vec2(.219,.314));
         transformed.x+=.048*sin(phase+position.y*.59)*min(1.,max(0.,position.y));
@@ -139,8 +204,8 @@ function life(mobile:boolean){
   };
   const group=new T.Group();
   group.name='Vegas Bajas · Vida de ribera';
-  function batch(name:string,g:T.BufferGeometry,limit:number,dynamic=false){
-    const mesh=new T.InstancedMesh(g,mat,limit);
+  function batch(name:string,g:T.BufferGeometry,limit:number,dynamic=false,material=mat){
+    const mesh=new T.InstancedMesh(g,material,limit);
     mesh.name=name;mesh.count=0;mesh.visible=false;
     // Live instances already limited to the player's immediate neighbourhood.
     mesh.frustumCulled=false;
@@ -148,28 +213,80 @@ function life(mobile:boolean){
     group.add(mesh);
     return mesh;
   }
-  const reed=batch('Espadañas',clump(mobile),mobile?94:192);
-  const tree=batch('Sauces',willow(mobile),mobile?14:28);
+  const grove=eucalyptus(mobile);
+  const leafMat=new T.MeshStandardMaterial({map:canopy,vertexColors:true,side:T.DoubleSide,roughness:.89,alphaTest:.32});
+  leafMat.customProgramCacheKey=()=>'vegas-eucalipto-v1';
+  leafMat.onBeforeCompile=shader=>{
+    shader.uniforms.bankTime=time;
+    shader.vertexShader='uniform float bankTime;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>', `
+      #include <begin_vertex>
+      float phase=bankTime*1.07+dot(instanceMatrix[3].xz,vec2(.073,.131));
+      transformed.x+=(.066*sin(phase+.213*position.y)+.026*sin(2.94*phase+position.z))*smoothstep(3.,11.,position.y);
+      `);
+  };
+  const bark=batch('Eucaliptos · troncos',grove.bark,mobile?98:188);
+  const skyline=batch('Arboledas de fondo',distantGrove(),mobile?124:180,false,leafMat);
+  const leaves=batch('Eucaliptos · copas',grove.leaves,bark.instanceMatrix.count,false,leafMat);
+  bark.castShadow=true;
+  leaves.receiveShadow=true;
+  const floating=batch('Nenúfares',aquaticPlants(mobile),mobile?34:73);
+  const reed=batch('Espadañas',clump(mobile),mobile?158:305);
+  const tree=batch('Matorral de ribera',crown({x:1,y:0,z:0,w:1,d:1,h:1,foliage:'orange',
+    surface:'plant',color:'#687a42'},true),mobile?67:114,false,leafMat);
   const boat=batch('Pescadores',skiff(mobile),mobile?2:4,true);
   const pair=batch('Ánades',duck(),mobile?8:16,true);
   const bird=batch('Garzas',heron(),mobile?2:4,true);
-  const animated=[boat,pair,bird],all=[...animated,reed,tree];
+  const animated=[boat,pair,bird],all=[...animated,reed,tree,bark,leaves,floating,skyline];
+  let flight:{wing:Site;start:number;direction:number}|undefined;
   const m=new T.Matrix4(),p=new T.Vector3(),q=new T.Quaternion(),e=new T.Euler(),s=new T.Vector3();
-  function add(mesh:T.InstancedMesh,x:number,y:number,z:number,yaw:number,scale:number,pitch=0,roll=0){
+  function add(mesh:T.InstancedMesh,x:number,y:number,z:number,yaw:number,scale:number,pitch=0,roll=0,width=scale){
     if(mesh.count>=mesh.instanceMatrix.count)return;
     q.setFromEuler(e.set(pitch,yaw,roll,'YXZ'));
-    m.compose(p.set(x,y,z),q,s.setScalar(scale));
+    m.compose(p.set(x,y,z),q,s.set(width,scale,width));
     mesh.setMatrixAt(mesh.count++,m);
   }
-  function shore({x,z,dx,dz,side,phase:t}:Site){
+  function shore({x,z,dx,dz,side,phase:t}:Site,far:boolean){
+    if(launch(x,z))return;
+    if(far||bark.count===bark.instanceMatrix.count){
+      if(skyline.count===skyline.instanceMatrix.count)return;
+      const d=(6.3+2.31*sin(t))*side,u=x+dz*d,v=z-dx*d;
+      if(planting(u,v))add(skyline,u,0,v,t,.99+.26*sin(3*t),0,0,1.31+.21*cos(t));
+      if(far)return;
+    }else if(skyline.count<(mobile?24:32)){
+      // Fill the clearings behind the first line of trunks, leaving the
+      // bank free for launching. Keep the wide crowns well off the path.
+      const d=(14.5+3.1*cos(t))*side,u=x+dz*d,v=z-dx*d;
+      if(planting(u,v)&&planting(u+dx*4,v+dz*4)&&planting(u-dx*4,v-dz*4)){
+        add(skyline,u,0,v,t,.52+.19*sin(4*t),0,0,1.08+.22*cos(t));
+      }
+    }
     const n=2+floor(3*abs(sin(t)));
     for(let i=0;i<n;i++){
       const a=i-.5*n,b=.51*sin(t+4*i);
-      add(reed,x+dx*a+dz*b,.056,z+dz*a-dx*b,t+3.1*i,.99+.32*cos(t+i));
+      add(reed,x+dx*a+dz*b,.054,z+dz*a-dx*b,t+3.1*i,1.22+.48*cos(t+i));
     }
-    if(sin(t)>.42){
-      const d=(3.91+1.23*sin(4*t))*side;
-      add(tree,x+dz*d,.003,z-dx*d,t,1.14+.34*cos(t*4));
+    for(let i=0;i<2;i++){
+      const d=(2.88+1.11*sin(t*4+i)+i*2.51)*side;
+      const u=x+dz*d+dx*2.11*i,v=z-dx*d+dz*2.11*i;
+      const h=2.68+1.71*sin(t+i);
+      if(planting(u,v))add(tree,u,h*.34,v,t,h,.03,0,3.98+1.21*sin(t*4+i));
+    }
+    if(cos(3*t)>.03){
+      const d=(1.34+.63*sin(7*t))*side;
+      if(aguaDePesca(x-dz*d,z+dx*d))add(floating,x-dz*d,.076,z+dx*d,t,.93+.42*cos(t));
+    }
+    for(let i=0;i<3 && bark.count<bark.instanceMatrix.count;i++){
+      const phase=t+i*2.413;
+      const d=(3.12+i*5.13+1.47*cos(phase))*side,j=3.64*sin(phase*1.8);
+      const a=x+dz*d+dx*j,b=z-dx*d+dz*j;
+      if(!planting(a,b))continue;
+      const h=1.15+.29*sin(phase*1.4)+i*.081;
+      const w=1.07+.19*sin(phase);
+      const tilt=.03+.077*abs(cos(phase));
+      const yaw=atan2(-dz*side,dx*side)+1.85*sin(phase);
+      add(bark,a,.01,b,yaw,h,tilt,0,w);
+      add(leaves,a,.01,b,yaw,h,tilt,0,w);
     }
   }
   function swim({x,z,dx,dz,phase:t,type}:Site,elapsed:number,night:number){
@@ -189,7 +306,32 @@ function life(mobile:boolean){
         a+atan2(13*sin(u),25*cos(u)),1,.087*cos(2*u),-.13-.13*sin(u)**2);
     }
   }
-  return {group,shore,swim,start(t:number,refresh:boolean){
+  // A heron in the shallows sees the approaching walker or canoe. It takes
+  // off across the water, levels out and rejoins the birds downstream.
+  function flush(x:number,z:number,sites:Site[],elapsed:number,night:number){
+    if(night>.76)return;
+    if(!flight||elapsed-flight.start>21){
+      for(const wing of sites){
+        if(wing.type!==0)continue;
+        const d=(x-wing.x)**2+(z-wing.z)**2;
+        if(d>21*21)break;
+        if(d<5*5)continue;
+        const direction=(wing.x-x)*wing.dx+(wing.z-z)*wing.dz>0?1:-1;
+        flight={wing,start:elapsed,direction};
+        break;
+      }
+    }
+    if(!flight)return;
+    const {wing:w,start,direction}=flight;
+    const dt=elapsed-start-.52;
+    if(dt>13 || (w.x-x)**2+(w.z-z)**2>155**2)return;
+    const t=max(0,dt),rise=1-Math.exp(-.55*t);
+    const u=direction*(8.1*t-3.1*rise),v=w.side*(.98+5.88*rise+1.57*sin(t*.71));
+    const heading=atan2(w.dx*direction,w.dz*direction)-w.side*direction*.69*(1-rise);
+    add(bird,w.x+w.dx*u-w.dz*v,.574+5.83*rise+.29*sin(2*t),w.z+w.dz*u+w.dx*v,
+      heading,1.07,-.24*rise*(1-rise),.16*sin(t*1.41)*rise);
+  }
+  return {group,shore,swim,flush,start(t:number,refresh:boolean){
     time.value=t;
     for(const mesh of refresh?all:animated)mesh.count=0;
   },end(refresh:boolean){
@@ -200,15 +342,16 @@ function life(mobile:boolean){
   },dispose(){
     group.removeFromParent();
     for(const mesh of all){mesh.dispose();mesh.geometry.dispose();}
+    leafMat.dispose();
     mat.dispose();
   }};
 }
 
-export function ribera(scene:T.Scene,mobile:boolean){
+export function ribera(scene:T.Scene,mobile:boolean,canopy:T.Texture){
   const sites:Site[]=[],moving:Site[]=[];
   let oldX=Infinity,oldZ=Infinity;
   let local:ReturnType<typeof life>|undefined;
-  const radius=mobile?119:181;
+  const near=mobile?119:181,radius=mobile?293:403;
   function update(x:number,z:number,elapsed:number,night:number){
     const area=available();
     if(!area)return;
@@ -218,19 +361,20 @@ export function ribera(scene:T.Scene,mobile:boolean){
       const square=(a:Site)=>(a.x-x)**2+(a.z-z)**2;
       for(let i=cell(x-radius);i<=cell(x+radius);i++)for(let j=cell(z-radius);j<=cell(z+radius);j++){
         const bucket=area.grid.get(key(i,j));
-        if(bucket)for(const a of bucket.sites)if(square(a)<radius*radius)sites.push(a);
+        if(bucket)for(const a of bucket.sites)if(square(a)<(a.type?near*near:radius*radius))sites.push(a);
       }
       if(!sites.length){if(local)local.group.visible=false;return;}
       sites.sort((a,b)=>square(a)-square(b));
-      if(!local){local=life(mobile);scene.add(local.group);}
+      if(!local){local=life(mobile,canopy);scene.add(local.group);}
       local.group.visible=true;
     }
     if(!local?.group.visible)return;
     local.start(elapsed,refresh);
     if(refresh)for(const a of sites){
-      if(a.type===0)local.shore(a);
+      if(a.type===0)local.shore(a,(a.x-x)**2+(a.z-z)**2>near*near);
       else moving.push(a);
     }
+    local.flush(x,z,sites,elapsed,night);
     for(const a of moving)local.swim(a,elapsed,night);
     local.end(refresh);
   }

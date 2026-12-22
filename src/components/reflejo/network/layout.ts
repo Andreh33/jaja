@@ -56,20 +56,22 @@ export function layoutKey(pieces: readonly { id: number; part: LayoutPart }[]) {
   return layoutKeys(pieces).solo;
 }
 
-export function registerLayout(pieces: readonly { id: number; part: LayoutPart }[]) {
+export function registerLayout(pieces: readonly { id: number; part: LayoutPart }[], beforeMotorcycles?: readonly LayoutPart[]) {
   if (pieces.length > MAX_PARTS) {
     current = shared = 'oversize';
     return;
   }
   // Cars added at the end of the list have no effect on existing piece IDs.
-  const appended=pieces.findIndex(o=>o.part.traffic===21);
-  prior=appended>0 && pieces.slice(appended).every((o,i)=>o.part.traffic===21+i)?layoutKey(pieces.slice(0,appended)):'';
+  const previous=beforeMotorcycles?.map((part,id)=>({part,id}))??pieces;
+  const appended=previous.findIndex(o=>o.part.traffic===21);
+  prior=appended>0 && previous.slice(appended).every((o,i)=>o.part.traffic===21+i)?layoutKey(previous.slice(0,appended)):'';
   const keys = layoutKeys(pieces);
   stationSaves.clear();
+  if(beforeMotorcycles)stationSaves.add(layoutKey(previous));
   // The station now has tunnel mouths, but its original piece IDs, saved
   // breakages and vehicle slots are unchanged. Only migrate that exact layout.
-  if(pieces.some(o=>stationOriginals.has(o.part))){
-    const former=pieces.map(o=>({id:o.id,part:stationOriginals.get(o.part)??o.part}));
+  if(previous.some(o=>stationOriginals.has(o.part))){
+    const former=previous.map(o=>({id:o.id,part:stationOriginals.get(o.part)??o.part}));
     stationSaves.add(layoutKey(former));
     if(prior)stationSaves.add(layoutKey(former.slice(0,appended)));
   }

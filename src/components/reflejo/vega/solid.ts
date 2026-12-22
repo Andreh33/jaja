@@ -6,10 +6,13 @@ import { murosMontijo } from './montijo-suelo';
 import { plazaLift, murosPuebla } from './puebla-suelo';
 import { railFixtures as roadsideFixtures, streetPaving } from './aceras';
 import { bridgeSolids } from './cauces';
+import { nivelDeNado } from './ribera';
+import { guadianaTrack,trackHeight,trackRails,trackSlab } from './guadiana-paso';
 import { cabrillasLevel, cabrillasSlab, cabrillasAbutments } from './cabrillas-lecho';
 import { pozoLevel } from './pozoquebrao';
 import { colonPaving, colonSolids } from './colon-plano';
 import { bazarSolids, aisleFixtures } from './bazar-entrada';
+import { salaParcel, salaPorch } from './sala-exterior';
 import { solarLevel } from './solares';
 import { linderosSolids } from './linderos';
 import { montijoSolids } from './montijo';
@@ -57,6 +60,8 @@ export function foundations(data: Valley, ground: Ground) {
     [px, pz] = data.plazas[1].at;
   const square = plazaPaving(data);
   masonry.push(cabrillasSlab(),...cabrillasAbutments());
+  const track=data.tiles[sector(field(4085.525),field(4435.65))]?.[1].some(guadianaTrack);
+  if(track)masonry.push(trackSlab(),...trackRails());
   masonry.push({x:2733.475,z:475.85,y:-1.16,w:.26,h:2.38,d:4.21,surface:'stone',color:'#161813',fixed:true});
   const street = streetPaving(data);
   masonry.push(...murosMontijo(mx, mz), ...murosPuebla(px, pz));
@@ -72,7 +77,7 @@ export function foundations(data: Valley, ground: Ground) {
   for (const [x, z, r, h] of rotondas)
     masonry.push({ ...wall(x, z, 2 * r, 2 * r, h, 0), shape: 'cylinder' });
   masonry.push(...bridgeSolids(), ...railFixtures(), ...molinoFixtures());
-  masonry.push(...colonSolids(),...bazarSolids());
+  masonry.push(...colonSolids(),...bazarSolids(),...salaParcel());
   masonry.push(...montijoSolids(), ...linderosSolids(), ...parquesSolids(), ...almendroSolids(), ...madronoSolids(), ...romanaSolids());
   masonry.push(...ex209Solids(), ...colegiosSolids());
   masonry.push(...crucesSolids(data));
@@ -159,6 +164,7 @@ export function foundations(data: Valley, ground: Ground) {
       const pieces: Part[] = landmarks.has(row[4]) ? civicFixtures(row[4]) : [];
       if(aljucen(row[4]))pieces.push(...aljucenSolids(row,doorway(row)?.face));
       if (row[4]===7148 || row[4]===7150)pieces.push(...aisleFixtures(row));
+      if (row[4]===7150) pieces.push(...salaPorch());
       let minX = Infinity,
         maxX = -Infinity,
         minZ = Infinity,
@@ -289,8 +295,10 @@ export function foundations(data: Valley, ground: Ground) {
   }
   ground.extension = {
     paving,
+    water:nivelDeNado,
     blocked(x, z, y) {
       if(y < 0 && cabrillasLevel(x,z,y) !== undefined)return false;
+      if(y < 0 && nivelDeNado(x,z) !== undefined)return false;
       if (insideHall(x, z, y)) return false;
       return covering(x, z, true) > y + 0.006;
     },
@@ -337,7 +345,15 @@ export function foundations(data: Valley, ground: Ground) {
       return nearest;
     },
     roof(x, z, y) {
+      if(track){
+        const path=trackHeight(x,z,y);
+        if(path!==undefined)return path;
+      }
       const crossing = cabrillasLevel(x,z,y);
+      // The skewed deck remains a separate walking surface above the stream.
+      if(crossing !== undefined&&crossing>=0)return crossing;
+      const water=nivelDeNado(x,z);
+      if(water!==undefined)return water-.66;
       if(crossing !== undefined)return crossing;
       const overpass=molinoLevel(x,z,y);
       if(overpass!==undefined)return overpass;

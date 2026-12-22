@@ -1,8 +1,87 @@
 import { Yard } from './puebla';
+import * as T from 'three';
 
 type Point=[number,number,number];
 const {sin,cos,PI}=Math;
 const tau=2*PI;
+
+// Pale peeling bark and wind-shaped crowns. The sprays share the existing
+// leaf atlas; their anchors and normals are local to the individual bough.
+export function eucalyptus(mobile:boolean){
+  const f=new Yard();
+  const leafPositions:number[]=[],normals:number[]=[],colors:number[]=[],uv:number[]=[],indices:number[]=[];
+  let base:Point=[0,-.16,0],radius=.323;
+  for(let i=0;i<5;i++){
+    const a=2.4*i;
+    const next:Point=[.14+.16*cos(a),2.42+i*1.87,.14*sin(a)+i*.094];
+    const end=.248-.042*i;
+    f.rod(base,next,radius,[0x665848,0x93806a,0xac9f87,0xafa993,0x988b78][i],0,end,mobile?5:7);
+    if(i>0){
+      const height=base[1]+2.04-.74*f.random();
+      const reach=1.44+.51*f.random();
+      const stem:Point=[base[0]+reach*cos(a),height,base[2]+reach*sin(a)];
+      f.rod(base,stem,end*.51,0x988973,0,.049,5);
+      const n=mobile?32:47;
+      for(let j=0;j<n;j++){
+        // A radial spray with rolled leaf planes. No horizontal strip
+        // crosses a whole bough or hangs below a passing paddler's head.
+        const angle=2.399*j+a,h=2*(j+f.random())/n-1;
+        const r=Math.sqrt(1-h*h),dx=r*cos(angle),dz=r*sin(angle);
+        const spread=.46+.64*f.random();
+        const x=stem[0]+dx*spread,y=height+.75+spread*h,z=stem[2]+dz*spread;
+        const roll=2.14*(f.random()-.5);
+        const w=.47+.61*f.random(),d=1.21+.84*f.random();
+        const u=w*(-sin(angle)*cos(roll)-cos(angle)*h*sin(roll));
+        const v=w*(cos(angle)*cos(roll)-sin(angle)*h*sin(roll));
+        const lift=w*r*sin(roll);
+        const tipY=y+d*h+.17-.39*f.random();
+        const light=.63+.28*h+.27*f.random();
+        const k=leafPositions.length/3;
+        const tipX=x+dx*d,tipZ=z+dz*d;
+        leafPositions.push(x-u,y-lift,z-v,x+u,y+lift,z+v,tipX+u,tipY+lift,tipZ+v,tipX-u,tipY-lift,tipZ-v);
+        for(let l=0;l<4;l++){
+          normals.push(dx,h+.36,dz);
+          const s=light*(l<2?.78:1);
+          colors.push(.72*s,.92*s,.75*s);
+        }
+        uv.push(.006,.506,.494,.506,.494,.994,.006,.994);
+        indices.push(k,k+1,k+2,k,k+2,k+3);
+      }
+    }
+    radius=end;
+    base=next;
+  }
+  for(let i=0;i<6;i++){
+    const x=cos(i*2.4),z=sin(i*2.4);
+    f.rod([.64*x,-.08,.64*z],[.12*x,.34+.43*f.random(),.12*z],.092,0x67533d,0,.046,4);
+  }
+  const leaves=new T.BufferGeometry();
+  leaves.setIndex(indices);
+  leaves.setAttribute('position',new T.Float32BufferAttribute(leafPositions,3));
+  leaves.setAttribute('normal',new T.Float32BufferAttribute(normals,3));
+  leaves.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+  leaves.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+  return {leaves,bark:f.finish()};
+}
+
+export function aquaticPlants(mobile:boolean){
+  const f=new Yard();
+  for(let j=0;j<(mobile?7:13);j++){
+    const a=j*2.4,x=.86*cos(a)*f.random(),z=.77*sin(a)*f.random();
+    const h=.01+.018*f.random(),w=.091+.128*f.random();
+    const point=(t:number):Point=>[x+w*cos(t),h+.011*sin(2*t),z+w*.81*sin(t)];
+    for(let i=0;i<3;i++){
+      const b=a+i*1.93;
+      f.quad([x,h-.009,z],point(b+1.93),point(b+.96),point(b),j%3===0?0x849b48:0x56753e,3);
+    }
+    if(!j)for(let i=0;i<5;i++){
+      const b=i*tau/5;
+      f.quad([x,h,z],[x+.038*cos(b-.61),h+.031,z+.038*sin(b-.61)],
+        [x+.068*cos(b),h+.065,z+.068*sin(b)],[x+.038*cos(b+.61),h+.031,z+.038*sin(b+.61)],0xffe9aa,3);
+    }
+  }
+  return f.finish();
+}
 
 // Contour rings follow a rounded section. A leaning axis and narrowing nose
 // give different profiles to hulls, birds, garments and the ends of branches.
@@ -99,7 +178,7 @@ export function heron(){
   oval(f,[0,.193,.422],.051,.049,.107,0xe2dbca,6);
   f.rod([0,.174,.486],[0,.136,.677],.019,0xde9d4b,0,.002);
   for(const s of [-1,1]){
-    f.rod([s*.037,-.031,-.23],[s*.061,-.074,-.709],.012,0x493932,0,.007,4);
+    f.rod([s*.037,-.031,-.23],[s*.061,-.074,-.709],.012,0x493932,4,.007,4);
     for(let j=0;j<10;j++){
       const x=j*.084,r=.212+.11*sin(j*.47);
       f.quad([s*x,.051,.151],[s*(x+.097),.051,.15],[s*(x+.18),.013,-r],
@@ -122,19 +201,39 @@ export function clump(mobile:boolean){
   }
   return f.finish();
 }
-export function willow(mobile:boolean){
-  const f=new Yard();
-  f.rod([0,-.153,0],[.263,1.916,.041],.314,0x736047,0,.179,7);
-  for(let i=0;i<5;i++){
-    const a=i*tau/5,x=cos(a),z=sin(a),h=2.76+f.random()*1.073;
-    f.rod([.17,1.411,.038],[1.61*x,h,1.66*z],.164,0x756449,0,.058,6);
-    oval(f,[1.403*x,h+.371,1.45*z],1.832,1.418,1.614,i%2?0x687a42:0x7d8e52,mobile?6:9,.043,.15);
-    for(let j=0;j<(mobile?6:12);j++){
-      const t=a+f.random()-.5,r=2.2+f.random()*.638,u=r*cos(t),v=r*sin(t);
-      const low=.68+f.random()*1.47;
-      f.quad([u*.76,h+.642,v*.76],[u*.76+.32,h+.638,v*.76+.21],
-        [u+.046,low+.196,v+.066],[u,low,v],j%3?0x778944:0x8c995a,2);
+// Distant sprays use the same foliage atlas as the near bank. Six crossed
+// planes per clump keep the silhouettes broken even when seen from a canoe.
+export function distantGrove(){
+  const f=new Yard(),uv:number[]=[];
+  function tuft(x:number,y:number,z:number,r:number,h:number,tint:number){
+    const phase=f.random()*tau;
+    const colour=f.ink.setHex(tint);
+    for(let i=0;i<6;i++){
+      const a=phase+2.4*i,u=cos(a),v=sin(a),tilt=.72*f.random()-.36;
+      const w=r*(.78+.28*f.random()),high=h*(.77+.22*f.random());
+      const start=f.pos.length/3,offset=.36*r+.22*r*f.random();
+      for(const [side,top] of [[-1,-1],[1,-1],[1,1],[-1,1]]){
+        const l=top*high,across=side*w,depth=offset+l*tilt;
+        f.pos.push(x+across*u-depth*v,y+l-tilt*across*.47,z+across*v+depth*u);
+        f.normal.push(-v,.38+.44*top,u);
+        const light=1.15+.28*top+.19*f.random();
+        f.tone.push(colour.r*light,colour.g*light,colour.b*light);
+        f.material.push(0);
+        uv.push(.25+side*.244,.75+top*.244);
+      }
+      f.ids.push(start,start+1,start+2,start,start+2,start+3);
     }
   }
-  return f.finish();
+  tuft(.39,7.77,.17,3.62,4.07,0x305534);
+  tuft(1.13,11.38,.33,2.38,2.74,0x507942);
+  tuft(-1.39,10.17,-1.62,2.67,2.51,0x426b37);
+  tuft(2.42,8.88,-1.81,2.33,2.46,0x346137);
+  tuft(.34,8.93,2.18,2.46,2.88,0x426d3f);
+  tuft(2.16,6.45,.64,2.41,2.12,0x285635);
+  tuft(-2.39,5.44,.78,3.08,3.94,0x345d32);
+  tuft(-3.89,6.49,-.93,2.43,2.34,0x487039);
+  tuft(-3.22,2.87,2.41,3.54,3.88,0x4d6536);
+  const tree=f.finish();
+  tree.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+  return tree;
 }

@@ -52,7 +52,9 @@ export function rayDistance(t: Target, from: Vector3, dir: Vector3) {
 export type Flow = { ambient: () => Iterable<Target>; motorDamage: () => Set<number> };
 type Change = (t: Target, dead: boolean) => void;
 export function powerTraffic(ground: Ground, flow: Flow, effects: Change) {
-  const vehicles = ground.pieces.filter((o) => o.part.automobile);
+  // Existing damage records index cars and buses by their original order.
+  const vehicles = ground.pieces.filter((o) => o.part.automobile)
+    .sort((a,b) => Number(a.part.automobile==='motorcycle')-Number(b.part.automobile==='motorcycle'));
   const byCar = new Map<number, Piece[]>();
   const poses: Target[] = [];
   const previous = new Map<number, number>();
@@ -66,6 +68,7 @@ export function powerTraffic(ground: Ground, flow: Flow, effects: Change) {
   for (let id = 0; id < vehicles.length; id++) {
     const p = vehicles[id].part,
       traffic = p.traffic !== undefined,
+      bike = p.automobile === 'motorcycle',
       bus = traffic && p.traffic! < 5;
     poses.push({
       id,
@@ -74,9 +77,9 @@ export function powerTraffic(ground: Ground, flow: Flow, effects: Change) {
       y: 0,
       z: 0,
       yaw: 0,
-      w: traffic ? p.w : 1.88,
-      d: traffic ? p.d : p.automobile === 'kuga' ? 4.67 : 4.29,
-      h: traffic ? p.h + (bus ? 0.269 : 0.17) : 1.63,
+      w: traffic || bike ? p.w : 1.88,
+      d: traffic || bike ? p.d : p.automobile === 'kuga' ? 4.67 : 4.29,
+      h: traffic ? p.h + (bus ? 0.269 : 0.17) : bike ? p.h : 1.63,
     });
   }
   function* targets() {
@@ -85,7 +88,7 @@ export function powerTraffic(ground: Ground, flow: Flow, effects: Change) {
         e = o.matrix.elements;
       t.x = e[12];
       t.z = e[14];
-      t.y = o.part.traffic !== undefined ? e[13] - t.h * 0.5 - (t.bus ? 0.1345 : 0.085) : e[13] - 0.68;
+      t.y = o.part.traffic !== undefined ? e[13] - t.h * 0.5 - (t.bus ? 0.1345 : 0.085) : e[13] - (o.part.automobile === 'motorcycle' ? t.h * .5 : .68);
       t.yaw = Math.atan2(e[8], e[10]);
       yield t;
     }

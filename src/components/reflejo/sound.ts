@@ -1,4 +1,5 @@
 import type {Cabin} from './carriage-audio';
+import {sesion} from './sesion';
 import {defaultMix,type Mix} from './mix';
 import {soundscape,type Point,type MotorNote} from './soundscape';
 import {fracture,type Cue} from './foley';
@@ -19,6 +20,7 @@ const voices:Record<Sound,Recipe>={
 export function instrument(ground:Ground){
  let orchestra:ReturnType<typeof soundscape>|undefined,master:GainNode;
  let values=defaultMix,paused=false;
+ let music:ReturnType<typeof sesion>|undefined;
  let lastDrive=0,driving=false,onboard=false;
  function levels(){
   if(!context||!orchestra)return;
@@ -114,6 +116,10 @@ export function instrument(ground:Ground){
  }
  return {
   set,hit,balcony,stopBalcony,
+  dance(level:number){
+   if(!context||!active||muted||paused||!level){music?.(0);return}
+   return (music??=sesion(context,bus))(level);
+  },
   mix(value:Mix){values=value;levels()},
   pause(value:boolean){paused=value;orchestra?.duck(value)},
   update(at:Point,dir:Point,time:number,wet:number,dusk:number,ride:boolean,flight:number,cabin?:Cabin){

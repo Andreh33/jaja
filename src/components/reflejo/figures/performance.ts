@@ -3,7 +3,10 @@ import {clamp,RUN_SPEED,sea,type Body} from '../ground'
 import type {Pose} from '../network/types'
 import type {Motion} from './catalog'
 
-export type GroundProbe={footHeight(x:number,z:number,bodyY:number):number}
+export type GroundProbe={
+ footHeight(x:number,z:number,bodyY:number):number
+ waterLevel?(x:number,z:number):number|undefined
+}
 export type Placement={x:number;y:number;z:number;yaw:number;bodyY:number;surface:GroundProbe}
 export type Gait={
  /** Blend weights used by the teammate weapon's shoulder and wrist solver. */
@@ -65,9 +68,10 @@ export function remotePerformance(v:Pose,previous:Pose,dt:number,time:number,y:n
  const scale=jumped?0:Math.min(1/elapsed,limit/Math.max(.00001,delta))
  const forward=(-a*x-b*z)*scale,strafe=(b*x-a*z)*scale
  const speed=delta*scale
+ const water=surface.waterLevel?.(v.x,v.z)??(waterAt(v.x,v.z)?sea:undefined)
  return {
   speed,forward,strafe,grounded:!(v.action&1),vy:jumped?0:clamp(h/elapsed,-29,14),
   aim:v.pitch,bank:flying?clamp(strafe/Math.max(14,speed),-1,1):0,action:v.action,time,
-  swimming:v.y<sea+.02&&!flying&&waterAt(v.x,v.z),placement:{x:v.x,y,z:v.z,yaw:v.yaw,bodyY:v.y,surface}
+  swimming:water!==undefined&&v.y<water+.02&&!flying,placement:{x:v.x,y,z:v.z,yaw:v.yaw,bodyY:v.y,surface}
  }
 }

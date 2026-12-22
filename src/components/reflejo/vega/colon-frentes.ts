@@ -1,6 +1,6 @@
 import type { Yard } from './puebla';
 import type { Lettering } from './colon-rotulos';
-import { fuel, islands, line, monolith, patios, railings, schoolFence, type Pose } from './colon-plano';
+import { fuel, islands, kiosk, line, monolith, patios, railings, schoolFence, type Pose } from './colon-plano';
 import { brick, lens, timber, zinc, type Spray } from './avenidas-acabados';
 import { paintBar } from '../road-wear';
 
@@ -99,12 +99,45 @@ function shop(f:Yard,label:Lettering,index:number,a:number,b:number,x:number,z:n
   label(index,0,3.29,.291,Math.min(w-.311,4.758),.584);
   f.box(0,3.654,.201,w-.104,.044,.379,ivory);
 }
+function newsstand(f:Yard,mobile:boolean){
+  const green=0x18533d,enamel=0x307655;
+  f.place(kiosk.x,kiosk.z,kiosk.a);
+  f.box(0,.153,0,2.377,.166,1.856,0x646560);
+  f.box(0,.627,0,2.313,.825,1.783,green,zinc);
+  f.box(0,1.65,-.43,2.261,1.237,.891,0x263936,zinc);
+  f.box(0,2.397,0,2.359,.381,1.836,green,zinc);
+  f.box(0,2.584,0,2.597,.097,2.085,enamel,zinc);
+  f.box(0,2.661,0,2.39,.068,1.962,0x4c7557,zinc);
+  f.box(0,1.036,.414,2.383,.084,1.264,ivory);
+  f.box(0,2.21,.915,2.146,.035,.092,ivory,lens);
+  for(const s of [-1,1]){
+    f.box(s*1.117,1.624,.851,.088,1.219,.093,enamel,zinc);
+    f.box(s*1.156,1.639,.015,.045,1.112,1.524,0x4b6964,zinc);
+    f.box(s*1.183,1.636,.006,.035,1.149,.045,green,zinc);
+  }
+  for(let i=-6;i<=6;i++)f.box(i*.166,.628,.901,.043,.773,.03,enamel,zinc);
+  if(mobile)return;
+  // Two shelves of magazines stay behind the open serving hatch.
+  for(let j=0;j<2;j++){
+    const y=1.279+j*.452;
+    f.box(0,y,.11,2.163,.041,.271,silver,zinc);
+    for(let i=-4;i<=4;i++){
+      const tint=[0xa33e25,0xe9aa4a,0xd5d4cb,0x547775,0x3c6179][(i+j+4)%5];
+      f.box(.226*i,y+.18,.121,.189,.317,.085,tint);
+      f.panel(.226*i,y+.285,.169,.152,.04,ivory);
+    }
+  }
+}
+
 export function frontage(f:Yard,label:Lettering,mobile:boolean){
-  // West-facing segments of shells 7043, 5941 and 5998. The active
+  newsstand(f,mobile);
+  // West-facing segments of shells 7043, 5941 and 5997. The active
   // threshold of 7043 faces the side street and stays clear of the awning.
   shop(f,label,1,3170.58,-36.79,3171.56,-40.92);
   shop(f,label,2,3151.32,39.54,3153.89,22.5);
-  shop(f,label,3,3148.69,53.31,3151.32,39.54);
+  // 5998 starts half a metre behind the projecting bays of 5997. Putting
+  // the shop at the attic line hides its display and sign inside the wall.
+  shop(f,label,3,3147.99,53.26,3150.70,39.73);
   for(const p of patios){
     f.place(p.x,p.z,p.a);
     f.rod([0,.099,0],[0,.829,0],.053,iron,zinc,.044,6);

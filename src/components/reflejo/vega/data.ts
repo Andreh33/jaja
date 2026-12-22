@@ -1,4 +1,5 @@
 import { sueloPuebla } from './puebla-suelo';
+import {salaWorld,salaYaw} from './bazar-entrada';
 import { sueloMontijo } from './montijo-suelo';
 import { sueloBarbano } from './barbano-suelo';
 import { barbanoPlaces, plazaBarbano } from './barbano';
@@ -220,6 +221,8 @@ export function addresses(data: Valley) {
     });
   }
   result.push(
+    { id: 'vega-local-canoa-guadiana', zone: towns[1], name: 'Canoas del Guadiana', x: 3808.26, z: 4507.92, yaw: -2.6642, hint: 'Orilla del Guadiana · Remo y natación' },
+    { id: 'vega-local-discoteca-montijo', zone: towns[0], name: 'Discoteca de Montijo', ...salaWorld(0,3.8), yaw:salaYaw, hint: 'Concepción Arenal · Pista y barra' },
     { id: 'vega-local-pesca-guadiana', zone: towns[1], name: 'Pesca en el Guadiana', x: 3803.64, z: 4508.58, yaw: -2.6642, hint: 'Orilla del río · Caña y sedal' },
     { id: 'vega-local-pesca-canchales', zone: towns[0], name: 'Embalse de los Canchales', x: 11174.47, z: -7315.89, yaw: -.6998, hint: 'Pesca desde la orilla del embalse' },
     { id: 'vega-local-patos-montijo', zone: towns[0], name: 'Parque de los Patos', x: 3589.9, z: -1214.7, yaw: -.025, hint: 'Estanque del parque municipal de Montijo' },

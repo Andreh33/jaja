@@ -1,4 +1,5 @@
 import { bathroomOpening } from './hogar-pisos';
+import { upholstery, jacquard, screen, opal } from './hogar-acabados';
 import type { Batch } from './geometry';
 import type { Fixture } from './hogar';
 
@@ -28,8 +29,11 @@ export function furnish(
   broken: boolean,
   floor: number,
   upperSupport: boolean,
+  home = false,
+  skin = 0,
 ) {
   const { w, d, seed, c, s, style } = f;
+  const cloth = home ? upholstery : textile;
   const wood = walnut[(seed >>> 5) % walnut.length],
     fabric = linen[seed % linen.length],
     paint = enamel[(seed >>> 11) % enamel.length];
@@ -61,7 +65,7 @@ export function furnish(
   ) {
     const a = width * 0.5,
       e = depth * 0.5;
-    const inset = min(r, a * 0.6, e * 0.6);
+    const inset = mobile && r < .031 ? 0 : min(r, a * 0.6, e * 0.6);
     const dx = cos(angle),
       dz = sin(angle);
     const point = (u: number, v: number, y: number, shade: number, side = false) => {
@@ -122,6 +126,41 @@ export function furnish(
       point(U, V, top, ao, side);
     }
   }
+  // Shared perimeter rings curve smoothly over the seat, pillow or
+  // backrest. The darker welt is just below the widest ring.
+  function cushion(
+    x: number, base: number, z: number, width: number, h: number, d: number,
+    tint: number, upright = false, angle = 0, map = cloth,
+  ) {
+    const a = width * .5, r = (upright ? h : d) * .5, thickness = upright ? d : h;
+    const radius = min(a, r) * .278;
+    const contour = [
+      [-a + radius, -r], [a - radius, -r], [a, -r + radius], [a, r - radius],
+      [a - radius, r], [-a + radius, r], [-a, r - radius], [-a, -r + radius],
+    ];
+    const dx = cos(angle), dz = sin(angle);
+    const put = (u: number, v: number, rise: number, shade: number) => {
+      const depth = upright ? (rise - .5) * thickness + v * .183 : v;
+      const y = upright ? base + r - v : base + rise * thickness;
+      p(x + dx * u + dz * depth, y, z - dz * u + dx * depth, tint, u, v, map, shade);
+    };
+    const rings = mobile ? [[.86, 0, .45], [1, .61, .8]] :
+      [[.88, 0, .48], [1, .47, .64], [.97, .787, .92]];
+    for (let j = 0; j < rings.length; j++) {
+      const [scale, rise, shade] = rings[j];
+      const k = b.pts.length / 3;
+      for (let i = 0; i < 8; i++) {
+        const [u, v] = contour[i];
+        put(u * scale, v * scale, rise, shade);
+        if (!j) continue;
+        const a = k + i, c = k + ((i + 1) % 8);
+        b.ids.push(a - 8, a, c, a - 8, c, c - 8);
+      }
+    }
+    const k = b.pts.length / 3;
+    put(0, 0, 1, 1);
+    for (let i = 0; i < 8; i++) b.ids.push(k, k - 8 + ((i + 1) % 8), k - 8 + i);
+  }
   function round(
     x: number,
     y: number,
@@ -164,6 +203,12 @@ export function furnish(
     round(x, y, z, 0.114, 0.046, 0.054, porcelain, stone);
     round(x, y + 0.114, z, 0.001, 0.039, 0.039, 0x482d17);
     body(x + 0.06, y + 0.019, z, 0.026, 0.068, 0.017, porcelain, stone);
+  }
+  function lamp(x: number, y: number, z: number) {
+    round(x, y, z, .026, .092, .081, dark);
+    round(x, y + .026, z, .233, .023, .014, 0xb0824b, brass);
+    round(x, y + .244, z, .144, .129, .086, 0xffe6c7, opal);
+    round(x, y + .388, z, .011, .088, .088, 0x785436, brass);
   }
   function planter(x: number, y: number, z: number) {
     round(x, y, z, 0.169, 0.074, 0.112, 0xa35937, stone);
@@ -231,7 +276,9 @@ export function furnish(
   // An inset walnut frame above the sofa / headboard. All surfaces share
   // the rear wall's support. The low sun and overlapping hills form a print.
   if (upperSupport && (style === 'sofa' || style === 'bed')) {
-    const depth = -front - 0.036;
+    // Set against the plaster, including the 24.4 cm masonry return
+    // that appears on a breached shell.
+    const depth = -front - .32 + skin + .049;
     body(0, 1.259, depth, 1.295, 0.741, 0.082, dark, oak);
     stripe(0, 1.296, depth + 0.043, 1.227, 0.67, porcelain, 13);
     const morning = style === 'bed';
@@ -450,25 +497,16 @@ export function furnish(
     case 'sofa': {
       const seat = (w - 0.46) * 0.5;
       legs(w - 0.29, d - 0.21, 0.136);
-      body(0, 0.132, 0, w - 0.06, 0.183, d - 0.06, fabric, textile, 0.044);
-      body(0, 0.276, -0.317, w - 0.24, 0.57, 0.204, fabric, textile, 0.043);
+      body(0, 0.132, 0, w - 0.06, 0.183, d - 0.06, fabric, cloth, 0.044);
+      body(0, 0.276, -0.317, w - 0.24, 0.57, 0.204, fabric, cloth, 0.043);
       for (const i of signs) {
-        body(i * (w / 2 - 0.121), 0.19, 0.014, 0.174, 0.47, 0.843, fabric, textile, 0.047);
-        body((seat * 0.5 + 0.006) * i, 0.295, 0.088, seat - 0.009, 0.178, 0.678, fabric, textile, 0.06);
-        body((seat * 0.5 + 0.006) * i, 0.47, -0.201, seat - 0.01, 0.394, 0.169, fabric, textile, 0.046);
-        if (!mobile)
-          body(
-            seat * 0.746 * i,
-            0.458,
-            -0.007,
-            0.337,
-            0.301,
-            0.153,
-            i < 0 ? 0xc99758 : porcelain,
-            textile,
-            0.046,
-            i * 0.19,
-          );
+        body(i * (w / 2 - 0.121), 0.19, 0.014, 0.174, 0.47, 0.843, fabric, cloth, 0.047);
+        const x = (seat * .5 + .006) * i;
+        cushion(x, .295, .088, seat - .009, .178, .678, fabric);
+        cushion(x, .429, -.172, seat - .01, .453, .186, fabric, true);
+        if (!mobile || (home && i < 0))
+          cushion(seat * .676 * i, .417, .015, .326, .337, .171,
+            i < 0 ? paint : porcelain, true, i * .285, home && i < 0 ? jacquard : cloth);
       }
       break;
     }
@@ -477,9 +515,9 @@ export function furnish(
       body(0, 0.134, 0, w, 0.162, d, wood);
       body(-0.96, 0.122, 0, 0.088, 0.82, d, wood);
       body(0.024, 0.286, 0, w - 0.11, 0.231, d - 0.08, porcelain, textile, 0.044);
-      body(0.322, 0.51, 0, 1.31, 0.074, d - 0.054, fabric, textile, 0.044);
-      body(-0.244, 0.58, 0, 0.19, 0.031, d - 0.052, 0xc4b698, textile, 0.016);
-      body(-0.66, 0.51, 0, 0.396, 0.138, 0.72, 0xf2e5d0, textile, 0.072);
+      body(0.322, 0.51, 0, 1.31, 0.074, d - 0.054, fabric, cloth, 0.044);
+      body(-0.244, 0.58, 0, 0.19, 0.031, d - 0.052, 0xc4b698, home ? jacquard : cloth, 0.016);
+      cushion(-.66, .51, 0, .396, .143, .72, 0xf2e5d0);
       break;
     }
     case 'bed': {
@@ -487,9 +525,18 @@ export function furnish(
       body(0, 0.136, 0.035, w, 0.164, d - 0.13, wood);
       body(0, 0.09, -0.995, w, 0.943, 0.088, wood);
       body(0, 0.284, 0.037, w - 0.094, 0.268, d - 0.218, porcelain, textile, 0.043);
-      body(0, 0.535, 0.31, w - 0.061, 0.084, 1.309, fabric, textile, 0.038);
-      body(0, 0.607, -0.201, w - 0.055, 0.035, 0.231, 0xc4b698, textile, 0.021);
-      for (const i of signs) body(i * 0.366, 0.54, -0.652, 0.624, 0.134, 0.372, 0xf2e5d0, textile, 0.075);
+      body(0, 0.535, 0.31, w - 0.061, 0.084, 1.309, fabric, cloth, 0.038);
+      body(0, 0.607, -0.201, w - 0.055, 0.035, 0.231, 0xe6d9c2, cloth, 0.021);
+      for (const i of signs) cushion(i * .366, .54, -.652, .644, .165, .398, 0xf2e5d0, false, i * .055);
+      if (home) {
+        body(0, .615, .712, w - .036, .037, .426, paint, jacquard);
+        if (!mobile) {
+          for (const i of signs) {
+            body(i * (w * .5 - .018), .318, .712, .021, .329, .426, paint, jacquard);
+            stripe(i * .366, .748, -.948, .646, .211, fabric, cloth);
+          }
+        }
+      }
       break;
     }
     case 'wardrobe':
@@ -519,10 +566,16 @@ export function furnish(
       if (style === 'media') {
         for (const i of signs) body(0.514 * i, f.h, -0.04, 0.086, 0.124, 0.088, matte, iron);
         body(0, 0.68, -0.055, 1.36, 0.79, 0.074, matte, iron);
-        stripe(0, 0.701, -0.016, 1.318, 0.744, 0x35444a, iron);
+        stripe(0, 0.701, -0.016, 1.318, 0.744, 0x35444a, home ? screen : iron);
         stripe(0.593, 0.688, -0.014, 0.016, 0.009, 0xc27358, iron);
+        if (home && !mobile) {
+          body(-.803, f.h, .025, .097, .226, .13, matte, iron);
+          body(.51, f.h, .149, .181, .021, .057, matte, iron, 0, -.171);
+          if (seed % 2) planter(.797, f.h, .008);
+        }
       } else if (style === 'dresser') {
-        planter(-0.408, f.h, 0.006);
+        if (home && seed % 3) lamp(-.408, f.h, .006);
+        else planter(-0.408, f.h, 0.006);
         body(0.257, f.h, 0.012, 0.33, 0.043, 0.245, paint, textile);
         body(0.282, f.h + 0.043, 0, 0.304, 0.034, 0.203, porcelain, textile);
       }
@@ -534,10 +587,34 @@ export function furnish(
       body(0, 0.9, 0, w, 0.04, d, 0xc3b9a2, stone);
       body(0, 0.94, -0.32, w, 0.497, 0.036, porcelain, tile);
       body(0, 1.434, -0.17, w, 0.66, 0.35, wood);
+      if (home) {
+        // Glazed backsplash, underside, concealed work light and canisters.
+        stripe(0, .94, -.298, w, .496, seed % 2 ? 0xe8e5d5 : 0x97b1af, 19);
+        const a = w * .5;
+        b.strip(f.x - c * a - s * .169, f.z + s * a - c * .169,
+          f.x + c * a - s * .169, f.z - s * a - c * .169, floor + 1.433, .349, dark, oak);
+        stripe(0, 1.438, .008, w - .08, .01, 0xffde9d, opal);
+        if (!mobile) {
+          for (const i of signs) {
+            round(.052 + i * .083, .94, -.168, .18 + .04 * i, .064, .063, porcelain, 21);
+            round(.052 + i * .083, 1.12 + .04 * i, -.168, .024, .067, .066, wood, oak);
+          }
+          if (seed & 2) planter(-1.09, .94, -.103);
+        }
+      }
       for (let j = 0; j < 5; j++) {
         const x = (j - 2) * 0.516;
-        body(x, 0.137, 0.29, 0.505, 0.743, 0.058, paint);
-        body(x, 0.815, 0.324, 0.178, 0.027, 0.039, steel, iron);
+        if (home && j === 3) {
+          body(x, .137, .29, .505, .743, .058, steel, 23);
+          stripe(x, .184, .321, .47, .594, matte, iron);
+          stripe(x, .249, .324, .395, .39, 0x292c2c, screen);
+          body(x, .707, .333, .407, .03, .028, steel, 23);
+          for (const i of signs) stripe(x + .18 * i, .803, .322, .045, .046, matte, iron);
+          stripe(x, .817, .322, .084, .013, 0xebbf7d, opal);
+        } else {
+          body(x, 0.137, 0.29, 0.505, 0.743, 0.058, paint);
+          body(x, 0.815, 0.324, 0.178, 0.027, 0.039, steel, iron);
+        }
         stripe(x, 1.45, 0.009, 0.505, 0.628, porcelain);
         if (!mobile) body(x, 1.49, 0.018, 0.147, 0.024, 0.021, dark, iron);
       }
@@ -564,18 +641,33 @@ export function furnish(
         body(0, f.h, -0.14, 0.287, 0.021, 0.167, dark, iron);
         body(0, f.h, -0.14, 0.07, 0.224, 0.057, matte, iron);
         body(0, 0.92, -0.14, 0.62, 0.4, 0.065, matte, iron);
-        stripe(0, 0.937, -0.105, 0.587, 0.366, 0x567781, iron);
+        stripe(0, 0.937, -0.105, 0.587, 0.366, 0x567781, home ? screen : iron);
         body(0, f.h, 0.164, 0.408, 0.029, 0.134, matte, iron);
         if (!mobile)
           for (let i = 0; i < 4; i++)
             body(0, f.h + 0.029, 0.117 + 0.031 * i, 0.37, 0.012, 0.019, steel, iron);
         mug(0.493, f.h, 0.096);
+        if (home && !mobile) {
+          lamp(-.49, f.h, -.152);
+          body(.313, f.h, .162, .064, .035, .109, dark, iron, .024);
+        }
       } else if (work) {
         body(0.422, f.h, -0.032, 0.642, 0.256, 0.344, 0x9f4b35, iron);
         body(0.422, f.h + 0.239, -0.032, 0.655, 0.053, 0.364, matte, iron);
         body(0.422, f.h + 0.292, -0.032, 0.162, 0.059, 0.063, steel, iron);
         body(-0.48, 0, 0, 0.62, 0.856, 0.564, paint, iron);
         for (let i = 0; i < 4; i++) body(-0.48, 0.24 + 0.156 * i, 0.285, 0.523, 0.048, 0.045, steel, iron);
+      } else if (home && seed % 3) {
+        // Two places set for breakfast, entirely inside the table top.
+        for (const i of signs) {
+          const x = i * .39;
+          body(x, f.h, .039, .467, .006, .327, paint, cloth);
+          round(x, f.h + .006, .039, .023, .094, .135, porcelain, 21);
+          round(x, f.h + .029, .039, .003, .104, .104, 0xcfc8bd, 21);
+          body(x + .175, f.h + .006, .034, .016, .009, .196, steel, 23);
+          if (!mobile) mug(x + .171, f.h, -.201);
+        }
+        if (!mobile) planter(0, f.h, -.18);
       } else {
         planter(0.519, f.h, 0);
         mug(-0.53, f.h, 0.17);

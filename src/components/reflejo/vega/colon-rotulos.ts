@@ -36,8 +36,8 @@ function draw(mobile:boolean){
   word('Y A N T A R',308,275,66,'#f8e6bd','Georgia');
   rectangle(0,320,626,92,'#164e95');
   word('Liverpool School',305,370,60,paper,'Georgia');
-  rectangle(0,416,626,94,'#f5eedb');
-  word('CEPA   EUGENIA DE MONTIJO',313,468,36,'#204449');
+  rectangle(0,416,626,94,'#18654f');
+  word('C.E.P.A.  EUGENIA DE MONTIJO',313,468,34,paper);
   // Radar and S-13. Paint both sides of each cantilevered housing.
   rectangle(643,0,182,220,'#283139');
   circle(734,80,68,'#ed3d31');circle(734,80,56,paper);

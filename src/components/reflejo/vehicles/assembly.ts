@@ -1,10 +1,11 @@
 import {measures} from './interior'
+import {bikeAxle,bikeEye,bikeRadius,bikeSteering} from './motorcycles'
 import {Euler,MathUtils,Matrix4,Quaternion,Vector3} from 'three'
 import type {Ground,Piece} from '../ground'
 import type {VehiclePose} from '../network/types'
 
 export type VehicleSpec={
- width:number;length:number;height:number;wheelbase:number;track:number;radius:number;steering:number;rest:VehiclePose
+ width:number;length:number;height:number;wheelbase:number;track:number;radius:number;steering:number;rest:VehiclePose;motorcycle?:boolean
 }
 export type Seat={x:number;y:number;z:number;yaw:number}
 export type ApplyPart=(part:Piece,matrix:Matrix4)=>void
@@ -18,6 +19,7 @@ const unit=new Vector3(1,1,1)
 /** The eyes and the steering hub have separate positions. Positive Z
  * faces the bonnet; the cabin's left seat is positive X in this basis. */
 function driverSeat(model:NonNullable<Piece['part']['automobile']>):Seat{
+ if(model==='motorcycle')return bikeEye
  const d=measures(model)
  return {x:d.side,y:d.eye,z:d.head,yaw:Math.PI}
 }
@@ -40,7 +42,8 @@ export function assembly(ground:Pick<Ground,'pieces'>){
   const chassis=ground.pieces[id]
   const model=chassis?.part.automobile
   if(!model)continue
-  const tyres=members.filter(o=>o.part.shape==='tyre')
+  const bike=model==='motorcycle'
+  const tyres=members.filter(o=>o.part.shape===(bike?'moto-wheel':'tyre'))
   if(!tyres.length)continue
   const {x,z,ry:yaw=0}=chassis.part
   const radius=tyres[0].part.w*.5
@@ -53,7 +56,7 @@ export function assembly(ground:Pick<Ground,'pieces'>){
    const local=new Matrix4().multiplyMatrices(inverse,piece.matrix)
    const mount:Mount={piece,local,world:new Matrix4()}
    mount.fixed=piece.part.shape?.startsWith('caliper-')
-   if(piece.part.shape==='tyre'||piece.part.shape==='alloy'||mount.fixed){
+   if(piece.part.shape==='tyre'||piece.part.shape==='moto-wheel'||piece.part.shape==='alloy'||mount.fixed){
     const center=v.setFromMatrixPosition(local)
     mount.wheel=center.clone()
     left=Math.max(left,center.x);right=Math.min(right,center.x)
@@ -72,10 +75,14 @@ export function assembly(ground:Pick<Ground,'pieces'>){
   }
   const width=model==='kuga'?1.854:model==='school'?1.799:1.794
   const length=model==='kuga'?4.674:model==='school'?4.312:4.22
-  const spec={width,length,height,wheelbase:front-rear,track:left-right,radius,steering:.552,rest}
+  const spec=bike?
+   {width:chassis.part.w,length:chassis.part.d,height:1.72,wheelbase:front-rear,track:0,radius,steering:bikeSteering,rest,motorcycle:true}:
+   {width,length,height,wheelbase:front-rear,track:left-right,radius,steering:.552,rest}
   cars.set(id,{spec,seat:driverSeat(model),parts:mounts})
  }
- const root=new Matrix4(),axle=new Matrix4()
+ const root=new Matrix4(),axle=new Matrix4(),fork=new Matrix4()
+ // The fork pivots about the raked head tube through the front axle.
+ const rake=new Vector3(0,1,-.39).normalize(),hub=new Vector3(0,bikeRadius,bikeAxle)
  function car(id:number){
   const item=cars.get(id)
   if(!item)throw new RangeError('Chasis desconocido '+id)
@@ -93,12 +100,20 @@ export function assembly(ground:Pick<Ground,'pieces'>){
    root.compose(v.set(value.x,value.y,value.z),q,unit)
    // Ackermann geometry: the tyre inside the bend steers more sharply.
    const tangent=Math.tan(-MathUtils.clamp(value.steer,-1,1)*spec.steering)
+   if(spec.motorcycle){
+    q.setFromAxisAngle(rake,Math.atan(tangent))
+    v.copy(hub).applyQuaternion(q).negate().add(hub)
+    fork.compose(v,q,unit)
+   }
    for(const {piece,local,world,wheel,fixed,rim} of parts){
     if(wheel){
-     const angle=wheel.z>0?Math.atan2(tangent*spec.wheelbase,spec.wheelbase-wheel.x*tangent):0
+     const angle=wheel.z>0&&!spec.motorcycle?Math.atan2(tangent*spec.wheelbase,spec.wheelbase-wheel.x*tangent):0
      q.setFromEuler(a.set(fixed?0:spin,angle,0,'YXZ'))
      axle.compose(wheel,q,unit)
+     if(spec.motorcycle&&wheel.z>0)axle.premultiply(fork)
      world.multiplyMatrices(root,axle).multiply(local)
+    }else if(piece.part.shape==='moto-fork'){
+     world.multiplyMatrices(root,fork).multiply(local)
     }else if(rim){
      axle.makeRotationZ(helmAngle(value.steer))
      world.multiplyMatrices(root,rim).multiply(axle).multiply(local)

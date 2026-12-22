@@ -141,29 +141,32 @@ const ids = [
   'mirror',
   'neon',
 ];
-test('the 20-digit garage format preserves the position and five choices of each option', () => {
+test('the 20-character garage code adds 25 paints without moving any mechanical choice', () => {
   assert.deepEqual(
     options.map((x) => x.id),
     ids,
   );
   assert.equal(models.length, 5);
   assert.equal(new Set(models).size, 5);
-  for (const colours of [paint, calipers, neon]) assert.equal(new Set(colours).size, 5);
+  assert.deepEqual(paint.slice(0, 5), [0x304256, 0xb02f36, 0x327761, 0xf5f2e7, 0xf1a62f]);
+  assert.equal(new Set(paint).size, 25);
+  for (const colours of [calipers, neon]) assert.equal(new Set(colours).size, 5);
   for (const [index, { id, values }] of options.entries()) {
-    assert.equal(values.length, 5);
-    assert.equal(new Set(values).size, 5);
-    for (let n = 0; n < 5; n++) {
-      const code = '0'.repeat(index) + n + '0'.repeat(19 - index);
+    const count = id === 'paint' ? 25 : 5;
+    assert.equal(values.length, count);
+    assert.equal(new Set(values).size, count);
+    for (let n = 0; n < count; n++) {
+      const code = '0'.repeat(index) + n.toString(25) + '0'.repeat(19 - index);
       const style = decodeStyle(code);
       assert.equal(style[id], n);
       assert.equal(encodeStyle(style), code);
-      assert.equal(encodeStyle({ ...style, [id]: n + 5 }), '0'.repeat(20));
+      assert.equal(encodeStyle({ ...style, [id]: n + count }), '0'.repeat(20));
     }
   }
   for (const [m, base] of [1, 3, 0, 2, 4].entries()) {
     const fallback = decodeStyle(undefined, m);
     assert.equal(encodeStyle(fallback), base + '0'.repeat(19));
-    for (const bad of ['', '0'.repeat(19), '4'.repeat(21), '5'.repeat(20), 'tinted'])
+    for (const bad of ['', '0'.repeat(19), '4'.repeat(21), '5'.repeat(20), 'p' + '0'.repeat(19), 'tinted'])
       assert.deepEqual(decodeStyle(bad, m), fallback);
   }
 });
@@ -296,7 +299,7 @@ const sample: VehiclePose = {
   speed: 14,
   steer: 0.25,
   lights: 15,
-  tuning: '41324103201240104101',
+  tuning: 'o1324103201240104101',
   damage: 0.12,
 };
 const fleet: Parking = { active: 3, special: false, outside: false, cars: [sample] };

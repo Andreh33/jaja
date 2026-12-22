@@ -14,7 +14,7 @@ import { trafficParts } from '../src/components/reflejo/traffic/route';
 import { townCars } from '../src/components/reflejo/traffic/avenues';
 import { validDamageId, HOUSE_LIMIT, MAX_VEHICLES } from '../src/components/reflejo/network/wire';
 import { lots } from '../src/components/reflejo/vega/fracture';
-import { schedules } from '../src/components/reflejo/vega/rush-routes';
+import { schedules, scheduleBatches } from '../src/components/reflejo/vega/rush-routes';
 import {
   firstMotor,
   stride,
@@ -30,6 +30,12 @@ test('Vehicle damage reserve is above every current house and within the saved r
   assert.ok(lots(data).end < firstMotor);
   assert.ok(MAX_VEHICLES <= commuterBase);
   const routes = new Set([...schedules(data).values()].flat());
+  const job = scheduleBatches(data);
+  let step = job.next(), count = 0;
+  while (!step.done) { count++; step = job.next(); }
+  assert.ok(count > 8);
+  const staggered = new Set([...step.value.values()].flat());
+  assert.deepEqual([...staggered].map(t=>[t.id,t.bus,t.phase]),[...routes].map(t=>[t.id,t.bus,t.phase]));
   assert.ok(routes.size > 500);
   for (const trip of routes) {
     const n = trip.id + commuterBase;

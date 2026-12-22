@@ -25,6 +25,9 @@ type Host={
 }
 type Instance={owner:Piece;part:Part;bind:T.Matrix4}
 type Address={batch:T.InstancedMesh;index:number;bind:T.Matrix4}
+function parkedOnly(part:Part){
+ return part.group?.startsWith('ticket-')||part.shape==='moto-stand'||part.shape==='helmet-road'
+}
 
 /** Keep all trim in the frame of the physical part that carries it.
  * A wheel, hubcap and spokes follow a single transform even when thrown,
@@ -53,7 +56,7 @@ export function cars(host:Host){
   if(piece.part.traffic!==undefined)continue // Independently modelled street fleet.
   const id=piece.part.automobile?piece.id:piece.part.carrier
   if(id===undefined)continue
-  if(piece.part.group?.startsWith('ticket-')){
+  if(parkedOnly(piece.part)){
    if(!tickets.has(id))tickets.set(id,[])
    tickets.get(id)!.push({piece})
   }
@@ -91,11 +94,11 @@ export function cars(host:Host){
  function rig(root:T.Group,pieces:Piece[],distant=false,medium=false){
   const groups=new Map<string,Instance[]>()
   const chassis=pieces.find(o=>o.part.automobile)
-  const levelTyre=pieces.find(o=>o.part.shape==='tyre')
+  const levelTyre=pieces.find(o=>o.part.shape==='tyre'||o.part.shape==='moto-wheel')
   const road=levelTyre?levelTyre.part.y-levelTyre.part.w*.5:0
   const toLocal=chassis?new T.Matrix4().makeRotationY(chassis.part.ry??0).setPosition(chassis.part.x,road,chassis.part.z).invert():undefined
   let split:ReturnType<typeof doors.define>|undefined
-  if(chassis?.part.automobile&&!distant&&!medium){
+  if(chassis?.part.automobile&&chassis.part.automobile!=='motorcycle'&&!distant&&!medium){
    const {x,z,ry=0,automobile}=chassis.part
    const logo=pieces.find(o=>o.part.brand==='autoescuela-agora'&&o.part.w===.983)
    const tyre=pieces.find(o=>o.part.shape==='tyre')
@@ -210,7 +213,7 @@ export function cars(host:Host){
  }
  function update(owner:Piece,matrix?:T.Matrix4){
    const car=owner.part.carrier
-   if(car!==undefined&&owner.part.group?.startsWith('ticket-')){
+   if(car!==undefined&&parkedOnly(owner.part)){
     const sale=tickets.get(car)?.find(p=>p.piece===owner)
     if(sale)sale.last=matrix
     if(occupied.has(car))matrix=parked

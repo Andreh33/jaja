@@ -1,4 +1,5 @@
 import type { Vehicle, VehiclePose } from './types';
+import { tuningCode } from '../vehicles/custom/catalog';
 import { onMap, HORIZONTAL_LIMIT, MAX_PARTS, VERTICAL_LIMIT, type Drive, type FleetState, type Peer } from './wire';
 
 const full = Math.PI * 2;
@@ -17,7 +18,7 @@ export function compactCar(v: VehiclePose): VehiclePose {
 
 export function validCar(v: VehiclePose) {
   return !!v && Number.isInteger(v.id) && v.id >= 0 && v.id < MAX_PARTS &&
-    (v.tuning===undefined||typeof v.tuning==='string'&&/^[0-4]{20}$/.test(v.tuning))&&
+    (v.tuning===undefined||typeof v.tuning==='string'&&tuningCode.test(v.tuning))&&
     onMap(v.x,v.z) &&
     Number.isFinite(v.y) && Math.abs(v.y) <= VERTICAL_LIMIT &&
     Number.isFinite(v.yaw) && Math.abs(v.yaw) <= full &&

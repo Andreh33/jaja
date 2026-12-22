@@ -24,7 +24,7 @@ export type Part = {
   color: string;
   surface: Surface;
   map?: SurfaceMap;
-  automobile?: 'school'|'kuga'|'occasion';
+  automobile?: 'school'|'kuga'|'occasion'|'motorcycle';
   /** Zero-based service slot: 0–4 are buses, 5–12 are commuter cars. */
   traffic?: number;
   /** Chassis ID for movable members of one vehicle. */
@@ -32,7 +32,7 @@ export type Part = {
   /** Visibility hint for purely ornamental geometry. The host still collides. */
   detail?: 'near'|'medium'|'far';
   serif?: boolean;
-  shape?: 'box' | 'cylinder' | 'disc' | 'sphere' | 'cone' | 'dome' | 'wedge' | Coachwork | Ironwork | Pattern | StreetMesh | Foundry | HarbourShape | Shell | Repair | Tilework | HarbourSteel | import('../scenery').Artifact | import('./alto-mesh').AltoShape | import('./town/cuts').PalaceCut | import('./town/copper').Metalwork | import('../poniente/types').WestShape | import('./extensions/stone').Workpiece | import('./extensions/roots').Herbarium | import('./extensions/dock-mesh').DockProfile;
+  shape?: 'box' | 'cylinder' | 'disc' | 'sphere' | 'cone' | 'dome' | 'wedge' | 'moto-frame' | 'moto-fork' | 'moto-stand' | Coachwork | Ironwork | Pattern | StreetMesh | Foundry | HarbourShape | Shell | Repair | Tilework | HarbourSteel | import('../scenery').Artifact | import('./alto-mesh').AltoShape | import('./town/cuts').PalaceCut | import('./town/copper').Metalwork | import('../poniente/types').WestShape | import('./extensions/stone').Workpiece | import('./extensions/roots').Herbarium | import('./extensions/dock-mesh').DockProfile;
   rx?: number; ry?: number; rz?: number;
   solid?: boolean;
   /** Rise in metres. Straight flights ascend along local -Z. */

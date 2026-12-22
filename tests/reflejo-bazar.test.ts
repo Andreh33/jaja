@@ -9,11 +9,60 @@ import { portals } from '../src/components/reflejo/vega/access';
 import { partition } from '../src/components/reflejo/vega/fracture';
 import { muebles } from '../src/components/reflejo/vega/hogar';
 import { foundations } from '../src/components/reflejo/vega/solid';
-import { fabric } from '../src/components/reflejo/vega/geometry';
+import { fabric,frontage } from '../src/components/reflejo/vega/geometry';
+import { chinaHao } from '../src/components/reflejo/vega/bazar-interior';
+import { discoteca } from '../src/components/reflejo/vega/discoteca';
+import { terrazas } from '../src/components/reflejo/terrazas';
+import { salaWorld,salaLocal,salaYaw } from '../src/components/reflejo/vega/bazar-entrada';
 import { bazar } from '../src/components/reflejo/vega/bazar';
 import { bazarOpening,oranges } from '../src/components/reflejo/vega/bazar-entrada';
 
 const read=(file:string)=>JSON.parse(readFileSync('public/district/reflejo/vega/'+file+'.json','utf8'));
+
+for(const mobile of [false,true])test('China Hao · estanterías sólidas, caja y pasillo de entrada '+(mobile?'móvil':'PC'),()=>{
+ const g=new Ground([]),built=foundations(data,g);
+ const row=blocks.find(b=>b[4]===7146)!;
+ const front=frontage([row],data).find(f=>f.edgeId===4)!;
+ built.focus(front.x,front.z);
+ const {group,parts}=chinaHao(front,mobile),drop=g.fixtures(parts);
+ try{
+  assert.equal(parts.length,18);
+  for(const part of parts)assert.ok(!g.safe(bodyAt(part.x,part.z,.085)));
+  for(let t=-1;t<=5.2;t+=.1){
+   const x=front.x-t*Math.sin(front.yaw),z=front.z-t*Math.cos(front.yaw);
+   assert.ok(g.safe(bodyAt(x,z,g.floor(x,z)),true),'pasillo a '+t);
+  }
+ }finally{drop();built.dispose();group.clear()}
+});
+
+test('Discoteca · cruzar el umbral, consumir en la barra y salir al derribar el local',async()=>{
+ const g=new Ground([]),built=foundations(data,g),scene=new T.Scene();
+ let open=true,volume=0;
+ const d=discoteca(scene,g,true,{dance(level){volume=level;return 0}},()=>open);
+ const bar=terrazas(scene,g,true,undefined,d.ready);
+ const door=salaWorld(0,3.8),b=bodyAt(door.x,door.z);
+ built.focus(b.x,b.z);
+ try{
+  d.update(.016,b);
+  for(let i=0;!d.ready()&&i<100;i++)await new Promise(r=>setTimeout(r,10));
+  assert.ok(d.ready());
+  for(let i=0;i<128;i++){
+   b.vx=-3*Math.sin(salaYaw);b.vz=-3*Math.cos(salaYaw);
+   g.advance(b,.025);d.update(.025,b);
+  }
+  assert.ok(salaLocal(b.x,b.z).z< -5);
+  assert.ok(volume>.8);assert.ok(!bar.cue(b));
+  Object.assign(b,salaWorld(-2.61,-5.85));
+  assert.equal(bar.cue(b),'Pedir una copa');
+  assert.ok(bar.start(b));assert.equal(bar.cue(b),'Dejar la copa');
+  bar.pulse(true);
+  for(let i=0;i<80;i++)bar.update(.025,i*.025,b);
+  assert.ok(bar.status().meter!<.8);
+  open=false;d.update(.016,b);bar.update(.016,2,b);
+  assert.ok(!bar.active&&!bar.cue(b));assert.equal(volume,0);
+ }finally{bar.dispose();d.dispose();built.dispose()}
+ assert.equal(scene.children.length,0);
+});
 const data:Valley=read('valle');
 survey(data,read('alturas-v1'));
 supplement(data);

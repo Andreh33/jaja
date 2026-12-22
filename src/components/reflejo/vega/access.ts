@@ -1,7 +1,7 @@
 import type { Front } from './facades';
 import { inside, edge, segments, type Valley, type Shell } from './data';
 import type { Part } from '../city';
-import { bazarOpening } from './bazar-entrada';
+import { bazarOpening, parkingId, portalSala } from './bazar-entrada';
 
 // Door offset from the retail fascia (not always the whole cadastral edge),
 // inside width and depth. The warehouse at the corner has two shop signs.
@@ -181,7 +181,14 @@ export function walls(
     bz = z + (v - z) * b;
   if (a * len > 0.014) emit(x, z, ax, az, 0, h);
   if (h > lintel) emit(ax, az, bx, bz, lintel, h);
-  if ((1 - b) * len > 0.014) emit(bx, bz, u, v, 0, h);
+  if(row[4]===parkingId && i===10){
+    const [left,right,height]=portalSala;
+    const r=.5-right/len,l=.5-left/len;
+    const rx=x+(u-x)*r,rz=z+(v-z)*r,lx=x+(u-x)*l,lz=z+(v-z)*l;
+    emit(bx,bz,rx,rz,0,h);
+    emit(rx,rz,lx,lz,height,h);
+    emit(lx,lz,u,v,0,h);
+  }else if ((1 - b) * len > 0.014) emit(bx, bz, u, v, 0, h);
 }
 export function shopFixtures(shop: Shop) {
   const { x, z, s, c, width: w, depth: d, yaw: ry } = shop;

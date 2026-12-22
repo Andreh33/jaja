@@ -1,4 +1,6 @@
 import { continues, nearCrossing, paintRail, railSolid, railStyle, railingPlan, type Rail } from './barandillas'
+import { closures, closureSolid, paintClosure } from './cierres'
+import { guadianaTrack, trackBed } from './guadiana-paso'
 import { roadInk, stopStencil } from '../road-wear'
 import type { Batch } from './geometry'
 import { field, sector, onMarket, valleyReady, type Lane, type Valley } from './data'
@@ -373,6 +375,15 @@ function adjacentZebra(s:Street, data:Valley) {
   crossings.set(s.row,at)
   return at
 }
+// Share the actual kerb, ramp and boulevard stations with the offline
+// frontage compiler. The game only loads the resulting clear spans.
+export function kerbLayout(row: Lane, data: Valley) {
+  const s = road(row)
+  const p = profile(s, data)
+  if (!p || p.quiet || p.foot || p.dirt || s.length < 1.6 || (s.k === 0 && data.names[s.i] === 'Avenida Colón')) return
+  const { nearRoads, around } = surroundings(s, data, p.width, p.avenue)
+  return { s, nearRoads, around, avenue: p.avenue, zebra: adjacentZebra(s, data) }
+}
 // Approach from Carolina Coronado, towards the junction (decreasing
 // station). The vehicle's right is the negative offset of this lane. Paint
 // and stop bar lie in the gap between the zebra and the through lane.
@@ -569,10 +580,13 @@ export function roadside(row: Lane, data: Valley, adjacent?: Street[], crossing?
   return kept
 }
 export function railFixtures(rows: Lane[], data: Valley) {
-  return rows.flatMap(row=>roadside(row,data).map(railSolid))
+  const parts=rows.flatMap(row=>roadside(row,data).map(railSolid))
+  for(const row of rows)for(const piece of closures(row))parts.push(closureSolid(piece))
+  return parts
 }
 
 export function sidewalk(b: Batch, row: Lane, trees: number[][], places: Valley['places']) {
+  if(guadianaTrack(row))return trackBed(b)
   const s = road(row), data = valleyReady(), spec = profile(s,data)
   if(!spec)return
   const { w, r, length, ext } = s
@@ -640,6 +654,7 @@ export function sidewalk(b: Batch, row: Lane, trees: number[][], places: Valley[
   if (data && length > 12 && w >= 4.4 && (avenue || highway) && s.town !== 2)
     plantBoulevard(b, s, nearRoads, around, trees, places, data, avenue, zebra)
   if (data) for (const rail of roadside(row,data,nearRoads,zebra)) paintRail(b,rail)
+  if (data) for (const piece of closures(row)) paintClosure(b,piece)
 }
 
 // Local support above the asphalt datum only. Call after resolving houses,

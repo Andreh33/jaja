@@ -1,4 +1,5 @@
 import { cafes, taberna } from './hosteleria';
+import { chinaHao, donoso } from './bazar-interior';
 import { frontage } from './geometry';
 import type * as T from 'three';
 import type { Valley, Shell } from './data';
@@ -64,7 +65,7 @@ export function dwellings(
         continue;
       }
       const live = active.get(row);
-      const full = dist < (live?.full ? 12 : 9) || cafes.some((p) => p.id === row[4]);
+      const full = dist < (live?.full ? 12 : 9) || row[4]===donoso || cafes.some((p) => p.id === row[4]);
       if (live?.full !== full) queue.push({ row, dist, full });
     }
     queue.sort((a, b) => a.dist - b.dist);
@@ -80,16 +81,18 @@ export function dwellings(
       flooring(b, row, false);
       soffit(b, plan);
       const cafe = cafes.find((p) => p.id === row[4]);
-      const face = cafe && frontage([row], data).find((f) => f.edgeId === cafe.face);
-      const restaurant = face && taberna(face, mobile);
-      if (restaurant) root.add(restaurant.group);
-      else hogar(plan, untouched, mobile, data, b, !full);
+      const shop = row[4] === donoso;
+      const face = (cafe || shop) && frontage([row], data).find((f) => f.edgeId === (shop ? 4 : cafe?.face));
+      const business = face ? (shop ? chinaHao(face,mobile) : taberna(face, mobile)) : undefined;
+      if (business) root.add(business.group);
+      if (!business || shop) hogar(plan, untouched, mobile, data, b, !full);
       const mesh = b.build(main);
       mesh.name = 'Vivienda · ' + row[4];
       mesh.castShadow = false;
       root.add(mesh);
-      const clear = full ? ground.fixtures(restaurant?.parts ?? muebles(plan, untouched, data)) : undefined;
-      active.set(row, { plan, mesh, full, clear, bar: restaurant?.group });
+      const clear = full ? ground.fixtures(business && !shop ? business.parts :
+        muebles(plan, untouched, data).concat(business?.parts ?? [])) : undefined;
+      active.set(row, { plan, mesh, full, clear, bar: business?.group });
     }
   }
   return {

@@ -202,10 +202,41 @@ function rivera(s: Shopfront) {
   logo(0, 2.081, 0.213, 1.452, 0.275, 0xf6f7ec)
   numerals(s, 0, 2.868, '11')
 }
+function sofas(s: Shopfront) {
+  const { put, run, label } = s
+  const x = -8.077, w = 10.186
+  run(x, 2.992, .26, w, .822, .194, ink, metal)
+  label(x, 3.005, .273, 3.518, .498, 'solasofa', 'brass')
+  label(x-3.465, 2.984, .273, 1.33, .289, 'sofás', 'brass')
+  label(x+3.465, 2.984, .273, 1.98, .289, 'colchones', 'brass')
+  door(s, x, 1.798, 2.602, graphite)
+  for (const d of both) {
+    const mid = x+d*3.036
+    put(mid, 1.484, .125, 4.048, 2.207, 0, ink, foyer)
+    run(mid, .242, .235, 4.11, .477, .173, 0xd1bc9e, plinth)
+    run(mid, .504, .258, 4.122, .06, .202, cream, stone)
+    for (const side of both) run(mid+side*2.013, 1.545, .237, .068, 2.117, .147, graphite, iron)
+    // Upholstery sits behind the reflection plane of the shop window.
+    const fabric = d<0 ? 0xb48b6a : 0x879597
+    for (const side of both) {
+      run(mid+side*1.14, .6, .176, .093, .163, .04, graphite, iron)
+      run(mid+side*1.282, .91, .21, .237, .52, .074, fabric, flute)
+      for (let j=0;j<2;j++) {
+        const seat = mid+side*(j+.5)*.57
+        run(seat, 1.097, .172, .556, .706, .041, fabric, flute)
+        run(seat, .773, .211, .56, .211, .072, fabric)
+      }
+      put(mid+side*.885, 1.074, .197, .363, .357, .023, side===1 ? cream : 0x9f542d, flute, .89, 1, .163*side)
+    }
+    put(mid, 1.542, .218, 3.959, 2.014, 0, steel, 30)
+    run(mid, 2.478, .194, 3.619, .036, .064, chalk, lamp)
+  }
+}
+
 function colon(s: Shopfront) {
   const { f, put, run, label, logo } = s
   const { w, h } = f
-  wall(s, 0xe4d6be)
+  wall(s, 0xe5bd93)
   const level = (h - 3.51) / 3
   for (let j = 0; j < 3; j++) {
     const y = 3.51 + j * level
@@ -220,25 +251,27 @@ function colon(s: Shopfront) {
     }
   }
   const black = 0x26282a, yellow = 0xe7bf32
-  // The central residential entrance breaks the sign into two fascias.
-  // The glazed corner return projects a metre beyond the right-hand shop.
+  // At nº 24 the two shops on Colón share a building but not a fascia.
   run(0, 1.706, 0.088, w, 3.379, 0.079, chalk, plaster)
-  for (const d of both) {
-    const x = d * 6.162, width = 9.716
-    const front = d > 0 ? 0.973 : 0.166
+  sofas(s)
+  door(s, 0, 1.804, 2.622, cream)
+  door(s, -2.023, 1.528, 2.632, graphite)
+  for (let i=-3;i<=3;i++) run(-2.023+i*.195, 1.34, .256, .025, 2.419, .031, graphite, iron)
+  {
+    const x = 6.162, width = 9.716, front = .973
     run(x, 1.674, front, width, 3.332, front - 0.025, black, iron)
     run(x, 3.014, front + 0.149, width + 0.064, 0.778, 0.244, black)
     label(x - 2.657, 3.026, front + 0.158, 2.823, 0.547, 'ferrOkey', 'brass')
     label(x + 1.683, 3.026, front + 0.158, 5.276, 0.432, 'González del Viejo', 'brass')
     run(x, 2.674, front + 0.371, width, 0.166, 0.496, black, iron)
     for (const a of both) run(x, 2.676 + a * 0.051, front + 0.38, width, 0.021, 0.023, yellow)
-    const u = d > 0 ? x : x - 1.637, glass = d > 0 ? 8.908 : 5.61
-    run(d > 0 ? x : x - 1.624, 0.45, front + 0.067, d > 0 ? width : width - 3.248, 0.788, 0.126, black, plinth)
+    const u = x, glass = 8.908
+    run(x, 0.45, front + 0.067, width, 0.788, 0.126, black, plinth)
     put(u, 1.69, front + 0.01, glass, 1.687, 0, ink, foyer)
     run(u, 0.833, front + 0.093, glass + 0.044, 0.066, 0.109, graphite, iron)
     put(u, 1.69, front + 0.055, glass, 1.634, 0, steel, 30)
-    for (let i = 0; i < (d > 0 ? 4 : 3); i++) {
-      const col = glass / (d > 0 ? 4 : 3), c = u - glass / 2 + col * (i + 0.5)
+    for (let i = 0; i < 4; i++) {
+      const col = glass / 4, c = u - glass / 2 + col * (i + 0.5)
       run(c - col / 2, 1.69, front + 0.064, 0.058, 1.702, 0.072, black, iron)
       put(c, 1.645, front + 0.019, col - 0.073, 1.422, 0, 0x554937, flute, 0.395, 0.931)
       for (let j = 0; j < 5; j++) {
@@ -252,26 +285,20 @@ function colon(s: Shopfront) {
     }
     run(u + glass / 2, 1.69, front + 0.064, 0.058, 1.702, 0.072, black, iron)
     put(u, 2.461, front + 0.047, glass - 0.048, 0.064, 0, chalk, lamp)
-    door(s, d * 12.202, 1.49, 2.707, cream)
+    door(s, 12.202, 1.49, 2.707, cream)
+    logo(x, 2.199, front + .076, 1.193, .287, 0xf6f5ee)
   }
-  door(s, 0, 1.804, 2.622, cream)
-  put(-2.951, 1.319, 0.184, 2.728, 2.426, 0, 0x403C38, foyer)
-  for (const a of both) {
-    run(-2.951 + a * 0.081, 1.224, 0.236, 0.029, 0.445, 0.061, steel, metal)
-    put(-2.951 + a * 0.689, 1.33, 0.206, 1.292, 0.067, 0, yellow)
-  }
-  logo(-2.951, 1.873, 0.211, 1.193, 0.287, 0xf6f5ee)
   // Wheelbarrow with sloping tray, tubular stand and rubber wheel.
-  const x = -5.073
-  run(x, 0.533, 0.813, 0.846, 0.285, 0.508, 0xb2321c, metal)
+  const x = 2.668
+  run(x, 0.533, 1.702, 0.846, 0.285, 0.508, 0xb2321c, metal)
   for (const d of both) {
-    put(x + d * 0.452, 0.545, 0.817, 0.138, 0.289, 0.516, 0xc84429, metal, 0.713, 0.911, -d * 0.371)
-    put(x - 0.216 + d * 0.083, 0.237, 0.781, 0.031, 0.393, 0.032, steel, metal, 0.548, 1, -d * 0.369)
-    put(x - 0.111, 0.49, 0.571 + d * 0.199, 1.616, 0.039, 0.051, steel, metal, 0.633, 1, -0.271)
+    put(x + d * 0.452, 0.545, 1.706, 0.138, 0.289, 0.516, 0xc84429, metal, 0.713, 0.911, -d * 0.371)
+    put(x - 0.216 + d * 0.083, 0.237, 1.670, 0.031, 0.393, 0.032, steel, metal, 0.548, 1, -d * 0.369)
+    put(x - 0.111, 0.49, 1.460 + d * 0.199, 1.616, 0.039, 0.051, steel, metal, 0.633, 1, -0.271)
   }
-  run(x, 0.704, 0.836, 1.123, 0.048, 0.55, 0xe45038)
-  put(x + 0.51, 0.239, 0.684, 0.377, 0.377, 0, ink, medallion)
-  put(x + 0.51, 0.239, 0.693, 0.179, 0.179, 0, steel, medallion)
+  run(x, 0.704, 1.725, 1.123, 0.048, 0.55, 0xe45038)
+  put(x + 0.51, 0.239, 1.573, 0.377, 0.377, 0, ink, medallion)
+  put(x + 0.51, 0.239, 1.582, 0.179, 0.179, 0, steel, medallion)
   numerals(s, 1.138, 1.952, '24')
 }
 

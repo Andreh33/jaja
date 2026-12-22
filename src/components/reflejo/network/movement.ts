@@ -127,7 +127,12 @@ function position(track: Track, target: number): Pose {
   const dz = a.z - b.z;
   const flying = !!(a.action & 128);
   const ceiling = flying ? 26 : 9.5;
-  const dt = Math.min(extra, limit) * Math.min(1, (limit + 1050 - extra) / 650);
+  // Coast into a stop instead of freezing mid-stride at the prediction
+  // limit. Preserve the normal short-gap trajectory and bounded rollback.
+  const brake = local ? 48 : 128;
+  const eased = clamp((extra - limit) / brake, 0, 1);
+  const dt = (Math.min(extra, limit) + brake * eased * (1 - .5 * eased)) *
+    Math.min(1, (limit + 1050 - extra) / 650);
   const f = dt / Math.max(span, 1000 * Math.hypot(dx, dz) / ceiling);
   let y = a.y;
   // Match a ballistic jump briefly to avoid hanging at its apex. Never predict
@@ -189,8 +194,12 @@ function render(track: Track, now: number): Pose {
   let pose = position(track, next);
   if (track.correction) {
     const c = track.correction;
-    const k = Math.exp(-dt / 75);
-    c.x *= k; c.y *= pose.action & 1 ? k : 0; c.z *= k;
+    // At 30 Hz a delayed stop can otherwise move a sprinting character by
+    // almost a metre in one frame. Bound horizontal recovery in metres/sec.
+    const span = Math.hypot(c.x, c.z);
+    const k = Math.max(1 - (pose.action & 128 ? .012 : .005) * dt / Math.max(.001, span),
+      Math.exp(-dt / (track.local ? 61 : 84)));
+    c.x *= k; c.y *= pose.action & 1 ? Math.exp(-dt / 75) : 0; c.z *= k;
     if (c.x * c.x + c.y * c.y + c.z * c.z < .000001) track.correction = undefined;
     else pose = { ...pose, x: pose.x + c.x, y: pose.y + c.y, z: pose.z + c.z };
   }
@@ -301,7 +310,9 @@ function receive(track: Track, pose: Pose, now: number, local: boolean, trace?: 
     const x = prior.x - corrected.x + (track.correction?.x ?? 0);
     const y = prior.y - corrected.y + (track.correction?.y ?? 0);
     const z = prior.z - corrected.z + (track.correction?.z ?? 0);
-    if (Math.hypot(x, y, z) <= 2.5) track.correction = { x, y, z };
+    // Teleports already clear the cursor in append(). A larger prediction
+    // error following missing packets on the same path can still be eased.
+    track.correction = Math.hypot(x,y,z) <= (pose.action & 128 ? 10 : 4.5) ? { x, y, z } : undefined;
     const yaw = wrap(prior.yaw - corrected.yaw + (track.aim?.yaw ?? 0));
     const pitch = wrap(prior.pitch - corrected.pitch + (track.aim?.pitch ?? 0));
     track.aim = Math.abs(yaw) + Math.abs(pitch) >= .0005 ? { yaw, pitch } : undefined;

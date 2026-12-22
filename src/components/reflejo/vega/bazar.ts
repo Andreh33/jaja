@@ -5,6 +5,7 @@ import { edge,type Valley,type Shell } from './data';
 import { bark, furnish,lens,tile,zinc,type Spray } from './avenidas-acabados';
 import { bazarId,bazarOpening,parkingId,oranges } from './bazar-entrada';
 import { warehouse,type as lettering } from './bazar-nave';
+import { portada, cerca } from './sala-exterior';
 
 const {cos,sin,PI}=Math;
 const ivory=0xf5eddb,white=0xf9f8ef,iron=0x303132,steel=0x848786,red=0xb7352b,slate=0x657579;
@@ -117,7 +118,7 @@ function store(f:Yard,row:Shell,mobile:boolean){
 
 function parking(f:Yard,row:Shell){
   const w=front(f,row,10),[l,r,h]=bazarOpening(row[4],10)!,mid=(l+r)/2;
-  casing(f,w,l,r,h,4.149);
+  portada(f,w,l,r,h);
   f.box(0,4.113,.147,w+.066,.119,.342,ivory);
   for(const s of [-1,1]){
     const x=(s<0?l:r)+s*.064;
@@ -131,9 +132,6 @@ function parking(f:Yard,row:Shell){
   f.box(.769,2.689,.197,1.084,1.115,.123,white);
   f.panel(.769,2.689,.274,.997,1.038,0x145eab);
   lettering(f,'P',.769,2.681,.302,.787,.798,white,.036);
-  f.box(-3.886,1.547,.167,6.023,2.996,.183,0x904237);
-  for(let j=0;j<22;j++)f.box(-3.886,.151+.126*j,.274,5.854,.118,.049,0xb84234);
-  f.box(-3.886,2.953,.23,6.026,.196,.411,0x7e372e);
   // A falling grade at the dropped kerb runs the full drive width.
   f.quad([l-.12,.109,.133],[l-.12,.109,4.683],[r+.12,.109,4.683],[r+.12,.109,.133],0xb8afa0);
   f.quad([l-.12,.109,4.683],[l-.12,.032,5.091],[r+.12,.032,5.091],[r+.12,.109,4.683],0xb2a894);
@@ -211,6 +209,7 @@ export function bazar(data:Valley,mobile:boolean,canopy:T.Texture):T.Group[]{
     }
   }
   const f=new Yard(),heads:Spray[]=[];
+  cerca(f);
   street(f,heads,mobile);
   make('Concepción Arenal · naranjos',f,heads);
   return groups;

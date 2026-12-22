@@ -22,7 +22,7 @@ export type Arrival = Pick<Knot, 'x' | 'z' | 'yaw' | 'arc' | 'speed' | 'steer'>;
 
 // Use surveyed junctions, excluding walking paths, town squares and lanes
 // too narrow for cars to pass. Prune dead ends before walking block faces.
-function junctions(data: Valley) {
+function* junctions(data: Valley) {
   const nodes = new Map<number, Corner>();
   function at(x: number, z: number) {
     const key = x * 5000000 + z;
@@ -30,7 +30,9 @@ function junctions(data: Valley) {
     if (!node) nodes.set(key, (node = { x: x * 0.01, z: z * 0.01, edges: [] }));
     return node;
   }
-  for (const tile of Object.values(data.tiles))
+  let batch = 0;
+  for (const tile of Object.values(data.tiles)) {
+    if (++batch % 160 === 0) yield;
     for (const [x, z, u, v, width, k, i, town, quiet] of tile[1]) {
       if (k > 1 || town === 2 || quiet || width < 510 || /^Plaza\b/.test(data.names[i] ?? '')) continue;
       // The mapped Calle Pereda corner overlaps a parcel at Camino del Carazo.
@@ -47,6 +49,7 @@ function junctions(data: Valley) {
       a.edges.push({ a, b, s, c, length, width, main, used: false });
       b.edges.push({ a: b, b: a, s: -s, c: -c, length, width, main, used: false });
     }
+  }
   const dead = Array.from(nodes.values()).filter((node) => node.edges.length === 1);
   while (dead.length) {
     const node = dead.pop()!,
@@ -194,7 +197,7 @@ function overpassRoute() {
   return circuit(links, true, false);
 }
 
-export function schedules(data: Valley) {
+export function* scheduleBatches(data: Valley) {
   const map = new Map<number, Trip[]>();
   let id = 0;
   function register(track: Circuit) {
@@ -215,16 +218,28 @@ export function schedules(data: Valley) {
       else map.set(key, trips.slice());
     }
   }
-  for (const node of junctions(data).values())
+  const nodes = yield* junctions(data);
+  yield;
+  let batch = 0;
+  for (const node of nodes.values())
     for (const edge of node.edges) {
       if (edge.used) continue;
       const track = block(edge);
       if (track) register(track);
+      if (++batch % 8 === 0) yield;
     }
   // Append so existing multiplayer vehicle IDs do not change.
   const bridge = overpassRoute();
   if (bridge) register(bridge);
   return map;
+}
+
+export function schedules(data: Valley) {
+  const job = scheduleBatches(data);
+  for (;;) {
+    const step = job.next();
+    if (step.done) return step.value;
+  }
 }
 
 // Seconds on the common room clock; local braking only delays this clock.

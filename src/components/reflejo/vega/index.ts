@@ -35,6 +35,7 @@ import { gasolinera } from './gasolinera';
 import { salud } from './salud';
 import { eurospar } from './eurospar';
 import { parques } from './parques';
+import { centers as parkSites } from './parques-plano';
 import { ex209 } from './ex209';
 import { colegios } from './colegios';
 import { fresno, fresnoFront } from './fresno';
@@ -102,7 +103,7 @@ function district(
   rain?.bind(main, true);
   const root = new T.Group();
   root.name = 'Vegas Bajas';
-  const banks = ribera(scene, mobile);
+  const banks = ribera(scene, mobile, textures.canopy);
   const water = cauces(root, () => 0, mobile, textures.wet, textures.canopy);
   const stores = portals(data);
   const houses = demolition(
@@ -119,26 +120,29 @@ function district(
   root.add(port.ground);
   scene.add(root);
   const streets: T.Group[] = [];
-  const carmen = [...carmenSections];
   const fitted = new Set([almagroId, 6619, 18548, 18547, 18543, 4061, 4062, 17684, 17685, 17321, 17322]);
   const avenue = [
     { z: 416, build: mercoguadiana }, { z: 327, build: gasolinera },
     { z: 276, build: eurospar }, { z: 151, build: salud },
   ];
-  const streetBuilders = [
-    () => plazoletas(mobile, textures.canopy),
-    () => avenidas(data, mobile, textures.canopy),
-    () => avenidaColon(mobile, textures.canopy),
-    () => bazar(data,mobile,textures.canopy),
-    () => linderos(data, mobile, textures.canopy),
-    () => parques(data, mobile, textures.canopy),
-    () => [madrono(mobile, textures.canopy)],
-    () => fresno(data,mobile,textures.canopy),
-    () => crucesPuebla(data,mobile,textures.canopy),
-    () => porches(data,mobile,textures.canopy),
-    () => romana(mobile, textures.canopy),
-    () => colegios(data, mobile, textures.canopy),
-    () => ex209(mobile, textures.canopy),
+  // Distances only order loading. Visibility and detail still come from the
+  // original groups. A visit to one park needn't build the other town's park.
+  const streetBuilders: { sites:number[][]; build:()=>T.Group[] }[] = [
+    { sites:[[3449,-761],[3308,-771],[2976,689]], build:()=>plazoletas(mobile, textures.canopy) },
+    { sites:[[3167,-130],[2506,1222]], build:()=>avenidas(data, mobile, textures.canopy) },
+    { sites:[[3173,-110]], build:()=>avenidaColon(mobile, textures.canopy) },
+    { sites:[[3292,-399]], build:()=>bazar(data,mobile,textures.canopy) },
+    { sites:[], build:()=>linderos(data, mobile, textures.canopy) },
+    ...parkSites.map(([x,z],i)=>({sites:[[x,z]], build:()=>parques(data, mobile, textures.canopy,i)})),
+    { sites:[[3114,598]], build:()=>[madrono(mobile, textures.canopy)] },
+    { sites:[[3247,803]], build:()=>fresno(data,mobile,textures.canopy) },
+    { sites:[[2953,471],[2099,1251]], build:()=>crucesPuebla(data,mobile,textures.canopy) },
+    { sites:[[2677,-648]], build:()=>porches(data,mobile,textures.canopy) },
+    { sites:[[2910,1251]], build:()=>romana(mobile, textures.canopy) },
+    { sites:[[3010,1264]], build:()=>colegios(data, mobile, textures.canopy) },
+    { sites:[[3124,115]], build:()=>ex209(mobile, textures.canopy) },
+    ...avenue.map(({z,build})=>({sites:[[3080,z]], build:()=>build(data,mobile,textures.canopy)})),
+    ...carmenSections.map(x=>({sites:[[x,1260]], build:()=>carmenAmigo(data,x,mobile,textures.canopy)})),
   ];
   let ringsLoaded = false;
   function install(groups: T.Group[]) {
@@ -237,7 +241,7 @@ function district(
     trains.update(x, z, epoch, onboard);
     relief.update(x, z, elapsed, y);
     port.update(x, z);
-    water.update(x, z, elapsed);
+    water.update(x, z, elapsed, y);
     banks.update(x, z, elapsed, textures.sunset.value);
     cars.update(x, z, epoch, textures.sunset.value, peers, y);
     const inside = insideHall(x, z, y);
@@ -245,39 +249,44 @@ function district(
     root.visible = (x > 0 || x < -460 || Math.abs(z) > 800) && !inside;
     if (inside) return;
     rain?.update(x, z);
+    const start = performance.now(), budget = mobile ? 2.3 : 3.1;
+    const current = sector(field(x), field(z));
+    const arriving = !!data.tiles[current] && !visible.has(current);
+    let built = false;
+    let closest = Infinity, place:typeof places[number] | undefined;
     for (const entry of places) {
-      const show = Math.hypot(entry.x - x, entry.z - z) < (entry.x === plazaBarbano.at[0] ? 623 : far);
-      if (show && !entry.group) entry.group = entry.create();
+      const distance = Math.hypot(entry.x - x, entry.z - z);
+      const show = distance < (entry.x === plazaBarbano.at[0] ? 623 : far);
+      if (show && !entry.group && distance < closest) {
+        closest = distance;
+        place = entry;
+      }
       if (entry.group) {
         entry.group.visible = show;
         if (show) entry.group.userData.tick?.(elapsed, textures.sunset.value);
       }
     }
-    const streetCount = streets.length;
-    if (!ringsLoaded && x > 1170) {
-      install(glorietas(mobile, textures.canopy));
-      ringsLoaded = true;
-    } else if (x > 2150 && x < 4100 && Math.abs(z) < 1900) {
-      // Start with the closest bespoke frontage when arriving by fast travel.
-      if (avenue.length && Math.abs(x - 3080) < far + 180) {
-        avenue.sort((a, b) => Math.abs(z - b.z) - Math.abs(z - a.z));
-        if (Math.abs(avenue[avenue.length-1].z - z) < far + 130) {
-          const site = avenue.pop()!;
-          streetBuilders.unshift(() => site.build(data, mobile, textures.canopy));
+    if (!arriving) {
+      let next = -1;
+      if (x > 1630 && x < 4100 && Math.abs(z) < 1900) {
+        for (let i=0; i<streetBuilders.length; i++) {
+          const sites = streetBuilders[i].sites;
+          let distance = sites.length ? Infinity : far;
+          for (const [a,b] of sites) distance = Math.min(distance, Math.hypot(x-a,z-b));
+          if (distance < closest && distance < far + 190) { next = i; closest = distance; }
         }
       }
-      // Spread the one-time builds over successive frames on touch devices.
-      while (streetBuilders.length) {
-        install(streetBuilders.shift()!());
-        if (mobile) break;
+      if (next >= 0) {
+        install(streetBuilders.splice(next,1)[0].build());
+        built = true;
+      } else if (place) {
+        place.group = place.create();
+        place.group.userData.tick?.(elapsed, textures.sunset.value);
+        built = true;
+      } else if (!ringsLoaded && x > 1170) {
+        install(glorietas(mobile, textures.canopy));
+        ringsLoaded = built = true;
       }
-    }
-    // Respect the same one-build-per-frame budget near the Puebla roundabout.
-    if (carmen.length && (!mobile || streets.length === streetCount) &&
-        x > 1630 && x < 3170 && Math.abs(z - 1260) < far + 110) {
-      carmen.sort((a,b) => Math.abs(x-b) - Math.abs(x-a));
-      if (Math.abs(x - carmen[carmen.length-1]) < far + 50)
-        install(carmenAmigo(data, carmen.pop()!, mobile, textures.canopy));
     }
     for (const g of streets) {
       if (g.userData.familias) g.userData.familias.visible = !combat;
@@ -319,9 +328,12 @@ function district(
       }
     }
     queue.sort((a, b) => a.dist - b.dist);
-    const start = performance.now();
     for (const { id, dist } of queue) {
-      if (dist > (mobile && x > 400 ? 53 : 89) && performance.now() - start > (mobile ? 2.3 : 3.1)) {
+      // The short bridge from the main district must be continuous from the
+      // first frame. Elsewhere always mount the tile underfoot, then budget
+      // facades separately so a teleport cannot request several whole blocks.
+      const immediate = x <= 400 && dist <= 89;
+      if (!immediate && built && performance.now() - start > budget) {
         settled = false;
         break;
       }
@@ -351,6 +363,11 @@ function district(
         }
         visible.set(id, patch);
         houses.mount(id);
+        built = true;
+        if (!immediate && dist < near && performance.now() - start > budget) {
+          settled = false;
+          break;
+        }
       }
       if (dist < near && !patch.detail) {
         const fronts = frontage(block[0], data).filter((f) =>
@@ -377,6 +394,7 @@ function district(
           }
         }
         root.add(patch.detail);
+        built = true;
       }
     }
   }
@@ -475,6 +493,7 @@ function district(
     houses,
     cars,
     headlights: rain?.lights,
+    clubOpen:()=>!masks.has(7150),
     access,
     focus,
     street,
@@ -547,7 +566,9 @@ export function extension(
   request();
   return {
     ambient: () => local?.cars.targets() ?? [],
+    withdrawAmbient: (id:number) => local?.cars.withdraw(id),
     motorDamage: () => damage,
+    clubOpen:()=>local?.clubOpen()??false,
     headlights(
       cars: Iterable<{ car: import('../network/types').VehiclePose; half: number }>,
       x: number,

@@ -25,7 +25,7 @@ type Text = ReturnType<typeof letters>
 function skins(night: T.IUniform<number>,paving?:Textures['paving']) {
   const mat = new T.MeshStandardMaterial({ roughness: 0.72, side: T.DoubleSide, vertexColors: true })
   mat.userData.vegaPaving = true
-  mat.customProgramCacheKey = () => 'montijo-mercado-4-'+Number(!!paving)
+  mat.customProgramCacheKey = () => 'montijo-mercado-5-'+Number(!!paving)
   mat.onBeforeCompile = (s) => {
     const head = 'varying vec3 mPos; varying float mSkin; uniform float mNight;\n'
     s.uniforms.mNight = night
@@ -135,17 +135,21 @@ function skins(night: T.IUniform<number>,paving?:Textures['paving']) {
  float closeRoad=1.-smoothstep(27.,92.,length(vViewPosition));
  if(mScans>.0&&closeRoad>.0&&mPos.y<.14&&mNorm.y>.7){
   bool slab=m==2;
-  vec3 tar=textureGrad(mTar,pave,du,dv).rgb;
-  vec3 surface=slab?textureGrad(mSlab,pave,du,dv).rgb:tar;
-  vec2 bump=slab?textureGrad(mSlabN,pave,du,dv).rg:textureGrad(mTarN,pave,du,dv).rg;
-  vec3 q1=cross(dy,normal),q2=cross(normal,dx);
-  vec3 tangent=q1*du.x+q2*dv.x,bitangent=q1*du.y+q2*dv.y;
-  vec2 grad=(bump*2.-1.)*closeRoad*.71;
-  normal=normalize(normal+(tangent*grad.x+bitangent*grad.y)*inversesqrt(max(1.e-20,max(dot(tangent,tangent),dot(bitangent,bitangent)))));
-  if(slab||m==5||(m==7&&(mPos.x< -7.1||mPos.x> -2.29||abs(mPos.z)>9.31)))diffuseColor.rgb=mix(diffuseColor.rgb,surface,closeRoad*.877);
-  else if(m==0){
-   float wear=(1.-smoothstep(.038,.088,tar.r))*.74;
-   diffuseColor.rgb=mix(diffuseColor.rgb,tar,closeRoad*(.092+.77*wear));
+  vec2 scanReady=mod(floor(mScans*(slab?vec2(.5,.0625):vec2(1.,.125))),2.);
+  if(scanReady.y>.5){
+   vec2 bump=slab?textureGrad(mSlabN,pave,du,dv).rg:textureGrad(mTarN,pave,du,dv).rg;
+   vec3 q1=cross(dy,normal),q2=cross(normal,dx);
+   vec3 tangent=q1*du.x+q2*dv.x,bitangent=q1*du.y+q2*dv.y;
+   vec2 grad=(bump*2.-1.)*closeRoad*.71;
+   normal=normalize(normal+(tangent*grad.x+bitangent*grad.y)*inversesqrt(max(1.e-20,max(dot(tangent,tangent),dot(bitangent,bitangent)))));
+  }
+  if(scanReady.x>.5){
+   vec3 surface=slab?textureGrad(mSlab,pave,du,dv).rgb:textureGrad(mTar,pave,du,dv).rgb;
+   if(slab||m==5||(m==7&&(mPos.x< -7.1||mPos.x> -2.29||abs(mPos.z)>9.31)))diffuseColor.rgb=mix(diffuseColor.rgb,surface,closeRoad*.877);
+   else if(m==0){
+    float wear=(1.-smoothstep(.038,.088,surface.r))*.74;
+    diffuseColor.rgb=mix(diffuseColor.rgb,surface,closeRoad*(.092+.77*wear));
+   }
   }
  }
  #endif

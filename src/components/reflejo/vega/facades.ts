@@ -3,9 +3,12 @@ import { cafes } from './hosteleria'
 import { civicLogo } from '../city/town/seal'
 import { esquinaPuente } from './puente'
 import { rondaVigara } from './ronda-vigara'
+import { colonFacade } from './colon-edificios'
 import { patioAljucen } from './aljucen'
 import { casaPozoquebrao, fachadaPozo } from './casa-pozoquebrao'
 import { roomFor, thresholdOffset } from './access'
+import { groundBays, randomFor, windowGrid } from './hogar-vanos'
+import { warehouse } from './naves'
 import * as T from 'three'
 import {comercios} from './comercios'
 import {escaparates} from './escaparates'
@@ -169,10 +172,13 @@ const relief=`
    vec2 axis=normalize(vHouseAxis.zx*vec2(1.,-1.)+vec2(.0001));
    vec2 coord=vec2(dot(vHousePoint.xz,axis),vHousePoint.y)*.5;
    vec2 a=metreX*.5,b=metreY*.5;
-   vec3 scan=base?textureGrad(houseStone,coord,a,b).rgb:textureGrad(houseLime,coord,a,b).rgb;
-   vec3 tone=base?scan*vec3(6.11,7.77,10.69):1.+(scan*vec3(1.47,1.55,1.598)-1.)*2.85;
-   diffuseColor.rgb*=mix(vec3(1.),clamp(tone,.32,1.52),proximity*(base?.805:.73));
-   if(reliefMix>.01){
+   vec2 scanReady=mod(floor(scansOn*(base?vec2(.5,.125):vec2(1.,.25))),2.);
+   if(scanReady.x>.5){
+    vec3 scan=base?textureGrad(houseStone,coord,a,b).rgb:textureGrad(houseLime,coord,a,b).rgb;
+    vec3 tone=base?scan*vec3(6.11,7.77,10.69):1.+(scan*vec3(1.47,1.55,1.598)-1.)*2.85;
+    diffuseColor.rgb*=mix(vec3(1.),clamp(tone,.32,1.52),proximity*(base?.805:.73));
+   }
+   if(scanReady.y>.5&&reliefMix>.01){
     vec2 reliefMap=base?textureGrad(houseStoneN,coord,a,b).xy:textureGrad(houseLimeN,coord,a,b).xy;
     bump=mix(bump,(reliefMap*2.-1.)*(base?.72:1.04),proximity*.804);
    }
@@ -771,7 +777,7 @@ const clearWeather:Weather={sunset:{value:0},wet:{value:0}}
 function finish(weather:Weather,mobile:boolean,skyline?:Skyline){
  const material=new T.MeshStandardMaterial({roughness:.892})
  const sheet=weather.atlasSet
- material.customProgramCacheKey=()=> 'vega-alzado-6-'+Number(!!sheet)+Number(!!skyline)+Number(mobile)
+ material.customProgramCacheKey=()=> 'vega-alzado-7-'+Number(!!sheet)+Number(!!skyline)+Number(mobile)
  material.onBeforeCompile=s=>{
   const options=sheet?'#define HOUSE_ATLAS\n'+pigment:''
   if(sheet)Object.assign(s.uniforms,{
@@ -795,7 +801,7 @@ function finish(weather:Weather,mobile:boolean,skyline?:Skyline){
 
 
 interface Lettering{
- logo?:{project:string;aspect:number;back:number};text:string; style:'civic'|'cafe'|'brass'|'neon'|'tile'|'orange'|'indigo'|'vigara';
+ logo?:{project:string;aspect:number;back:number};text:string; style:'civic'|'cafe'|'brass'|'neon'|'tile'|'orange'|'indigo'|'vigara'|'gold'|'maroon';
 }
 
 /** Only sectors with specific venues have a third draw. Each word occupies
@@ -828,6 +834,8 @@ function signs(b:Batch,names:Lettering[],weather:Weather){
   ctx.scale((width-61)/max(10,ctx.measureText(text).width),1)
   ctx.fillStyle=civic?'#272625':cafe?'#20211b':light?'#ffc795':style==='orange'?'#ed772d':style==='indigo'?'#3845ae':style==='tile'?'#345275':'#fff0c3'
   if(style==='vigara')ctx.fillStyle='#fffef9'
+  if(style==='gold')ctx.fillStyle='#ffd248'
+  if(style==='maroon')ctx.fillStyle='#8c243a'
   if(light){
    ctx.lineWidth=7
    ctx.strokeStyle='#ff4931'
@@ -885,15 +893,6 @@ export interface Part{
  roof?:boolean
  x:number;y:number;z:number;w:number;h:number;d:number;colour:number;code:number;bottom:number;top:number;
  rz:number;rx:number;ry?:number;seed:number;label?:Lettering
-}
-function randomFor(seed:number){
- let state=Math.imul(seed^0x98751357,0x732f9f93)
- return ()=>{
-  state=(Math.imul(state,1664525)+1013904223)|0
-  let value=Math.imul(state^(state>>>16),0x21f0aaad)
-  value=Math.imul(value^(value>>>15),0x735a2d97)
-  return ((value^(value>>>15))>>>0)/4294967296
- }
 }
 
 type Keep=(front:Front,x:number,y:number,w:number,h:number,roof:boolean,split:boolean)=>boolean|Rect[]
@@ -999,6 +998,8 @@ function collection(weather:Weather,mobile:boolean,skyline?:Skyline,masks?:Maski
  * as a whole unit so a crowded frontage never gets a partial balustrade.
  * Assembly is independent of sector order and random state in the game. */
 function masonry(f:Front,mobile:boolean){
+ const colon=colonFacade(f,mobile)
+ if(colon)return colon
  const ronda=rondaVigara(f,mobile)
  if(ronda)return ronda
  const patio=patioAljucen(f,mobile)
@@ -1006,15 +1007,13 @@ function masonry(f:Front,mobile:boolean){
  if(casaPozoquebrao(f.shellId))return fachadaPozo(f,mobile)
  if(f.shellId===16744&&(f.edgeId===8||f.edgeId===9))return esquinaPuente(f,mobile)
  const {w,h,town,kind}=f
- const rng=randomFor(f.seed),small=randomFor(f.seed+42427)
+ const {rng,habit,rooms,formal,modern,rhythm,border,inner,bay,count}=windowGrid(f)
+ const small=randomFor(f.seed+42427)
  const choose=(set:number[])=>set[floor(rng()*set.length)]
- const rooms=low(1,7,min(round(f.floors||1),floor(h/2.39)))
  const levels=h/rooms
  const civil=kind===2
  const opening=kind===3
  const shed=kind===1
- const formal=civil||(!shed&&rooms<=2&&w>6.56&&rng()<(town?.297:.224))
- const modern=shed||(!formal&&(rooms>2||rng()<(town?.231:.286)))
  const body=shed?choose([0xd6d0bc,0xc0c4bd,0xb7af98,0xcecec7,0xadada8]):choose(town?lime:warm)
  const base=choose(granite)
  const accent=formal?(town?choose([ochre,0xbc8344,0xd5a64e]):choose([white,0xe1d6b7,0xd8b583])):modern?choose([0xa89b89,0xe5e2d9,0xc7b29d]):choose([0xd6af7c,0xe3cfa9,white,0xe9e5db,base])
@@ -1595,7 +1594,6 @@ function masonry(f:Front,mobile:boolean){
   }
  }
 
- const border=min(.181,w*.069)
  const half=w*.5
  const zoc=min(levels*.217,.533+.413*rng())
  const stoneWall=kind===2||rng()>.41
@@ -1636,6 +1634,7 @@ function masonry(f:Front,mobile:boolean){
     return mass
   }
  }
+ if(shed)return warehouse(f,mobile)
  const theatre=f.place==='Teatro Nuevo Calderón'&&h>=9&&w>=18.7
  if(theatre)stage()
  else if(f.place==='Costado del Calderón')civicSide()
@@ -1652,8 +1651,6 @@ function masonry(f:Front,mobile:boolean){
  run(0,zoc,.092,w-.01,.047,.049,base,stone)
  // One local architectural rhythm per block. Storey setbacks, loggias and
  // service cores line up across floors instead of a scattering of random props.
- const habit=randomFor(f.seed+49823)
- const rhythm=habit()
  const endPier=habit()>.5?-1:1
  const trimTone=modern?habit()>.55?black:slate:habit()>.5?0x573f2e:0xd9cdb6
  const shadeTone=cloth[floor(habit()*cloth.length)]
@@ -1755,15 +1752,6 @@ function masonry(f:Front,mobile:boolean){
     // Weathered clay drip edge, with the pitched tile returns facing up.
     put(0,h+.083,-.072,w-.03,.987,0,0xad5a3b,tiles,.657,.991,0,-1.308)
     put(0,h-.049,.406,w-.021,.069,0,0x5e4231,tiles,.471,.784)
-  }
-  if(shed){
-   const n=low(1,5,round(w/8.5))
-   for(let i=0;i<n;i++){
-      const x=w*((i+.5)/n-.5)
-      run(x,h+.39,-1.083,1.292,.795,1.244,0xb6b8ad,cladding)
-      put(x,h+.487,-1.072,.983,.359,0,0x44494c,ribbed,.711,.984)
-      run(x,h+.816,-1.031,1.392,.053,1.321,slate,metal)
-   }
   }
  }
 
@@ -2025,18 +2013,18 @@ function masonry(f:Front,mobile:boolean){
    for(const s of side)run(x+s*(width*.5+.079),.284,.234,.182,.446,.188,base,stone)
   })
  }
- function garage(x:number,width:number,top:number,workshop=false){
+ function garage(x:number,width:number,top:number){
   const height=top-.086
   const y=.086+height*.5
-  const metalwork=workshop||modern||rng()>.62
+  const metalwork=modern||rng()>.62
   const colour=metalwork?enamel:ash
   surround(x,y,width,height,base,.107)
   const doorSkin=metalwork?(rhythm>.625?34:33):gate
   put(x,y,.134,width-.022,height-.038,0,colour,doorSkin,.467,.814)
-  const cap=workshop?.417:.282
+  const cap=.282
   run(x,top-.036,cap,width+.148,.153,cap-.092,bank,metal)
   put(x,top-.126,cap+.001,width+.161,.035,0,rail,iron)
-  if(metalwork&&!workshop&&style>.291){
+  if(metalwork&&style>.291){
    const u=x+width*.264
    const doorW=min(.933,width*.354)
    const topInset=min(1.946,top-.313)
@@ -2044,21 +2032,6 @@ function masonry(f:Front,mobile:boolean){
    for (const s of side)put(u+s*doorW*.5,topInset*.5+.066,.157,.028,topInset-.083,0,slate,metal)
    put(u-.279,1.016,.163,.057,.144,0,rail,iron)
    put(u-.321,1.043,.184,.131,.021,0,0xb4b097,metal)
-  }
-  if(workshop){
-   for(const s of side){
-    run(x+s*(width*.5-.067),y,.262,.064,height-.016,.117,bank,metal)
-    put(x+s*(width*.5-.047),y,.271,.016,height-.043,0,black,metal)
-   }
-   put(x,top-.231,.16,width-.23,.11,0,bank,ribbed)
-   for(let j=1;j<height/.671-.057;j++){
-    const u=j*.671+.078
-    for(const s of side)put(x+s*(width*.5-.183),u,.176,.141,.064,0,metalwork?0x918a7f:0x43332a,metal)
-   }
-   const v=x+width*.5-.336
-   put(v,1.197,.168,.218,.323,0,0x5b625e,metal)
-   put(v,1.239,.172,.161,.129,0,black,flute)
-   put(v,1.089,.172,.059,.03,0,0x9d4827)
   }
   run(x,.094,.145,width+.055,.087,.109,slate,metal)
   run(x,top+.047,.234,width+.323,.112,.187,accent,stone)
@@ -2072,11 +2045,6 @@ function masonry(f:Front,mobile:boolean){
      const u=x+(j+.5-count*.5)*(width-.21)/count
      put(u,top-.386,.139,width/count*.713,.24,0,rail,pane,.794,.873)
     }
-   }
-   if(!workshop)return
-   for(const s of side){
-    post(x+s*(width*.5+.261),.413,.326,.075,.811,.082,ochre,metal)
-    for(const v of [.219,.52])run(x+s*(width*.5+.261),v,.336,.081,.099,.101,black)
    }
   })
  }
@@ -2092,10 +2060,6 @@ function masonry(f:Front,mobile:boolean){
  }
 
 
- const inner=w-2*border
- const bay=modern?2.922+rhythm*.639:formal?3.26:2.56+rhythm*.554
- let count=min(rooms>4?9:rooms>2?11:9,max(1,round(inner/bay)))
- if(formal&&count>1&&count%2===0)count+=inner/(count+1)>2.04?1:-1
  const gap=inner/count
  const windowWidth=low(.519,modern?1.687:1.365,gap*(modern?.507+style*.113:.413+style*.061))
  const narrow=gap<1.967
@@ -2178,77 +2142,22 @@ function masonry(f:Front,mobile:boolean){
  // garage shutter or half a window on either side of the real entrance.
  const jamb=f.threshold
  if(jamb){
-  const margin=jamb+.331
   const centre=thresholdOffset(f.shellId)
   const top=min(cap-.16,2.48,max(2.167,threshold))
-  const span=shed?6.818:opening?2.957:bay
-  for(const s of side){
-   const available=inner*.5-margin-s*centre
-   const n=available<1.064?0:low(1,shed?2:5,round(available/span))
-   for(let i=0;i<n;i++){
-    const pitch=available/n
-    const x=centre+s*(margin+pitch*(i+.5))
-    if(shed&&pitch>3.342){
-     garage(x,min(5.773,pitch-.784),min(cap-.363,h*.791,5.193),true)
-    }else{
-     const bottom=opening?.334:shed?1.172:.842
-     const size=min(pitch-.514,opening?2.84:shed?2.16:max(1.193,windowWidth))
-     windowAt(x,bottom,size,top-bottom,false,!opening&&!shed&&(!modern||rng()>.354))
-    }
-   }
-  }
+  groundBays(inner,jamb,centre,opening?2.957:bay,false,(x,pitch)=>{
+    const bottom=opening?.334:.842
+    const size=min(pitch-.514,opening?2.84:max(1.193,windowWidth))
+    windowAt(x,bottom,size,top-bottom,false,!opening&&(!modern||rng()>.354))
+  })
   if(cap>2.65){
    const width=min(inner-.093,2*jamb+.591)
    run(centre,2.431,.316,width,.105,.242,modern?trimTone:accent,modern?metal:stone)
    put(centre,2.356,.186,width-.09,.038,0,base,stone,.567,.88)
   }
-  if(shed){
-   run(0,cap-.168,.273,w-.011,.129,.229,garnish,metal)
-   if(cap>4.56)windowAt(0,3.027,min(1.497,inner-.546),.656,false,false)
-   for(const s of side)post(s*(half-.149),h*.5,.162,.126,h-.171,.126,base,stone)
-  }else if(opening&&w>3.354&&cap>2.946){
+  if(opening&&w>3.354&&cap>2.946){
    const width=min(inner-.057,8.774)
    run(0,2.71,.246,width,.284,.161,garnish,metal)
    feature(()=>awning(0,2.55,width))
-  }
- }else if(shed){
-  const bays=low(1,4,round(inner/9.328))
-  const span=inner/bays
-  const tall=min(cap-.363,h*.791,5.193)
-  for(let j=0;j<bays;j++){
-   const x=(j+.5-.5*bays)*span
-   const doorWidth=min(5.773,span*(span>6.941?.63:.817))
-   const pos=x+(span>6.941?span*.113:0)
-   garage(pos,doorWidth,tall,true)
-   if(span>6.941){
-    const u=x-span*.348
-    entrance(u,1.043,min(tall-.052,2.236),false)
-    if(tall>3.491)windowAt(u,tall-.731,1.263,.617,false,false)
-   }
-   if(j>0)post(x-span*.5,h*.5,.162,.126,h-.171,.126,base,stone)
-  }
-  if(h-tall>1.16){
-   const count=low(1,13,round(inner/2.597))
-   for(let j=0;j<count;j++){
-    const u=(j+.5-count*.5)*inner/count
-    put(u,tall+(cap-tall)*.54,.129,inner/count*.861,.484,0,windowFrame,pane,.594,.849)
-   }
-  }
-  run(0,cap-.168,.273,w-.011,.129,.229,garnish,metal)
-  if(w>3.218){
-   const corrugated=low(1,5,round(w/4.319))
-   for(let i=0;i<corrugated;i++){
-    const x=(i+.5-.5*corrugated)*(w-.238)/corrugated
-    if(h-tall>1.321){
-     put(x,cap-.612,.196,.064,.633,0,slate,metal)
-     run(x,cap-.916,.269,.351,.113,.191,slate,metal)
-     put(x,cap-.937,.274,.251,.049,0,white,lamp)
-    }
-   }
-   const u=endPier*(w*.5-.226)
-   run(u,h*.5,.204,.137,h-.241,.146,garnish,metal)
-   for(let i=0;i<3;i++)put(u,.181+i*.281,.213,.129,.112,0,ochre,metal,.667,.933,.244)
-   if(w>8.3&&tall>3.5)cooler(-w*.5+1.231,2.994)
   }
  }else if(opening){
   const n=low(1,7,round(inner/2.69))
@@ -2430,8 +2339,13 @@ function openStore(f:Front, parts:Part[]){
     bar(x+side*(half-.105-u),y,-d+thick*.5,w,h,thick,cl,material)
     out[out.length-1].ry=PI*.5
    }
-   panel(0,top*.5,.637,1.25,top-.06,.063,woodTone,wood)
-   for(const y of [.51,1.615])panel(.037,y,.637,1.014,.772,.028,woodTone,wood)
+   if(f.kind===1){
+    panel(0,top*.5,.637,1.25,top-.06,.063,0x48515b,metal)
+    panel(.037,1.616,.637,1.087,.838,.028,0x7d939f,foyer)
+   }else{
+    panel(0,top*.5,.637,1.25,top-.06,.063,woodTone,wood)
+    for(const y of [.51,1.615])panel(.037,y,.637,1.014,.772,.028,woodTone,wood)
+   }
    panel(.096,1.052,1.127,.162,.042,.081,0xd7b276,metal)
  }
  return out

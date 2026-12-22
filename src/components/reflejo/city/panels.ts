@@ -47,6 +47,7 @@ export function coachwork(name:string):BufferGeometry|undefined{
     case 'line-q2':return blueprint(false)
     case 'line-kuga':return blueprint(true)
     case 'moto-practice':return roadMotorcycle()
+    case 'moto-frame':case 'moto-fork':case 'moto-stand':return roadMotorcycle(name)
     case 'moto-wheel':return roadWheel()
     case 'runner':return running()
     case 'lace':return running(false)

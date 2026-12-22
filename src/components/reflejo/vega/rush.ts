@@ -1,13 +1,14 @@
 import {molinoLevel,roadGrade} from './molino-bridge';
 import type {TrafficSound} from '../road-audio';
 import * as T from 'three';
-import { commutersCars } from '../traffic/cars';
-import { fleet } from '../transit';
+import { buildCommuterCars, commutersCars } from '../traffic/cars';
+import { buildFleet, fleet } from '../transit';
 import { commuterBase, wear, terminal, type Target } from '../vehicles/force-impact';
+import { decodeStyle, encodeStyle } from '../vehicles/custom/catalog';
 import type { Ground } from '../ground';
 import type { Player } from '../network/types';
 import { field, sector, type Valley } from './data';
-import { sample, schedules, type Arrival, type Trip } from './rush-routes';
+import { sample, schedules, scheduleBatches, type Arrival, type Trip } from './rush-routes';
 
 const { abs, min, max, sqrt, sin, cos } = Math;
 const pose = (): Arrival => ({ x: 0, z: 0, yaw: 0, speed: 0, arc: 0, steer: 0 });
@@ -126,6 +127,8 @@ export function rush(scene: T.Scene, ground: Ground, data: Valley, mobile: boole
   root.name = 'Tráfico comarcal';
   scene.add(root);
   const active = new Map<Trip, Unit>();
+  const withdrawn = new Set<Trip>();
+  let headlamps = 0;
   function align(group:T.Group,p:Arrival) {
     // The east-west street at the northern junction goes under the bridge.
     const c=cos(p.yaw);
@@ -155,20 +158,29 @@ export function rush(scene: T.Scene, ground: Ground, data: Valley, mobile: boole
   const nearby = new Set<Trip>();
   const radius = mobile ? 93 : 142;
   let grid: ReturnType<typeof schedules> | undefined;
-  // Spread the one-time setup across idle frames, including a direct
-  // arrival from the district where the player may be driving quickly.
+  // Never finish the entire fleet synchronously on a direct arrival. Use
+  // the same iterator in idle time and on browsers without idle callbacks.
+  function* prepare() {
+    grid = yield* scheduleBatches(data);
+    yield;
+    cars = yield* buildCommuterCars(mobile);
+    yield;
+    coaches = yield* buildFleet(true);
+  }
+  const setup = prepare();
+  let ready = false;
+  function warm(ms:number) {
+    const until = performance.now() + ms;
+    do {
+      if (setup.next().done) { ready = true; break; }
+    } while (performance.now() < until);
+  }
   let pending: number | undefined;
-  if (typeof requestIdleCallback === 'function')
-    pending = requestIdleCallback(() => {
-      grid ??= schedules(data);
-      pending = requestIdleCallback(() => {
-        cars ??= commutersCars(mobile);
-        pending = requestIdleCallback(() => {
-          coaches ??= fleet(true);
-          pending = undefined;
-        });
-      });
-    });
+  function idle(deadline:IdleDeadline) {
+    if (deadline.timeRemaining() > 1) warm(min(4,deadline.timeRemaining()-1));
+    pending = ready ? undefined : requestIdleCallback(idle);
+  }
+  if (typeof requestIdleCallback === 'function') pending = requestIdleCallback(idle);
   let last = -Infinity,
     refresh = 0,
     cx = Infinity,
@@ -177,6 +189,21 @@ export function rush(scene: T.Scene, ground: Ground, data: Valley, mobile: boole
   function remove(u: Unit) {
     active.delete(u.trip);
     u.group.removeFromParent();
+  }
+  // Solo play can exchange one visible commuter for a persistent fleet
+  // slot. Keep its timetable out of view until it leaves the loaded area.
+  function withdraw(id: number) {
+    for (const u of active.values()) {
+      if (u.trip.bus || commuterBase + u.trip.id !== id) continue;
+      const damage = wear(state(), id, false) / terminal(false);
+      if (damage >= 1) return;
+      const { x, y, z } = u.group.position;
+      const paint = [1, 3, 0, 2, 4, 6, 20, 8][u.index];
+      const tuning = encodeStyle({ ...decodeStyle(), paint });
+      withdrawn.add(u.trip);
+      remove(u);
+      return { x, y, z, yaw:u.p.yaw, speed:0, steer:u.p.steer, damage, lights:headlamps, tuning };
+    }
   }
   function select(x: number, z: number, t: number, jump: boolean) {
     if (!grid) grid = schedules(data);
@@ -196,6 +223,10 @@ export function rush(scene: T.Scene, ground: Ground, data: Valley, mobile: boole
       const u = active.get(trip);
       const pos = u?.p ?? sample(trip, t, p);
       const d2 = (pos.x - x) ** 2 + (pos.z - z) ** 2;
+      if (withdrawn.has(trip)) {
+        if (d2 <= radius ** 2) continue;
+        withdrawn.delete(trip);
+      }
       if (d2 > (radius + (u ? 14 : 0)) ** 2 || (!u && !jump && d2 < 26 ** 2)) continue;
       candidates.push({ trip, score: d2 * (u ? 0.59 : 1) * (trip.track.main ? 0.81 : 1) });
     }
@@ -254,12 +285,18 @@ export function rush(scene: T.Scene, ground: Ground, data: Valley, mobile: boole
   }
   function update(x: number, z: number, epochMs: number, dusk: number, peers: readonly Player[] = [], y = 0) {
     if (!Number.isFinite(epochMs)) return;
+    headlamps = dusk > .45 ? 1 : 0;
     const t = epochMs * 0.001,
       dt = t - last;
     last = t;
     const jump = dt < 0 || dt > 0.65 || abs(field(x) - cx) > 1 || abs(field(z) - cz) > 1;
     if (jump || x < 350) for (const u of active.values()) remove(u);
     if (x < 350) return;
+    if (!ready) {
+      if (pending !== undefined) { cancelIdleCallback(pending); pending = undefined; }
+      warm(mobile ? 2 : 3);
+      if (!ready) return;
+    }
     if (jump || t >= refresh) {
       select(x, z, t, jump);
       refresh = t + (mobile ? 0.29 : 0.19);
@@ -310,16 +347,19 @@ export function rush(scene: T.Scene, ground: Ground, data: Valley, mobile: boole
   }
   return {
     targets,
+    withdraw,
     bind(get: () => Set<number>) {
       state = get;
     },
     update,
     dispose() {
       if (pending !== undefined) cancelIdleCallback(pending);
+      setup.return();
       root.removeFromParent();
       cars?.dispose();
       coaches?.dispose();
       active.clear();
+      withdrawn.clear();
       nearby.clear();
       grid?.clear();
     },

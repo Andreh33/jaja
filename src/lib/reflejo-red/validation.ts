@@ -1,4 +1,5 @@
 import {validTurns,type Turn} from '../../components/reflejo/network/arena';
+import { tuningCode } from '../../components/reflejo/vehicles/custom/catalog';
 import { MAX_HITS, validHit, validHold, validSky } from '../../components/reflejo/network/street';
 import { validSquad } from '../../components/reflejo/network/squad-check';
 import type { SquadInput } from '../../components/reflejo/network/wire';
@@ -40,7 +41,7 @@ const drive = z.strictObject({
     x: position, y: altitude, z: position, yaw: angle,
     speed: z.number().min(-22).max(72), steer: travel, lights: z.int().min(0).max(15),
       damage: z.number().min(0).max(1).optional(),
-      tuning: z.string().regex(/^[0-4]{20}$/).optional(),
+      tuning: z.string().regex(tuningCode).optional(),
   }).refine(mapped),
 });
 const strike = z.strictObject({

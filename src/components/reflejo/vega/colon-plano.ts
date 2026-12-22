@@ -87,12 +87,20 @@ export const schoolFence=[
 ] as const;
 export const railings=[[-112,-101.28,12.41],[-94.365,-78.18,12.41]];
 export const fuel=line(-3.78,8.48),monolith=line(13.886,5.41),speed=line(31.479,-3.93);
+// The kiosk opens onto the promenade. Tables are inside the low railing,
+// with the gate aligned on the residential entrance of 6011.
+function across(z:number,d:number){
+  const p=line(z,d);
+  return {...p,a:p.a+Math.PI/2};
+}
+export const kiosk=across(-88.03,9.78);
 export const islands=[-7.617,0,7.617].map(t=>move(fuel,0,t));
 export const redPosts=Array.from({length:5},(_,i)=>line(-130.831,3.64+i*1.737));
 export const patios:Pose[]=[
   {x:3148.69,z:30.81,a:.15},{x:3148.18,z:34.21,a:.15},
   {x:3146.84,z:43.34,a:.19},{x:3146.17,z:46.88,a:.19},
   {x:3166.72,z:-42.26,a:.30},{x:3167.85,z:-45.98,a:.30},
+  across(-93.1,14.01),across(-90.3,14.01),across(-87.5,14.01),
 ];
 export function colonSolids():Part[]{
   const parts:Part[]=[];
@@ -106,6 +114,7 @@ export function colonSolids():Part[]{
   for(const p of [...bollards,...redPosts])place(p,.116,.116,.826,'steel',true);
   for(const p of islands)place(p,.913,2.714,2.206);
   place(monolith,.64,1.47,6.38);
+  place(kiosk,2.37,1.845,2.67);
   for(const p of patios)place(p,1.76,1.36,.975,'wood');
   for(const p of hedges)place(p,1.02,2.884,1.699,'plant');
   for(const [p,q] of schoolFence){

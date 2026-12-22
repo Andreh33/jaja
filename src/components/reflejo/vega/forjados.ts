@@ -1,6 +1,7 @@
 import type { Batch } from './geometry';
 import type { Shell } from './data';
 import type { Rect } from './hogar-planta';
+import { homeFloor } from './hogar-acabados';
 
 type Mesh = { xz: number[]; ids: number[] };
 const plans = new WeakMap<Batch, { row: Shell; mesh: Mesh }>();
@@ -107,10 +108,14 @@ export function deckFace(
   const { xz, ids } = layout(b, row),
     start = b.pts.length / 3,
     scale = ceiling ? 1.82 : 1.76;
+  const finish = ceiling || map !== 4 ? undefined : homeFloor(row, 0);
   for (let i = 0; i < xz.length; i += 2) {
     const x = xz[i],
       z = xz[i + 1];
-    b.point(x, y, z, colour, x / scale, z / scale, map, ao);
+    if (finish) {
+      const { c, s, tint, map } = finish;
+      b.point(x, y, z, tint, (c * x + s * z) / scale, (c * z - s * x) / scale, map, ao * 1.31);
+    } else b.point(x, y, z, colour, x / scale, z / scale, map, ao);
   }
   for (let i = 0; i < ids.length; i += 3)
     b.ids.push(start + ids[i], start + ids[i + (ceiling ? 1 : 2)], start + ids[i + (ceiling ? 2 : 1)]);
@@ -118,7 +123,7 @@ export function deckFace(
 
 // Each upper panel is removable independently. Keep a single solid and
 // damage ID per panel and split only its visible skin, not its supports.
-export function deckPanel(b: Batch, p: Rect, y: number, h: number, colour: number) {
+export function deckPanel(b: Batch, p: Rect, y: number, h: number, colour: number, finish?: ReturnType<typeof homeFloor>) {
   const { x, z, c, s, w, d } = p;
   // Inside a single bilinear terrain cell only its mild mixed term affects
   // a slab. Densify on either side of a grid line where the slope changes.
@@ -142,7 +147,10 @@ export function deckPanel(b: Batch, p: Rect, y: number, h: number, colour: numbe
       for (let j = 0; j <= nz; j++) {
         const u = a + i * dx + j * ex,
           t = v + i * dz + j * ez;
-        b.point(u, face ? base : y, t, face ? side : colour, u / 1.75, t / 1.75, face ? 0 : 4);
+        if (finish && !face) {
+          const { c, s, tint, map } = finish;
+          b.point(u, y, t, tint, (c * u + s * t) / 1.76, (c * t - s * u) / 1.76, map, .84);
+        } else b.point(u, face ? base : y, t, face ? side : colour, u / 1.75, t / 1.75, face ? 0 : 4);
         if (i === nx || j === nz) continue;
         const k = start + i * (nz + 1) + j,
           next = k + nz + 1;

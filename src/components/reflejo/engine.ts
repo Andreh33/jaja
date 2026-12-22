@@ -7,6 +7,8 @@ import {commuters} from './commuters';
 import {roadTraffic} from './traffic';
 import {trafficParts} from './traffic/route';
 import {pesca} from './pesca';
+import {canoas} from './canoa';
+import {discoteca} from './vega/discoteca';
 import {pistas} from './pistas';
 import {terrazas} from './terrazas';
 import {tennis,nearCourt} from './tennis';
@@ -26,6 +28,7 @@ import {cableway} from './poniente/ride';
 import {waterAt} from './geography';
 import * as T from 'three';
 import { district } from './expansion';
+import {withMotorcycles} from './vehicles/motorcycles';
 import type { Place } from './city';
 import { mechanisms } from './city/motion';
 import { wing } from './figures/wing';
@@ -132,8 +135,9 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   hooks.store(exhibit);
   sound.hit(cmd==='toggle'?'wood':'swoop',.08,.54);
  }
- const ground=new Ground([...city.parts,...works(),...trafficParts(),...townCars()]);
- registerLayout(ground.pieces);
+ const originalParts=[...city.parts,...works(),...trafficParts(),...townCars()];
+ const ground=new Ground(withMotorcycles(originalParts));
+ registerLayout(ground.pieces,originalParts);
  const lamps=lights(scene,ground);
  const soot=footprints(scene,ground);
  const trails=prints(scene,ground,mobile),sole=boots();
@@ -186,7 +190,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  const framePos=new T.Vector3(),cleanDir=new T.Vector3();
  const remote=new Map<string,Visitor>();
  const driver=cruise({
-  ride,scene,workshop:{crash(point,radius,energy,piece){
+  ride,scene,ambient:valley,workshop:{crash(point,radius,energy,piece){
    if(piece.id>=0)return workshopView.crash(point,radius,energy,piece);
    const broken=valley.crash(piece.part,point,radius,energy);
    if(!broken.length)return 0;
@@ -218,12 +222,15 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  let room:RoomClient|null=null;
  const duel=heroes(ground,body,event=>room?.play(event),hooks.notify);
  const sport=pistas(scene,ground,mobile,sound);
- const patio=terrazas(scene,ground,mobile,sound);
+ const club=discoteca(scene,ground,mobile,sound,valley.clubOpen);
+ const patio=terrazas(scene,ground,mobile,sound,club.ready);
  const fishing=pesca(scene,ground,mobile,sound);
- const activities=[sport,patio,fishing];
+ const canoe=canoas(scene,ground,mobile,sound,()=>player,camera);
+ const activities=[canoe,sport,patio,fishing];
  const pastime=()=>activities.find(g=>g.active);
  function offer(){
-  if(!body.grounded||war||preparing||courtSide||passenger.active||driver.driving||flying||body.swimming||gantry.current||carsAbove.riding()||fare.travelling||duel.heldBy||duel.holding||duel.thrown||workshopView.carrying||heldCivilian())return;
+  if(!body.grounded||war||preparing||courtSide||passenger.active||driver.driving||flying||gantry.current||carsAbove.riding()||fare.travelling||duel.heldBy||duel.holding||duel.thrown||workshopView.carrying||heldCivilian())return;
+  if(body.swimming)return canoe.cue(body)?canoe:undefined;
   return activities.find(g=>g.cue(body));
  }
  let sitting=0;
@@ -572,12 +579,15 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   const hall=council();
   if(hall)return hall.inside?'Salir':'Entrar';
   if(war)return '';
-  if(driver.driving)return 'Bajar';
+  if(driver.driving)return driver.taking?'':'Bajar';
   if(courtSide)return 'Salir del tenis';
   if(nearCourt(body)&&!flying)return 'Jugar al tenis';
   const activity=offer();
   if(activity)return activity.cue(body)??'';
-  if(!flying&&!gantry.current&&!carsAbove.riding()&&!fare.travelling&&driver.find(venue()?yaw:undefined))return 'Conducir';
+  if(!flying&&!gantry.current&&!carsAbove.riding()&&!fare.travelling){
+   const action=driver.prompt(venue()?yaw:undefined);
+   if(action)return action;
+  }
   const fareAction=fare.cue(body);
   if(fareAction&&!flying)return fareAction;
   if(!flying&&!gantry.current&&!carsAbove.riding()&&!fare.travelling&&valleyReady()){
@@ -1035,6 +1045,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    body.vx=body.vz=0;ground.advance(body,dt);return;
   }
   if(room&&!war&&duel.step(dt)){leaveActivity();jump=coyote=0;flying=false;boost=0;return}
+  if(canoe.active){jump=coyote=0;yaw+=canoe.step(dt,input.forward,input.side);return}
   if(patio.active||fishing.active){body.vx=body.vz=0;jump=coyote=0;ground.advance(body,dt);return}
   const forward=input.forward,strafe=input.side;
   const magnitude=Math.hypot(forward,strafe);
@@ -1098,6 +1109,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   }
  }
  function playerView(dt:number){
+  if(canoe.active){local.root.visible=false;return}
   if(driver.pilot(local,dt,elapsed))return;
   const motion=passenger.active?passengerPerformance(pitch,elapsed):localPerformance(body,yaw,pitch,action,elapsed,bank,stance.level,ground,stance.x,stance.z);
   if(war)motion.posture=posture.posture;
@@ -1169,7 +1181,8 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   buoyancy=T.MathUtils.damp(buoyancy,body.swimming?.646:0,body.swimming?14:11,dt);
   const stroke=local.gait().stroke;
   const surfacing=stroke===undefined?0:Math.cos((stroke-.47)*Math.PI*2)*.018;
-  const line=Math.max(body.swimming?sea+.16:-Infinity,stance.eye+posture.eyes-buoyancy+surfacing);
+  const waterline=body.swimming?(ground.waterLevel(body.x,body.z)??sea)+.16:-Infinity;
+  const line=Math.max(waterline,stance.eye+posture.eyes-buoyancy+surfacing);
   here.set(stance.x,line,stance.z);
   const portrait=canvas.clientWidth<=700&&camera.aspect<=1;
   camera.fov=portrait?79:68;
@@ -1218,7 +1231,10 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    dolly=T.MathUtils.damp(dolly,gantry.current?1:0,12.5,dt);
    cleanDir.set(-Math.sin(phi)*Math.cos(theta),Math.sin(theta),-Math.cos(phi)*Math.cos(theta));
    right.crossVectors(cleanDir,axis).normalize();
-   if(third||shot){
+   if(canoe.active){
+    local.root.visible=false;camera.position.set(body.x,canoe.eye,body.z);
+    camera.lookAt(target.copy(camera.position).add(cleanDir));
+   }else if(third||shot){
     framePos.copy(cleanDir).multiplyScalar(shot?-6.34:flying?(portrait?-8.6:-6.8):-3.5).addScaledVector(right,portrait?.385:.81);
     framePos.y+=flying?1.95:.74;
     const back=framePos.length();
@@ -1232,7 +1248,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
     else if(boom>1.31)shoulder=1;
     local.root.visible=!!shoulder;
     camera.position.copy(here).addScaledVector(framePos,boom);
-    camera.position.y=Math.max(body.swimming?sea+.16:-Infinity,camera.position.y,ground.floor(camera.position.x,camera.position.z,camera.position.y)+.17);
+    camera.position.y=Math.max(waterline,camera.position.y,ground.floor(camera.position.x,camera.position.z,camera.position.y)+.17);
     target.copy(here).addScaledVector(cleanDir,shot?0:16.5);
     camera.lookAt(target);
    }else{
@@ -1296,7 +1312,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    hooks.notify(room&&!driver.driving?'Autos RS · Ven al volante de un coche de tráfico':(touch?'Toca Taller':'Y · Taller')+' · Soy el mecánico de Autos RS');
   }else if(distanceToShop(body)>23)greeted=false;
   const playingNow=pastime();
-  hooks.paint({workshop,activity:fishing.active?fishing.status():playingNow?{...playingNow.status(),button:playingNow===sport?'Tirar':'Beber'}:undefined,court:courtSide?court.status():undefined,hero:room&&!courtSide&&!war&&!driver.driving&&(duel.heldBy||duel.holding||duel.energy<1)?{energy:duel.energy,holding:!!duel.holding,held:!!duel.heldBy}:undefined,perk:!war&&!driver.driving&&!gantry.current&&(perk||mayor)?{id:perk,time:timer,mayor}:undefined,driving:driver.panel(),leader:room?.squad().host,war:war?.panel(),signals:people.length?markers(people,camera):undefined,relief,pose:pose(),place:nearest,range,people,charge,bridge:opening,station:cue(),ticket:fare.ticket(body),crane:gantry.panel(),inspecting:inspect>0,carrying:workshopView.carrying||!!duel.holding||!!heldCivilian(),lost:ground.broken.size+valley.damage.size});
+  hooks.paint({workshop,activity:canoe.active?canoe.status():fishing.active?fishing.status():playingNow?{...playingNow.status(),button:playingNow===sport?'Tirar':'Beber'}:undefined,court:courtSide?court.status():undefined,hero:room&&!courtSide&&!war&&!driver.driving&&(duel.heldBy||duel.holding||duel.energy<1)?{energy:duel.energy,holding:!!duel.holding,held:!!duel.heldBy}:undefined,perk:!war&&!driver.driving&&!gantry.current&&(perk||mayor)?{id:perk,time:timer,mayor}:undefined,driving:driver.panel(),leader:room?.squad().host,war:war?.panel(),signals:people.length?markers(people,camera):undefined,relief,pose:pose(),place:nearest,range,people,charge,bridge:opening,station:cue(),ticket:fare.ticket(body),crane:gantry.panel(),inspecting:inspect>0,carrying:workshopView.carrying||!!duel.holding||!!heldCivilian(),lost:ground.broken.size+valley.damage.size});
  }
  function adjust(dt:number){
   if(elapsed<1.8)return;
@@ -1386,6 +1402,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   for(const person of remote.values())athletes.set(person.seat,person.model);
   court.update(dt,elapsed,seat,local,athletes);
   for(const game of activities)game.update(playing?dt:0,elapsed,body,yaw,pitch);
+  club.update(playing?dt:0,body,people);
   if(war){
    const alive=!war.dead;
    war.update(playing||room?dt:0,yaw,view==='play');
@@ -1525,6 +1542,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    if(document.pointerLockElement===canvas)document.exitPointerLock();
    forecourt.dispose();bay?.dispose();visitors.dispose();valley.dispose();driver.dispose();ride.dispose();commutersView.dispose();trains.dispose();
    for(const game of activities)game.dispose();
+   club.dispose();
    court.dispose();kit.dispose();gadgets.dispose();war?.dispose();carsAbove.dispose();crowd.dispose();sound.dispose();movie.dispose();drizzle.dispose();lamps.dispose();soot.dispose();trails.dispose();workshopView.dispose();bridge.dispose();sparks.dispose();blocks.dispose();
    for(const unit of remote.values()){unit.weapon?.dispose();unit.model.dispose();unit.wing.dispose()}
    sail.dispose();

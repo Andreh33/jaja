@@ -99,7 +99,7 @@ export function movement(c:Chassis,mechanism:ReturnType<typeof skull>,cast:Cast,
  const bounds=cast.root.getObjectByName('Traje') as import('three').SkinnedMesh
  const standing=bounds.boundingSphere!.clone()
  let seated=false,seatAge=0,airLead=1,brace=0,load=0,loadAge=1
- function pilot(dt:number,steer:number,time:number,model?:Interior['model']){
+ function pilot(dt:number,steer:number,time:number,model?:Interior['model']|'motorcycle'){
   if(!seated){
    seated=true
    low=prone=0
@@ -122,6 +122,7 @@ export function movement(c:Chassis,mechanism:ReturnType<typeof skull>,cast:Cast,
  function animate(dt:number,m:Motion){
   if(seated){
    seated=false
+   cast.root.rotation.set(0,cast.root.rotation.y,0,'YXZ')
    bounds.boundingSphere!.copy(standing)
   }
   dt=clamp(dt,0,.16)

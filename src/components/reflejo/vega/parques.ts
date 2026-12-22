@@ -163,8 +163,9 @@ function furniture(i:number,f:Batch){
  return bulbs.mesh('Farolas del paseo');
 }
 
-export function parques(_data:Valley,mobile:boolean,canopy:T.Texture):T.Group[]{
- return centers.map(([x,z],i)=>{
+export function parques(_data:Valley,mobile:boolean,canopy:T.Texture,only?:number):T.Group[]{
+ return centers.flatMap(([x,z],i)=>{
+  if(only!==undefined && i!==only)return [];
   const group=new T.Group(),clock={value:new T.Vector2()},f=assembly();
   group.name=i===0?'Parque Municipal de Montijo':'Parque de los Patos · Puebla';
   group.position.set(x,0,z);

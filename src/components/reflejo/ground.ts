@@ -135,7 +135,7 @@ export class Ground {
  readonly broken=new Set<number>();
  readonly groups=new Map<string,Piece[]>();
  // Streamed colliders use separate damage IDs and stay out of the district light atlas.
- extension?:{relativeRise?(x:number,z:number):number;paving?(x:number,z:number):number;ceiling?(x:number,z:number,y:number):number;roof(x:number,z:number,y:number):number;blocked(x:number,z:number,y:number):boolean;roofRay?(from:Vector3,dir:Vector3,limit:number):number};
+ extension?:{relativeRise?(x:number,z:number):number;water?(x:number,z:number):number|undefined;paving?(x:number,z:number):number;ceiling?(x:number,z:number,y:number):number;roof(x:number,z:number,y:number):number;blocked(x:number,z:number,y:number):boolean;roofRay?(from:Vector3,dir:Vector3,limit:number):number};
  limits(x:number,z:number){
   if(!this.extension)return bounds;
   if(rural(x,z)){
@@ -274,6 +274,14 @@ export class Ground {
   return a;
  }
  local(x:number,z:number,r:number){return this.area(x-r,z-r,x+r,z+r)}
+ waterLevel(x:number,z:number){
+  return waterAt(x,z)?sea:this.extension?.water?.(x,z);
+ }
+ inWater(x:number,z:number,y:number){
+  if(y>.068)return false;
+  const surface=this.waterLevel(x,z);
+  return surface!==undefined&&y<surface+.02;
+ }
  floor(x:number,z:number,y=0){
   if((x>350||rural(x,z))&&this.extension)return this.extension.roof(x,z,y);
   if(x < -135.2)return westHeight(x,z,y);
@@ -293,7 +301,7 @@ export class Ground {
   return x < -135.2&&!rural(x,z)?Math.max(base,westHeight(x,z,y)):base;
  }
  surfaceHeight(x:number,z:number,bodyY:number){
-  if(waterAt(x,z))return bodyY;
+  if(waterAt(x,z)||this.inWater(x,z,bodyY))return bodyY;
   const below=bodyY<0;
   if(below||bodyY>.001){
    for(const step of this.local(x,z,radius)){
@@ -309,7 +317,7 @@ export class Ground {
  // Find the actual front tread under the footprint instead of interpreting
  // a packet's intermediate y as a tiny jump or a floor to stand on.
  peerHeight(x:number,z:number,bodyY:number,grounded:boolean){
-  if(!grounded||waterAt(x,z))return bodyY;
+  if(!grounded||waterAt(x,z)||this.inWater(x,z,bodyY))return bodyY;
   const below=bodyY<0;
   let support:Piece|undefined,top=-Infinity;
   for(const step of this.local(x,z,radius)){
@@ -323,7 +331,7 @@ export class Ground {
   return below||bodyY>.435?bodyY:this.paving(x,z,bodyY);
  }
  floorSound(x:number,z:number,level:number):Floor{
-  if(level<sea+.02&&waterAt(x,z))return 'wading';
+  if(this.inWater(x,z,level))return 'wading';
   if(yard(x,z)&&deck(x,z,this.opening)!==null)return 'wood';
   let best=-Infinity,material:Floor=x < -135.2?(road.near(x,z).distance<3.19?'asphalt':'earth'):'paving';
   for(const item of this.local(x,z,.075)){
@@ -489,7 +497,7 @@ export class Ground {
    }
    if(trial.y<=bedrock+.05||waterAt(px,pz)&&trial.y<sea)continue;
    if(y<-.3&&trial.y>y+.35)continue;
-   if(this.safe(trial,true)){trial.swimming=false;Object.assign(body,trial);return}
+   if(this.safe(trial,true)){trial.swimming=this.inWater(px,pz,trial.y);Object.assign(body,trial);return}
   }
   Object.assign(body,bodyAt());
  }
@@ -601,7 +609,7 @@ export class Ground {
   body.z=task.z+(task.toZ-task.z)*smooth;
   body.y=task.y+(task.toY-task.y)*lift*lift*(3-2*lift)+Math.sin(Math.PI*phase)*.169;
   body.grounded=phase===1;
-  body.swimming=body.y<sea+.02&&waterAt(body.x,body.z);
+  body.swimming=this.inWater(body.x,body.z,body.y);
   if(phase===1){
    body.y=task.toY;
    this.climbing.delete(body);
@@ -651,6 +659,6 @@ export class Ground {
   body.grounded=y<=floor||stepDown;
   if(body.grounded){body.vy=0;y=floor}
   if(y>54){body.vy=0;y=54}
-  body.y=y;body.swimming=y<sea+.02&&waterAt(body.x,body.z);
+  body.y=y;body.swimming=this.inWater(body.x,body.z,y);
  }
 }

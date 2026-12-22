@@ -1,6 +1,6 @@
 import * as T from 'three';
-// The diffuse and normal photographs form one material at a real-world scale.
-// Keep fallback atlases until all six textures finish, including on slow connections.
+// One ready bit per texture, so a missing normal never hides a loaded colour.
+// Roads: asphalt, cement, sandstone, then their normals. Walls: lime, granite, then normals.
 export function paving() {
   const blank = new T.DataTexture(new Uint8Array([128, 128, 255, 255]), 1, 1);
   blank.needsUpdate = true;
@@ -17,12 +17,11 @@ export function paving() {
     granite = slot(),
     limeN = slot(),
     graniteN = slot();
-  let arrived = 0;
   let started = false,
-    disposed = false,
-    loaded = 0;
+    disposed = false;
   const loader = new T.TextureLoader();
   const maps: T.Texture[] = [];
+  const retries = new Set<ReturnType<typeof setTimeout>>();
   function load() {
     if (
       started ||
@@ -57,7 +56,7 @@ export function paving() {
         '/district/reflejo/vega/' +
         keys[face ? 3 + (i % 2) : i % 3] +
         (normal ? '_nor_gl_1k.jpg' : face ? '_diff_1k.jpg' : '_diff_2k.jpg');
-      loader.load(url, (t) => {
+      const accept = (t: T.Texture) => {
         if (disposed) {
           t.dispose();
           return;
@@ -67,9 +66,17 @@ export function paving() {
         t.anisotropy = 4;
         maps.push(t);
         target.value = t;
-        if (face) {
-          if (++arrived === 4) faces.value = 1;
-        } else if (++loaded === 6) amount.value = 1;
+        if (face) faces.value |= 1 << (i - 6);
+        else amount.value |= 1 << i;
+      };
+      loader.load(url, accept, undefined, () => {
+        if (disposed) return;
+        // Stagger a single retry per failed file, even if the whole connection dropped.
+        const timer = setTimeout(() => {
+          retries.delete(timer);
+          if (!disposed) loader.load(url, accept);
+        }, 650 + i * 80);
+        retries.add(timer);
       });
     }
   }
@@ -89,6 +96,8 @@ export function paving() {
     load,
     dispose() {
       disposed = true;
+      for (const timer of retries) clearTimeout(timer);
+      retries.clear();
       for (const m of maps) m.dispose();
       blank.dispose();
     },
@@ -115,11 +124,13 @@ export const roadFinish = `
  bool track=road>.5;
  bool slab=stone>.5&&vStreetWorld.y<.14;
  bool warm=slab&&vStreetWorld.z>390.;
- if(proximity>.0&&(track||slab)&&vegaScans>.0){
+ // Decode albedo and normal readiness without GLSL integer bit operators.
+ bool useScan=proximity>.001&&(track||slab);
+ float scanBit=track?1.:(warm?4.:2.);
+ vec2 scanReady=mod(floor((vegaScans/scanBit)*vec2(1.,.125)),2.);
+ if(useScan&&scanReady.x>.5){
     vec3 realColour=track?textureGrad(vegaTar,streetUV,du,dv).rgb:
       (warm?textureGrad(vegaSand,streetUV,du,dv).rgb:textureGrad(vegaSlabs,streetUV,du,dv).rgb);
-    vec2 bump=track?textureGrad(vegaTarN,streetUV,du,dv).xy:
-      (warm?textureGrad(vegaSandN,streetUV,du,dv).xy:textureGrad(vegaSlabsN,streetUV,du,dv).xy);
     vec3 coat=realColour;
     if(track){
      vec2 where=streetUV*.226;
@@ -132,10 +143,14 @@ export const roadFinish = `
      coat*=vec3(.845,.926,1.067)*(.933+.225*oldTar+.34*aging.r-.104*rolling-.224*gutter);
      roughnessFactor-=.068*rolling*proximity;
     }else{
-     float salt=textureGrad(vegaTar,streetUV*.37,du*.37,dv*.37).r;
+     float salt=mod(vegaScans,2.)>.5?textureGrad(vegaTar,streetUV*.37,du*.37,dv*.37).r:.11;
      coat*=mix(vec3(1.05,1.03,1.),vec3(1.06,1.02,.985),float(warm))*(.84+salt*.94);
     }
     diffuseColor.rgb=mix(diffuseColor.rgb,coat,proximity*(1.-storm*(road*.29+stone*.21))*.946);
+ }
+ if(useScan&&scanReady.y>.5){
+    vec2 bump=track?textureGrad(vegaTarN,streetUV,du,dv).xy:
+      (warm?textureGrad(vegaSandN,streetUV,du,dv).xy:textureGrad(vegaSlabsN,streetUV,du,dv).xy);
     normal=vegaBump(px,py,du,dv,normal,(bump*2.-1.)*proximity*(track?.54:.69));
  }else if(pattern<16.&&proximity>.001&&vegaLift>.5){
    vec2 atlasUV=vec2(mod(pattern,4.),floor(pattern*.25))*.25+.00390625+fract(vRegion.xy)*.2421875;
