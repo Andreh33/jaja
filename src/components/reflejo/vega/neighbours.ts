@@ -257,7 +257,7 @@ export function neighbours(scene: T.Scene, ground: Ground, mobile: boolean, soun
   const shopperStart=cast.length, streetStart = shopperStart+customers.length, capacity = mobile ? 11 : streetCapacity;
   let visits: (ReturnType<typeof shoppingTrip>|undefined)[]=[];
   const routes = new Map<number, Stroll>();
-  const cars = traffic(ground);
+  const cars = traffic(ground,p=>{if(!grasp.carries(p))sound?.voices?.react(p,'danger')});
   let crossing: Crossings | undefined;
   const bags = shoppingBags(root, capacity+customers.length);
   let centerX = Infinity, centerZ = Infinity;
@@ -323,7 +323,9 @@ export function neighbours(scene: T.Scene, ground: Ground, mobile: boolean, soun
     if(sound?.enabled&&at.distanceToSquared(viewer)<400)sound.emit('vault',at,.57,.86);
   }
   function carStrike(p:Person,v:T.Vector3,at:T.Vector3,speed:number){
-    if(!grasp.carries(p))launch(p,v,at,true,speed>launchSpeed?crossing?.wall:undefined);
+    if(grasp.carries(p))return;
+    sound?.voices?.react(p,speed?'impact':'escape');
+    launch(p,v,at,true,speed>launchSpeed?crossing?.wall:undefined);
   }
   const interaction=hits(ground,active,pose,launch);
   function remoteHit(h:CrowdHit){
@@ -571,7 +573,7 @@ export function neighbours(scene: T.Scene, ground: Ground, mobile: boolean, soun
     bags.dispose();
     shadow.dispose();
   }
-  return { update, dispose, grasp, reset, remoteHit, ...interaction,
+  return { update, people:active, dispose, grasp, reset, remoteHit, ...interaction,
    road(service:Crossings){crossing=service;},
    onHit(fn:typeof notify,owns:typeof authority){notify=fn;authority=owns;}
   };

@@ -85,7 +85,7 @@ export function gait(ground:Ground,person:Person){
   pace+=(max(walking,.433*angular)-pace)*rate;
   run+=(ease((speed-1.947)/1.82)-run)*rate;
   glance+=(person.look-glance)*(snap?1:dtBlend(8.7,dt));
-  talk+=(person.talk-talk)*(snap?1:dtBlend(9.2,dt));
+  talk+=(Math.max(person.talk,person.voicing??0)-talk)*(snap?1:dtBlend(9.2,dt));
   quiet=moving?0:quiet+dt;
   const stride=scale*bound(.51+.624*sqrt(speed/scale)+.121*speed/scale,.52,2.526);
   const old=phase;

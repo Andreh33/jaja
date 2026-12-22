@@ -46,7 +46,7 @@ export function deflect(car:Car,body:Person['body'],speed:number,id:number,out:V
  return out.set(ux*ahead+uz*side,up,uz*ahead-ux*side);
 }
 
-export function traffic(ground:Ground){
+export function traffic(ground:Ground,warn?:(person:Person)=>void){
  const chassis=ground.pieces.filter(o=>o.part.automobile);
  const cars:Car[]=chassis.map(o=>{
   const model=o.part.automobile;
@@ -81,12 +81,14 @@ export function traffic(ground:Ground){
   const distance=Math.hypot(dx,dz);
   if(dx*Math.sin(person.yaw)+dz*Math.cos(person.yaw)<distance*.56)return;
   noticed.set(person,time+1.6);
-  // Decide once per encounter, independent of how many frames it lasts.
-  if((person.id*17+Math.abs(car.id)*7+Math.floor(time*.5))%10>=6)return;
   point.set(p.x,p.y+1.27,p.z);
   gaze.set(-dx/distance,0,-dz/distance);
   if(ground.ray(point,gaze,distance-car.length*.5,'aim',
    o=>(!o.part.automobile||o.id!==car.id)&&o.part.carrier!==car.id&&o.part.solid!==false).item)return;
+  // Even someone too slow to dive can see the car and cry out.
+  warn?.(person);
+  // Decide once per encounter, independent of how many frames it lasts.
+  if((person.id*17+Math.abs(car.id)*7+Math.floor(time*.5))%10>=6)return;
   const sign=Math.sign(dx*uz-dz*ux)||(person.id%2?1:-1);
   // A dive is a sideways, articulated fall, never a teleport past a fence.
   // Only commit if the first stride and the landing are both accessible.

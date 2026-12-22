@@ -569,7 +569,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   camera.aspect=w/h;camera.updateProjectionMatrix();stamp=0;
  }
  function move(place:Place,atServe=false){
-  road.reset();roadHits.reset();
+  sound.voices.silence();road.reset();roadHits.reset();
   leaveActivity();
   passenger.reset();
   if(!atServe)exitCourt();
@@ -800,11 +800,13 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    if(heldCivilian()?.fling()){sound.hit('lift',0,.21)}
    else if(room&&!workshopView.carrying&&duel.grab(camera.position,direction)){sound.hit('lift',0,.35);stamp=0}
    else if(!workshopView.carrying&&!duel.holding&&(body.x>350?visitors:crowd).grasp.grab(camera.position,direction)){
+     const held=heldCivilian()?.person;
+     if(held)sound.voices.react(held,'grab');
      sound.hit('lift',0,.35);stamp=0;
    }else workshopView.carry(camera.position,direction);
   }
   if(name==='hello'){
-   gesture=1.45;sound.hit('bell');
+   gesture=1.45;sound.hit('bell');sound.voices.signal('hello');
    sparks.burst(tmp.set(body.x,body.y+2,body.z),signalColor(player),'wave',1,local.root);
   }
   if(name==='lever'){
@@ -1379,7 +1381,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    hooks.notify((touch?'Toca Taller':'Y · Taller')+' · Entra en Autos RS para comprar y tunear');
   }else if(distanceToShop(body)>23)greeted=false;
   const playingNow=pastime();
-  hooks.paint({workshop,road:road.panel(),hunt:hunt.panel(),landing,boat:canoe.active,angling:fishing.active,activity:fishing.active?fishing.status():canoe.active?canoe.status():playingNow?{...playingNow.status(),button:playingNow===sport?'Tirar':'Beber'}:undefined,court:courtSide?court.status():undefined,hero:room&&!courtSide&&!war&&!driver.driving&&(duel.heldBy||duel.holding||duel.energy<1)?{energy:duel.energy,holding:!!duel.holding,held:!!duel.heldBy}:undefined,perk:!hunt.active&&!war&&!driver.driving&&!gantry.current&&(perk||mayor)?{id:perk,time:timer,mayor}:undefined,driving:driver.panel(),leader:room?.squad().host,war:war?.panel(),signals:people.length?markers(people,camera):undefined,relief,pose:pose(),place:nearest,range,people,charge,bridge:opening,station:cue(),ticket:fare.ticket(body),crane:gantry.panel(),inspecting:inspect>0,carrying:workshopView.carrying||!!duel.holding||!!heldCivilian(),lost:ground.broken.size+valley.damage.size});
+  hooks.paint({subtitle:sound.voices.subtitle,workshop,road:road.panel(),hunt:hunt.panel(),landing,boat:canoe.active,angling:fishing.active,activity:fishing.active?fishing.status():canoe.active?canoe.status():playingNow?{...playingNow.status(),button:playingNow===sport?'Tirar':'Beber'}:undefined,court:courtSide?court.status():undefined,hero:room&&!courtSide&&!war&&!driver.driving&&(duel.heldBy||duel.holding||duel.energy<1)?{energy:duel.energy,holding:!!duel.holding,held:!!duel.heldBy}:undefined,perk:!hunt.active&&!war&&!driver.driving&&!gantry.current&&(perk||mayor)?{id:perk,time:timer,mayor}:undefined,driving:driver.panel(),leader:room?.squad().host,war:war?.panel(),signals:people.length?markers(people,camera):undefined,relief,pose:pose(),place:nearest,range,people,charge,bridge:opening,station:cue(),ticket:fare.ticket(body),crane:gantry.panel(),inspecting:inspect>0,carrying:workshopView.carrying||!!duel.holding||!!heldCivilian(),lost:ground.broken.size+valley.damage.size});
  }
  function applyGraphics(){
   const values=graphics.current();
@@ -1485,6 +1487,10 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   workshopView.update(dt,elapsed,camera,camera.position,direction);
   workshopView.show(camera.position,direction,playing&&charge>=0,playing&&!war&&!driver.driving&&!gantry.current&&!inspect);
   bridge.update(ground.opening,elapsed,camera.position,body,people);
+  if(playing&&!war&&!passenger.active&&!hunt.active&&!fare.travelling){
+   const town=body.x>350;
+   sound.voices.update(now*.001,town?visitors.people:crowd.people,camera.position,direction,town,rain,night,!flying&&driver.speed<3);
+  }else sound.voices.silence();
   crowd.update(playing||room||view==='cover'?dt:0,elapsed,camera,blocks.sunset.value,blocks.wet.value,!!war,people);
   sparks.update(dt,elapsed);
   const wet=drizzle.update(dt,elapsed,camera,rain,blocks.sunset.value,renderer,body.x>350&&body.y< -2.5);
@@ -1565,6 +1571,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   avatar(value){setCharacter(value,seat);room?.sendAvatar(value)},
   night(value){night=value;room?.change({kind:'sky',sky:{night}})},
   rain(value){rain=value;room?.change({kind:'sky',sky:{rain}})},
+  previewVoices(takes){sound.voices.preview(takes)},
   sound(value){return sound.set(value)},
   mix(value){sound.mix(value)},
   setGraphics(settings){graphics.select(settings);applyGraphics()},

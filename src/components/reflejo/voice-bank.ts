@@ -1,0 +1,133 @@
+import manifest from '../../../public/district/reflejo/voces/index.json';
+import {voiceLines, type VoiceCue, type VoiceLine} from './voice-lines';
+import type {PreviewTake} from './voice-preview';
+
+type Clip = {line:string; voice:string; file:string; bytes?:Uint8Array<ArrayBuffer>};
+type Choice = {line:VoiceLine; clip?:Clip};
+const library:Clip[] = manifest.clips;
+const byId = new Map(voiceLines.map(line=>[line.id,line]));
+const base = '/district/reflejo/voces/';
+
+// One cast per session. A local preview never leaves memory or changes the public cast.
+export function voiceBank(random = Math.random) {
+  let clips = library;
+  let cast = [...new Set(clips.map(c=>c.voice))];
+  const last = new Map<VoiceCue,string>(), take = new Map<string,string>();
+  const cache = new Map<string,Promise<AudioBuffer|undefined>>();
+  let loading = new AbortController();
+  const pick = <T>(items:T[])=>items[Math.floor(random()*items.length)];
+  function select(cue:VoiceCue, person:number, exact?:string, other?:string):Choice {
+    const pool = voiceLines.filter(line=>line.cue===cue && (!exact || line.id===exact));
+    let available = clips.filter(clip=>pool.some(line=>line.id===clip.line));
+    const distinct = available.filter(c=>c.voice!==other);
+    if(distinct.length)available=distinct;
+    // Keep an actor across events for the same pedestrian when their takes exist.
+    const preferred = cast.length ? cast[person % cast.length] : undefined;
+    const own = available.filter(c=>c.voice===preferred);
+    if(own.length)available=own;
+    const recorded = pool.filter(line=>available.some(clip=>clip.line===line.id));
+    const options = recorded.length ? recorded : pool;
+    const line = pick(options.length>1 ? options.filter(l=>l.id!==last.get(cue)) : options);
+    last.set(cue,line.id);
+    const variants = available.filter(c=>c.line===line.id);
+    if(!variants.length)return {line};
+    const clip = pick(variants.length>1 ? variants.filter(c=>c.file!==take.get(line.id)) : variants);
+    take.set(line.id,clip.file);
+    return {line,clip};
+  }
+  function load(ctx:AudioContext, clip:Clip) {
+    const existing = cache.get(clip.file);
+    if(existing)return existing;
+    const {signal} = loading;
+    const job = (async()=>{
+      try {
+        let data:ArrayBuffer;
+        if(clip.bytes)data = clip.bytes.slice().buffer;
+        else {
+          if(!/^[a-z0-9_-]+\.mp3$/.test(clip.file))return;
+          const response = await fetch(base+clip.file,{signal});
+          if(!response.ok)return;
+          data=await response.arrayBuffer();
+        }
+        if(signal.aborted)return;
+        const buffer=await ctx.decodeAudioData(data);
+        if(!signal.aborted && buffer.duration>0 && buffer.duration<=8.15)return buffer;
+      } catch { /* Leave the subtitle available on offline or unsupported devices. */ }
+    })();
+    // Cap the decoded working set, including failed lookups, on long mobile sessions.
+    if(cache.size>=12)cache.delete(cache.keys().next().value!);
+    cache.set(clip.file,job);
+    return job;
+  }
+  function reset() {
+    loading.abort();loading=new AbortController();
+    cache.clear();last.clear();take.clear();
+  }
+  return {
+    select,load,reset,
+    has(cue:VoiceCue){return clips.some(c=>byId.get(c.line)?.cue===cue)},
+    preview(takes:readonly PreviewTake[]) {
+      reset();
+      clips=takes.length ? [...takes] : library;
+      cast=[...new Set(clips.map(c=>c.voice))];
+    },
+    warm(ctx:AudioContext) {
+      // The first cry has less than a second to start. Don't preload the whole script.
+      for(const clip of clips.filter(c=>byId.get(c.line)?.cue==='danger').slice(0,4))void load(ctx,clip);
+    },
+  };
+}
+
+export function voiceChannel(bank:ReturnType<typeof voiceBank>){
+  let ctx:AudioContext|undefined, bus:GainNode|undefined;
+  let volume=0, serial=0;
+  let source:AudioBufferSourceNode|undefined;
+  let pan:StereoPannerNode|undefined, distance:GainNode|undefined;
+  let gain=0, balance=0;
+  function stop(){
+    serial++;
+    if(source){source.stop();source.disconnect()}
+    distance?.disconnect();pan?.disconnect();
+    source=distance=pan=undefined;
+  }
+  function position(level:number,stereo:number){
+    gain=level;balance=stereo;
+    if(ctx && pan && distance){
+      distance.gain.setTargetAtTime(gain,ctx.currentTime,.055);
+      pan.pan.setTargetAtTime(balance,ctx.currentTime,.055);
+    }
+  }
+  return {
+    stop,position,
+    connect(context:AudioContext, output:AudioNode) {
+      ctx=context;bus=ctx.createGain();bus.gain.value=volume;bus.connect(output);
+      if(volume)bank.warm(ctx);
+    },
+    level(value:number) {
+      if(!value)stop();
+      if(!volume && value && ctx)bank.warm(ctx);
+      volume=value;
+      if(ctx && bus)bus.gain.setTargetAtTime(volume,ctx.currentTime,.015);
+    },
+    warm(){if(ctx && volume)bank.warm(ctx)},
+    play(choice:Choice, started:(duration:number)=>void) {
+      if(!ctx || !volume || !bus || !choice.clip)return;
+      const token=serial, c=ctx, out=bus, time=performance.now();
+      void bank.load(c,choice.clip).then(buffer=>{
+        if(!buffer || token!==serial || c.state!=='running' ||
+            performance.now()-time>(choice.line.cue==='danger'?300:850))return;
+        const player=c.createBufferSource(), level=c.createGain(), stereo=c.createStereoPanner();
+        player.buffer=buffer;
+        level.gain.value=gain;stereo.pan.value=balance;
+        player.connect(level);level.connect(stereo);stereo.connect(out);
+        player.onended=()=>{
+          player.disconnect();level.disconnect();stereo.disconnect();
+          if(source===player)source=distance=pan=undefined;
+        };
+        source=player;distance=level;pan=stereo;
+        player.start();started(buffer.duration);
+      }).catch(()=>{ /* The game can keep going if the browser suspends audio. */ });
+    },
+    dispose(){stop();bus?.disconnect();ctx=bus=undefined;bank.reset()},
+  };
+}

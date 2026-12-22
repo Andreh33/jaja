@@ -43,7 +43,7 @@ type Host={
  ride?:Ride;scene?:import('three').Scene;
  ambient?:{ambient():Iterable<Target>;withdrawAmbient(id:number):Omit<VehiclePose,'id'>|undefined};
  workshop?:Pick<ReturnType<typeof import('../workshop').workshop>,'crash'>;
- ground:Ground;blocks:ReturnType<typeof structures>;body:Body;sound:Pick<ReturnType<typeof instrument>,'emit'|'hit'|'motor'>;
+ ground:Ground;blocks:ReturnType<typeof structures>;body:Body;sound:Pick<ReturnType<typeof instrument>,'emit'|'hit'|'motor'> & {voices?:Pick<ReturnType<typeof instrument>['voices'],'signal'>};
  notify:(label:string)=>void;room:()=>RoomClient|null;
  active:()=>boolean;changed:(yaw:number,pitch:number)=>void;
 };
@@ -358,6 +358,7 @@ export function cruise({ground,blocks,body,sound,notify,room,active,changed,scen
   }
   if(!mine)return;
   const {car:p,physics,kind}=mine;
+  if(playing&&!transfer&&physics.drift>.42)sound.voices?.signal('drift');
   horn=max(0,horn-dt);impact=max(0,impact-dt);
   if(!horn)p.lights&=~4;
   mine.timer=max(0,mine.timer-dt);
@@ -587,7 +588,7 @@ export function cruise({ground,blocks,body,sound,notify,room,active,changed,scen
    }
    if(key==='focus'){exterior=!exterior;pan=0;tilt=-.127;chase=0;return}
    if(key==='hello'||key==='pulse'){
-    if(horn<=0){p.lights|=4;horn=.4;sound.emit('horn',undefined,.38)}
+    if(horn<=0){p.lights|=4;horn=.4;sound.emit('horn',undefined,.38);sound.voices?.signal('horn')}
    }
    if(key==='grab'){p.lights^=1;sound.hit('light',0,.38)}
   },

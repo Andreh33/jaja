@@ -27,7 +27,7 @@ export function paseantes(scene:T.Scene,ground:Ground,compact:boolean,sound:Retu
  const root=new T.Group();
  root.name='Paseantes';root.visible=false;
  scene.add(root);
- const road=traffic(ground);
+ const road=traffic(ground,p=>{if(!grasp.carries(p))sound.voices?.react(p,'danger')});
  let crossing:Crossings|undefined;
  const paths=routes(ground,road.cars),people=paths.people;
  const figures=people.map(person=>motion(ground,person));
@@ -93,6 +93,7 @@ export function paseantes(scene:T.Scene,ground:Ground,compact:boolean,sound:Retu
  }
  function carStrike(person:Person,velocity:T.Vector3,point:T.Vector3,speed:number){
   if(grasp.carries(person))return;
+  sound.voices?.react(person,speed?'impact':'escape');
   launch(person,velocity,point,true,speed>launchSpeed?crossing?.wall:undefined);
   paths.startle(point,Math.min(11,3+velocity.length()*.54));
  }
@@ -176,7 +177,7 @@ export function paseantes(scene:T.Scene,ground:Ground,compact:boolean,sound:Retu
   clothing.update(wet,night);
  }
  return {
-  update,party:paths.party,remoteHit,
+  update,people,party:paths.party,remoteHit,
   road(service:Crossings){crossing=service},
   grasp,
   onHit(callback?:(hit:CrowdHit)=>void,authority?:(carId:number)=>boolean){

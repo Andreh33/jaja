@@ -8,6 +8,7 @@ export type View='cover'|'play'|'pause'|'map'|'help'|'fitting'|'social'|'postcar
 export type CarEdit={model:number;style:Tuning;id:number|null;balance:number;owned:boolean};
 export type Action='power'|'unequip'|'gas'|'reverse'|'inspect'|'pulse'|'leap'|'repair'|'grab'|'lever'|'hello'|'focus'|'dash'|'flight'|'lower';
 export type Frame={
+ subtitle?:string;
  hunt?:import('./hunt/game').HuntStatus;
  landing?:import('./pesca-reglas').Fish;
  boat?:boolean;angling?:boolean;
@@ -48,6 +49,7 @@ export type Engine={
  shop(id:string):void;
  interact(cmd:ExhibitCommand):void;
  view(view:View):void;avatar(avatar:Avatar):void;night(value:boolean):void;rain(value:boolean):void;
+ previewVoices(takes:readonly import('./voice-preview').PreviewTake[]):void;
  sound(value:boolean):boolean;mix(value:import('./mix').Mix):void;action(name:Action,down?:boolean):void;look(dx:number,dy:number,at?:number):void;
  steer(forward:number,strafe:number,at?:number):void;reset():void;move(place:Place):void;beginAt(place:Place):void;cancel():void;
  mode(active:boolean):Promise<boolean>;combat(name:import('./war/rules').WarAction,down?:boolean):void;pose():Pose;meet(id?:string):boolean;

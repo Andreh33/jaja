@@ -695,7 +695,16 @@
 .loadReadout progress::-webkit-progress-value{background:linear-gradient(90deg,#f09650,#ffcd5e 75%,#ffe4a8);transition:width .34s cubic-bezier(.21,.57,.53,1)}
 @keyframes compassTurn{to{transform:rotate(360deg)}}
 @keyframes lightHouse{0%,100%{transform:translateY(0)}50%{transform:translateY(-5%);filter:drop-shadow(0 0 12px #f7cc6557)}}
+.neighbour{position:absolute;z-index:3;inset:auto auto 17% 50%;transform:translateX(-50%);pointer-events:none;display:flex;align-items:center;gap:10px;width:max-content;max-width:min(65cqw,590px);padding:9px 16px;color:var(--paper);background:#071d23e8;border-radius:8px;font-size:clamp(14px,1.4cqw,19px);font-weight:560;text-align:center;text-wrap:balance;box-shadow:0 2px 14px #0002}
+.neighbour svg{color:var(--sun);width:18px;height:18px;flex-shrink:0}
+.game[data-touch=true] .neighbour{bottom:29%;max-width:52cqw;padding:6px 11px;font-size:13px}
+.game[data-driving=true] .neighbour{bottom:35%}
 .mix{padding:10px 0 8px;border-block:1px solid #fff2}
+.game .mix .dubbing{flex-wrap:wrap;column-gap:12px}
+.game .dubbing a{font-size:13px;color:var(--aqua);gap:6px}
+.game .dubbing a svg:last-child{width:15px}
+.game .mix .dubHint{font-size:13px;color:#c7dedb;margin:0 0 8px}
+.game .mix .dubbing input[hidden]{display:none}
 .mix>div{display:flex;align-items:center;justify-content:space-between}
 .mix h3{margin:0;color:var(--paper);font-size:20px;letter-spacing:-.04em}
 .game .mix button{color:var(--sun);gap:8px;font-size:13px;font-weight:550}

@@ -170,7 +170,7 @@ export function wardrobe(people:readonly Person[],root:T.Group,irradiance?:Retur
   const phase=(seconds+id*1.737+.7)%(3.07+.37*(id%7));
   const blink=Math.max(0,1-Math.abs(phase-.078)/.078);
   image[k+dyes*4+3]=stunned?.91:.94*blink;
-  image[k+dyes*4+7]=talk*(.53+.34*Math.sin(24*seconds+id)+.13*Math.sin(39*seconds));
+  image[k+dyes*4+7]=Math.max(talk,person.voicing??0)*(.53+.34*Math.sin(24*seconds+id)+.13*Math.sin(39*seconds));
   for(const m of rig){
    const e=m.elements;
    for(let j=0;j<3;j++){

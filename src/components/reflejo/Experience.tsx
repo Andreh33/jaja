@@ -3,7 +3,7 @@ import {DriveHud} from './vehicles/DriveHud';
 import NightPanel from './vehicles/NightPanel';
 import InventoryPanel from './InventoryPanel';
 import {huntPlaces} from './hunt/reserves';
-import {Backpack,Fish,Rabbit,GraduationCap,Flag} from 'lucide-react';
+import {Backpack,Fish,Rabbit,GraduationCap,Flag,Mic,AudioLines,Upload,Subtitles} from 'lucide-react';
 import Garage from './vehicles/custom/Garage';
 import Flight from './Flight';
 import Title from './Title';
@@ -81,6 +81,22 @@ export default function Experience(){
  const [progress,setProgress]=useState({stage:0,fraction:0});
  const [sound,setSound]=useState(true);
  const [levels,setLevels]=useState(defaultMix);
+ const voiceInput=useRef<HTMLInputElement>(null);
+ const [takeCount,setTakeCount]=useState(0);
+ const [loadingVoices,loadVoices]=useState(false);
+ const [voiceError,voiceFailed]=useState('');
+ async function previewVoices(files:File[]){
+  const game=api.current;
+  if(!game||loadingVoices)return;
+  loadVoices(true);voiceFailed('');
+  try{
+   const takes=files.length?await (await import('./voice-preview')).readVoicePreview(files):[];
+   if(game!==api.current)return;
+   game.previewVoices(takes);
+   setTakeCount(takes.length);
+  }catch(e){voiceFailed(e instanceof Error?e.message:'No se han podido abrir las tomas.')}
+  finally{loadVoices(false)}
+ }
  const graphicsButton=useRef<HTMLButtonElement>(null);
  const [graphicsOpen,setGraphicsOpen]=useState(false);
  const [racesOpen,setRacesOpen]=useState(false);
@@ -106,7 +122,9 @@ export default function Experience(){
  }
  function gain(key:keyof Mix,n:number){
   const changed={...levels,[key]:n};
-  setLevels(changed);listen(true,changed);
+  setLevels(changed);
+  if(key==='captions'){api.current?.mix(changed);keepMix(sound,changed)}
+  else listen(true,changed);
  }
  const [rain,setRain]=useState(false);
  const [dark,setDark]=useState(false);
@@ -429,6 +447,7 @@ export default function Experience(){
  </section>}
  {view==='pack'&&inventory&&<InventoryPanel inventory={inventory} close={go}/>}
  {view==='play'&&<>
+  {!!levels.captions&&!!frame?.subtitle&&!war&&<div className={css.neighbour} role="status"><AudioLines aria-hidden="true"/>{frame.subtitle}</div>}
   {frame?.road&&!war&&(frame.driving||frame.road.pursuit||frame.road.arrest>0)&&<DriveHud road={frame.road} car={frame.driving} command={action=>api.current?.driving(action)}/>}
   {frame?.hunt&&<div className={css.pastime}>
    <small>{frame.hunt.wait?'Salida en '+frame.hunt.wait+' s':frame.hunt.edge?'Vuelve al coto · '+frame.hunt.edge+' s':frame.hunt.seconds<=0?'Recuento':frame.hunt.seconds+' s · '+frame.hunt.score+' capturas'}</small>
@@ -557,11 +576,24 @@ export default function Experience(){
      </div></section>}
     <section className={css.mix} aria-label="Mezcla de sonido">
      <div><h3>Sonido</h3><button aria-pressed={sound} onClick={()=>listen(!sound)}>{sound?<Volume2/>:<VolumeX/>}{sound?'Activado':'Silenciado'}</button></div>
-     {(['main','fx','world'] as const).map((key,i)=><label key={key}>
-      <span>{['General','Efectos','Ambiente'][i]}</span>
-      <input type="range" min="0" max="100" step="1" value={levels[key]} aria-label={['Volumen general','Volumen de efectos','Volumen de ambiente'][i]} onChange={e=>gain(key,Number(e.target.value))} />
+     {(['main','fx','world','voice'] as const).map((key,i)=><label key={key}>
+      <span>{['General','Efectos','Ambiente','Voces'][i]}</span>
+      <input type="range" min="0" max="100" step="1" value={levels[key]} aria-label={['Volumen general','Volumen de efectos','Volumen de ambiente','Volumen de voces'][i]} onChange={e=>gain(key,Number(e.target.value))} />
       <output>{levels[key]}</output>
      </label>)}
+     <div className={css.dubbing}>
+      <button aria-pressed={!!levels.captions} onClick={()=>gain('captions',levels.captions?0:1)}><Subtitles/>Subtítulos {levels.captions?'activados':'desactivados'}</button>
+      <a href="/distrito/reflejo/voces" target="_blank" rel="noopener"><Mic/>Cabina de voces<ArrowUpRight/></a>
+     </div>
+     <div className={css.dubbing}>
+      <input hidden ref={voiceInput} type="file" accept=".zip,.webm,.weba,.m4a,.mp4,.ogg,.opus,.wav,.mp3,.aac" multiple aria-label="Archivos de voces"
+        onChange={e=>{const files=Array.from(e.target.files??[]);e.target.value='';if(files.length)void previewVoices(files)}} />
+      <button disabled={loadingVoices} onClick={()=>voiceInput.current?.click()}><Upload/>{loadingVoices?'Leyendo…':takeCount?'Cambiar tomas':'Probar voces'}</button>
+      {takeCount>0&&<button disabled={loadingVoices} onClick={()=>void previewVoices([])}><X/>Quitar {takeCount} {takeCount===1?'toma':'tomas'}</button>}
+     </div>
+     <p className={css.dubHint} role="status">{voiceError||(takeCount?
+      'Prueba privada en esta pestaña. '+(!sound||!levels.voice||!levels.main?'Activa el sonido y sube el volumen para escucharlas.':'Solo tú oirás las tomas que has elegido.'):
+      'Elige uno o varios ZIP de la cabina para oír a tus amigos en esta partida. Los archivos se quedan en tu dispositivo.')}</p>
     </section>
     {!war&&!inRoom&&<button className={css.reset} onClick={()=>{if(!confirm){setConfirm(true);return}api.current?.reset();go()}}><RotateCcw/>{confirm?'Confirmar y volver al inicio':'Restaurar toda la ciudad'}</button>}
    </div>

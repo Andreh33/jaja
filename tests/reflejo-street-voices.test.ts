@@ -1,0 +1,128 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {Vector3} from 'three';
+import {Ground,bodyAt} from '../src/components/reflejo/ground';
+import type {Person} from '../src/components/reflejo/paseantes/rig';
+import {traffic} from '../src/components/reflejo/paseantes/traffic';
+import {voiceLines,scenes} from '../src/components/reflejo/voice-lines';
+import {voiceBank,voiceChannel} from '../src/components/reflejo/voice-bank';
+import {streetVoices} from '../src/components/reflejo/street-voices';
+
+const who=(id=0,x=0,z=0):Person=>({
+  id,yaw:0,body:bodyAt(x,z),speed:0,distance:0,look:0,talk:0,scale:1,stunned:false,
+});
+const text=(id:string)=>voiceLines.find(line=>line.id===id)!.text;
+const take=(line:string,voice='paco',n=1)=>({line,voice,file:line+'-'+voice+'-'+n+'.wav',bytes:new Uint8Array([1,2,3])});
+function street(people=[who()],world=new Ground([]),roll=0) {
+  const script=streetVoices(world,()=>roll),eye=new Vector3(0,1.55,-4);
+  const tick=(t:number,rain=false,night=false)=>script.update(t,people,eye,new Vector3(0,0,1),true,rain,night,true);
+  tick(0);
+  return {script,tick,eye,people};
+}
+
+test('El guion tiene códigos únicos para todas las escenas y diálogos emparejados',()=>{
+  assert.equal(voiceLines.length,new Set(voiceLines.map(l=>l.id)).size);
+  assert.deepEqual(new Set(voiceLines.map(l=>l.cue)),new Set(Object.keys(scenes)));
+  for(const row of voiceLines){
+    assert.match(row.id,/^[A-Z]\d\d$/);
+    if(row.cue==='question')assert.ok(text('L'+row.id.slice(1)));
+  }
+});
+
+test('El peligro corta la charla y el golpe anula el comentario de esquiva',()=>{
+  const {tick,script,people:[p]}=street();
+  tick(3.1);
+  assert.equal(script.subtitle,text('F01'));
+  script.react(p,'danger');
+  assert.equal(script.subtitle,text('A01'));
+  script.react(p,'escape');
+  tick(3.6);
+  script.react(p,'impact');
+  assert.equal(script.subtitle,text('C01'));
+  script.signal('horn');
+  tick(4.5);
+  assert.equal(script.subtitle,text('C01'));
+  tick(9);
+  assert.equal(script.subtitle,'');
+  assert.equal(p.voicing,0);
+});
+
+test('Ante el coche solo grita quien lo ve y la reacción se decide una vez por encuentro',()=>{
+  const a=who(),b=who(1),back=who(2);back.yaw=Math.PI;
+  const calls:number[]=[];
+  const flow=traffic(new Ground([]),p=>calls.push(p.id));
+  flow.sample(.05,[{id:0,x:0,y:0,z:-10,vx:0,vz:12,yaw:0,width:1.8,length:4.3,active:true}]);
+  for(let i=0;i<4;i++)flow.collide(.05,1+i*.05,[a,b,back],()=>{});
+  assert.deepEqual(calls,[0,1]);
+  const {tick,script}=street([a]);
+  script.react(a,'danger');script.react(a,'escape');
+  tick(1.5);assert.equal(script.subtitle,text('B01'));
+});
+
+test('Un saludo, un claxon y un derrape reciben una sola respuesta cercana con pausas',()=>{
+  const {tick,script,eye,people:[p]}=street();
+  script.signal('hello');
+  assert.equal(script.subtitle,text('G01'));
+  tick(.25);assert.ok(p.voicing);
+  tick(3);script.signal('hello');assert.equal(script.subtitle,'');
+  tick(4.2);script.signal('hello');assert.equal(script.subtitle,text('G02'));
+  tick(9);script.signal('horn');assert.equal(script.subtitle,text('D01'));
+  tick(13);script.signal('drift');assert.equal(script.subtitle,text('E01'));
+  eye.z=55;tick(14);
+  assert.equal(script.subtitle,'');assert.equal(p.voicing,0);
+  script.signal('horn');assert.equal(script.subtitle,'');
+});
+
+test('No se oyen saludos al otro lado de un muro ni después de pausar',()=>{
+  const ground=new Ground([{x:0,y:2,z:-2,w:9,h:6,d:.3,surface:'brick',color:'#ccc'}]);
+  const {tick,script,people:[p]}=street([who()],ground);
+  script.signal('hello');tick(5);
+  assert.equal(script.subtitle,'');
+  script.silence();script.react(p,'impact');assert.equal(script.subtitle,'');
+});
+
+test('Otro vecino responde solo si sigue cerca. Lluvia y noche tienen frases propias',()=>{
+  const {tick,script,people:[a,b]}=street([who(),who(1,1)]);
+  tick(3);assert.equal(script.subtitle,text('K01'));
+  tick(6);assert.equal(script.subtitle,text('L01'));
+  tick(6.1);assert.ok(b.voicing);assert.equal(a.voicing,0);
+  const away=street([who(),who(1,1)]);
+  away.tick(3);away.people.pop();away.tick(6);assert.equal(away.script.subtitle,'');
+  const wet=street();wet.tick(4,true,true);assert.equal(wet.script.subtitle,text('H01'));
+  const dark=street();dark.tick(4,false,true);assert.equal(dark.script.subtitle,text('I01'));
+});
+
+test('El reparto elige voces estables, alterna tomas y prioriza audios que sí existen',()=>{
+  const bank=voiceBank(()=>0);
+  bank.preview([take('A01'),take('A01','paco',2),take('A02','ana'),take('G03','ana'),take('J02')]);
+  const one=bank.select('danger',0);
+  const two=bank.select('danger',0);
+  assert.equal(one.clip?.voice,'paco');
+  assert.notEqual(one.clip?.file,two.clip?.file);
+  assert.equal(bank.select('danger',1).clip?.voice,'ana');
+  assert.equal(bank.select('hello',0).line.id,'G03');
+  assert.equal(bank.select('grab',0).line.id,'J02');
+  assert.equal(bank.select('night',0).clip,undefined);
+});
+
+test('Una descarga atrasada no rompe la pausa y las voces privadas no usan la red',async()=>{
+  let starts=0,stops=0,decodes=0;
+  const node=()=>({connect(){},disconnect(){},gain:{value:0,setTargetAtTime(){}},pan:{value:0,setTargetAtTime(){}}});
+  const context={
+    state:'running',currentTime:0,createGain:node,createStereoPanner:node,
+    createBufferSource:()=>({...node(),start(){starts++},stop(){stops++}}),
+    decodeAudioData:async(data:ArrayBuffer)=>{decodes++;assert.equal(data.byteLength,3);return {duration:1.25}},
+  } as unknown as AudioContext;
+  const bank=voiceBank(()=>0),channel=voiceChannel(bank);
+  bank.preview([take('G04')]);
+  channel.connect(context,node() as unknown as AudioNode);channel.level(1);
+  const choice=bank.select('hello',1);
+  channel.play(choice,()=>assert.fail('after stop'));channel.stop();
+  await new Promise(resolve=>setImmediate(resolve));assert.equal(starts,0);
+  let length=0;
+  channel.play(choice,t=>{length=t});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(length,1.25);assert.equal(starts,1);assert.equal(decodes,1);
+  channel.level(0);assert.equal(stops,1);
+  channel.dispose();
+});

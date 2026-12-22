@@ -17,7 +17,7 @@ export const joint={hips:0,chest:1,head:2,
  leftThigh:9,leftShin:10,leftFoot:11,rightThigh:12,rightShin:13,rightFoot:14} as const;
 export type Person={
  id:number;body:Body;scale:number;yaw:number;speed:number;distance:number;
- talk:number;look:number;stunned:boolean;applause?:number;admire?:number
+ talk:number;voicing?:number;look:number;stunned:boolean;applause?:number;admire?:number
 };
 export type Detail=0|1|2;
 export type Rig=T.Matrix4[];
