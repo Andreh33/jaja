@@ -29,12 +29,13 @@ export type Textures = Pick<ReturnType<typeof structures>, 'atlasSet' | 'wet' | 
 export type RainInputs = ReturnType<typeof structures>['rainSurface'];
 export function finish({ atlasSet, wet, sunset, paving: p }: Textures) {
   const paint = new T.MeshStandardMaterial({ roughness: 0.89, vertexColors: true, side: T.DoubleSide });
-  paint.customProgramCacheKey = () => 'vega-piedra-aseos-campos-fachadas-hogar-11';
+  paint.customProgramCacheKey = () => 'vega-piedra-aseos-campos-fachadas-hogar-12';
   paint.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, {
       vegaNormal: atlasSet.normalSheet,
       vegaLift: atlasSet.heightActive,
       vegaScans: p?.amount ?? { value: 0 },
+      vegaCinema: p?.cinema ?? { value: 0 },
       vegaTar: p?.asphalt ?? atlasSet.albedo,
       vegaSlabs: p?.cement ?? atlasSet.albedo,
       vegaSand: p?.sandstone ?? atlasSet.albedo,

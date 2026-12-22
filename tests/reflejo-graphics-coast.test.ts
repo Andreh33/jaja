@@ -4,7 +4,7 @@ import * as T from 'three';
 import {Reflector} from 'three/addons/objects/Reflector.js';
 import {sunShadows,waterReflections} from '../src/components/reflejo/coast';
 import {Ground} from '../src/components/reflejo/ground';
-import {shopGlass} from '../src/components/reflejo/shopglass';
+import {reflectionLimit,shopGlass} from '../src/components/reflejo/shopglass';
 import {mobileSun} from '../src/components/reflejo/visibility';
 
 const direction=new T.Vector3(.72,.389,.52).normalize();
@@ -93,6 +93,33 @@ for(const mobile of [false,true]){
   assert.ok(draw(.1));
  });
 
+ test(device+' 8K keeps contact shadows stable in three axes and restores the 4K offsets',t=>{
+  const sun=new T.DirectionalLight(),camera=new T.PerspectiveCamera();
+  const shadows=sunShadows(sun,direction,mobile,8192);
+  const {shadow}=sun;
+  t.after(()=>shadow.dispose());
+  shadows.graphics('ultra','ultra',true);
+  const ultra=[shadow.mapSize.x,shadow.bias,shadow.normalBias,shadow.radius];
+  assert.equal(ultra[0],mobile?2048:4096);
+  shadows.graphics('ultra','ultra',true,true);
+  assert.equal(shadow.mapSize.x,mobile?2304:4608);
+  assert.ok(Math.abs(shadow.bias)<Math.abs(ultra[1])&&shadow.normalBias<ultra[2]&&shadow.radius<ultra[3]);
+  const right=new T.Vector3(direction.z,0,-direction.x).normalize();
+  const up=new T.Vector3().crossVectors(direction,right);
+  const unit=2*shadow.camera.right/shadow.mapSize.x;
+  shadows.update(camera,new T.Vector3(3000,1.52,-358),0);
+  const original=sun.target.position.clone();
+  for(const axis of [right,up,direction]){
+   const texel=original.dot(axis)/unit;
+   assert.ok(Math.abs(texel-Math.round(texel))<1e-8);
+   const focus=original.clone().addScaledVector(axis,unit*.38).add(new T.Vector3(0,0,5.25));
+   shadows.update(camera,focus,1);
+   assert.ok(sun.target.position.distanceTo(original)<1e-8);
+  }
+  shadows.graphics('ultra','ultra',true);
+  assert.deepEqual([shadow.mapSize.x,shadow.bias,shadow.normalBias,shadow.radius],ultra);
+ });
+
  test(device+' planar water reuses captures, skips dry land and reactivates without a stale image',t=>{
   const water=new Reflector(new T.PlaneGeometry(200,100),{multisample:0});
   t.after(()=>{water.geometry.dispose();water.dispose()});
@@ -143,6 +170,15 @@ for(const mobile of [false,true]){
   graphics('ultra',true);
   render(2.003);
   assert.deepEqual([target.width,target.height],mobile?[576,384]:[1152,768]);
+  const count=draws.length;
+  graphics('ultra',true,true);
+  render(2.004);
+  assert.equal(material.uniforms.cinema.value,1);
+  assert.equal(draws.length,count+1);
+  assert.deepEqual([target.width,target.height],mobile?[768,512]:[1920,1280]);
+  graphics('ultra',true);
+  assert.equal(material.uniforms.cinema.value,0);
+  assert.deepEqual([target.width,target.height],mobile?[576,384]:[1152,768]);
   graphics('ultra',false);
   assert.deepEqual([target.width,target.height],mobile?[384,256]:[768,512]);
   assert.equal(material.uniforms.tDiffuse.value,target.texture);
@@ -157,6 +193,7 @@ test('shadow sizes respect hardware limits without reallocating an already cappe
  target.addEventListener('dispose',()=>releases++);
  for(const level of levels){
   shadows.graphics(level);
+  shadows.graphics(level,'ultra',true,true);
   assert.equal(sun.shadow.mapSize.x,1024);
   assert.equal(releases,0);
  }
@@ -166,11 +203,16 @@ test('shadow sizes respect hardware limits without reallocating an already cappe
 
 // Use the real Reflector camera, clipping and render target. Only record
 // the WebGL calls that would submit a second scene to a physical GPU.
-function captures(){
+function captures(texture=8192,buffer=8192,width=8192,height=8192){
  const scene=new T.Scene(),camera=new T.PerspectiveCamera(60,1.5,.04,500);
  const draws:T.WebGLRenderTarget[]=[];
  let current:T.WebGLRenderTarget|null=null;
  const renderer={
+  capabilities:{maxTextureSize:texture},
+  getContext:()=>({
+   MAX_RENDERBUFFER_SIZE:1,MAX_VIEWPORT_DIMS:2,
+   getParameter:(id:number)=>id===1?buffer:new Int32Array([width,height]),
+  }),
   xr:{enabled:false},shadowMap:{autoUpdate:true},autoClear:true,
   state:{buffers:{depth:{setMask(){}}}},
   getRenderTarget:()=>current,
@@ -179,6 +221,28 @@ function captures(){
  } as unknown as T.WebGLRenderer;
  return {renderer,scene,camera,draws};
 }
+
+test('8K captures obey texture, renderbuffer and viewport limits even on a narrow device',t=>{
+ for(const sizes of [[768,8192,8192,8192],[8192,768,8192,8192],[8192,8192,768,8192],[8192,8192,8192,768]]){
+  const {renderer,scene,camera,draws}=captures(...sizes);
+  const limit=reflectionLimit(renderer);
+  assert.equal(limit,768);
+  const water=new Reflector(new T.PlaneGeometry(200,100),{multisample:0});
+  (water.material as T.ShaderMaterial).uniforms.mirrored={value:0};
+  const graphics=waterReflections(water,false,{value:0},limit);
+  graphics('ultra',true,true);
+  assert.deepEqual([water.getRenderTarget().width,water.getRenderTarget().height],[768,512]);
+  const ground=new Ground([{x:0,y:1.55,z:0,w:4,h:3,d:.08,surface:'glass',color:'#7193a3'}]);
+  const grain=new T.Texture();
+  const shop=shopGlass(ground,false,{value:0},{value:0},grain);
+  t.after(()=>{water.geometry.dispose();water.dispose();shop.dispose();grain.dispose()});
+  camera.position.set(0,1.55,3);
+  camera.updateMatrixWorld();
+  shop.update(renderer,scene,camera,1,true,true,true);
+  assert.equal(draws.length,1);
+  assert.equal(draws[0].width,768);
+ }
+});
 
 test('desktop performance glass skips captures and frees the previous framebuffer once',t=>{
  const ground=new Ground([{x:0,y:1.55,z:0,w:4,h:3,d:.08,surface:'glass',color:'#7193a3'}]);
@@ -212,4 +276,12 @@ test('desktop performance glass skips captures and frees the previous framebuffe
  shop.update(renderer,scene,camera,1.043,true);
  assert.equal(target.width,760);
  assert.equal(draws.length,4);
+ shop.update(renderer,scene,camera,1.044,true,true,true);
+ assert.deepEqual([target.width,target.height],[1728,1071]);
+ assert.equal(shop.material.uniforms.cinema.value,1);
+ shop.update(renderer,scene,camera,1.045,true,true,true);
+ assert.equal(draws.length,5);
+ shop.update(renderer,scene,camera,1.046,true,true);
+ assert.equal(shop.material.uniforms.cinema.value,0);
+ assert.equal(target.width,1216);
 });

@@ -75,7 +75,7 @@ import { photometry } from './photometry';
 import { coast } from './coast';
 import { structures } from './materials';
 import { commands, menus, type Action, type Hooks, type Engine, type View, type Avatar, type Player, type Pose, type RoomClient } from './controls';
-import { graphicsController,renderRatio,keepGraphics } from './graphics';
+import { cinemaBudget,graphicsController,renderPlan,keepGraphics } from './graphics';
 
 type Visitor={
  weapon?:ReturnType<typeof ally>;
@@ -90,8 +90,11 @@ const axis=new T.Vector3(0,1,0);
 export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks:Hooks):Engine {
  const touch=navigator.maxTouchPoints>0 || window.matchMedia('(pointer:coarse)').matches;
  const mobile=touch||canvas.clientWidth<660;
+ const graphics=graphicsController(mobile,hooks.preferences??{profile:'auto'});
  const scene=new T.Scene();
- const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance',preserveDrawingBuffer:false});
+ // A saved 8K preset supersamples the scene itself. Avoid keeping a second
+ // multisampled copy of that entire image on the browser's default surface.
+ const renderer=new T.WebGLRenderer({canvas,antialias:graphics.current().target!==4320,alpha:false,powerPreference:'high-performance',preserveDrawingBuffer:false});
  renderer.outputColorSpace=T.SRGBColorSpace;
  renderer.toneMapping=T.ACESFilmicToneMapping;
  renderer.toneMappingExposure=1.08;
@@ -99,7 +102,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  renderer.shadowMap.type=T.PCFShadowMap;
  const camera=new T.PerspectiveCamera(63,1,.055,835);
  scene.add(camera);
- const film=photometry(renderer,mobile);
+ const film=photometry(renderer,mobile,protectBuffer);
  const coastLine=coast(scene,renderer,mobile);
  const dressing=fittingRoom(scene);
  const city=district();
@@ -414,11 +417,18 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  let frame=0,last=0,stamp=0,elapsed=0;
  let started=false,disposed=false,fault=false,warmFrame=0;
  let nearest=start,range=0;
- const graphics=graphicsController(mobile,hooks.preferences??{profile:'auto'});
- let cap=1,scale=0,pixelTarget=0;
+ let cap=1,scale=0,pixelTarget=0,ultra8K=false,limited=false,failed8K=false;
  const gl=renderer.getContext();
  const bufferSide=Math.min(renderer.capabilities.maxTextureSize,gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) as number);
  const viewport=gl.getParameter(gl.MAX_VIEWPORT_DIMS) as Int32Array;
+ let capable:boolean|undefined;
+ function supportsCinema(){
+  if(capable!==undefined)return capable;
+  const info=gl.getExtension('WEBGL_debug_renderer_info');
+  const software=!!info&&/swiftshader|llvmpipe|software rasterizer/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL));
+  const memory=(navigator as Navigator&{deviceMemory?:number}).deviceMemory;
+  return capable=cinemaBudget(mobile,memory,software);
+ }
  let pointer:{id:number;x:number;y:number;button:number;moved:number}|null=null;
  let panorama=0;
  let dolly=0,savedAngle=0,savedElevation=0;
@@ -563,15 +573,37 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   if(h){sample.hold=h;if(!validHold(sample))delete sample.hold}
   return sample;
  }
- function resize(){
+ function protectBuffer(){
+  if(failed8K||!ultra8K||disposed||fault)return;
+  failed8K=true;
+  // Avoid touching an active render pass. Use the same safe size for the
+  // next frame and for later resizes until the player selects another preset.
+  queueMicrotask(()=>{if(!disposed&&!fault&&ultra8K)applyGraphics()});
+ }
+ function reportSize(){
+  const note=limited?' · Límite del equipo':graphics.current().dynamic?' · Dinámica':'';
+  hooks.graphics?.(graphics.current(),gl.drawingBufferWidth+' × '+gl.drawingBufferHeight+note);
+ }
+ function resize(force=false){
   const w=Math.max(1,canvas.clientWidth),h=Math.max(1,canvas.clientHeight);
   // Only the scene buffer scales. The HUD, menus and map stay at native DPI.
   cap=window.devicePixelRatio||1;
   const values=graphics.current();
-  scale=values.scale;pixelTarget=values.target??0;
-  const dpi=renderRatio(w,h,cap,values,bufferSide,viewport);
-  renderer.setDrawingBufferSize(w,h,dpi);
-  hooks.graphics?.(values,canvas.width+' × '+canvas.height);
+  scale=graphics.renderScale();pixelTarget=values.target??0;
+  const previous=ultra8K;
+  const plan=renderPlan(w,h,cap,values,bufferSide,viewport,pixelTarget!==4320||(!failed8K&&supportsCinema()),scale);
+  ultra8K=plan.cinema;limited=plan.limited;
+  try{
+   renderer.setDrawingBufferSize(w,h,plan.ratio);
+  }catch(error){
+   if(!ultra8K)throw error;
+   failed8K=true;resize(true);return;
+  }
+  if(ultra8K&&!gl.isContextLost()&&(gl.drawingBufferWidth<canvas.width||gl.drawingBufferHeight<canvas.height)){
+   failed8K=true;resize(true);return;
+  }
+  if(force||previous!==ultra8K)applyDetail();
+  reportSize();
   camera.aspect=w/h;camera.updateProjectionMatrix();stamp=0;
  }
  function move(place:Place,atServe=false){
@@ -1391,15 +1423,17 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   const playingNow=pastime();
   hooks.paint({subtitle:sound.voices.subtitle,workshop,road:road.panel(),hunt:hunt.panel(),landing,boat:canoe.active,angling:fishing.active,activity:fishing.active?fishing.status():canoe.active?canoe.status():playingNow?{...playingNow.status(),button:playingNow===sport?'Tirar':'Beber'}:undefined,court:courtSide?court.status():undefined,hero:room&&!courtSide&&!war&&!driver.driving&&(duel.heldBy||duel.holding||duel.energy<1)?{energy:duel.energy,holding:!!duel.holding,held:!!duel.heldBy}:undefined,perk:!hunt.active&&!war&&!driver.driving&&!gantry.current&&(perk||mayor)?{id:perk,time:timer,mayor}:undefined,driving:driver.panel(),leader:room?.squad().host,war:war?.panel(),signals:people.length?markers(people,camera):undefined,relief,pose:pose(),place:nearest,range,people,charge,bridge:opening,station:cue(),ticket:fare.ticket(body),crane:gantry.panel(),inspecting:inspect>0,carrying:workshopView.carrying||!!duel.holding||!!heldCivilian(),lost:ground.broken.size+valley.damage.size});
  }
- function applyGraphics(){
+ function applyDetail(){
   const values=graphics.current();
   const detail=!!values.target;
-  coastLine.graphics(values.shadows,values.reflections,values.world,detail);
+  coastLine.graphics(values.shadows,values.reflections,values.world,detail,ultra8K);
   blocks.atlasSet.detail?.(detail&&values.world==='ultra'?renderer.capabilities.getMaxAnisotropy():0);
-  film.graphics(values.effects,detail&&values.effects==='ultra');
-  valley.graphics(values.world);
-  if(scale!==values.scale||pixelTarget!==(values.target??0))resize();
-  else hooks.graphics?.(values,canvas.width+' × '+canvas.height);
+  film.graphics(values.effects,detail&&values.effects==='ultra',ultra8K);
+  valley.graphics(values.world,ultra8K&&values.world==='ultra');
+ }
+ function applyGraphics(){
+  if(scale!==graphics.renderScale()||pixelTarget!==(graphics.current().target??0)||failed8K&&ultra8K)resize(true);
+  else{applyDetail();reportSize()}
  }
  function tick(now:number){
   if(disposed||fault)return;
@@ -1524,7 +1558,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   blocks.prepare(camera);
   if(started||warmFrame>0){
    const reflections=graphics.current().reflections;
-   blocks.reflect(renderer,scene,camera,elapsed,reflections!=='performance',!!pixelTarget&&reflections==='ultra');
+   blocks.reflect(renderer,scene,camera,elapsed,reflections!=='performance',!!pixelTarget&&reflections==='ultra',ultra8K&&reflections==='ultra');
   }
   const priming=!started&&warmFrame===0;
   if(priming)blocks.prime(renderer);
@@ -1538,7 +1572,10 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    // input time so a delayed first paint cannot advance a held key.
    started=true;last=0;report(4,1);hooks.loaded(city.places)
   }
-  if(playing&&graphics.sample(interval))applyGraphics();
+  if(playing&&!limited&&graphics.sample(interval)){
+   if(pixelTarget===4320)resize();
+   else applyGraphics();
+  }
   ui(now);
  }
 
@@ -1546,10 +1583,10 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  // Start compiling concealed shards, dust and camera tools alongside the
  // first scene. A first impact should only pay for the fracture simulation.
  void film.prepare(scene,camera).then(()=>{programs=true},()=>{programs=true});
- const observer=new ResizeObserver(resize);observer.observe(canvas);
+ const observer=new ResizeObserver(()=>resize());observer.observe(canvas);
  canvas.addEventListener('webglcontextlost',event=>{
   event.preventDefault();fault=true;cancel();
-  if(pixelTarget)keepGraphics({profile:'auto'});
+  if(pixelTarget)keepGraphics({profile:ultra8K?'uhd':'auto'});
   hooks.fail('Se ha interrumpido la imagen 3D. Vuelve a abrir el distrito para continuar.');
  },{signal});
  frame=requestAnimationFrame(tick);
@@ -1583,7 +1620,11 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   previewVoices(takes){sound.voices.preview(takes)},
   sound(value){return sound.set(value)},
   mix(value){sound.mix(value)},
-  setGraphics(settings){graphics.select(settings);applyGraphics()},
+  setGraphics(settings){
+   graphics.select(settings);
+   if(graphics.current().target!==4320)failed8K=false;
+   applyGraphics();
+  },
   action:act,
   look:turn,steer(forward,strafe,at=performance.now()){if(view==='play')travel.thumb(forward,strafe,at)},
   reset(){if(!room){valley.sync([]);gadgets.clear();undress();driver.reset();movie.reset();trails.reset();gantry.reset();crowd.reset();visitors.reset();fare.reset();passenger.reset();workshopView.reset();ground.opening=opening=0;move(start);hooks.notify('Distrito restaurado')}},

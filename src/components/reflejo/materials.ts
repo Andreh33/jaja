@@ -440,9 +440,9 @@ export function structures(scene:T.Scene,ground:Ground,textureLimit=8192,manager
   spill.prime(renderer);light.prime(renderer);pools.prime(renderer);
  },
  probe,irradiance:spill.uniforms,signals:fleet.signals,prepare(camera:T.PerspectiveCamera){selection.prepare(camera);fleet.prepare(camera)},wet,sunset,light,atlasSet,beacon,spill:pools.contact,rainSurface:{uniforms:pools.uniforms,noise},
- reflect(renderer:T.WebGLRenderer,scene:T.Scene,camera:T.PerspectiveCamera,time:number,quality:boolean,detail=false){
+ reflect(renderer:T.WebGLRenderer,scene:T.Scene,camera:T.PerspectiveCamera,time:number,quality:boolean,detail=false,cinema=false){
   pools.update(time,renderer,camera.position);
-  storefront.update(renderer,scene,camera,time,quality,detail);
+  storefront.update(renderer,scene,camera,time,quality,detail,cinema);
  },canopy:grove.image,wind(time:number,renderer?:T.WebGLRenderer){grove.seconds.value=time;spill.update(renderer)},
  update(o:Piece,matrix?:T.Matrix4){
  if(o.part.automobile||o.part.carrier!==undefined){

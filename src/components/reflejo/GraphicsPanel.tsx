@@ -1,5 +1,5 @@
 import {useEffect,useRef,type KeyboardEvent} from 'react';
-import {Check,Gauge,Layers3,MonitorCog,MonitorUp,ScanLine,SlidersHorizontal,Sparkles,X} from 'lucide-react';
+import {Aperture,Check,Gauge,Layers3,MonitorCog,MonitorUp,ScanLine,SlidersHorizontal,Sparkles,X} from 'lucide-react';
 import {graphicsLevels,type GraphicsSettings,type GraphicsValues} from './graphics';
 import css from './GraphicsPanel.module.css';
 
@@ -10,6 +10,7 @@ const profiles=[
  {id:'ultra',name:'Ultra',icon:Sparkles},
  {id:'qhd',name:'Ultra 2K',icon:MonitorUp},
  {id:'uhd',name:'Ultra 4K',icon:ScanLine},
+ {id:'8k',name:'Ultra 8K',icon:Aperture},
 ] as const;
 const rows=[
  {key:'shadows',label:'Sombras',options:['Bajas','Medias','Altas']},
@@ -54,8 +55,11 @@ export default function GraphicsPanel({settings,values,saved,change,close,resolu
   ultra:'Usa la resolución nativa y el máximo detalle.',
   qhd:'Hasta 2560 × 1440 · Texturas y sombras de alta precisión.',
   uhd:'Hasta 3840 × 2160 · Requiere una GPU potente.',
+  '8k':'Más detalle en fachadas, sombras y reflejos. Requiere una GPU de gama alta.',
   custom:'Personalizado · Mantiene tus ajustes mientras juegas.',
  };
+ const cinema=values.target===4320;
+ const limited=cinema&&resolution?.includes('Límite del equipo');
  return <div className={css.backdrop}>
   <section className={css.sheet} data-graphics="" ref={sheet} role="dialog" aria-modal="true" aria-labelledby="graphics-title" onKeyDown={key}>
    <header>
@@ -65,18 +69,22 @@ export default function GraphicsPanel({settings,values,saved,change,close,resolu
    <div className={css.content}>
     <div className={css.choices}>
      <div className={css.profiles} role="group" aria-label="Modo gráfico">
-      {profiles.map(({id,name,icon:Icon})=><button key={id} data-profile={id} aria-pressed={settings.profile===id} onClick={()=>change({profile:id})}>
-       <Icon aria-hidden="true"/>{name}
+      {profiles.map(({id,name,icon:Icon})=><button key={id} data-profile={id} data-ceiling={id==='8k'&&cinema} aria-pressed={settings.profile===id} onClick={()=>change({profile:id})}>
+       <Icon aria-hidden="true"/>{name}{id==='8k'&&<small>7680 × 4320</small>}
       </button>)}
      </div>
-     <p role="status">{descriptions[settings.profile]}{resolution&&<strong className={css.resolution}>Renderizado · {resolution}</strong>}</p>
+     <p role="status">{limited?'El dispositivo ha limitado la resolución a 4K o menos para mantener el juego estable.':descriptions[settings.profile]}{resolution&&<strong className={css.resolution}>Renderizado · {resolution}</strong>}</p>
     </div>
     <div className={css.controls}>
      <label className={css.scale}>
-      <span>{values.target?'Escala '+(values.target===2160?'4K':'2K'):'Resolución 3D'}</span>
+      <span>{values.target?'Escala '+(cinema?'8K':values.target===2160?'4K':'2K'):'Resolución 3D'}</span>
       <input type="range" min="50" max="100" step="5" aria-label="Resolución 3D" aria-valuetext={values.scale+' %'} value={values.scale} onChange={event=>edit({scale:event.target.valueAsNumber})}/>
       <output>{values.scale} %</output>
      </label>
+     {cinema&&!limited&&<label className={css.adaptive}>
+      <span>Resolución dinámica <small>Ajusta los píxeles al jugar para intentar mantener 30 FPS.</small></span>
+      <input type="checkbox" role="switch" aria-label="Resolución dinámica" checked={!!values.dynamic} onChange={event=>edit({dynamic:event.target.checked})}/>
+     </label>}
      {rows.map(({key,label,options})=><div className={css.row} key={key} role="group" aria-label={label}>
       <span>{label}</span>
       <div>

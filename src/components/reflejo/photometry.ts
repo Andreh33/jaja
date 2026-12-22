@@ -17,6 +17,7 @@ uniform vec4 lens;
 uniform vec2 clipping;
 uniform vec2 pixel;
 uniform int taps;
+uniform bool cinema;
 float zAt(vec2 uv) {
  float d=textureLod(depthImage,uv,0.).r;
  return clipping.x/(clipping.y-d);
@@ -28,8 +29,21 @@ vec3 pointAt(vec2 uv){
 float weave(vec2 p){
  return fract(52.982*.999999*fract(dot(p,vec2(.06711056,.00583715))));
 }
+float depthGuide(float z){
+ // Include the dash and steering wheel in the 8K guide, not just the road.
+ return clamp(cinema?.398+.09*log2(z):.5+.124*log2(z*.15),0.,1.);
+}
 `;
 const visibility=decode+`
+vec4 packFields(float visibility,float guide,float scattering){
+ // Two 8-bit channels store fractional log depth without allocating a
+ // floating-point guide. Quantise explicitly before the RGBA8 conversion.
+ if(cinema){
+  float g=guide*255.;
+  return vec4(visibility,floor(g)/255.,scattering,fract(g));
+ }
+ return vec4(visibility,guide,scattering,1.);
+}
 #ifdef SUN_SHAFTS
 uniform highp sampler2DShadow directSun;
 uniform mat4 eyeToSun;
@@ -79,7 +93,7 @@ void main(){
  #endif
  // A logarithmic guide keeps the bilateral comparison accurate even on
  // devices with 8-bit colour attachments.
- float guide=clamp(.5+.124*log2(range*.15),0.,1.);
+ float guide=depthGuide(range);
  #ifdef HANDHELD
   const float horizonEnd=39.;
   const float horizonStart=16.;
@@ -88,13 +102,16 @@ void main(){
   const float horizonStart=27.;
  #endif
  if(range>=horizonEnd||range<.119){
-   gl_FragColor=vec4(1.,guide,scattering,1.);
+   gl_FragColor=packFields(1.,guide,scattering);
    return;
  }
- vec3 l=p-pointAt(uv0-vec2(pixel.x,0.));
- vec3 r=pointAt(uv0+vec2(pixel.x,0.))-p;
- vec3 b=p-pointAt(uv0-vec2(0.,pixel.y));
- vec3 t=pointAt(uv0+vec2(0.,pixel.y))-p;
+ // At twice the linear resolution a one-pixel baseline amplifies depth
+ // quantisation on grazing surfaces. Keep the 4K world-space baseline.
+ vec2 stride=pixel*(cinema?2.:1.);
+ vec3 l=p-pointAt(uv0-vec2(stride.x,0.));
+ vec3 r=pointAt(uv0+vec2(stride.x,0.))-p;
+ vec3 b=p-pointAt(uv0-vec2(0.,stride.y));
+ vec3 t=pointAt(uv0+vec2(0.,stride.y))-p;
  vec3 norm=cross(abs(l.z)<abs(r.z)?l:r,abs(b.z)<abs(t.z)?b:t);
  vec3 n=norm*inversesqrt(max(1.e-21,dot(norm,norm)));
  float radius=clamp(.14+.086*range,.139,1.34);
@@ -103,10 +120,11 @@ void main(){
  vec2 dir=vec2(cos(angle),sin(angle));
  float sum=0.;
  float jitter=.83+.27*weave(gl_FragCoord.yx);
- float offset=.0023+.0019*range;
+ float offset=cinema?.0016+.0014*range:.0023+.0019*range;
+ float minSpan=cinema?.019:.037;
  for(int k=0;k<taps;k++){
   float f=(float(k)+.589)/float(taps);
-  float span=max(1.6,px*max(.037,f*f)*jitter);
+  float span=max(1.6,px*max(minSpan,f*f)*jitter);
   vec2 q=uv0+pixel*floor(span*dir+.5);
   vec3 v=pointAt(q)-p;
   float dd=dot(v,v);
@@ -118,7 +136,7 @@ void main(){
  }
  float occ=sum*(3.28/float(taps));
  occ*=1.-smoothstep(horizonStart,horizonEnd,range);
- gl_FragColor=vec4(exp(-occ),guide,scattering,1.);
+ gl_FragColor=packFields(exp(-occ),guide,scattering);
 }`;
 const develop=decode+`
 uniform sampler2D hdr;
@@ -133,14 +151,23 @@ vec2 transmission(float guide){
  vec2 texel=1./size;
  vec2 base=floor(uv0*size-.5);
  vec2 delta=uv0*size-.5-base;
- float w=.0003,a=w,shaft=0.;
+ // At 8K, allow a little extra depth variation on sloping roads but
+ // reject unrelated surfaces completely at silhouettes, even if none
+ // of the four guide samples belong to the foreground (thin railings).
+ float tolerance=cinema?.0028+min(.006,fwidth(guide)*texel.y/pixel.y):1.;
+ float w=cinema?.006:.0003,a=w,shaft=0.;
  for(int i=0;i<4;i++){
    vec2 shift=vec2(float(i%2),float(i/2));
-   vec3 c=textureLod(contacts,(base+shift+.5)*texel,0.).rgb;
+   vec4 c=textureLod(contacts,(base+shift+.5)*texel,0.);
    vec2 dist=abs(shift-delta);
    float weight=(1.15-dist.x)*(1.15-dist.y);
-   float deltaZ=84.*(c.g-guide);
-   weight/=1.+deltaZ*deltaZ;
+   if(cinema){
+    float gap=abs(c.g+c.a/255.-guide);
+    weight*=1.-smoothstep(.5*tolerance,2.*tolerance,gap);
+   }else{
+    float deltaZ=84.*(c.g-guide);
+    weight/=1.+deltaZ*deltaZ;
+   }
    w+=weight;a+=weight*c.r;shaft+=weight*c.b;
  }
  return vec2(a,shaft)/w;
@@ -177,16 +204,19 @@ void main(){
  float fog=0.;
  if(taps>0){
   float z=zAt(uv0);
-  float guide=clamp(.5+.124*log2(z*.15),0.,1.);
+  float guide=depthGuide(z);
   #ifdef HANDHELD
    // At the horizon the contact weight is already zero. One sample
    // preserves distant sunbeams without four depth-aware lookups per pixel.
-   vec2 fields=z>=39.?vec2(1.,textureLod(contacts,uv0,0.).b):transmission(guide);
+   vec2 fields=z>=39.&&!cinema?vec2(1.,textureLod(contacts,uv0,0.).b):transmission(guide);
   #else
    vec2 fields=transmission(guide);
   #endif
   float ambient=z<74.?fields.r:1.;
   float contact=clamp((1.-ambient)*strength,0.,.77);
+  // Occlusion applies to diffuse light. Protect chrome and lamps from
+  // being darkened as strongly as the panel or pavement beneath them.
+  if(cinema)contact*=1.-.72*smoothstep(.64,2.4,luminance);
   colour*=1.-contact*mix(vec3(.984,.938,.839),vec3(.842),smoothstep(.19,1.27,luminance));
   fog=fields.g;
  }
@@ -198,6 +228,15 @@ void main(){
  colour=mix(vec3(dot(colour,vec3(.2126,.7152,.0722))),colour,.976+printLight*.024);
  vec3 dust=mix(vec3(1.,.641,.362),vec3(.118,.179,.31),night);
  colour=colour*(1.-fog*.148)+dust*fog*(.439-.124*night);
+ if(cinema){
+  // Subtle cool fill outdoors, neutral fill in the showroom. Compress
+  // only the brightest highlights before ACES, keeping RGB ratios.
+  vec3 fill=mix(vec3(.016,.029,.045),vec3(.024),printLight);
+  colour*=1.+fill*shadow*(1.-night*.63);
+  float peak=max(colour.r,max(colour.g,colour.b));
+  float excess=max(0.,peak-1.42);
+  colour*=1.-(excess/max(1.42,peak))*(1.-1./(1.+.18*excess));
+ }
  gl_FragColor=vec4(colour,1.);
  #include <tonemapping_fragment>
  vec2 radial=uv0-.5;
@@ -210,7 +249,7 @@ export type Develop=(scene:T.Scene,camera:T.PerspectiveCamera,interior?:boolean,
 
 // The colour attachment and geometry always match the drawing buffer.
 // Avoid a second full multisample colour/depth pair on dense touch screens.
-export function lightBudget(compact:boolean,full:boolean,x:number,y:number,samples:number,effects:GraphicsLevel='ultra',detail=false){
+export function lightBudget(compact:boolean,full:boolean,x:number,y:number,samples:number,effects:GraphicsLevel='ultra',detail=false,cinema=false){
  // Shrinking a previously used target releases its attachments. At this
  // level it stays unbound, so even the placeholder costs no GPU memory.
  if(effects==='performance')return {aa:0,w:2,h:2};
@@ -222,21 +261,29 @@ export function lightBudget(compact:boolean,full:boolean,x:number,y:number,sampl
  const limit=balanced
   ?compact?(full?224000:136000):(full?748000:392000)
   :compact?(full?428000:256000):1730000;
- const ratio=Math.min(scale,Math.sqrt(limit*(detail&&!balanced?1.42:1)/area));
+ // 8K uses only the existing full-size colour/depth pair. Keep the
+ // RGBA8 guide below 12 MiB, even on an ultrawide display.
+ const hd=detail&&!balanced;
+ const cap=hd&&cinema&&full&&!compact?3110400:limit*(hd?1.42:1);
+ const ratio=Math.min(scale,Math.sqrt(cap/area));
  return {
-  aa:detail||balanced||area>(compact?493000:3780000)?0:samples,
+  aa:cinema||detail||balanced||area>(compact?493000:3780000)?0:samples,
   w:Math.max(2,Math.round(x*ratio)),h:Math.max(2,Math.round(y*ratio))
  };
 }
 
-export function photometry(renderer:T.WebGLRenderer,mobile:boolean){
+export function photometry(renderer:T.WebGLRenderer,mobile:boolean,onCinemaFailure?:()=>void){
  const gl=renderer.getContext() as WebGL2RenderingContext;
  const memory=(navigator as Navigator&{deviceMemory?:number}).deviceMemory??8;
  const direct:Develop=(scene,camera)=>renderer.render(scene,camera);
- let effects:GraphicsLevel='ultra',verify=true,detail=false;
- function graphics(level:GraphicsLevel,high=false){
+ let effects:GraphicsLevel='ultra',verify=true,detail=false,cinema=false;
+ let requested8K=false,blocked=false;
+ function graphics(level:GraphicsLevel,high=false,at8K=false){
   detail=high;
-  if(level!==effects)verify=true;
+  if(level!==effects||at8K!==requested8K)verify=true;
+  if(!at8K)blocked=false;
+  requested8K=at8K;
+  cinema=high&&at8K&&level==='ultra';
   effects=level;
  }
  // The ordinary forward renderer remains usable if float targets are missing.
@@ -260,7 +307,7 @@ export function photometry(renderer:T.WebGLRenderer,mobile:boolean){
   lens:{value:new T.Vector4()},clipping:{value:new T.Vector2()},
   pixel:{value:new T.Vector2()},size:{value:new T.Vector2()},
   directSun:{value:null as T.DepthTexture|null},eyeToSun:{value:new T.Matrix4()},sunVector:{value:new T.Vector3()},
-  aerial:{value:0},taps:{value:0},steps:{value:0},
+  aerial:{value:0},taps:{value:0},steps:{value:0},cinema:{value:false},
   localDetail:{value:0},strength:{value:1.28},gain:{value:1},night:{value:0},printLight:{value:0}
  };
  const props={uniforms,vertexShader,depthTest:false,depthWrite:false,blending:T.NoBlending};
@@ -275,15 +322,22 @@ export function photometry(renderer:T.WebGLRenderer,mobile:boolean){
  panel.frustumCulled=false;
  const presenter=new T.OrthographicCamera(-1,1,1,-1,0,1);
  let full=true,usable=true,guideUsable=true;
- function valid(){
-  return gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE;
+ function bind(target:T.WebGLRenderTarget){
+  try{
+   renderer.setRenderTarget(target);
+   return !verify||gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE;
+  }catch(error){
+   // Only contain allocation failures. Never mask a scene render error.
+   if(!requested8K||!onCinemaFailure||!verify)throw error;
+   return false;
+  }
  }
  const draw:Develop=(scene,camera,interior=false,night=0,gain=1)=>{
-  if(!usable||renderer.getRenderTarget())return direct(scene,camera);
+  if(!usable||blocked||renderer.getRenderTarget())return direct(scene,camera);
   renderer.getDrawingBufferSize(size);
   const x=Math.max(2,size.x),y=Math.max(2,size.y);
   const level=guideUsable?effects:'performance';
-  const {aa,w,h}=lightBudget(compact,full,x,y,samples,level,detail);
+  const {aa,w,h}=lightBudget(compact,full,x,y,samples,level,detail,requested8K);
   const resized=x!==source.width||y!==source.height;
   if(resized||aa!==source.samples||w!==occlusion.width||h!==occlusion.height)verify=true;
   if(source.samples!==aa){
@@ -300,7 +354,8 @@ export function photometry(renderer:T.WebGLRenderer,mobile:boolean){
   uniforms.clipping.value.set(near*far/(far-near),far/(far-near));
   uniforms.night.value=night;
   uniforms.gain.value=gain;
-  uniforms.localDetail.value=detail?.43:0;
+  uniforms.cinema.value=cinema;
+  uniforms.localDetail.value=cinema?.34:detail?.43:0;
   uniforms.printLight.value=interior?1:0;
   uniforms.strength.value=interior?1.31:1.39;
   // Keep the scene in linear HDR on every live profile. Switching all
@@ -308,13 +363,13 @@ export function photometry(renderer:T.WebGLRenderer,mobile:boolean){
   // and lose night grading and showroom exposure. Performance has one
   // colour fetch per pixel, no depth lookups, guide pass or MSAA resolve.
   const balanced=level==='balanced';
-  uniforms.taps.value=level==='performance'?0:balanced?(compact?6:10):detail?(compact?11:22):(compact?8:17);
-  uniforms.steps.value=level==='performance'?0:balanced?(compact?4:12):detail?(compact?11:28):(compact?7:23);
+  const fine=cinema&&full&&!compact;
+  uniforms.taps.value=level==='performance'?0:balanced?(compact?6:10):fine?26:detail?(compact?11:22):(compact?8:17);
+  uniforms.steps.value=level==='performance'?0:balanced?(compact?4:12):fine?32:detail?(compact?11:28):(compact?7:23);
   uniforms.directSun.value=null;
   uniforms.aerial.value=0;
   try{
-   renderer.setRenderTarget(source);
-   if(verify&&!valid())usable=false;
+   if(!bind(source))usable=false;
    if(usable)renderer.render(scene,camera);
    if(usable&&uniforms.taps.value){
     const key=interior?undefined:scene.children.find(o=>o instanceof T.DirectionalLight&&o.castShadow) as T.DirectionalLight|undefined;
@@ -327,8 +382,7 @@ export function photometry(renderer:T.WebGLRenderer,mobile:boolean){
      const strength=T.MathUtils.clamp(key.intensity*.226,0,1);
      uniforms.aerial.value=compact?strength*T.MathUtils.smoothstep(strength,.013,.081):strength;
     }
-    renderer.setRenderTarget(occlusion);
-    if(verify&&!valid()){
+    if(!bind(occlusion)){
      guideUsable=false;
      uniforms.taps.value=0;
      uniforms.steps.value=0;
@@ -341,6 +395,16 @@ export function photometry(renderer:T.WebGLRenderer,mobile:boolean){
    }
    verify=false;
   }finally{renderer.setRenderTarget(null)}
+  if(requested8K&&onCinemaFailure&&(!usable||!guideUsable)){
+   // Release both allocations before the host shrinks its drawing
+   // buffer. Do not retry every frame while the profile change is pending.
+   blocked=true;
+   source.setSize(2,2);
+   occlusion.setSize(2,2);
+   usable=guideUsable=verify=true;
+   onCinemaFailure();
+   return direct(scene,camera);
+  }
   if(!usable)return direct(scene,camera);
   uniforms.contacts.value=uniforms.taps.value?occlusion.texture:source.texture;
   panel.material=finish;

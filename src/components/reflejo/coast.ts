@@ -2,7 +2,7 @@ import {headland,basin,carve,coastline} from './geography';
 import * as T from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import {mobileSun} from './visibility';
-import {reflectionLayer} from './shopglass';
+import {reflectionLayer,reflectionLimit} from './shopglass';
 import {skyFragment} from './horizon/sky';
 import { horizon } from './horizon';
 import { bounds,clamp, sea } from './ground';
@@ -22,16 +22,20 @@ export function sunShadows(sun:T.DirectionalLight,lightDir:T.Vector3,mobile:bool
  const up=new T.Vector3().crossVectors(lightDir,right);
  const anchor=new T.Vector3(),gaze=new T.Vector3();
  const footprint={anchor:sun.target.position,right,up,half,fine:true};
- let highResolution=false,last=-Infinity,interval=0,unit=0,current:GraphicsLevel|undefined;
- function graphics(level:GraphicsLevel,world:GraphicsLevel='balanced',detail=false){
+ let highResolution=false,film=false,last=-Infinity,interval=0,unit=0,current:GraphicsLevel|undefined;
+ function graphics(level:GraphicsLevel,world:GraphicsLevel='balanced',detail=false,cinema=false){
   // The mobile visibility pass also reads this footprint. Its draw distance
   // belongs to the world setting, independently of shadow resolution.
   footprint.fine=world!=='performance';
-  if(level===current&&highResolution===detail)return;
+  const ultra=level==='ultra',fast=level==='performance';
+  const next=ultra&&cinema;
+  if(level===current&&highResolution===detail&&film===next)return;
+  film=next;
   highResolution=detail;
   current=level;
-  const ultra=level==='ultra',fast=level==='performance';
-  const high=detail?(mobile?2048:4096):mobile?1152:3072;
+  // An 8K output does not need an 8K square shadow allocation. Keep the
+  // same 74 m footprint and spend an extra 12.5% per axis on silhouettes.
+  const high=film?(mobile?2304:4608):detail?(mobile?2048:4096):mobile?1152:3072;
   const size=Math.min(maxTextureSize,ultra?high:fast?(mobile?768:1280):(mobile?1024:2048));
   interval=mobile?(ultra?1/20:fast?1/11:1/15):ultra?0:fast?1/15:1/30;
   unit=2*half/size;
@@ -40,8 +44,12 @@ export function sunShadows(sun:T.DirectionalLight,lightDir:T.Vector3,mobile:bool
   shadow.mapSize.set(size,size);
   shadow.map?.setSize(size,size);
   const scale=Math.sqrt(size/Math.min(maxTextureSize,high));
-  shadow.radius=1.71*scale;
-  shadow.normalBias=.015/scale;
+  // Reduce the contact offset in proportion to the actual improvement
+  // in texel pitch. Limited devices keep the established 4K bias.
+  const pitch=film?Math.min(1,(mobile?2048:4096)/size):1;
+  shadow.radius=(film?1.49:1.71)*scale;
+  shadow.normalBias=.015*pitch/scale;
+  shadow.bias=-.000086*pitch;
   shadow.needsUpdate=true;
   last=-Infinity;
  }
@@ -56,6 +64,10 @@ export function sunShadows(sun:T.DirectionalLight,lightDir:T.Vector3,mobile:bool
   const x=anchor.dot(right),y=anchor.dot(up);
   sun.target.position.copy(anchor).addScaledVector(right,Math.round(x/unit)*unit-x)
    .addScaledVector(up,Math.round(y/unit)*unit-y);
+  if(film){
+   const z=anchor.dot(lightDir);
+   sun.target.position.addScaledVector(lightDir,Math.round(z/unit)*unit-z);
+  }
   sun.position.copy(sun.target.position).addScaledVector(lightDir,94);
   shadow.needsUpdate=true;
   last=time;
@@ -65,15 +77,19 @@ export function sunShadows(sun:T.DirectionalLight,lightDir:T.Vector3,mobile:bool
 
 // Wave normals, ripples and the analytic sky keep animating on the main
 // pass even when planar captures are disabled or reused for a few frames.
-export function waterReflections(water:Reflector,mobile:boolean,seconds:T.IUniform<number>){
+export function waterReflections(water:Reflector,mobile:boolean,seconds:T.IUniform<number>,limit=Infinity){
  const reflect=water.onBeforeRender;
- const mirror=(water.material as T.ShaderMaterial).uniforms.mirrored;
+ const uniforms=(water.material as T.ShaderMaterial).uniforms;
+ const mirror=uniforms.mirrored;
+ const film=uniforms.cinema={value:0};
  const gaze=new T.Vector3(),eye=new T.Vector3(),aim=new T.Vector3();
  let last=-Infinity,interval=0,current:GraphicsLevel|undefined;
  let enhanced=false;
- function graphics(level:GraphicsLevel,detail=false){
-  const high=level==='ultra'&&detail;
-  if(current===level&&enhanced===high)return;
+ function graphics(level:GraphicsLevel,detail=false,cinema=false){
+  const high=level==='ultra'&&(detail||cinema);
+  const next=Number(level==='ultra'&&cinema);
+  if(current===level&&enhanced===high&&film.value===next)return;
+  film.value=next;
   enhanced=high;
   current=level;
   last=-Infinity;
@@ -83,8 +99,8 @@ export function waterReflections(water:Reflector,mobile:boolean,seconds:T.IUnifo
    target.setSize(1,1);
    return;
   }
-  const width=(enhanced?1152:level==='ultra'?768:576)*(mobile?.5:1);
-  target.setSize(width,width*2/3);
+  const width=Math.min(limit,film.value?(mobile?768:1920):(enhanced?1152:level==='ultra'?768:576)*(mobile?.5:1));
+  target.setSize(width,Math.max(1,Math.round(width*2/3)));
   interval=mobile?(level==='ultra'?.081:.1):level==='ultra'?0:1/30;
  }
  graphics('ultra');
@@ -148,6 +164,7 @@ const waterFragment=(mobile:boolean)=>`
  uniform float seconds;
  uniform float dusk;
  uniform float mirrored;
+ uniform float cinema;
  uniform vec3 lightDir;
  uniform float storm;
  uniform vec4 wake[12];
@@ -181,17 +198,33 @@ const waterFragment=(mobile:boolean)=>`
    foam+=gain*exp(-28.*abs(edge))*(.62+.37*small.x)*(.77+.21*small.y);
   }
  }
+ // Fine capillary waves break up the reflection near the camera. Filter
+ // them out before they are thinner than a pixel at grazing angles.
+ if(cinema>.5){
+  vec2 phase=vec2(dot(p,vec2(29.1,-15.7)),dot(p,vec2(17.6,32.4)));
+  vec2 visible=1.-smoothstep(vec2(.6),vec2(2.8),fwidth(phase));
+  norm+=nearBand*(.066+.034*storm)*visible*sin(phase+small*.72+t*vec2(2.7,-3.3));
+ }
  vec3 N=normalize(vec3(norm.x*.067,1.,norm.y*.078));
  float fresnel=pow(1.-clamp(dot(N,eye),0.,1.),3.);
  vec3 sky=mix(vec3(.56,.76,.82),vec3(.065,.092,.204),dusk);
  float amber=smoothstep(.04,.39,dusk)*(1.-smoothstep(.59,.955,dusk))*(1.-storm*.79);
  sky=mix(sky,vec3(1.13,.331,.115),amber*.81);
  vec3 sea=mix(vec3(.029,.123,.136),vec3(.004,.028,.052),dusk);
- vec2 uv=clamp(vUv.xy/max(vUv.w,.001)+norm*vec2(.004,.015),.001,.999);
- vec3 glass=mirrored>.5?texture2D(tDiffuse,uv).rgb:sky;
+ vec2 uv=vUv.xy/max(vUv.w,.001)+norm*vec2(.004,.015);
+ vec3 glass=mirrored>.5?texture2D(tDiffuse,clamp(uv,.001,.999)).rgb:sky;
+ float reflected=.147+.556*fresnel;
+ if(cinema>.5){
+  // Fade into the sky instead of dragging the last column of the capture
+  // over the water. Glancing angles carry a clearer reflection.
+  float border=.5-max(abs(uv.x-.5),abs(uv.y-.5));
+  glass=mix(sky,glass,smoothstep(.0,.018,border));
+  float grazing=1.-clamp(dot(N,eye),0.,1.);
+  reflected=.117+.747*pow(grazing,5.)+.071*fresnel;
+ }
  float side=max(abs(p.y-47.2)-7.5,abs(p.x)-59.);
  float rim=(1.-smoothstep(.025,.11,abs(side+.164+.093*waves.x)))*step(side,0.);
- vec3 water=mix(sea,glass,.147+.556*fresnel)+rim*vec3(.21,.32,.28);
+ vec3 water=mix(sea,glass,reflected)+rim*vec3(.21,.32,.28);
  float dotSpec=max(0.,dot(lightDir,reflect(-eye,N)));
  vec3 glitter=mix(vec3(1.78,1.02,.504),vec3(.118,.181,.274),dusk);
  glitter=mix(glitter,vec3(1.89,.566,.144),amber);
@@ -232,7 +265,8 @@ export function coast(scene:T.Scene,renderer:T.WebGLRenderer,mobile:boolean){
  const sun=new T.DirectionalLight('#ffdbaf',3.24);
  const rim=new T.DirectionalLight('#b7e5ff',.91);
  rim.position.set(-5,7,-6);
- const shadows=sunShadows(sun,lightDir,mobile,renderer.capabilities.maxTextureSize);
+ const limit=reflectionLimit(renderer);
+ const shadows=sunShadows(sun,lightDir,mobile,limit);
  scene.add(hemi,sun,sun.target,rim);
  const water=new Reflector(mobile?seaSurface():new T.PlaneGeometry(890,890),{
   textureWidth:mobile?384:768,textureHeight:mobile?256:512,clipBias:.001,multisample:0,
@@ -251,7 +285,7 @@ export function coast(scene:T.Scene,renderer:T.WebGLRenderer,mobile:boolean){
   ripples[index++%12].set(x,z,disturbance,weight);
   uniforms.wakeCount.value=Math.min(index,12);
  }
- const reflections=waterReflections(water,mobile,seconds);
+ const reflections=waterReflections(water,mobile,seconds,limit);
  const soil=new T.MeshStandardMaterial({color:'#d1af8a',roughness:.88});
  const bed=new T.BoxGeometry(1,1,1);
  const land=new T.InstancedMesh(bed,soil,headland.length);
@@ -271,9 +305,9 @@ export function coast(scene:T.Scene,renderer:T.WebGLRenderer,mobile:boolean){
  const wetFog=new T.Color();
  return {
   splash,atlas:background.atlas,waterLens:(cam:T.Camera)=>water.getReflectionCamera(cam),
-  graphics(shadowLevel:GraphicsLevel,reflectionLevel:GraphicsLevel,world?:GraphicsLevel,detail=false){
-   shadows.graphics(shadowLevel,world,detail);
-   reflections(reflectionLevel,detail);
+  graphics(shadowLevel:GraphicsLevel,reflectionLevel:GraphicsLevel,world?:GraphicsLevel,detail=false,cinema=false){
+   shadows.graphics(shadowLevel,world,detail,cinema);
+   reflections(reflectionLevel,detail,cinema);
   },
   update(dt:number,time:number,cam:T.Camera,focus:T.Vector3,night:boolean,wet:number,transition?:number){
    seconds.value=time;clouds.value=wet;

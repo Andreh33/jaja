@@ -24,6 +24,7 @@ import { FIRST_HOUSE, HOUSE_LIMIT } from '../network/wire';
 import { windowPrints } from './window-prints';
 import { showWindows } from './dealership';
 import { paving } from './paving';
+import { canopy } from './canopy';
 import { furniture } from './furniture';
 import type { Part } from '../city';
 import { detailFront } from './carrasco';
@@ -87,7 +88,7 @@ type Patch = { body: T.Mesh; trees?: T.InstancedMesh; detail?: T.Group; shops?: 
 
 // Tile distances are measured from the centre of an 80 m square. Even the
 // shortest range covers the corners, shop entrances and the 6 m update step.
-function visualRanges(mobile: boolean, level: GraphicsLevel) {
+function visualRanges(mobile: boolean, level: GraphicsLevel, cinema = false) {
   if (level === 'performance') return {
     fronts: mobile ? 82 : 94, streets: mobile ? 204 : 235, trees: mobile ? 160 : 190,
     shops: 36, river: 0.5,
@@ -97,8 +98,9 @@ function visualRanges(mobile: boolean, level: GraphicsLevel) {
     shops: 65, river: 0.75,
   };
   return {
-    fronts: mobile ? 105 : 145, streets: mobile ? 311 : 360, trees: Infinity,
-    shops: Infinity, river: 1,
+    fronts: cinema ? (mobile ? 128 : 184) : (mobile ? 105 : 145),
+    streets: mobile ? 311 : 360, trees: Infinity,
+    shops: Infinity, river: cinema ? (mobile ? 1.12 : 1.26) : 1,
   };
 }
 
@@ -109,6 +111,7 @@ function district(
   textures: Textures,
   data: Valley,
   level: GraphicsLevel,
+  cinema: boolean,
   sound?: ValleyAudio,
 ) {
   const masks = masking();
@@ -116,6 +119,7 @@ function district(
   const cars = rush(scene, ground, data, mobile, sound);
   const props = furniture(scene, ground, data, mobile);
   const pavingMaps = paving();
+  pavingMaps.graphics(cinema);
   const clock = { value: 0 };
   textures = { ...textures, paving: pavingMaps, clock };
   const main = finish(textures);
@@ -222,6 +226,15 @@ function district(
     alphaTest: 0.32,
   });
   rain?.grove(grove);
+  let crowns: ReturnType<typeof canopy> | undefined;
+  function applyGrove(trees: T.InstancedMesh) {
+    if (cinema && !crowns) {
+      crowns = canopy(grove, clock, textures.wet, textures.sunset);
+      rain?.grove(crowns.material);
+    }
+    trees.material = cinema && crowns ? crowns.material : grove;
+    trees.customDepthMaterial = cinema ? crowns?.depth : undefined;
+  }
   const leaves = crown(
     { x: 1, y: 0, z: 0, w: 1, d: 1, h: 1, foliage: 'orange', surface: 'plant', color: '#838543' },
     mobile,
@@ -246,11 +259,11 @@ function district(
   // player switches quality, so returning to Ultra can reuse the same meshes.
   const ultra = visualRanges(mobile, 'ultra');
   const far = ultra.streets;
-  let ranges = visualRanges(mobile, level);
+  let ranges = visualRanges(mobile, level, cinema);
   function applyDetail(patch: Patch, x: number, z: number) {
     if (patch.trees) patch.trees.visible = patch.dist <= ranges.trees;
     if (!patch.detail) return;
-    patch.detail.visible = ranges.fronts === ultra.fronts || patch.dist < ranges.fronts;
+    patch.detail.visible = ranges.fronts >= ultra.fronts || patch.dist < ranges.fronts;
     if (patch.shops) for (const shop of patch.shops) {
       shop.visible = Math.hypot(shop.position.x - x, shop.position.z - z) < ranges.shops;
     }
@@ -266,6 +279,7 @@ function district(
     combat = false,
   ) {
     focus(x, z, y);
+    pavingMaps.stepFilter();
     props.update(x, z, elapsed, textures.sunset.value);
     clock.value = elapsed;
     houses.update(elapsed);
@@ -354,7 +368,7 @@ function district(
       } else {
         p.body.castShadow = p.dist < 120;
         if (p.trees) p.trees.castShadow = p.dist < 110;
-        if (p.detail && p.dist > ultra.fronts + 24) {
+        if (p.detail && p.dist > Math.max(ultra.fronts, ranges.fronts) + 24) {
           release(p.detail);
           p.detail = undefined;
           p.shops = undefined;
@@ -381,6 +395,7 @@ function district(
         root.add(body);
         if (trees.length) {
           const mesh = new T.InstancedMesh(leaves, grove, trees.length);
+          if (cinema) applyGrove(mesh);
           for (let j = 0; j < trees.length; j++) {
             const [tx, tz, w, y = 3.54, h = w * 0.92, d = w, angle = 0] = trees[j];
             mesh.setMatrixAt(
@@ -538,8 +553,13 @@ function district(
     street,
     facing,
     update,
-    graphics(level: GraphicsLevel) {
-      ranges = visualRanges(mobile, level);
+    graphics(level: GraphicsLevel, high: boolean) {
+      ranges = visualRanges(mobile, level, high);
+      if (cinema !== high) {
+        cinema = high;
+        pavingMaps.graphics(high);
+        for (const patch of visible.values()) if (patch.trees) applyGrove(patch.trees);
+      }
       settled = false;
     },
     dispose() {
@@ -565,6 +585,8 @@ function district(
       port.dispose();
       leaves.dispose();
       grove.dispose();
+      crowns?.material.dispose();
+      crowns?.depth.dispose();
       rain?.dispose();
       main.dispose();
       root.removeFromParent();
@@ -584,10 +606,11 @@ export function extension(
     next = 0;
   let damage = new Set<number>();
   let level: GraphicsLevel = 'ultra';
+  let cinema = false;
   let effects: Dust | undefined;
   const load = (data: Valley) => {
     if (disposed || local) return;
-    local = district(scene, ground, mobile, textures, data, level, sound);
+    local = district(scene, ground, mobile, textures, data, level, cinema, sound);
     local.cars.bind(() => damage);
     local.props.sync(damage);
     local.roadside.sync(damage);
@@ -610,10 +633,12 @@ export function extension(
   }
   request();
   return {
-    graphics(next: GraphicsLevel) {
-      if (disposed || next === level) return;
+    graphics(next: GraphicsLevel, high = false) {
+      const enabled = next === 'ultra' && high;
+      if (disposed || (next === level && cinema === enabled)) return;
       level = next;
-      local?.graphics(level);
+      cinema = enabled;
+      local?.graphics(level, cinema);
     },
     ambient: () => local?.cars.targets() ?? [],
     withdrawAmbient: (id:number) => local?.cars.withdraw(id),

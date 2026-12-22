@@ -20,7 +20,7 @@ test('Film · light quality respects compact, adaptive and native-density limits
 });
 
 // Record renders, target changes and uniforms without creating a DOM or GPU.
-function harness(mobile=false,float=true){
+function harness(mobile=false,float=true,onCinemaFailure?:()=>void){
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(63,1.6,.055,835);
   const sun=new T.DirectionalLight();
   sun.castShadow=true;
@@ -31,6 +31,7 @@ function harness(mobile=false,float=true){
   const size=new T.Vector2(1440,900);
   let current:T.WebGLRenderTarget|null=null;
   const invalid=new Set<string>();
+  const failures=new Set<string>();
   const targets=new Set<T.WebGLRenderTarget>();
   const warmed=new Set<T.Material>();
   const calls:{target:T.WebGLRenderTarget|null;material?:T.ShaderMaterial}[]=[];
@@ -43,7 +44,13 @@ function harness(mobile=false,float=true){
     extensions:{has:()=>float},getContext:()=>gl,
     getDrawingBufferSize:(out:T.Vector2)=>out.copy(size),
     getRenderTarget:()=>current,
-    setRenderTarget(target:T.WebGLRenderTarget|null){current=target;if(target)targets.add(target)},
+    setRenderTarget(target:T.WebGLRenderTarget|null){
+      current=target;
+      if(target){
+        targets.add(target);
+        if(failures.has(target.texture.name))throw Error('Insufficient memory');
+      }
+    },
     async compileAsync(node:T.Object3D){
       if(node instanceof T.Mesh){
         for(const m of [node.material].flat())warmed.add(m);
@@ -54,14 +61,91 @@ function harness(mobile=false,float=true){
       calls.push({target:current,material:node instanceof T.Mesh?node.material:undefined});
     }
   };
-  const film=photometry(renderer as unknown as T.WebGLRenderer,mobile);
+  const film=photometry(renderer as unknown as T.WebGLRenderer,mobile,onCinemaFailure);
   function draw(interior=false){
     calls.length=0;
     film.draw(scene,camera,interior,.91,1.32);
     return calls;
   }
-  return {film,renderer,scene,camera,targets,warmed,draw,size,invalid,depth};
+  return {film,renderer,scene,camera,targets,warmed,draw,size,invalid,failures,depth};
 }
+
+test('Film · 8K uses two targets, no multisampling and at most 12 MiB of contact data',()=>{
+  for(const [w,h] of [[7680,4320],[4320,7680],[7680,2560],[5760,5760]]){
+    const {film,size,targets,draw}=harness();
+    size.set(w,h);
+    film.graphics('ultra',true,true);
+    const [main,guide,finish]=draw();
+    const source=main.target!,fields=guide.target!,u=finish.material!.uniforms;
+    assert.equal(targets.size,2);
+    assert.equal(source.samples,0);
+    assert.equal(source.width*source.height,w*h);
+    assert.equal(source.texture.type,T.HalfFloatType);
+    assert.equal(fields.texture.type,T.UnsignedByteType);
+    assert.equal(fields.depthBuffer,false);
+    assert.ok(fields.width*fields.height*4<=12*1024*1024);
+    assert.equal(u.cinema.value,true);
+    assert.equal(u.taps.value,26);
+    assert.equal(u.steps.value,32);
+    const wide=fields.width;
+    film.quality(false);
+    draw();
+    assert.ok(fields.width<wide);
+    assert.equal(u.taps.value,22);
+    film.graphics('ultra',true);
+    const next=draw(true);
+    assert.equal(next[2].material,finish.material);
+    assert.equal(u.cinema.value,false);
+    assert.equal(u.steps.value,28);
+    assert.equal(targets.size,2);
+    film.dispose();
+  }
+});
+
+test('Film · 8K respects the mobile guide limit and switches do not alter lower profiles',()=>{
+  const {film,draw,size}=harness(true);
+  size.set(7680,4320);
+  for(const level of levels){
+    film.graphics(level,true,true);
+    const frame=draw();
+    const uniforms=frame.at(-1)!.material!.uniforms;
+    assert.equal(uniforms.cinema.value,level==='ultra');
+    assert.equal(frame[0].target!.samples,0);
+    if(level==='performance')continue;
+    const fields=frame[1].target!;
+    assert.ok(fields.width*fields.height<=610000);
+    assert.ok(uniforms.taps.value<=11);
+  }
+  film.dispose();
+});
+
+test('Film · an incomplete or refused 8K framebuffer releases memory once and 4K HDR recovers',()=>{
+  for(const name of ['Radiancia','Oclusión por distancia'])for(const throws of [false,true])for(const level of levels){
+    if(level==='performance'&&name!=='Radiancia')continue;
+    let attempts=0;
+    const {film,draw,size,renderer,targets,invalid,failures}=harness(false,true,()=>{
+      assert.equal(renderer.getRenderTarget(),null);
+      for(const target of targets)assert.equal(target.width*target.height,4);
+      attempts++;
+    });
+    const faults=throws?failures:invalid;
+    faults.add(name);
+    film.graphics(level,level==='ultra',true);
+    size.set(7680,4320);
+    assert.equal(draw().at(-1)?.target,null);
+    assert.equal(draw().length,1);
+    assert.equal(attempts,1);
+    size.set(3840,2160);
+    film.graphics('ultra',true);
+    faults.clear();
+    const calls=draw();
+    assert.equal(calls.length,3);
+    assert.equal(calls[0].target?.width,3840);
+    assert.equal(calls[1].material?.uniforms.taps.value,22);
+    assert.equal(calls[2].material?.uniforms.cinema.value,false);
+    film.dispose();
+  }
+});
 
 for(const mobile of [false,true])test('Film · live changes preserve night, gain, shaders and scene buffers '+(mobile?'mobile':'desktop'),async()=>{
   const {film,renderer,scene,camera,targets,warmed,draw,size,depth}=harness(mobile);

@@ -22,6 +22,25 @@ export function paving() {
   const loader = new T.TextureLoader();
   const maps: T.Texture[] = [];
   const retries = new Set<ReturnType<typeof setTimeout>>();
+  const cinema = { value: 0 };
+  let filter = 4, cursor = 0;
+  function graphics(active: boolean) {
+    if (disposed || cinema.value === Number(active)) return;
+    cinema.value = Number(active);
+    // Three clamps this to the device maximum. Do not upload all ten
+    // surfaces in the frame that also reallocates the drawing buffer.
+    filter = active ? 8 : 4;
+    cursor = 0;
+  }
+  function stepFilter() {
+    while (!disposed && cursor < maps.length) {
+      const map = maps[cursor++];
+      if (map.anisotropy === filter) continue;
+      map.anisotropy = filter;
+      map.needsUpdate = true;
+      break;
+    }
+  }
   function load() {
     if (
       started ||
@@ -63,7 +82,7 @@ export function paving() {
         }
         t.wrapS = t.wrapT = T.RepeatWrapping;
         t.colorSpace = normal ? T.NoColorSpace : T.SRGBColorSpace;
-        t.anisotropy = 4;
+        t.anisotropy = filter;
         maps.push(t);
         target.value = t;
         if (face) faces.value |= 1 << (i - 6);
@@ -81,6 +100,9 @@ export function paving() {
     }
   }
   return {
+    cinema,
+    graphics,
+    stepFilter,
     faces,
     lime,
     granite,
@@ -105,7 +127,7 @@ export function paving() {
 }
 export const pavingHead = `
  uniform sampler2D vegaTar,vegaSlabs,vegaSand,vegaTarN,vegaSlabsN,vegaSandN,vegaNormal;
- uniform float vegaScans,vegaLift;
+ uniform float vegaScans,vegaLift,vegaCinema;
  varying vec3 vStreetWorld;
  vec3 vegaBump(vec3 dp1,vec3 dp2,vec2 duv1,vec2 duv2,vec3 n,vec2 relief){
   vec3 q1=cross(dp2,n),q2=cross(n,dp1);
@@ -116,7 +138,7 @@ export const pavingHead = `
 `;
 export const roadFinish = `
  // Derivatives before the material branches avoid mip discontinuities at kerbs.
- float proximity=1.-smoothstep(27.,92.,length(vViewPosition));
+ float proximity=1.-smoothstep(27.,92.,length(vViewPosition)/(1.+.42*vegaCinema));
  vec2 streetUV=vStreetWorld.xz/(road>.5?2.1:1.8);
  vec2 du=dFdx(streetUV),dv=dFdy(streetUV);
  vec2 stu=dFdx(vRegion.xy),stv=dFdy(vRegion.xy);
@@ -151,7 +173,23 @@ export const roadFinish = `
  if(useScan&&scanReady.y>.5){
     vec2 bump=track?textureGrad(vegaTarN,streetUV,du,dv).xy:
       (warm?textureGrad(vegaSandN,streetUV,du,dv).xy:textureGrad(vegaSlabsN,streetUV,du,dv).xy);
-    normal=vegaBump(px,py,du,dv,normal,(bump*2.-1.)*proximity*(track?.54:.69));
+    vec2 slope=(bump*2.-1.)*(track?.54:.69);
+    if(vegaCinema>.5 && mod(floor(vegaScans*.125),2.)>.5){
+      // Aggregate sits below the slab joints. Reuse the seamless tar grain,
+      // never a second set of joints. Rotate gradients and undo the rotation
+      // on the sampled tangent normal. Fade out below the projected texel.
+      float micro=1.-smoothstep(.0012,.006,max(length(du),length(dv)));
+      if(micro>.001){
+        mat2 turn=mat2(.8,.6,-.6,.8);
+        mat2 fine=3.63*turn;
+        vec2 grit=(textureGrad(vegaTarN,fine*streetUV,fine*du,fine*dv).rg*2.-1.)*turn;
+        float pits=min(1.,dot(grit,grit)*4.);
+        slope+=grit*(track?.23:.12)*micro;
+        roughnessFactor+=micro*(pits-.24)*(track?.095:.061);
+        diffuseColor.rgb*=1.-micro*pits*.056;
+      }
+    }
+    normal=vegaBump(px,py,du,dv,normal,slope*proximity);
  }else if(pattern<16.&&proximity>.001&&vegaLift>.5){
    vec2 atlasUV=vec2(mod(pattern,4.),floor(pattern*.25))*.25+.00390625+fract(vRegion.xy)*.2421875;
    vec2 bumps=textureGrad(vegaNormal,atlasUV,stu*.2421875,stv*.2421875).xy*2.-1.;

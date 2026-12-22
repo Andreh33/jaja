@@ -7,6 +7,18 @@ import {glOrigin,glSize} from './geography';
 // frontage. The reflected camera excludes all other mirrors and the water.
 // The shader can continue to reproject the last view between captures.
 export const reflectionLayer=5;
+// Query once per WebGL renderer. A texture may be supported even if the
+// corresponding depth buffer or viewport cannot reach the same size.
+const limits=new WeakMap<T.WebGLRenderer,number>();
+export function reflectionLimit(renderer:T.WebGLRenderer){
+ const current=limits.get(renderer);
+ if(current!==undefined)return current;
+ const gl=renderer.getContext();
+ const viewport=gl.getParameter(gl.MAX_VIEWPORT_DIMS) as Int32Array;
+ const limit=Math.min(renderer.capabilities.maxTextureSize,gl.getParameter(gl.MAX_RENDERBUFFER_SIZE),viewport[0],viewport[1]);
+ limits.set(renderer,limit);
+ return limit;
+}
 const glassVertex=`
 varying vec3 worldPoint;
 varying vec3 face;
@@ -45,6 +57,7 @@ uniform float dusk;
 #ifndef MOBILE_GLASS
 uniform mat4 opposite;
 uniform vec4 facade;
+uniform float cinema;
 #endif
 uniform float strength;
 uniform sampler2D street;
@@ -161,12 +174,15 @@ void main(){
  float weight=(1.-smoothstep(.038,.292,offset))*smoothstep(.89,.99,abs(dot(n,facade.xyz)))*strength;
  if(weight>.0001){
   vec4 q=opposite*vec4(worldPoint,1.);
-  vec2 st=q.xy/max(q.w,.0001)+wave;
+  // Clean glass reflects sharp lettering. Water on the surface restores
+  // the full distortion and the faint secondary image in the pane.
+  float clean=cinema*(1.-wet);
+  vec2 st=q.xy/max(q.w,.0001)+wave*(1.-.39*clean);
   float mask=smoothstep(.0,.052,.5-max(abs(st.x-.5),abs(st.y-.5)));
   vec3 capture=textureLod(street,clamp(st,.002,.998),0.).rgb;
   vec2 separation=normalize(n.xz+vec2(.0001))*.0016*(1.-side);
   vec3 second=textureLod(street,clamp(st+separation,.002,.998),0.).rgb;
-  ambient=mix(ambient,mix(capture,second,.127),weight*mask);
+  ambient=mix(ambient,mix(capture,second,.127-.077*clean),weight*mask);
  }
  #endif
  float deposits=smoothstep(.86,1.,cloudy.x+cloudy.y*.164)*.064;
@@ -203,11 +219,12 @@ export function shopGlass(ground:Ground,compact:boolean,wet:{value:number},dusk:
  const opposite={value:new T.Matrix4()};
  const facade={value:new T.Vector4()};
  const strength={value:0};
+ const film={value:0};
  const mask=new T.PlaneGeometry();
  const view=new Reflector(mask,{textureWidth:760,textureHeight:471,clipBias:.00009,multisample:0});
  const street={value:null as T.Texture|null};
  const mat=new T.ShaderMaterial({
-  uniforms:{time,wet,dusk,opposite,facade,street,strength,noiseMap:{value:grain}},
+  uniforms:{time,wet,dusk,opposite,facade,street,strength,cinema:film,noiseMap:{value:grain}},
   vertexShader:glassVertex,fragmentShader:glassFragment,transparent:true,depthWrite:false,side:T.FrontSide
  });
  const panes=ground.pieces.filter(o=>{
@@ -222,8 +239,9 @@ export function shopGlass(ground:Ground,compact:boolean,wet:{value:number},dusk:
  const inverse=new T.Matrix4();
  const shell=new T.Group();
  let then=-10,revision=-1,intensity=0;
- function update(renderer:T.WebGLRenderer,scene:T.Scene,camera:T.PerspectiveCamera,seconds:number,quality:boolean,detail=false){
+ function update(renderer:T.WebGLRenderer,scene:T.Scene,camera:T.PerspectiveCamera,seconds:number,quality:boolean,detail=false,cinema=false){
   time.value=seconds;
+  film.value=Number(quality&&cinema);
   // Keep the glass, sky highlights and rain but skip a second camera and
   // the search through every facade while the low-cost mode is selected.
   if(!quality){
@@ -262,7 +280,7 @@ export function shopGlass(ground:Ground,compact:boolean,wet:{value:number},dusk:
   const cameraMoved=lastPoint.distanceToSquared(camera.position)>.0001||lastAim.dot(facing)<.999842;
   const gap=cameraMoved||ground.revision!==revision?.034:.081;
   const reflection=view.getRenderTarget();
-  const width=detail?1216:760;
+  const width=Math.min(reflectionLimit(renderer),cinema?1728:detail?1216:760);
   if(planeChanged||seconds<then||seconds-then>gap||reflection.width!==width){
    if(reflection.width!==width)reflection.setSize(width,Math.round(width*471/760));
    view.position.copy(point);

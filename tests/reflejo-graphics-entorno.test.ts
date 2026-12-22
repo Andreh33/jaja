@@ -86,11 +86,33 @@ test('Cambiar la calidad en parado conserva el mapa, los accesos y la navegació
         assert.deepEqual(valley.street(x, z), address);
         assert.equal(facing(), shop.id);
       }
+      valley.graphics('ultra', true);
+      for (let i=0; i<36; i++) tick();
+      const detailed = fronts().filter(node => node.visible).length;
+      assert.ok(detailed > counts[2], `Ultra ${counts[2]} vs 8K ${detailed}`);
+      assert.equal(ground.floor(x, z, 0), floor);
+      assert.equal(facing(), shop.id);
+      assert.equal(room.parent, parent);
+      valley.graphics('ultra', false);
+      tick();
+      assert.deepEqual(fronts().map(node => node.id).filter(id => originals.includes(id)), originals);
       valley.graphics('performance');
       tick(shop.x, shop.z);
       assert.equal(room.visible, true);
       assert.equal(facing(), shop.id);
 
+      // The tree pits of Ronda del Valle have actual tree instances.
+      valley.graphics('ultra', true);
+      tick(3160, -840);
+      const tree = root.children.find(node => node instanceof T.InstancedMesh &&
+        node.material.name === 'Vegas Bajas · Copas 8K') as T.InstancedMesh;
+      assert.ok(tree?.customDepthMaterial);
+      const geometry = tree.geometry;
+      valley.graphics('ultra', false);
+      tick(3160, -840);
+      assert.equal(tree.geometry, geometry);
+      assert.equal(tree.customDepthMaterial, undefined);
+      valley.graphics('performance');
       const river = () => tick(3803.64, 4508.58);
       river();
       const get = (name: string) => scene.getObjectByName(name) as T.InstancedMesh;

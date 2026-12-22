@@ -55,6 +55,35 @@ test('street and wall colour and relief become usable separately, including out 
   p.dispose();
 });
 
+test('8K reuses the loaded maps and changes at most one filter per frame', t => {
+  const calls = requests(t);
+  const p = paving();
+  p.graphics(true);
+  p.load();
+  calls[3].ok();
+  calls[1].ok();
+  assert.equal(p.cinema.value, 1);
+  assert.equal(p.asphaltN.value.anisotropy, 8);
+  p.graphics(false);
+  p.stepFilter();
+  assert.equal(p.asphaltN.value.anisotropy, 4);
+  assert.equal(p.cement.value.anisotropy, 8);
+  calls[6].ok();
+  assert.equal(p.lime.value.anisotropy, 4);
+  p.graphics(true);
+  p.stepFilter();
+  assert.equal(p.asphaltN.value.anisotropy, 8);
+  p.stepFilter();
+  assert.equal(p.lime.value.anisotropy, 8);
+  p.graphics(false);
+  for (let i=0; i<10; i++) p.stepFilter();
+  assert.equal(p.cinema.value, 0);
+  assert.equal(p.cement.value.anisotropy, 4);
+  assert.equal(p.lime.value.anisotropy, 4);
+  assert.equal(calls.length, 10);
+  p.dispose();
+});
+
 test('only the smallest fallback atlas is retried and the other sheet stays available', t => {
   const calls = requests(t);
   const a = atlas(4096);

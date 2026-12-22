@@ -135,6 +135,7 @@ const relief=`
  vec2 bump=vec2(0.);
  float range=length(vViewPosition);
  #ifdef HOUSE_ATLAS
+ range/=1.+.49*houseCinema;
  if(recipe>=0.&&mapped>.001&&range<116.){
    float power=mapped*(1.-smoothstep(42.,116.,range));
    vec3 tint=readPigment(recipe,pav,gradX,gradY);
@@ -181,6 +182,16 @@ const relief=`
    if(scanReady.y>.5&&reliefMix>.01){
     vec2 reliefMap=base?textureGrad(houseStoneN,coord,a,b).xy:textureGrad(houseLimeN,coord,a,b).xy;
     bump=mix(bump,(reliefMap*2.-1.)*(base?.72:1.04),proximity*.804);
+    // A second grain scale reveals the fine pores on the painted render
+    // without shrinking the broad stains or the seams of the stone base.
+    if(houseCinema>.5&&!base&&px<.008){
+      mat2 turn=mat2(.6,-.8,.8,.6);
+      mat2 fine=3.79*turn;
+      vec2 textureSlope=(textureGrad(houseLimeN,fine*coord,fine*a,fine*b).rg*2.-1.)*turn;
+      float weight=proximity*(1.-smoothstep(.001,.008,px));
+      bump+=textureSlope*.29*weight;
+      roughnessFactor+=weight*.073*min(1.,dot(textureSlope,textureSlope)*5.);
+    }
    }
  }
  #endif
@@ -238,7 +249,7 @@ float repeatAt(float x,float stepSize,float width,float aa){
 #ifdef HOUSE_ATLAS
 uniform sampler2D facadeRelief;
 uniform sampler2D houseLime,houseStone,houseLimeN,houseStoneN;
-uniform float scansOn;
+uniform float scansOn,houseCinema;
 uniform float bumpOn;
 #endif
 uniform float vegaDusk;
@@ -777,10 +788,11 @@ const clearWeather:Weather={sunset:{value:0},wet:{value:0}}
 function finish(weather:Weather,mobile:boolean,skyline?:Skyline){
  const material=new T.MeshStandardMaterial({roughness:.892})
  const sheet=weather.atlasSet
- material.customProgramCacheKey=()=> 'vega-alzado-7-'+Number(!!sheet)+Number(!!skyline)+Number(mobile)
+ material.customProgramCacheKey=()=> 'vega-alzado-8-'+Number(!!sheet)+Number(!!skyline)+Number(mobile)
  material.onBeforeCompile=s=>{
   const options=sheet?'#define HOUSE_ATLAS\n'+pigment:''
   if(sheet)Object.assign(s.uniforms,{
+   houseCinema:weather.paving?.cinema??{value:0},
    finishSheet:sheet.albedo,mapped:sheet.active,facadeRelief:sheet.normalSheet,bumpOn:sheet.heightActive,
    scansOn:weather.paving?.faces??{value:0},houseLime:weather.paving?.lime??sheet.albedo,houseStone:weather.paving?.granite??sheet.albedo,
    houseLimeN:weather.paving?.limeN??sheet.normalSheet,houseStoneN:weather.paving?.graniteN??sheet.normalSheet,
