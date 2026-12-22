@@ -1,15 +1,16 @@
 'use client'
 
 import { useEffect, useRef } from 'react'
-import { Maximize2 } from 'lucide-react'
+import { ArrowUp, CornerUpLeft, CornerUpRight, MapPin, Maximize2 } from 'lucide-react'
 import type { Frame, Place } from './controls'
 import { glazes } from './figures/catalog'
 import { coordinate, villageIsland } from './vega/atlas'
 import { districtChart } from './vega/district-chart'
+import { drawRoute, measure, type Directions } from './vega/map-route'
 import { field, sector, valleyReady, marketPlot, type Block, type Valley } from './vega/data'
 import css from './MiniMap.module.css'
 
-type Props = { frame: Frame; places: Place[]; open: () => void }
+type Props = { frame: Frame; places: Place[]; open: () => void; route?: Directions; destination?: string }
 type Context = CanvasRenderingContext2D
 const tau = Math.PI * 2
 const gold = '#ffc75c'
@@ -95,34 +96,35 @@ function atlas() {
   return { district, towns }
 }
 
-function draw(c: Context, layer: ReturnType<typeof atlas>, frame: Frame, places: Place[]) {
+function draw(c: Context, layer: ReturnType<typeof atlas>, frame: Frame, places: Place[], route?: Directions) {
   const { pose, war } = frame
   const { x, z, yaw } = pose
   const span = war ? 37.5 : frame.driving ? 132 : frame.pose.action & 128 ? 145 : 83
   const scale = 76 / span
-  const data = x + span > 340 ? valleyReady() : undefined
-  c.setTransform(c.canvas.width / 160, 0, 0, c.canvas.height / 160, c.canvas.width / 2, c.canvas.height / 2)
+  const radius = span * 1.94
+  const data = x + radius > 340 ? valleyReady() : undefined
+  c.setTransform(c.canvas.width / 240, 0, 0, c.canvas.height / 160, c.canvas.width / 2, c.canvas.height / 2)
   c.lineJoin = c.lineCap = 'round'
   c.fillStyle = '#143649'
-  c.fillRect(-80, -80, 160, 160)
+  c.fillRect(-120, -80, 240, 160)
   c.save()
   c.rotate(yaw)
   c.scale(scale, scale)
   c.translate(-x, -z)
-  if (x - span < 350) layer.district(c, frame.bridge)
-  if (x + span > 350) {
+  if (x - radius < 350) layer.district(c, frame.bridge)
+  if (x + radius > 350) {
     c.fillStyle = '#293f4b'
     c.fillRect(350, -15800, 12800, 22000)
-    if (data) layer.towns(c, data, x, z, span)
+    if (data) layer.towns(c, data, x, z, radius)
   }
   // The reticle and the compass are independent of the rotation of the terrain.
   c.restore()
-  const shade = c.createRadialGradient(0, 0, 25, 0, 0, 80)
+  const shade = c.createRadialGradient(0, 0, 25, 0, 0, 150)
   shade.addColorStop(0, war ? '#091b2b6b' : '#0a1a2309')
   shade.addColorStop(0.8, war ? '#081626a8' : '#0a192d5a')
   shade.addColorStop(1, '#081725ea')
   c.fillStyle = shade
-  c.fillRect(-80, -80, 160, 160)
+  c.fillRect(-120, -80, 240, 160)
   const fov = c.createRadialGradient(0, 0, 4, 0, 0, 67)
   fov.addColorStop(0, war ? '#b4e8f388' : '#ffce658a')
   fov.addColorStop(1, '#d7f0ff00')
@@ -137,9 +139,9 @@ function draw(c: Context, layer: ReturnType<typeof atlas>, frame: Frame, places:
   function pin(px: number, pz: number, shop: boolean) {
     const dx = (px - x) * scale,
       dz = (pz - z) * scale
-    if (dx * dx + dz * dz > 65 * 65) return
     const a = q * dx - s * dz,
       b = s * dx + q * dz
+    if (Math.abs(a)>114 || Math.abs(b)>74) return
     if (!shop) {
       circle(c, a, b, 2.5, '#b7d1dc', ink, 1.3)
       return
@@ -157,7 +159,7 @@ function draw(c: Context, layer: ReturnType<typeof atlas>, frame: Frame, places:
     c.fill()
   }
   if (!war) {
-    if (x - span < 230)
+    if (x - radius < 230)
       for (const p of places) {
         const a = coordinate(p)
         pin(a.x, a.z, !!p.project)
@@ -181,6 +183,28 @@ function draw(c: Context, layer: ReturnType<typeof atlas>, frame: Frame, places:
   }
   c.textAlign = 'center'
   c.textBaseline = 'middle'
+  if(route){
+    c.save()
+    c.rotate(yaw)
+    c.scale(scale,scale)
+    c.translate(-x,-z)
+    drawRoute(c,route,scale)
+    c.restore()
+    // The edge marker follows the first street leaving the visible area,
+    // including the initial detour when the goal lies behind a wall.
+    for (const point of route.line) {
+      const dx=(point.x-x)*scale,dz=(point.z-z)*scale
+      const a=q*dx-s*dz,b=s*dx+q*dz
+      const k=Math.max(Math.abs(a)/108,Math.abs(b)/69)
+      if (k<=1) continue
+      c.save()
+      c.translate(a/k,b/k);c.rotate(Math.atan2(b,a))
+      c.beginPath();c.moveTo(7,0);c.lineTo(-5,-6);c.lineTo(-5,6);c.closePath()
+      c.lineWidth=3;c.strokeStyle=ink;c.stroke();c.fillStyle='#dbc3ff';c.fill()
+      c.restore()
+      break
+    }
+  }
   const gate = frame.road?.gate
   if (gate) {
     const dx = (gate.x - x) * scale, dz = (gate.z - z) * scale
@@ -240,25 +264,14 @@ function draw(c: Context, layer: ReturnType<typeof atlas>, frame: Frame, places:
   c.stroke()
   c.fillStyle = war ? '#c5fff5' : gold
   c.fill()
-  for (let i = 0; i < 32; i++) {
-    const a = yaw + (tau * i) / 32
-    const r = i % 8 ? 73 : 69
-    c.beginPath()
-    c.moveTo(r * Math.sin(a), -r * Math.cos(a))
-    c.lineTo(77 * Math.sin(a), -77 * Math.cos(a))
-    c.strokeStyle = i % 8 ? '#dce7ea69' : '#ebf3ee'
-    c.lineWidth = i % 8 ? 1.06 : 1.75
-    c.stroke()
-  }
-  const nx = 69 * s,
-    nz = -69 * q
-  circle(c, nx, nz, 8.35, ink)
-  c.font = '800 11px system-ui'
-  c.fillStyle = gold
-  c.fillText('N', nx, nz + 0.35)
+  circle(c,-100,-60,14,ink,'#acc4d27a')
+  circle(c,-100+12*s,-60-12*q,3,gold)
+  c.font = '800 12px system-ui'
+  c.fillStyle = paper
+  c.fillText('N',-100,-59.5)
 }
 
-export default function MiniMap({ frame, places, open }: Props) {
+export default function MiniMap({ frame, places, open, route, destination }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const layer = useRef<ReturnType<typeof atlas> | null>(null)
   useEffect(() => {
@@ -266,17 +279,20 @@ export default function MiniMap({ frame, places, open }: Props) {
     const c = node?.getContext('2d', { alpha: false })
     if (!node || !c) return
     layer.current ??= atlas()
-    draw(c, layer.current, frame, places)
-  }, [frame, places])
+    draw(c, layer.current, frame, places, route)
+  }, [frame, places, route])
   if (frame.war?.dead) return null
   const pass = frame.ticket?.stage
+  const Turn=route?.turn==='left'?CornerUpLeft:route?.turn==='right'?CornerUpRight:route?.turn==='finish'?MapPin:ArrowUp
+  const instruction=route?.turn==='left'?'Gira a la izquierda':route?.turn==='right'?'Gira a la derecha':route?.direct?'Rumbo directo':'Destino'
   return (
     <button
       type="button"
       className={css.dial}
       onClick={open}
       aria-label={
-        frame.war ? 'Radar de enemigos y mapa. Abrir mapa completo' : 'Minimapa. Abrir mapa completo'
+        route ? destination+'. '+instruction+' a '+measure(route.metres)+'. Abrir mapa completo' :
+          frame.war ? 'Radar de enemigos y mapa. Abrir mapa completo' : 'Minimapa. Abrir mapa completo'
       }
       title="Abrir mapa"
       data-ticket={pass === 'pocket' || pass === 'return' || undefined}
@@ -284,7 +300,11 @@ export default function MiniMap({ frame, places, open }: Props) {
       data-motor={!!frame.driving || !!frame.road?.pursuit || undefined}
       data-war={!!frame.war || undefined}
     >
-      <canvas ref={canvas} width={320} height={320} aria-hidden="true" />
+      <canvas ref={canvas} width={480} height={320} aria-hidden="true" />
+      {route&&<div className={css.guidance} title={destination} aria-hidden="true">
+        <Turn/><strong>{measure(route.metres)}</strong>
+        <small>{route.direct?'Rumbo':route.metres===route.distance?destination:measure(route.distance)}</small>
+      </div>}
       <span aria-hidden="true">
         <Maximize2 />
       </span>

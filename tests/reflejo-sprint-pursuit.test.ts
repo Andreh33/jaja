@@ -65,10 +65,10 @@ test('sprint grid excludes short, pedestrian, narrow and duplicate roads and rej
   assert.ok(local.line.every((point, i, line) => !i || point.at > line[i-1].at));
 });
 
-test('real Autos RS frontage and both kerb lines at all seven delivery offsets have a usable route', () => {
+test('real Autos RS frontage and both kerb lines at all delivery offsets have a usable route', () => {
   const car = autosRS();
   const c = Math.cos(car.yaw), s = Math.sin(car.yaw);
-  for (const shift of [0, 5.72, -5.72, 11.44, -11.44, 17.16, -17.16]) {
+  for (const shift of [0, 5.72, -5.72, 11.44, -11.44, 17.16, -17.16, 22.88, -22.88, 28.6, -28.6, 34.32, -34.32]) {
     for (const side of shift === 0 ? [0, 1.79, 1.35] : [1.79, 1.35]) {
       const start = pose(car.x + s * shift - c * side, car.z + c * shift + s * side, car.yaw);
       const course = courseAt(start, valley);
@@ -144,16 +144,19 @@ test('a patrol can ram a slow car in Montijo without arresting its driver and ca
     assert.ok(guard.deployed);
     assert.ok(Math.abs(gap(car, guard.patrol) - 38) < 1e-6);
     let result: ReturnType<typeof guard.step>,hits=0;
-    for (let tick = 0; tick < 400 && !result; tick++) {
+    let fastest=0;
+    for (let tick = 0; tick < (speed === 5 ? 400 : 800) && !result; tick++) {
       const p = along(route.line, speed * tick / 20);
       Object.assign(car, p, { speed });
       result = guard.step(0.05, car, true);
       if (guard.hit) { hits++; car.damage=(car.damage??0)+guard.hit; }
       assert.equal(guard.officer, undefined);
       assert.equal(guard.arrest, 0);
-      assert.ok(guard.patrol.speed >= 0 && guard.patrol.speed <= 19.8);
+      fastest=Math.max(fastest,guard.patrol.speed);
+      assert.ok(guard.patrol.speed >= 0 && guard.patrol.speed <= Math.max(19.8,speed));
       assert.ok(guard.arrest >= 0 && guard.arrest <= 1);
     }
+    if(speed===28)assert.ok(fastest>=speed*.95,'A máxima velocidad la patrulla sigue de cerca al jugador');
     assert.equal(result, speed === 5 ? undefined : 'lost');
     assert.ok(speed === 5 ? hits>0 && hits<=4 : hits===0);
     assert.equal(guard.id, 0);

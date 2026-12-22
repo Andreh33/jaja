@@ -1,3 +1,4 @@
+import { rollover } from '../vehicles/rollover';
 import type { Ground } from '../ground';
 
 const { abs, sin, cos, min, max, hypot, exp } = Math;
@@ -32,12 +33,18 @@ function clearSlide(ground: Ground, x:number, y:number, z:number, yaw:number, w:
 export function recoil(bus: boolean, width:number, length:number, height:number) {
   const w=width*.5, d=length*.5;
   const top = bus ? 7 : 13, turn = bus ? 1.18 : 3.35;
+  let pendingX=0, pendingZ=0;
   const r = {
+    hold:0, flip:rollover(width,height),
     x:0, z:0, yaw:0, vx:0, vz:0, rate:0, brake:0, active:false,
     onImpact(vx:number, vz:number, yawRate:number) {
       if (!Number.isFinite(vx) || !Number.isFinite(vz) || !Number.isFinite(yawRate)) return;
       const force = Math.hypot(vx,vz) + abs(yawRate) * (bus ? 4 : 2);
       if (force < .01) return;
+      if(!bus){
+        if(hypot(vx,vz)>4.1&&r.hold<=0)r.hold=7;
+        pendingX+=vx;pendingZ+=vz;
+      }
       const limit = top / max(top, Math.hypot(r.vx + vx, r.vz + vz));
       r.vx = (r.vx + vx) * limit;
       r.vz = (r.vz + vz) * limit;
@@ -46,10 +53,12 @@ export function recoil(bus: boolean, width:number, length:number, height:number)
       r.active = true;
     },
     reset() {
-      r.active=false;
+      r.active=false;r.hold=0;r.flip.reset();
+      pendingX=pendingZ=0;
       r.x=r.z=r.vx=r.vz=r.yaw=r.rate=r.brake=0;
     },
     pace(goal:number, previous:number, dt:number) {
+      if(r.hold>0)return 0;
       return r.active ? min(goal,max(1-r.brake,previous-1.6*dt)) : goal;
     },
     speed(nominal:number, yaw:number) {
@@ -59,6 +68,15 @@ export function recoil(bus: boolean, width:number, length:number, height:number)
     // the swept chassis including rotation, not just its centre of mass.
     advance(ground:Ground, from:Position, yaw:number, next:RoutePoint, dt:number) {
       if (!r.active || dt<=0) return true;
+      if(pendingX||pendingZ){
+        if(!r.flip.active){
+          r.flip.strike(pendingX*cos(yaw)-pendingZ*sin(yaw));
+          if(r.flip.active)r.hold=7;
+        }
+        pendingX=pendingZ=0;
+      }
+      r.hold=max(0,r.hold-dt);
+      r.flip.step(dt);
       const x=from.x-r.x, z=from.z-r.z, angle=yaw-r.yaw;
       const delta=next.yaw-angle, turn=Math.atan2(sin(delta),cos(delta));
       const travel=hypot(next.x-x,next.z-z)+abs(turn)*d;
@@ -93,7 +111,7 @@ export function recoil(bus: boolean, width:number, length:number, height:number)
         }
       }
       r.brake*=exp(-1.85*dt);
-      if(r.brake<.002 && hypot(r.x,r.z,r.vx,r.vz,r.yaw,r.rate)<.005)r.reset();
+      if(!r.hold && !r.flip.active && r.brake<.002 && hypot(r.x,r.z,r.vx,r.vz,r.yaw,r.rate)<.005)r.reset();
       return clear;
     },
   };

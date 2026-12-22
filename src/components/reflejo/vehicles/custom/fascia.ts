@@ -64,7 +64,7 @@ export function fascia(c: Casting, l: Layout, style: Tuning, mobile: boolean) {
   const upper = beltline(-L) - 0.103;
   const lip = bottom + 0.066;
   const intakeH = y - lip - 0.022;
-  const grille = [0.667, 0.568, 0.817, 0.923, 0.441, 0.505, 0.781][id];
+  const grille = [0.667, 0.568, 0.817, 0.923, 0.441, 0.505, 0.781, 0.687, 0.859, 0.511][id];
   const gw = grille * 0.5;
   const a = patch(1, 0, lip + intakeH * 0.5, grille, intakeH, 0, mesh, id === 4 ? 0.181 : -0.085);
   const count = mobile ? 9 : 17;
@@ -132,10 +132,10 @@ export function fascia(c: Casting, l: Layout, style: Tuning, mobile: boolean) {
   for (const s of sides) {
     // Headlamps combine a recessed pad, radial projectors, jewel dividers,
     // and a continuous day-running signature unique to each frame.
-    const x = s * [0.529, 0.531, 0.579, 0.613, 0.535, 0.495, 0.574][id];
-    const slope = s * [0.029, 0.049, 0.027, 0.009, 0.051, 0.018, 0.024][id],
-      w = [0.43, 0.409, 0.361, 0.321, 0.489, 0.279, 0.397][id];
-    const height = [0.126, 0.141, 0.12, 0.156, 0.102, 0.179, 0.112][id];
+    const x = s * [0.529, 0.531, 0.579, 0.613, 0.535, 0.495, 0.574, 0.551, 0.601, 0.566][id];
+    const slope = s * [0.029, 0.049, 0.027, 0.009, 0.051, 0.018, 0.024, 0.012, 0.022, 0.062][id],
+      w = [0.43, 0.409, 0.361, 0.321, 0.489, 0.279, 0.397, 0.352, 0.382, 0.502][id];
+    const height = [0.126, 0.141, 0.12, 0.156, 0.102, 0.179, 0.112, 0.163, 0.104, 0.091][id];
     const base = y - (id === 3 ? 0.009 : 0.024);
     const lens = patch(1, x, base, w, height, 0.01, enamel, 0.019, slope, 13);
     const guide = (u: number, v: number, z: number): Vec => {
@@ -155,7 +155,7 @@ export function fascia(c: Casting, l: Layout, style: Tuning, mobile: boolean) {
     }
     for (const u of [0, 1]) c.panel(4, 1, (v, k) => guide(u, v, 0.009 - k * 0.027), ink);
     const arc = (u: number) =>
-      0.838 - (id === 0 || id === 4 ? 0.476 : 0.076) * (1 - u) ** 7 - 0.071 * sin(u * PI);
+      0.838 - (l.coupe ? 0.476 : 0.076) * (1 - u) ** 7 - 0.071 * sin(u * PI);
     c.panel(14, 1, (u, v) => guide(u, arc(u) + (v - 0.5) * 0.11, 0.013), bright);
     c.line(
       points(14, (u) => guide(u, arc(u) - 0.092, 0.014)),
@@ -163,7 +163,7 @@ export function fascia(c: Casting, l: Layout, style: Tuning, mobile: boolean) {
       chrome,
       14,
     );
-    const eyes = id === 5 ? 1 : id === 1 || id === 3 ? 2 : 3;
+    const eyes = id === 5 ? 1 : id === 1 || id === 3 || id === 7 ? 2 : id === 9 ? 4 : 3;
     for (let j = 0; j < eyes; j++) {
       const u = eyes === 1 ? 0.5 : 0.213 + (j * 0.52) / (eyes - 1);
       const r = height * (id === 5 ? 0.316 : id === 3 ? 0.276 : 0.235);
@@ -178,7 +178,7 @@ export function fascia(c: Casting, l: Layout, style: Tuning, mobile: boolean) {
       c.panel(segments, 2, (t, k) => round(t, 0.676 * k, 0.022 - 0.005 * k * k), projector);
       if (id === 5) c.panel(20, 1, (t, k) => round(t, 0.92 + 0.136 * k, 0.019), bright);
     }
-    if (id === 3 || id === 1 || id === 4) {
+    if (id === 3 || id === 1 || id === 4 || id === 9) {
       const ext = id === 3 ? 0.747 : 0.571;
       c.line(
         points(7, (u) => guide(0.913 + 0.039 * (1 - u), 0.838 - ext * u, 0.013)),
@@ -276,7 +276,7 @@ export function fascia(c: Casting, l: Layout, style: Tuning, mobile: boolean) {
         ink,
         5,
       );
-    for (let j = 0; j < (id === 2 ? 2 : 1); j++)
+    for (let j = 0; j < (id === 2 || id === 8 ? 2 : 1); j++)
       c.line(
         points(10, (u) => {
           const p = lamp(0.052 + 0.896 * u, 0.74 - 0.371 * j);
@@ -293,7 +293,7 @@ export function fascia(c: Casting, l: Layout, style: Tuning, mobile: boolean) {
       p[2] -= 0.005;
       return p;
     }, reverse, s > 0);
-    const fins = id === 0 ? 3 : id === 4 ? 5 : id === 6 ? 4 : 1;
+    const fins = id === 0 ? 3 : id === 4 ? 5 : id === 6 ? 4 : id === 9 ? 6 : id === 7 ? 2 : 1;
     for (let j = 0; j < fins; j++) {
       c.line(
         points(2, (u) => {
@@ -318,14 +318,31 @@ export function fascia(c: Casting, l: Layout, style: Tuning, mobile: boolean) {
         );
     }
   }
-  if (id === 4 || id === 3)
+  if (id === 4 || id === 3 || id === 8)
     c.line(
       points(16, (u) => back(0.864 * (u - 0.5), upper + 0.019, 0.019)),
       0.0114,
       tail,
       16,
     );
-  if (id === 0 || id === 4)
+  // Recessed plate surround with a split boot seal below the lamp line.
+  const apron = upper - 0.204;
+  c.panel(26, 1, (u,v) => {
+    const x=(u-0.5)*1.31;
+    return back(x,apron+0.067*(x/0.655)**4+v*0.006,0.003);
+  },ink);
+  for (const s of sides) {
+    c.panel(7, 1, (u,v)=>back(s*(0.264+u*0.053+v*0.006),upper-0.169+u*0.219,0.003),ink);
+    c.panel(8, 1, (u,v)=>back(s*(0.045+u*0.148),upper-0.035+v*0.009,0.022),chrome);
+    if (!mobile) {
+      for (const offset of [0.319,0.608])
+        c.panel(9,1,(u,v)=>{
+          const r=.009+.003*v;
+          return back(s*offset+r*Math.cos(2*PI*u),rY+.15+r*sin(2*PI*u),.005);
+        },ink);
+    }
+  }
+  if (l.coupe)
     c.line(
       points(16, (u) => front(0.642 * (u - 0.5), y + 0.008, 0.026)),
       0.0058,
@@ -405,7 +422,7 @@ export function fascia(c: Casting, l: Layout, style: Tuning, mobile: boolean) {
       [-1, 0.5, 0],
       [0, 0, 1],
     ];
-    const plate = [2, id + 1, 7 - id, (6 * id + 3) % 10, 10, 11];
+    const plate = [2, (id + 1) % 10, (17 - id) % 10, (6 * id + 3) % 10, 10, 11];
     for (let j = 0; j < 6; j++) {
       const X = -0.151 + 0.061 * j + (j > 3 ? 0.039 : 0);
       for (let b = 0; b < 7; b++)

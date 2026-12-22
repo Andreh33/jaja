@@ -3,7 +3,7 @@ import type { Ground } from '../ground';
 import type { VehiclePose } from '../network/types';
 import type { Target } from './force-impact';
 import type { NightRoute, driftZones } from './night-routes';
-import type { sprint } from './sprint';
+import { racePace, type sprint } from './sprint';
 
 const { abs, atan2, ceil, cos, floor, hypot, max, min, sin, sqrt } = Math;
 type Point = { x:number; z:number };
@@ -66,7 +66,7 @@ export function nightSprint(route:NightRoute,car:VehiclePose,wins:number,ambient
  const startAt=min(0,(grid.x-first.x)*sin(first.yaw)+(grid.z-first.z)*cos(first.yaw));
  const passing=(grid.x-first.x)*cos(first.yaw)-(grid.z-first.z)*sin(first.yaw)<=0?1:-1;
  const rivals=[0,1].map(i=>({
-  at:startAt-6-7*i,velocity:0,top:17.8+min(10,max(0,wins))*.32-1.25*i,
+  at:startAt-6-7*i,velocity:0,...racePace(wins,i,true),
   lane:passing,offset:passing*1.17,
   pose:{id:-1-i,x:0,y:car.y,z:0,yaw:first.yaw,speed:0,steer:0,lights:1} as VehiclePose,
  }));
@@ -117,7 +117,7 @@ export function nightSprint(route:NightRoute,car:VehiclePose,wins:number,ambient
    speed=min(speed,max(0,other.velocity+gap*.64));
   }
   p.lights=speed<r.velocity-.14?3:1;
-  r.velocity=max(0,min(r.velocity+4.9*dt,max(r.velocity-9.4*dt,speed)));
+  r.velocity=max(0,min(r.velocity+r.launch*dt,max(r.velocity-10.2*dt,speed)));
   r.at=min(length,r.at+r.velocity*dt);
   place(r,dt);
  }

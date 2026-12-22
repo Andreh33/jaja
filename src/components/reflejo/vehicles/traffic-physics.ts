@@ -1,4 +1,5 @@
 import { dimensions } from './custom/catalog';
+import { frames } from './custom/chassis';
 import type { VehiclePose } from '../network/types';
 import type { Seat, VehicleSpec } from './assembly';
 
@@ -24,15 +25,6 @@ const commuter = {
   steering: 0.551,
 };
 
-const eyes = [
-  [0.415, 1.116, -0.192],
-  [0.398, 1.194, -0.081],
-  [0.427, 1.184, -0.138],
-  [0.421, 1.358, -0.099],
-  [0.446, 1.012, 0.109],
-  [0.379, 1.269, -0.051],
-  [0.427, 1.247, -0.159],
-];
 // Longitudinal pull, cornering limit and service brake, in m/s². Keep all
 // three tied to the chassis: changes of paint, kit or rim do not grant grip.
 const handling = [
@@ -43,28 +35,27 @@ const handling = [
   [8.52, 11.45, 13.1], // rear-mid-engine coupe
   [6.43, 9.05, 11.1],  // city car
   [6.98, 9.35, 11.5],  // estate
+  [7.6, 10.37, 12.2],  // rally
+  [8.14, 10.2, 12.8],  // sport saloon
+  [9.18, 11.97, 13.55], // track coupe
 ];
 const variants = dimensions.map(([length, width, height, radius], i) => {
-  const [wheelbase, track] = [
-    [2.713, 1.608],
-    [2.603, 1.56],
-    [2.881, 1.626],
-    [2.674, 1.599],
-    [2.633, 1.681],
-    [2.395, 1.476],
-    [2.902, 1.625],
-  ][i];
+  const [wheelbase, track] = frames[i];
   const [pull, cornering, braking] = handling[i];
   return { length, width, height, radius, wheelbase, track, steering: 0.552, handling: { pull, cornering, braking } };
 });
-export const modelIndex = (slot: number) => (slot < 5 ? -1 : (slot - 5) % variants.length);
+// The first 24 traffic cars are persistent. Changing their modulo would
+// silently change the model and collider of an already purchased car.
+export const extraCarSlot = 29;
+export const modelIndex = (slot: number) =>
+  slot < 5 ? -1 : slot < extraCarSlot ? (slot - 5) % 7 : 7 + slot - extraCarSlot;
 export function trafficSpec(pose: VehiclePose, index: number): VehicleSpec {
   return { ...(index < 5 ? bus : (variants[modelIndex(index)] ?? commuter)), rest: { ...pose } };
 }
 
 export function trafficSeat(index: number): Seat {
   if (index >= 5) {
-    const [x, y, z] = eyes[modelIndex(index)];
+    const [, , x, y, z] = frames[modelIndex(index)];
     return { x, y, z, yaw: Math.PI };
   }
   return index < 5

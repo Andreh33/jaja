@@ -5,6 +5,7 @@ import { decodeStyle, models, rideHeight } from '../src/components/reflejo/vehic
 import { trafficSeat } from '../src/components/reflejo/vehicles/traffic-physics';
 import { layout, sides, type Vec } from '../src/components/reflejo/vehicles/custom/layout';
 import { customCar } from '../src/components/reflejo/vehicles/custom/model';
+import { showroomSlots } from './reflejo-model-slots';
 
 function joint(a: Vec, b: Vec) {
   assert.ok(
@@ -13,7 +14,7 @@ function joint(a: Vec, b: Vec) {
   );
 }
 
-test('wings meet the bonnet, bumper and curved glazing on all seven frames', () => {
+test('wings meet the bonnet, bumper and curved glazing on all ten frames', () => {
   for (const id of models.keys()) {
     const l = layout(id);
     for (const end of sides) {
@@ -38,7 +39,7 @@ test('wings meet the bonnet, bumper and curved glazing on all seven frames', () 
 test('driver camera, steering and gauges follow the fitted chassis and revert on exit', () => {
   for (const id of models.keys()) {
     const l = layout(id),
-      seat = trafficSeat(id + 5);
+      seat = trafficSeat(showroomSlots[id]);
     joint([l.dx, l.eye, l.dz], [seat.x, seat.y, seat.z]);
     const car = customCar(id, id % 2 === 0);
     try {
@@ -60,6 +61,33 @@ test('driver camera, steering and gauges follow the fitted chassis and revert on
       car.update(0, 0, 0, 0.2, false, 0, 2);
       assert.equal(cabin.visible, false);
       assert.equal(car.root.getObjectByName('Salpicadero')?.visible, true);
+    } finally {
+      car.dispose();
+    }
+  }
+});
+
+test('a blowout changes only the rear tyres until repair, including after switching detail', () => {
+  for (const mobile of [false, true]) {
+    const car = customCar(9, mobile);
+    try {
+      const place = (flat: boolean, distance = 2) =>
+        car.update(0, 0, 0, 0, false, 0, distance, 0, false, 0, 0, undefined, flat);
+      const wheels = car.root.getObjectByName('Ruedas') as InstancedMesh;
+      const original = wheels.instanceMatrix.array.slice();
+      place(true);
+      const rear = car.root.getObjectByName('Neumáticos reventados') as InstancedMesh;
+      assert.equal(rear.count, 2);
+      assert.notEqual(rear.geometry, wheels.geometry);
+      assert.ok(rear.instanceMatrix.array[13] < original[13]);
+      assert.deepEqual(wheels.instanceMatrix.array.slice(32), original.slice(32));
+      place(true, 150);
+      assert.equal(rear.visible, false);
+      place(true);
+      assert.equal(rear.visible, true);
+      place(false);
+      assert.equal(rear.parent, null);
+      assert.deepEqual(wheels.instanceMatrix.array, original);
     } finally {
       car.dispose();
     }

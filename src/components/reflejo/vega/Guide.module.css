@@ -214,6 +214,7 @@
 }
 .head > div:last-child {
   display: flex;
+  flex-wrap: wrap;
   gap: 15px;
   align-items: center;
   margin-top: 12px;
@@ -227,6 +228,31 @@
   font-size: 13px;
   gap: 4px;
 }
+.index .head button.routeButton,
+.survey button.pinTool {
+  display: inline-flex;
+  gap: 6px;
+  border: 1px solid #c4a2ff99;
+  color: #ecdfff;
+  background: #252444ed;
+  border-radius: 24px;
+}
+.index .head button.routeButton:hover,
+.survey button.pinTool:hover,
+.survey button.pinTool[aria-pressed='true'] {
+  color: #171933;
+  background: #d7beff;
+}
+.survey button.pinTool {
+  position: absolute;
+  top: 10px;
+  right: 72px;
+  min-height: 36px;
+  padding: 5px 12px;
+  font-size: 12px;
+}
+.survey button.pinTool svg { width: 15px; height: 15px; }
+.survey[data-placing='true'] canvas { cursor: crosshair; }
 .results {
   overflow: auto;
   flex: 1;

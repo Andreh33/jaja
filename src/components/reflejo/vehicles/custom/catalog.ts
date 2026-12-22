@@ -1,7 +1,7 @@
 // Model IDs are stable in saved styles. Only the showroom is price-sorted.
-export const models = ['Vértice GT', 'Brío R', 'Senda S', 'Alcor X', 'Cénit V10', 'Vía 900', 'Linde SW'];
-export const prices = [16000, 3000, 5000, 12000, 25000, 1200, 8000];
-export const silhouettes = ['Gran turismo', 'Compacto sport', 'Berlina', 'SUV', 'Superdeportivo', 'Urbano', 'Familiar'];
+export const models = ['Vértice GT', 'Brío R', 'Senda S', 'Alcor X', 'Cénit V10', 'Vía 900', 'Linde SW', 'Tramo RS', 'Nexo V8', 'Filo 12'];
+export const prices = [16000, 3000, 5000, 12000, 25000, 1200, 8000, 9500, 20000, 34000];
+export const silhouettes = ['Gran turismo', 'Compacto sport', 'Berlina', 'SUV', 'Superdeportivo', 'Urbano', 'Familiar', 'Rally', 'Berlina deportiva', 'Biplaza de pista'];
 export const order = models.map((_, i) => i).sort((a, b) => prices[a] - prices[b]);
 export const stanceMm = [0, -21, -39, -47, 71];
 export function rideHeight(code?: string) {
@@ -87,11 +87,14 @@ export const dimensions = [
   [4.35, 1.97, 1.23, 0.341],
   [3.79, 1.69, 1.536, 0.297],
   [4.84, 1.878, 1.526, 0.347],
+  [4.045, 1.814, 1.49, 0.329],
+  [4.81, 1.924, 1.406, 0.354],
+  [4.56, 1.982, 1.212, 0.353],
 ];
 export function decodeStyle(code?: string, model = 0): Tuning {
   const safe = code && tuningCode.test(code) ? code : undefined;
   const style: Tuning = Object.fromEntries(
-    options.map(({ id }, i) => [id, safe ? parseInt(safe[i], 25) : i === 0 ? ([1, 3, 0, 2, 4, 18, 9][model] ?? 0) : 0]),
+    options.map(({ id }, i) => [id, safe ? parseInt(safe[i], 25) : i === 0 ? ([1, 3, 0, 2, 4, 18, 9, 21, 10, 12][model] ?? 0) : 0]),
   ) as Record<Part, number>;
   if (safe && safe.length > 20) {
     if (safe[21] !== '0') style.rim = Number(safe[21]);

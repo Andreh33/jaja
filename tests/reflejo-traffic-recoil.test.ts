@@ -51,12 +51,13 @@ test('Distrito · the visual pose, braking and collider follow a glancing blow a
  assert.ok(p.z>start.z+1 && p.yaw>start.yaw+.2);
  assert.ok(p.speed<start.speed*.66 && (p.lights&2)!==0);
  assert.ok(Math.abs(ground.pieces[0].hull.centerZ-p.z)<1e-6);
- for(let i=19;i<=300;i++)advance(i);
+ // The driver now stops to get out and returns before resuming the route.
+ for(let i=19;i<=574;i++)advance(i);
  assert.ok(Math.abs(p.z-start.z)<.001 && Math.abs(p.yaw-start.yaw)<.001);
  assert.ok(p.speed>start.speed*.99);
  ride.pose({...p},0,0,0,true,0);
  ride.impact(0,12,3,2);
- advance(301);
+ advance(575);
  assert.equal(ride.motion(0),undefined);
  assert.ok(Math.abs(ground.pieces[0].hull.centerZ-start.z)<.001);
 });

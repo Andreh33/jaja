@@ -19,6 +19,7 @@ import {
   Q,
   PI,
 } from './layout';
+import { driverColours } from './drivers';
 
 export function saloon(shell: Casting, l: Layout, mobile: boolean, basic: Casting) {
   const { id, dx, eye, dz, B, bottom, belt, head, A, D, W, top } = l;
@@ -165,9 +166,7 @@ export function saloon(shell: Casting, l: Layout, mobile: boolean, basic: Castin
   shell.block([0, belt - 0.237, A + 0.141], [1.342, 0.337, 0.216], ink, 0.012);
   shell.block([0, belt - 0.079, A + 0.084], [1.277, 0.044, 0.274], seat, 0.009);
   const person = new Casting();
-  const hair = ['#382821', '#181818', '#4a3326', '#6d5443', '#241c1a', '#754f35', '#302e28'][id];
-  const skin = ['#bd7e57', '#9b5942', '#e1b594', '#d29c71', '#7b4937', '#bd8758', '#d6a889'][id];
-  const shirt = ['#497f95', '#b27244', '#6b9683', '#cab79d', '#bd4841', '#456d68', '#475469'][id];
+  const { hair, skin, shirt } = driverColours(id);
   const at = (x: number, y: number, z: number): Vec => [dx + x, eye + y, dz + z];
   person.ball(at(0, -0.372, -0.091), [0.207, 0.307, 0.124], shirt, [-0.146, 0, 0], mobile ? 9 : 14);
   person.ball(at(0, -0.129, -0.097), [0.071, 0.11, 0.08], skin, undefined, 9);

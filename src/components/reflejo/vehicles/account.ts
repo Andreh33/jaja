@@ -2,7 +2,7 @@ import { decodeStyle, encodeStyle, models, prices, tuningCode, type Tuning } fro
 import { fishFor, rods, lures, lines, reels, methods, type FishingGear, type Fish } from '../pesca-reglas';
 
 const key = 'latech:reflejo:cuenta:1';
-export const racePrize = 2500;
+export const racePrize = 3000;
 export const driftPrize = 750;
 export const stakes = [0, 100, 500, 1000];
 export const bagCapacity = 12;
@@ -11,7 +11,7 @@ const equipment = new Set(['rod', 'gun', 'line', 'reel', 'lure', 'radio']);
 const gearCatalog = { rod: rods, lure: lures, line: lines, reel: reels, method: methods };
 const gearTypes = Object.keys(gearCatalog) as (keyof FishingGear)[];
 const starter: FishingGear = Object.freeze({ rod: 0, lure: 0, line: 0, reel: 0, method: 0 });
-const capacities = [2, 3, 3, 4, 2, 2, 4];
+const capacities = [2, 3, 3, 4, 2, 2, 4, 3, 4, 2];
 const valid = (value: number) => Number.isSafeInteger(value) && value >= 0;
 const isModel = (model: number) => valid(model) && model < models.length;
 const isRound = (round: string) => typeof round === 'string' && round.length > 0 && round.length <= 256;
@@ -39,7 +39,7 @@ function matchedGear(next: FishingGear, unlockedLure: number, changingMethod = f
 // vehicle is owned. Another car of its model can still belong to traffic.
 export function account() {
   let balance = 2000, wins = 0, licensed = false, bag = 0;
-  let pending = 0, lastFish = 0;
+  let pending = 0, lastFish = 0, dieselChange = 0;
   let fish: readonly BagFish[] = Object.freeze([]);
   let wornFish: readonly BagFish[] = Object.freeze([]);
   let slots: readonly (string | null)[] = Object.freeze(Array(slotCount).fill(null));
@@ -86,7 +86,7 @@ export function account() {
     try {
       localStorage.setItem(key, JSON.stringify({
         balance, wins, licensed, bag, cars: [...cars.values()], loads: [...loads], paid: [...paid],
-        pending, fish: [...fish, ...wornFish], lastFish, gear, levels, slots,
+        pending, dieselChange, fish: [...fish, ...wornFish], lastFish, gear, levels, slots,
       }));
     } catch { /* The current session also works without persistent storage. */ }
   }
@@ -95,6 +95,7 @@ export function account() {
     if (raw) {
       const data = JSON.parse(raw);
       if (valid(data?.balance)) balance = data.balance;
+      if (valid(data?.dieselChange) && data.dieselChange < 1000) dieselChange = data.dieselChange;
       if (valid(data?.wins)) wins = data.wins;
       if (valid(data?.lastFish) && data.lastFish < Number.MAX_SAFE_INTEGER) lastFish = data.lastFish;
       licensed = data?.licensed === true;
@@ -146,6 +147,17 @@ export function account() {
 
   return {
     get balance() { return balance; },
+    // The rest of the economy uses whole euros. Carry the exact change to
+    // the next fuel purchase, including across stops and reloads.
+    payDiesel(mills: number) {
+      if (!valid(mills) || mills > balance * 1000 + dieselChange) return false;
+      const euros = Math.ceil((mills - dieselChange) / 1000);
+      balance -= euros;
+      dieselChange += euros * 1000 - mills;
+      save();
+      return true;
+    },
+    get dieselChange() { return dieselChange; },
     get licensed() { return licensed; },
     get wins() { return wins; },
     get bag() { return bag; },

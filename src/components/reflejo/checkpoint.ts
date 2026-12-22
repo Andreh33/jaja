@@ -11,6 +11,8 @@ import { models } from './vehicles/custom/catalog';
 export type Parking = {
   recent?: number[];
   impounded?: number[];
+  tanks?: [number,number][];
+  stolen?: number[];
   active: number | null;
   special: boolean;
   outside: boolean;
@@ -70,6 +72,11 @@ function valid(b: Bookmark) {
       (Array.isArray(f.recent) &&
         f.recent.length <= models.length &&
         f.recent.every((id) => f.cars.some((v) => v.id === id)))) &&
+    (f.tanks === undefined || (Array.isArray(f.tanks) && f.tanks.length <= f.cars.length &&
+      f.tanks.every(pair => Array.isArray(pair) && pair.length === 2 && f.cars.some(v => v.id === pair[0]) &&
+        Number.isFinite(pair[1]) && pair[1] >= 0 && pair[1] <= 50))) &&
+    (f.stolen === undefined || (Array.isArray(f.stolen) && f.stolen.length <= f.cars.length &&
+      f.stolen.every(id => f.cars.some(v => v.id === id)))) &&
     (f.impounded === undefined ||
       (Array.isArray(f.impounded) &&
         f.impounded.length <= f.cars.length &&

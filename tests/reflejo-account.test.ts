@@ -45,8 +45,8 @@ test('buy, modify and restore local cars without charging twice for the same mod
   assert.deepEqual(b.style(base), style);
   assert.equal(b.style(order[1]), undefined);
   assert.ok(b.buy(order[1], tuning, 1));
-  assert.equal(b.balance, 300);
-  for (let i = 0; i < 5; i++) b.fine();
+  assert.equal(b.balance, 800);
+  for (let i = 0; i < 9; i++) b.fine();
   assert.equal(account().balance, 0);
   assert.ok(account().owns(base));
 });
@@ -54,7 +54,7 @@ test('buy, modify and restore local cars without charging twice for the same mod
 test('round awards, bag and separate trunks survive reload, transfer and the correct arrest', t => {
   memory(t);
   const a = account();
-  assert.deepEqual(models.map((_, i) => trunkCapacity(i)), [2,3,3,4,2,2,4]);
+  assert.deepEqual(models.map((_, i) => trunkCapacity(i)), [2,3,3,4,2,2,4,3,4,2]);
   assert.equal(a.award(-2, 'one'), false);
   assert.equal(a.award(1.5, 'one'), false);
   assert.equal(a.award(5, ''), false);

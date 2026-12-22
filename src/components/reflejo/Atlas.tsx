@@ -3,10 +3,11 @@ import { addresses, getValley, valleyReady, type Valley } from './vega/data';
 import { area, areas, districts, label, type Scope } from './vega/atlas';
 import { terrainReady } from './vega/altimetry';
 import { panorama } from './vega/street-view';
+import { measure, type Directions } from './vega/map-route';
 import styles from './vega/Guide.module.css';
 import { armories, armoryName } from './war/lockers';
 import { useState, useRef, useMemo, useEffect } from 'react';
-import { Store, Search, ArrowUpRight, ArrowLeft, ChevronRight, MapPin, X, Landmark } from 'lucide-react';
+import { Store, Search, ArrowUpRight, ArrowLeft, ChevronRight, MapPin, X, Landmark, Navigation } from 'lucide-react';
 import type { Place, Frame } from './controls';
 import { Logo } from './Boutique';
 import { shops } from '../district/street';
@@ -29,13 +30,14 @@ const searchTerms = new Map(
 const scaleLabel = (d: number) =>
   d < 1000 ? Math.round(d) + ' m' : (d / 1000).toFixed(1).replace('.', ',') + ' km';
 
-type Props = { places: Place[]; frame: Frame; go(p: Place): void; back(): void; shop(id: string): void };
+type Props = { places: Place[]; frame: Frame; go(p: Place): void; back(): void; shop(id: string): void;
+  waypoint?: Place; route?: Directions; mark(p?: Place): void };
 
 const districtName = (p: Place) =>
   area(p) === 'district' ? 'Distrito · ' + p.zone : p.id === 'vega-aqui' ? p.zone : districts[area(p)];
 const depot = (p: Place) => (area(p) === 'district' ? armoryName(p.project) : '');
 
-export default function Atlas({ places: district, frame, go, back, shop }: Props) {
+export default function Atlas({ places: district, frame, go, back, shop, waypoint, route, mark }: Props) {
   const [data, setData] = useState<Valley | undefined>(valleyReady);
   const [failed, fail] = useState(false);
   const [count, retry] = useState(0);
@@ -55,13 +57,15 @@ export default function Atlas({ places: district, frame, go, back, shop }: Props
   }, [data, count]);
 
   const home = district.find((p) => p.id === 'estudio') ?? district[0];
-  const [target, setTarget] = useState<Target>(() => ({ kind: 'all', point: frame.place }));
+  const [target, setTarget] = useState<Target>(() => ({ kind: 'all', point: waypoint??frame.place }));
   const [scope, setScope] = useState<Scope>('all');
   const [region, setRegion] = useState('');
   const [query, search] = useState('');
   const [limit, extend] = useState(50);
   const pane = useRef<HTMLElement>(null);
   const chosen = target.point;
+  const pin = chosen.id==='vega-pin'||chosen.id==='map-pin';
+  const marked = waypoint?.id===chosen.id&&waypoint.x===chosen.x&&waypoint.z===chosen.z;
   const needle = fold(query);
   const war = !!frame.war;
   const storesOnly = region === '@';
@@ -138,7 +142,7 @@ export default function Atlas({ places: district, frame, go, back, shop }: Props
   }
   function pick(p: Place) {
     pane.current?.scrollTo({ top: 0 });
-    if (!list.includes(p)) {
+    if (!list.includes(p)&&p.id!=='map-pin'&&p.id!=='vega-pin') {
       reset();
       setScope(area(p));
     }
@@ -219,6 +223,7 @@ export default function Atlas({ places: district, frame, go, back, shop }: Props
           district={district}
           centres={centres}
           target={target}
+          route={route}
           frame={frame}
           pick={pick}
           focus={focus}
@@ -242,7 +247,7 @@ export default function Atlas({ places: district, frame, go, back, shop }: Props
             ))}
           <div className={styles.head}>
             <small>
-              {districtName(chosen)} · {distance < 2 ? 'Aquí' : scaleLabel(distance)}
+              {pin ? chosen.zone : districtName(chosen)} · {marked&&route ? (route.direct?'Rumbo · ':'Ruta · ')+measure(route.distance) : distance < 2 ? 'Aquí' : scaleLabel(distance)}
             </small>
             <div className={css.venueTitle}>
               {chosen.project && <Logo id={chosen.project} />}
@@ -262,10 +267,13 @@ export default function Atlas({ places: district, frame, go, back, shop }: Props
               </a>
             )}
             <div className={css.selection}>
-              <button className={css.gold} onClick={() => go(chosen)}>
-                Ir aquí <ChevronRight />
+              <button className={styles.routeButton} aria-pressed={marked} onClick={() => mark(marked?undefined:chosen)}>
+                {marked?<X size={15}/>:<Navigation size={15}/>} {marked?'Quitar ruta':'Marcar ruta'}
               </button>
-              {onDistrict ? (
+              {!pin&&<button className={css.gold} onClick={() => go(chosen)}>
+                Ir aquí <ChevronRight />
+              </button>}
+              {pin ? null : onDistrict ? (
                 <>
                   {chosen.project && !war && (
                     <button className={css.visitNow} onClick={() => shop(chosen.project!)}>

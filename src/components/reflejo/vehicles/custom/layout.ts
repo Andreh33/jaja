@@ -2,6 +2,7 @@ import * as T from 'three';
 import { Casting, type Vec } from '../casting';
 import { profile, points, mix, smooth, clamp } from '../../../district/vehicles-kit';
 import { dimensions } from './catalog';
+import { frames } from './chassis';
 export { Casting, type Vec, points, mix, smooth, clamp };
 export const { PI, sin, cos, sqrt, abs, min, max } = Math;
 export const Q = PI * 0.5,
@@ -87,40 +88,6 @@ export function bake(c: Casting) {
   return g;
 }
 
-// Longitudinal stations describe a fastback, short hot hatch, touring
-// saloon, high-roof crossover, rear-mid-engine two-seater, city car and estate.
-// Wheelbase, track, eyes, cowl limits, roof limits, beltline, scuttle,
-// decklid, wheel offset, roof inset, rear taper, nose rake and tail rake.
-const frames = [
-  [
-    2.713, 1.608, 0.415, 1.116, -0.192, -1.709, 0.862, -0.872, 0.037, 0.846, 0.829, 0.912, 0.023, 0.264,
-    0.039, 0.191, 0.116,
-  ],
-  [
-    2.603, 1.56, 0.398, 1.194, -0.081, -1.976, 0.914, -1.684, 0.227, 0.871, 0.827, 0.941, 0.018, 0.193, 0.019,
-    0.182, 0.098,
-  ],
-  [
-    2.881, 1.626, 0.427, 1.184, -0.138, -1.789, 0.942, -1.096, 0.118, 0.913, 0.849, 0.973, 0.024, 0.219,
-    0.034, 0.151, 0.117,
-  ],
-  [
-    2.674, 1.599, 0.421, 1.358, -0.099, -2.066, 0.953, -1.696, 0.194, 1.022, 0.963, 1.067, 0.037, 0.193,
-    0.027, 0.194, 0.118,
-  ],
-  [
-    2.633, 1.681, 0.446, 1.012, 0.109, -1.308, 1.182, -0.664, 0.314, 0.792, 0.763, 0.887, 0.031, 0.295, 0.058,
-    0.295, 0.194,
-  ],
-  [
-    2.395, 1.476, 0.379, 1.269, -0.051, -1.775, 0.827, -1.451, 0.293, 0.84, 0.801, 0.852, 0.022, 0.184,
-    0.023, 0.168, 0.083,
-  ],
-  [
-    2.902, 1.625, 0.427, 1.247, -0.159, -2.302, 0.977, -1.986, 0.117, 0.924, 0.906, 0.991, 0.022, 0.175,
-    0.028, 0.154, 0.086,
-  ],
-];
 export function layout(id: number) {
   const [length, width, H, R] = dimensions[id],
     [wb, track, dx, eye, dz, A, B, C, D, belt, cowl, deck, offset, inset, flare, rake, back] = frames[id];
@@ -128,11 +95,11 @@ export function layout(id: number) {
     W = width / 2,
     F = wb * 0.5 - offset,
     J = F - wb;
-  const coupe = id === 0 || id === 4,
+  const coupe = id === 0 || id === 4 || id === 9,
     suv = id === 3,
-    hatch = id === 1 || suv || id === 5 || id === 6;
-  const bottom = [0.152, 0.167, 0.171, 0.207, 0.141, 0.155, 0.182][id];
-  const arch = R + [0.047, 0.048, 0.052, 0.072, 0.044, 0.052, 0.056][id];
+    hatch = id === 1 || suv || id === 5 || id === 6 || id === 7;
+  const bottom = [0.152, 0.167, 0.171, 0.207, 0.141, 0.155, 0.182, 0.19, 0.157, 0.133][id];
+  const arch = R + [0.047, 0.048, 0.052, 0.072, 0.044, 0.052, 0.056, 0.067, 0.048, 0.042][id];
   const breadth = profile([
     [-L, W - 0.115],
     [-L + 0.085, W - 0.047],
@@ -189,7 +156,7 @@ export function layout(id: number) {
     const m = 1 - side * side;
     const rise = smooth((z - B + 0.17) / 0.5);
     const rib = 0.028 * Math.exp(-((side - 0.715) ** 2) * 69) * rise * m;
-    const scoop = id === 4 ? 0.111 : coupe ? 0.061 : 0.039;
+    const scoop = id === 9 ? 0.129 : id === 4 ? 0.111 : coupe ? 0.061 : 0.039;
     const channel = scoop * rise * (1 - smooth((z - F - 0.184) / 0.735));
     return bend([x, beltline(z) + m * (0.049 - channel * (0.73 + 0.27 * sin(PI * side) ** 2)) + d + rib, z]);
   };

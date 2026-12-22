@@ -19,7 +19,7 @@ import {BattleHud} from './war/BattleHud';
 import {combatPosture} from './posture';
 import {powers} from './powers/catalog';
 import {CarFront,Crosshair,Zap} from 'lucide-react';
-import {useCallback,useEffect,useRef,useState} from 'react';
+import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {defaultMix,keepMix,readMix,type Mix} from './mix';
 import {useLandscape} from './landscape';
 import { Ticket as TicketIcon, Magnet, Unplug, DoorOpen, Hand, RotateCw, ArrowLeft, ArrowUpRight, CircleHelp, CloudRain, Pause, Sun, Moon, Volume2, VolumeX, UsersRound, ChevronRight, Orbit, Map as Paper, Play, RotateCcw, Camera, Maximize, ChevronLeft, Minimize, ArrowUp, Check, Keyboard, X } from 'lucide-react';
@@ -30,7 +30,9 @@ import { canResumeRoom, inviteFromHash, createRoom,joinRoom,resumeRoom,type Worl
 import { Salon,type Choice } from './Salon';
 import Postcard from './Postcard';
 import Atlas from './Atlas';
-import {getValley,addresses,localKey,towns,townKeys,riverStops} from './vega/data';
+import {getValley,addresses,localKey,towns,townKeys,riverStops,valleyReady} from './vega/data';
+import {coordinate} from './vega/atlas';
+import {guideTo} from './vega/map-route';
 import Boutique, { Logo } from './Boutique';
 import type { Exhibit } from './controls';
 import Touch from './Touch';
@@ -136,6 +138,11 @@ export default function Experience(){
  const [error,setError]=useState('');
  const [event,setEvent]=useState('');
  const [frame,setFrame]=useState<Frame|null>(null);
+ const [waypoint,setWaypoint]=useState<Place>();
+ const mapNetwork=waypoint?valleyReady()?.network:undefined;
+ const raised=!!frame?.bridge;
+ const guide=useMemo(()=>waypoint?guideTo(coordinate(waypoint),mapNetwork,raised):undefined,[waypoint,mapNetwork,raised]);
+ const route=useMemo(()=>frame&&guide?guide(frame.pose):undefined,[frame,guide]);
  const [places,setPlaces]=useState<Place[]>([]);
  const [link,setLink]=useState('/distrito');
  const [full,setFull]=useState(false);
@@ -153,6 +160,12 @@ export default function Experience(){
   setEvent(message);
   status.current=window.setTimeout(()=>setEvent(''),2550);
  },[]);
+ const arrived=!!waypoint&&!!frame&&view==='play'&&((route?.distance??Infinity)<7||Math.hypot(frame.pose.x-waypoint.x,frame.pose.z-waypoint.z)<5);
+ useEffect(()=>{
+  if(!arrived||!waypoint)return;
+  const tick=requestAnimationFrame(()=>{setWaypoint(undefined);notify('Has llegado · '+waypoint.name)});
+  return ()=>cancelAnimationFrame(tick);
+ },[arrived,waypoint,notify]);
  function panel(next:View){
   setRacesOpen(false);
   setGraphicsOpen(false);
@@ -452,7 +465,7 @@ export default function Experience(){
   {frame?.hunt&&<div className={css.pastime}>
    <small>{frame.hunt.wait?'Salida en '+frame.hunt.wait+' s':frame.hunt.edge?'Vuelve al coto · '+frame.hunt.edge+' s':frame.hunt.seconds<=0?'Recuento':frame.hunt.seconds+' s · '+frame.hunt.score+' capturas'}</small>
    <strong>{frame.hunt.reload?'Recargando…':'Paralela · '+frame.hunt.ammo+'/2'}</strong>
-   <span>{frame.hunt.players>1?(frame.hunt.winning?'En cabeza':'Líder J'+(frame.hunt.leader.seat+1)+' · '+frame.hunt.leader.count)+' · Premio '+frame.hunt.total+' piezas':touch?'Agáchate para acercarte':'Clic · Disparar　R · Recargar'}</span>
+   <span>{frame.hunt.players>1?(frame.hunt.winning?'En cabeza':'Líder J'+(frame.hunt.leader.seat+1)+' · '+frame.hunt.leader.count)+' · Premio '+frame.hunt.total+' piezas':touch?'Toca Mira y arrastra para apuntar':'Derecho o F · Apuntar　Clic · Disparar　R · Recargar'}</span>
    <button className={css.fieldButton} onClick={()=>api.current?.action('lower')}>{!touch&&'Ctrl · '}{frame.hunt.low?'Levantarte':'Agacharte'}</button>
   </div>}
   {frame?.landing&&<div className={css.catchCard}>
@@ -474,7 +487,7 @@ export default function Experience(){
     <button aria-label="Pausa" onClick={()=>panel('pause')}><Pause fill="currentColor"/></button>
    </div>
   </div>}
-  {frame&&!(frame.pose.x>350&&frame.pose.y< -2.5)&&<MiniMap frame={frame} places={places} open={()=>panel('map')}/>}
+  {frame&&!(frame.pose.x>350&&frame.pose.y< -2.5)&&<MiniMap frame={frame} places={places} route={route} destination={waypoint?.name} open={()=>panel('map')}/>}
   {war&&<BattleHud war={war} posture={posture} lobby={()=>panel('social')} replay={startWar} leave={stopWar} touch={touch} busy={busy}/>}
   {inRoom&&!frame?.court&&!war?.dead&&frame?.signals?.filter(mark=>!war?.bonus||mark.y>39||Math.abs(mark.x-50)>20).map(mark=><span key={mark.id} className={css.companion} style={{left:mark.x+'%',top:mark.y+'%'}} data-side={mark.side}>
     <i style={{backgroundColor:glazes[mark.colour]?.color}}/>0{mark.seat+1}<small>{mark.distance} m</small>
@@ -518,8 +531,8 @@ export default function Experience(){
     </aside>}
     {!touch&&<span>W S · Gas y reversa　A D · Giro　Espacio · Freno　V · Cámara　F · Luces　Q · Claxon　E · Salir</span>}
   </div>}
-  <div aria-hidden hidden={!!frame?.driving||!!war||frame?.inspecting||!!frame?.crane} className={css.reticle} data-hold={frame?.carrying}><svg viewBox="0 0 40 40"><circle r="16" cx="20" cy="20" pathLength={100} strokeDasharray={Math.max(0,frame?.charge??0)*100+' 100'} /></svg></div>
-  {touch&&!rotate&&!war?.dead&&!frame?.landing&&<Touch activity={frame?.hunt?'Disparar':frame?.activity?.button} tennis={!!frame?.court} driving={frame?.driving} war={war} posture={posture} key={landscape.forced?'side':'native'} api={api} crane={frame?.crane} holding={frame?.carrying??false} flight={!!((frame?.pose.action??0)&128)} tip={hint&&!event}/>}
+  <div aria-hidden hidden={!!frame?.driving||!!war||frame?.hunt?.sighted||frame?.inspecting||!!frame?.crane} className={css.reticle} data-hold={frame?.carrying}><svg viewBox="0 0 40 40"><circle r="16" cx="20" cy="20" pathLength={100} strokeDasharray={Math.max(0,frame?.charge??0)*100+' 100'} /></svg></div>
+  {touch&&!rotate&&!war?.dead&&!frame?.landing&&<Touch activity={frame?.activity?.button} hunt={frame?.hunt} tennis={!!frame?.court} driving={frame?.driving} war={war} posture={posture} key={landscape.forced?'side':'native'} api={api} crane={frame?.crane} holding={frame?.carrying??false} flight={!!((frame?.pose.action??0)&128)} tip={hint&&!event}/>}
   {frame?.crane&&!touch&&!event&&<div className={css.guide}>
    <span><kbd>A D</kbd> Girar</span><span><kbd>W S</kbd> Cable</span>
    <span><kbd>F</kbd> {frame.crane.hold?'Soltar':'Imán'}</span>
@@ -623,7 +636,8 @@ export default function Experience(){
  </div></section>}
  {view==='garage'&&custom&&<Garage balance={custom.balance} owned={custom.owned} key={custom.model} model={custom.model} style={custom.style} choose={custom.id===null?m=>api.current?.chooseCar(m):undefined} preview={style=>api.current?.preview(style)} turn={(dx,zoom)=>api.current?.turnCar(dx,zoom)} cancel={go} save={style=>api.current?.finishCar(style)}/>}
  {view==='boutique'&&current&&<Boutique key={current.id} current={current} api={api} back={go} map={()=>panel('map')} notify={notify}/>}
- {view==='map'&&frame&&<Atlas shop={id=>{if(war){const place=places.find(p=>p.project===id);if(place)api.current?.move(place);go()}else api.current?.shop(id)}} places={places} frame={frame} go={p=>{api.current?.move(p);go()}} back={resume}/>}
+ {view==='map'&&frame&&<Atlas shop={id=>{if(war){const place=places.find(p=>p.project===id);if(place)api.current?.move(place);go()}else api.current?.shop(id)}} places={places} frame={frame} go={p=>{api.current?.move(p);go()}} back={resume}
+   waypoint={waypoint} route={route} mark={point=>{setWaypoint(point);go();notify(point?'Ruta · '+point.name:'Ruta eliminada')}}/>}
  {view==='social'&&<Salon host={host} fighting={!!war} start={startWar} stop={stopWar} meet={meet} room={connected} players={members} invite={!!invite} recover={canResume} busy={busy} message={network} close={inRoom?go:resume} enter={enter} leave={leave} solo={solo} notify={notify}/>}
  {(view==='postcard'||view==='print')&&<Postcard print={view==='print'} api={api} notify={notify} back={resume}/>}
  </>}

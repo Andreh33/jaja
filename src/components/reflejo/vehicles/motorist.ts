@@ -3,17 +3,13 @@ import type {VehiclePose} from '../network/types';
 import {model} from '../paseantes/model';
 import type {Pose} from '../paseantes/motionPose';
 import {rest} from '../paseantes/rig';
+import {driverColours} from './custom/drivers';
 
 // Only the driver getting out needs an independent skeleton. Moving traffic
 // keeps its much cheaper baked driver. Match the clothes in custom/saloon.
 export function motorist(scene:Scene,car:VehiclePose,variant:number){
- const dyes=[
-  0xffffff,
-  [0x497f95,0xb27244,0x6b9683,0xcab79d,0xbd4841,0x456d68,0x475469][variant],
-  0x343b45,
-  [0xbd7e57,0x9b5942,0xe1b594,0xd29c71,0x7b4937,0xbd8758,0xd6a889][variant],
-  [0x382821,0x181818,0x4a3326,0x6d5443,0x241c1a,0x754f35,0x302e28][variant]
- ].map(rgb=>new Color(rgb));
+ const {shirt,skin,hair}=driverColours(variant);
+ const dyes=[0xffffff,shirt,0x343b45,skin,hair].map(rgb=>new Color(rgb));
  const actor=articulatedDriver(model(0,0),dyes);
  actor.mesh.name='Conductor saliendo';
  actor.mesh.position.set(car.x,car.y,car.z);

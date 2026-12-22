@@ -57,7 +57,10 @@ export function engineLoop(bus: boolean) {
   for (let i = 0; i < n; i++) data[i] = (data[i] * i) / n + data[data.length - n + i] * (1 - i / n);
   return data.subarray(n);
 }
-export type TrafficSound = { road?: (id: number, p: Point, speed: number, bus: boolean) => void };
+export type TrafficSound = {
+  road?: (id: number, p: Point, speed: number, bus: boolean) => void;
+  readonly voiceVolume?: number;
+};
 export function roadVoices(c: AudioContext, world: AudioNode, hiss: (p: Point) => void) {
   const buffers = new Map<boolean, AudioBuffer>();
   function voice() {

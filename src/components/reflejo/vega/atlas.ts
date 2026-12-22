@@ -19,6 +19,7 @@ export function area(p: Place): Area {
 export const label = (p: Place) => p.name.replace(/ \(Barbaño\)$/, '');
 
 export function coordinate(p: Place) {
+  if (p.id === 'map-pin') return { x: p.x, z: p.z };
   if (p.id.startsWith('vega-')) return { x: p.x, z: p.z };
   if (p.id === 'intercambiador') return { x: -22, z: -88 };
   if (p.id === 'ayuntamiento') return { x: 0, z: -112 };

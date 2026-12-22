@@ -27,7 +27,7 @@ export type Part = {
   breakaway?: number;
   map?: SurfaceMap;
   automobile?: 'school'|'kuga'|'occasion'|'motorcycle';
-  /** Zero-based service slot: 0–4 are buses, 5–12 are commuter cars. */
+  /** Zero-based service slot: 0–4 buses, 5–12 district cars, 13–31 town cars. */
   traffic?: number;
   /** Chassis ID for movable members of one vehicle. */
   carrier?: number;

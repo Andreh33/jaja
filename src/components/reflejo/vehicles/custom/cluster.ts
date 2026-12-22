@@ -3,7 +3,7 @@ import { digitGLSL } from '../instruments';
 import { models } from './catalog';
 import { type Layout, PI, sin, cos } from './layout';
 
-export const accents = ['#63caff', '#ff6159', '#72ddd7', '#afe76d', '#ffae34', '#6cefd5', '#ffbc8f'];
+export const accents = ['#63caff', '#ff6159', '#72ddd7', '#afe76d', '#ffae34', '#6cefd5', '#ffbc8f', '#d2f550', '#f9baae', '#ff8152'];
 // Both displays share one atlas. Its lettering and fine graduations are
 // rasterised only the first time the driver's seat is used. Each frame
 // animates needles, status lights, gear and telemetry via uniforms.

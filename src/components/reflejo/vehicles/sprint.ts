@@ -111,11 +111,21 @@ export function along(line:Marker[],at:number):Marker{
  return {x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t,yaw:a.yaw,at};
 }
 
+// One pace curve for quick races, headlight duels and night routes.
+// Cap the progression at nitro unlock and keep the opening race within
+// reach of the city car under full throttle, without rubber-banding.
+export function racePace(wins:number,index:number,night=false){
+ const level=min(10,max(0,wins));
+ return {
+  top:(night?20.25:19.2)+level*.36-index*.86,
+  launch:(night?5.85:5.12)+level*(night?.107:.147)-index*.18,
+ };
+}
 export function sprint(course:SprintCourse,player:VehiclePose,wins:number,challenger?:VehiclePose){
  let remaining=3,index=0,elapsed=0;
  const {gates,line,length}=course;
  const rivals=(challenger?[0]:[0,1]).map(i=>({
-  at:i?-6:0,velocity:0,top:13.8-i*1.3+min(10,wins)*.29,
+  at:i?-6:0,velocity:0,...racePace(wins,i),
   pose:{id:-1-i,x:0,y:player.y,z:0,yaw:player.yaw,speed:0,steer:0,lights:1} as VehiclePose,
  }));
  const first=line[0];
@@ -153,8 +163,8 @@ export function sprint(course:SprintCourse,player:VehiclePose,wins:number,challe
   for(const r of rivals){
    const ahead=along(line,r.at+9);
    const bend=1-cos(r.pose.yaw-ahead.yaw);
-   const target=r.top/(1+1.35*bend);
-   r.velocity=max(0,min(r.velocity+4.3*dt,max(r.velocity-8.8*dt,target)));
+   const target=r.top/(1+1.18*bend);
+   r.velocity=max(0,min(r.velocity+r.launch*dt,max(r.velocity-10*dt,target)));
    r.at+=r.velocity*dt;
   }
   place();

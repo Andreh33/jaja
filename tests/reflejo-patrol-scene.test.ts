@@ -65,18 +65,22 @@ for (const hz of [20, 60, 120]) test(`Patrulla a ${hz} Hz · primero la avería,
   assert.ok(vehicle);
   const dt = 1 / hz;
   let brokenAt = -1, onFootAt = -1, caughtAt = -1, stoppedZ = 0;
-  let patrol: Object3D | undefined;
+  let patrol: Object3D | undefined, firstAlert = -1;
   for (let frame = 0; frame < 60 * hz; frame++) {
     const time = frame / hz, now = time * 1000;
     driver.step(dt, time < 1.5 ? 1 : 0, 0, time >= 1.5);
     driver.network(now, dt);
     road.update(dt, true, now);
     driver.frame(dt, true);
+    if (road.wanted && firstAlert < 0) firstAlert = frame;
 
     if (frame === 3 * hz) stoppedZ = vehicle.z;
     if (frame < 3 * hz) continue;
     const cars = scene.children.filter(o => o.visible && o.getObjectByName('Carrocería'));
-    assert.equal(cars.length, 2);
+    assert.ok(firstAlert >= 0);
+    const expected = Math.min(4, 1 + Math.floor((frame - firstAlert + 1) / (10 * hz)));
+    assert.equal(cars.length, 1 + expected, 'Una patrulla adicional cada diez segundos, hasta cuatro');
+    if (road.wanted) assert.equal(road.panel().pursuit?.count, expected);
     assert.ok(parked && cars.includes(car.root));
     patrol ??= cars.find(o => o !== car.root);
     assert.ok(patrol && cars.includes(patrol));

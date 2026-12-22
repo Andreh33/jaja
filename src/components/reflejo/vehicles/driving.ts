@@ -6,7 +6,8 @@ import { valleyReady } from '../vega/data';
 import type { cruise } from './cruise';
 import { racePrize,stakes,trunkCapacity,type account } from './account';
 import { motorsport } from './motorsport';
-import { ignition,pursuit } from './pursuit';
+import { ignition } from './pursuit';
+import { dispatch,offences } from './dispatch';
 import { courseAt,sprint } from './sprint';
 import { checkpoints } from './checkpoints';
 import { stations } from './radio';
@@ -28,18 +29,22 @@ export function driving({scene,ground,mobile,body,driver,wallet,sound,notify,pro
  const display=motorsport(scene,ground,mobile,probe),ign=ignition();
  const start=new Vector3(),ray=new Vector3();
  const others:VehiclePose[]=[];
- let race:ReturnType<typeof sprint>|undefined,guard:ReturnType<typeof pursuit>|undefined;
- let parked:ReturnType<typeof pursuit>|undefined;
+ let race:ReturnType<typeof sprint>|undefined;
  const street={
   height:(p:Pick<VehiclePose,'x'|'y'|'z'>)=>ground.footHeight(p.x,p.z,p.y),
   walkable:(p:Pick<VehiclePose,'x'|'y'|'z'>)=>!ground.inWater(p.x,p.z,p.y)&&ground.safe(p,true),
  };
+ const reports=offences();
+ const guards=dispatch(visible,street,function*(){
+  yield* ambient();
+  yield* driver.patrolTraffic();
+ },speed=>sound.hit('steel',0,Math.min(.78,speed*.038)));
  let drift:ReturnType<typeof driftRun>|undefined;
  const beams=highBeams(),markers=driftMarkers(scene,ground);
  let lampTime=-Infinity,eventName='',stake=0;
  let settle:ReturnType<typeof wallet.enterEvent>;
  let driftId:number|undefined;
- let channel=-1,cooldown=0,time=0,siren=0,grace=0,arrest=0;
+ let channel=-1,cooldown=0,time=0,siren=0,arrest=0;
  function visible(a:Pick<VehiclePose,'x'|'y'|'z'>,b:Pick<VehiclePose,'x'|'y'|'z'>){
   start.set(a.x,a.y+1,a.z);ray.set(b.x-a.x,b.y-a.y,b.z-a.z);
   const length=ray.length();
@@ -53,15 +58,16 @@ export function driving({scene,ground,mobile,body,driver,wallet,sound,notify,pro
  }
  function reset(){
   beams.clear();lampTime=-Infinity;
-  police.reset();guard=parked=undefined;ign.clear();arrest=grace=0;endRace();sound.radio(-1);
+  police.reset();guards.reset();reports.reset();ign.clear();arrest=0;endRace();sound.radio(-1);
   driver.opponents([]);display.draw([],undefined,body,0,0);
  }
  function launch({kind,index,stake:amount}:NightStart){
-  if(guard||arrest>0)return 'Espera a que termine la persecución.';
+  if(guards.wanted||arrest>0)return 'Espera a que termine la persecución.';
   if(race||drift)return 'Ya hay una prueba activa. Pulsa J para abandonarla.';
   const car=driver.vehicle;
   if(!car||!driver.carOnly)return 'Sube a un coche para participar.';
   if(ign.stalled)return 'Enciende el motor con K.';
+  if(driver.panel()?.fuel===0)return 'Reposta antes de empezar la carrera.';
   if((car.damage??0)>=1||driver.panel()?.broken)return 'Repara el coche antes de salir.';
   if(!stakes.includes(amount)||amount>wallet.balance)return 'Saldo insuficiente para esa apuesta.';
   const event=kind==='drift'?driftZones[index]:nightRoutes[index];
@@ -86,7 +92,7 @@ export function driving({scene,ground,mobile,body,driver,wallet,sound,notify,pro
   sound.hit('bell',0,.55);
  }
  function lamp(){
-  if(!driver.carOnly||race||drift||guard)return;
+  if(!driver.carOnly||race||drift||guards.wanted)return;
   if(time-lampTime<.42){lampTime=-Infinity;command('flash')}
   else lampTime=time;
  }
@@ -121,11 +127,12 @@ export function driving({scene,ground,mobile,body,driver,wallet,sound,notify,pro
    return;
   }
   if(name==='race'&&(race||drift)){result(false);return}
-  if(name==='race'&&guard){notify('Espera a que termine la persecución.');return}
+  if(name==='race'&&guards.wanted){notify('Espera a que termine la persecución.');return}
   if(ign.stalled){notify('Enciende el motor');return}
+  if(driver.panel()?.fuel===0){notify('Sin gasóleo · Reposta para continuar');return}
   if((car.damage??0)>=1){notify('Repara el coche antes de continuar');return}
   if(name==='flash'){
-   if(race||drift||guard)return;
+   if(race||drift||guards.wanted)return;
    beams.start(car);
    const target=rivalAt(car,ambient());
    if(!target||!visible(car,target)){notify('Acércate a otro coche que circule en tu sentido');return}
@@ -156,7 +163,7 @@ export function driving({scene,ground,mobile,body,driver,wallet,sound,notify,pro
  function update(dt:number,playing:boolean,epoch:number){
   sound.radio(playing&&driver.driving?channel:-1);
   if(!playing)return;
-  time+=dt;cooldown=Math.max(0,cooldown-dt);grace=Math.max(0,grace-dt);
+  time+=dt;cooldown=Math.max(0,cooldown-dt);
   arrest=Math.max(0,arrest-dt);
   let car=driver.taking?undefined:driver.vehicle;
   beams.tick(dt,car);
@@ -180,52 +187,43 @@ export function driving({scene,ground,mobile,body,driver,wallet,sound,notify,pro
   }
   const stop=ign.stalled||!!race?.atStart;
   if(car&&driver.stalled!==stop)driver.setStalled(stop);
-  // Keep the patrol in the scene (and collision list) after an arrest.
-  // Release it only outside the draw radius, or dispatch that same unit again.
-  if(parked&&Math.hypot(body.x-parked.patrol.x,body.z-parked.patrol.z)>160)parked=undefined;
-  if(!wallet.licensed&&car&&!guard&&grace<=0&&Math.abs(car.speed)>.85){
-   guard=parked??pursuit(car,visible,police.patrol(car),street);
-   parked=undefined;siren=0;notify('Guardia Civil de Tráfico · Conduces sin carnet');
-  }
-  if(guard&&!driver.taking){
-   const outcome=wallet.licensed?'lost':guard.step(dt,car??body,!!car,driver.vehicleLength,driver.vehicleWidth);
-   if(!outcome&&guard.hit&&car){
-    driver.damageFromPatrol(guard.hit,guard.patrol);
-    if((car.damage??0)>=1)notify('Motor averiado · La patrulla se ha detenido');
+  if(!driver.taking){
+   const reason=reports.inspect(car,wallet.licensed,driver,guards.wanted);
+   if(reason&&car&&!arrest){
+    guards.begin(car,police.patrol(car));
+    siren=0;notify('Guardia Civil de Tráfico · '+reason);
    }
-   if(outcome){
-    const id=guard.id;
-    guard.stop();parked=guard.deployed?guard:undefined;guard=undefined;
-    if(outcome==='lost')grace=14;
-    else {
-     grace=5;arrest=2.2;
-     ign.clear();endRace();others.length=0;
-     driver.impound(id,parked?.officer);wallet.fine(id);car=undefined;
-     sound.radio(-1);sound.hit('steel',0,.8);
-     notify('Detención · Vehículo inmovilizado y 100 € de multa');
-    }
-   }
-  }
-  const unit=guard??parked;
-  if(unit?.deployed){
-   others.push(unit.patrol);
-   if(guard&&!guard.officer){
+   const outcome=guards.step(dt,body,car,driver.vehicleLength,driver.vehicleWidth,(amount,patrol)=>{
+    driver.damageFromPatrol(amount,patrol);
+    if((car?.damage??0)>=1)notify('Motor averiado · La patrulla se ha detenido');
+   });
+   if(outcome?.type==='caught'){
+    arrest=2.2;ign.clear();endRace();others.length=0;
+    driver.impound(outcome.id,outcome.officer);wallet.fine(outcome.id);car=undefined;
+    sound.radio(-1);sound.hit('steel',0,.8);
+    notify('Detención · Vehículo inmovilizado y 100 € de multa');
+   }else if(outcome?.type==='lost')notify('Has despistado a la Guardia Civil');
+   else if(outcome?.type==='backup')notify('Llegan refuerzos · '+guards.count+' patrullas');
+   if(guards.siren){
     siren-=dt;
     if(siren<=0){sound.hit('brass',0,.19,Math.floor(time*2)%2?1.39:1.75);siren=.48}
    }
   }
-  police.update(epoch,car??body,!unit&&!race&&!drift&&!arrest);
-  for(const p of others)if(p!==unit?.patrol)p.y=ground.surfaceHeight(p.x,p.z,0);
-  if(others.length||race||displayed)display.draw(others,race,body,dt,time,unit?.officer);
+  const idle=!guards.wanted&&!guards.units.length;
+  police.update(epoch,car??body,idle&&!race&&!drift&&!arrest);
+  for(const p of others)p.y=ground.surfaceHeight(p.x,p.z,0);
+  others.push(...guards.units);
+  if(others.length||race||displayed)display.draw(others,race,body,dt,time,guards.officers);
   displayed=others.length>0;
   // The roaming car has its own mesh. Only include its pose in collisions.
-  const patrol=car&&!unit&&!race?police.patrol(car):undefined;
+  const patrol=car&&idle&&!race?police.patrol(car):undefined;
   if(patrol)others.push(patrol);
-  driver.opponents(race?.atStart?[]:others,!!guard);
+  driver.opponents(race?.atStart?guards.units:others,guards.wanted);
  }
  let displayed=false;
  function panel(){
   const car=driver.vehicle;
+  const guard=guards.nearest(car??body);
   const patrol=guard?.officer??guard?.patrol;
   return {
    balance:wallet.balance,licensed:wallet.licensed,wins:wallet.wins,bag:wallet.bag,
@@ -236,10 +234,10 @@ export function driving({scene,ground,mobile,body,driver,wallet,sound,notify,pro
    station:stations[channel] as string|undefined,engine:ign.seconds,stopped:ign.stalled,car:driver.carOnly,
    cooldown:Math.ceil(cooldown),race:car?race?.status(car):undefined,arrest,
    checkpoint:car?police.near():undefined,
-   pursuit:guard?{distance:patrol&&guard.deployed?Math.round(Math.hypot(body.x-patrol.x,body.z-patrol.z)):undefined,
+   pursuit:guard?{count:guards.count,hidden:guard.hidden,distance:patrol&&guard.deployed?Math.round(Math.hypot(body.x-patrol.x,body.z-patrol.z)):undefined,
     foot:!!guard.officer,returning:guard.returning,arrest:guard.arrest}:undefined,
   };
  }
- return {get detained(){return arrest>0},get wanted(){return !!guard},command,lamp,launch,update,panel,reset,dispose(){beams.clear();markers.dispose();police.dispose();display.dispose();sound.radio(-1)}};
+ return {get detained(){return arrest>0},get wanted(){return guards.wanted},command,lamp,launch,update,panel,reset,dispose(){beams.clear();markers.dispose();police.dispose();display.dispose();sound.radio(-1)}};
 }
 export type RoadStatus=ReturnType<ReturnType<typeof driving>['panel']>;

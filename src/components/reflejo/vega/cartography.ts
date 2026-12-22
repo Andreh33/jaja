@@ -4,6 +4,7 @@ import type { Place } from '../controls';
 import { field, sector, towns, type Valley, type Block } from './data';
 import { coordinate, project, villageIsland, type Camera, type Viewport } from './atlas';
 import { districtChart } from './district-chart';
+import { drawRoute, type Directions } from './map-route';
 
 function parcelPaths(block: Block) {
   const footprints = [new Path2D(), new Path2D(), new Path2D()];
@@ -47,7 +48,7 @@ export function cartography(data?: Valley) {
   let water: Path2D[] | undefined;
   const labels = data?.streets.slice().sort((a, b) => b[5] - a[5]) ?? [];
   const plazas = data?.plazas ?? [];
-  return function draw(canvas: HTMLCanvasElement, v: Viewport, cam: Camera, point: Place, bridge: number) {
+  return function draw(canvas: HTMLCanvasElement, v: Viewport, cam: Camera, point: Place, bridge: number, route?: Directions) {
     const ctx = canvas.getContext('2d', { alpha: false });
     if (!ctx || !v.w || !v.h) return;
     const { w, h } = v,
@@ -169,6 +170,7 @@ export function cartography(data?: Valley) {
       Math.abs(cam.z - 3040) < (h * 0.5) / scale + 8
     )
       villageIsland(ctx);
+    if(route)drawRoute(ctx,route,scale);
     if (scale > 0.31 && data) {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.font = '500 11px system-ui';

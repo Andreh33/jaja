@@ -6,7 +6,7 @@ import {Ground,bodyAt} from '../src/components/reflejo/ground';
 import {mapArrival} from '../src/components/reflejo/rendezvous';
 import {pesca} from '../src/components/reflejo/pesca';
 import {canoas,amarres} from '../src/components/reflejo/canoa';
-import {basicGear} from '../src/components/reflejo/pesca-reglas';
+import {basicGear,lures,methods} from '../src/components/reflejo/pesca-reglas';
 import {castAt,landing} from '../src/components/reflejo/pesca-orilla';
 import {loadRivers} from '../src/components/reflejo/vega/cauces';
 import {addresses,getValley} from '../src/components/reflejo/vega/data';
@@ -44,6 +44,8 @@ test('Las llegadas del mapa sitúan a los cinco participantes junto a agua pesca
     assert.equal(game.cue(b),'Pescar');
     const pose=game.start(b);
     assert.ok(pose);
+    game.pulse(true);game.pulse(false);
+    assert.equal(game.status().button,'Lanzar');
     game.pulse(true);game.pulse(false);
     for(let j=0;j<60;j++)game.update(1/30,j/30,b,pose.yaw,pose.pitch);
     const float=scene.getObjectByName('Boya de dos tonos');
@@ -96,6 +98,8 @@ function session(hz:number,index:number,mobile:boolean){
   assert.equal(game.status().button,button);
  };
  const launch=()=>{
+  game.pulse(true);game.pulse(false);
+  assert.equal(game.status().button,'Lanzar');
   game.pulse(true);seconds(.91);game.pulse(false);
   assert.equal(game.status().button,'Lance');
  };
@@ -149,13 +153,14 @@ for(const hz of [24,30,60,144]){
 test('Anticiparse, ignorar una picada, tensar de más y dejar el sedal flojo permiten reintentar',()=>{
  const {game,seconds,until,finish}=session(30,0,true);
  const tap=()=>{game.pulse(true);game.pulse(false)};
- tap();until('Esperar');tap();
+ const prepare=()=>{tap();assert.equal(game.status().button,'Lanzar');tap()};
+ prepare();until('Esperar');tap();
  assert.equal(game.status().score,'Demasiado pronto');
- seconds(.4);tap();until('Clavar');seconds(2.4);
+ seconds(.4);prepare();until('Clavar');seconds(2.4);
  assert.equal(game.status().score,'El pez se escapó');
- seconds(.4);tap();until('Clavar');game.pulse(true);seconds(3);
+ seconds(.4);prepare();until('Clavar');game.pulse(true);seconds(3);
  assert.equal(game.status().score,'Se rompió el sedal');
- game.pulse(false);tap();until('Clavar');tap();seconds(4);
+ game.pulse(false);prepare();until('Clavar');tap();seconds(4);
  assert.equal(game.status().score,'Se soltó el anzuelo');
  finish();
 });
@@ -178,7 +183,12 @@ for(const aboard of [false,true])test('El lance admite desplazamiento y la recog
   const buoy=()=>scene.getObjectByName('Boya de dos tonos')!.getWorldPosition(new T.Vector3());
   const tick=()=>game.update(1/60,0,b,pose.yaw,pose.pitch);
   game.pulse(true);game.pulse(false);
+  for(let i=0;i<30;i++)tick();
+  const hand=scene.getObjectByName('Guante · recoger cebo')!;
+  assert.ok(hand.visible);
+  game.pulse(true);game.pulse(false);
   for(let i=0;i<78;i++)tick();
+  assert.ok(!hand.visible);
   const first=buoy();
   for(let i=0;i<120;i++){
    if(aboard)canoe.step(1/60,1,0);
@@ -207,6 +217,44 @@ for(const aboard of [false,true])test('El lance admite desplazamiento y la recog
   assert.ok(end<(aboard?3:4.2));
   game.resolve(true);
   game.pulse(true);game.pulse(false);
+  game.pulse(true);game.pulse(false);
   b.x+=130;tick();assert.equal(game.status().score,'Te alejaste del lance');
  }finally{game.dispose();canoe.dispose()}
+});
+
+for(const mobile of [false,true])test('Cada cebo se recoge en la mano y sigue a la cámara antes de lanzar en '+(mobile?'móvil':'PC'),()=>{
+ const scene=new T.Scene(),player=bodyAt(sites[0].x,sites[0].z);
+ const camera=new T.PerspectiveCamera(mobile?79:68,mobile?.44:1.75,.055,835);
+ let gear=basicGear;
+ const game=pesca(scene,new Ground([]),mobile,undefined,{gear:()=>gear,boat:()=>undefined,catch(){}});
+ try{
+  assert.ok(game.start(player));
+  const hand=scene.getObjectByName('Guante · recoger cebo')!;
+  for(const [method,m] of methods.entries())for(const lure of m.lures){
+   gear={...basicGear,method,lure};
+   game.update(1/60,0,player,0,0);
+   assert.equal(game.status().button,'Cebo');
+   assert.ok(!hand.visible);
+   game.pulse(true);
+   for(let i=0;i<35;i++)game.update(1/60,0,player,0,0);
+   game.pulse(false);
+   assert.equal(game.status().button,'Lanzar');
+   assert.ok(game.status().hint.includes(lures[lure].name));
+   const mesh=scene.getObjectByName('Aparejo · '+lures[lure].name+(method===3?' con plomo':''))!;
+   assert.ok(hand.visible&&mesh.visible);
+   for(const pitch of [-1.12,-.19,.8]){
+    const yaw=1.2+pitch;
+    player.x+=.12;
+    game.update(1/30,0,player,yaw,pitch);
+    camera.position.copy(hand.parent!.position);camera.rotation.set(pitch,yaw,0,'YXZ');
+    camera.updateMatrixWorld(true);scene.updateMatrixWorld(true);
+    const pos=mesh.getWorldPosition(new T.Vector3());
+    assert.ok(pos.distanceTo(hand.getWorldPosition(new T.Vector3()))<.12);
+    pos.project(camera);
+    assert.ok(Math.max(Math.abs(pos.x),Math.abs(pos.y))<.8);
+   }
+  }
+  game.stop();
+  assert.ok(!hand.parent!.visible);
+ }finally{game.dispose()}
 });

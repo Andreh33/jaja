@@ -5,6 +5,7 @@ import {glove} from '../figures/hand'
 type Point=[number,number,number]
 const along:Point=[H,0,0],side:Point=[0,0,-H]
 const blue='#283542',steel='#727879',brass='#e0aa51',dark='#13171b',walnut='#98522c'
+const bead:Point=[0,.035,-.681]
 const {sin,cos,min,max,exp,PI}=Math
 const smooth=T.MathUtils.smoothstep
 const pulse=(t:number,a:number,b:number,c:number,d:number)=>smooth(t,a,b)*(1-smooth(t,c,d))
@@ -35,7 +36,7 @@ function foreEnd(w:Kiln,hinge:T.Bone){
   const z=-.361+.398*i/steps,y=.0333+.004*z
   w.bar(hinge,'#535653',metal,[-.0045,y,z],[.0045,y,z+.001],.00052)
  }
- w.oval(hinge,brass,lamp,[0,.035,-.681],[.0033,.0036,.0032])
+ w.oval(hinge,brass,lamp,bead,[.0033,.0036,.0032])
  w.inset(hinge,()=>w.lathe(hinge,walnut,enamel,[0,-.008,0],[
   [-.247,0,0],[-.239,.017,.012],[-.221,.023,.016],[-.178,.026,.0165],
   [-.132,.026,.017],[-.078,.026,.018],[-.024,.027,.016],[.012,.025,.014],[.014,0,0],
@@ -122,7 +123,7 @@ export function shotgun(camera:T.PerspectiveCamera,mobile:boolean){
  camera.layers.enable(2);camera.add(view.root)
  const turn=new T.Euler(),twist=new T.Quaternion(),reach=new T.Vector3()
  let t=0,timeAfter=2,walk=0,aim=0,phase=0,count=0,loading=false
- function update(dt:number,visible:boolean,walking:boolean,crouched:boolean,reloading:number){
+ function update(dt:number,visible:boolean,walking:boolean,crouched:boolean,reloading:number,sight=0){
   view.root.visible=visible
   if(!visible){timeAfter=2;walk=0;loading=false;count=0;return}
   dt=min(.1,max(0,dt));t+=dt
@@ -139,11 +140,14 @@ export function shotgun(camera:T.PerspectiveCamera,mobile:boolean){
   const plume=max(.0001,1-15*timeAfter)
   const slim=min(1,camera.aspect),breath=.003*sin(t*2.36),sway=walk*(1-.64*aim)
   const scale=(.8+.2*slim)*(1-.095*show)
-  body.position.set((.123-.077*aim-.1*show)*slim+.009*sway*sin(phase),
-    -.149+.067*aim+.074*show+breath+.005*sway*cos(2*phase)+.006*kick,
+  // Raise the rib into view. The brass bead lies on the camera ray at full
+  // aim, regardless of portrait scaling, crouch or gait. Keep the recoil.
+  const hip=1-sight,tilt=.013,height=scale*(bead[1]*cos(tilt)-bead[2]*sin(tilt))
+  body.position.set(((.123-.077*aim-.1*show)*slim+.009*sway*sin(phase))*hip,
+    (-.149+.067*aim+.074*show+breath+.005*sway*cos(2*phase))*hip-height*sight+.006*kick,
     -.425-.09*show+.048*kick)
-  body.rotation.set(.111-.078*aim+.099*kick+.18*open,
-   (.176-.116*aim)*slim-.187*show,-.064+.048*aim+.298*show+.02*sway*sin(phase),'YXZ')
+  body.rotation.set((.111-.078*aim)*hip+tilt*sight+.099*kick+.18*open,
+   ((.176-.116*aim)*slim-.187*show)*hip,(-.064+.048*aim+.298*show+.02*sway*sin(phase))*hip,'YXZ')
   body.scale.setScalar(scale)
   hinge.rotation.x=-.83*open
   flash.position.set(count%2?.0143:-.0143,.018,-.696)

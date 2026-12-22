@@ -122,13 +122,45 @@ function bait(gear:FishingGear,mobile:boolean){
  return f.mesh('Aparejo · '+lures[gear.lure].name+(gear.method===3?' con plomo':''),.32,gear.lure===3?.8:.21);
 }
 
+// Left hand seen from the angler's eyes. The thumb and index finger meet at
+// the origin, with the remaining fingers folded clear of the hook.
+function baitHand(mobile:boolean){
+ const f=assembly(),n=mobile?7:11;
+ const pad=(x:number,y:number,z:number,r:number,color:number)=>{
+  f.put(new T.SphereGeometry(r,n,6),x,y,z,color);
+ };
+ f.bar([-.278,-.284,.243],[-.136,-.092,.074],.083,0x263e49,n,.054);
+ f.bar([-.149,-.109,.088],[-.085,-.046,.026],.051,graphite,n,.038);
+ f.bar([-.155,-.116,.096],[-.129,-.081,.066],.058,ink,n,.056);
+ f.bar([-.142,-.099,.082],[-.136,-.091,.074],.059,0x327677,n);
+ f.bar([-.133,-.085,.07],[-.131,-.082,.067],.057,0x4d7375,n);
+ f.put(new T.SphereGeometry(1,n,8).scale(.048,.058,.039).rotateZ(-.36),-.092,-.053,.018,0x324952);
+ for(let i=0;i<3;i++){
+  const y=-.034-i*.023,x=-.038-i*.01;
+  f.bar([-.083,y,-.007],[x,y,-.021],.0145,graphite,n,.012);
+  pad(x,y,-.021,.012,ink);
+  f.bar([x,y,-.021],[x-.009,y-.003,.016],.012,ink,n,.013);
+  pad(x-.009,y-.003,.016,.013,ink);
+ }
+ for(const d of [-1,1]){
+  const thumb=d===1,color=thumb?0x3e555b:graphite;
+  const x=thumb?-.035:-.045,y=thumb?-.012:.012,z=d*(thumb?.042:.022);
+  f.bar([-.085,thumb?-.036:-.016,thumb?.046:-.015],[x,y,z],thumb?.024:.016,color,n,.016);
+  pad(x,y,z,.016,color);
+  f.bar([x,y,z],[-.006,0,d*.012],.016,color,n,.012);
+  pad(-.006,0,d*.012,.013,ink);
+ }
+ return f.mesh('Guante · recoger cebo',.66,.08);
+}
+
 export function equipment(mobile:boolean){
  const root=new T.Group();
  // Relative terrain rise is sampled once per endpoint in pesca.ts.
  // The rig itself must remain in the player's undistorted eye frame.
  root.name='Pesca · equipo';
  let gear=basicGear,{rod,crank,bend}=tackle(mobile,gear),lure=bait(gear,mobile);
- const buoy=float(mobile),catching=fish(mobile);
+ const buoy=float(mobile),catching=fish(mobile),glove=baitHand(mobile);
+ glove.visible=false;
  const count=mobile?14:22,vertices=new T.BufferAttribute(new Float32Array((count+1)*6),3);
  vertices.setUsage(T.DynamicDrawUsage);
  const indices:number[]=[];
@@ -140,7 +172,7 @@ export function equipment(mobile:boolean){
  const circles=new T.InstancedMesh(new T.RingGeometry(.948,1,mobile?23:38).rotateX(-PI/2),
   new T.MeshBasicMaterial({color:0xd9fbff,transparent:true,opacity:.39,depthWrite:false}),3);
  circles.name='Ondas de picada';circles.instanceMatrix.setUsage(T.DynamicDrawUsage);circles.frustumCulled=false;
- root.add(rod,line,buoy,circles,catching.body,lure);
+ root.add(rod,line,buoy,circles,catching.body,lure,glove);
  function configure(next:FishingGear){
   if(gear.rod!==next.rod||gear.reel!==next.reel||gear.line!==next.line){
    rod.removeFromParent();
@@ -177,10 +209,11 @@ export function equipment(mobile:boolean){
   tip.set(0,-.023-bend.value,-length+.265*bend.value*bend.value).applyQuaternion(rod.quaternion).add(rod.position);
   return tip;
  }
- function display(at:T.Vector3,time:number,slack:number,splash:number,surface:number,show:number,size:number){
+ function display(at:T.Vector3,time:number,slack:number,splash:number,surface:number,show:number,size:number,grip=0){
   const {body}=catching;
   buoy.visible=show<=.001&&gear.method===2;body.visible=show>.001;
   lure.visible=!body.visible;
+  glove.visible=grip>.001&&lure.visible;
   end.copy(at);
   if(!body.visible){
    buoy.position.copy(at);
@@ -192,6 +225,23 @@ export function equipment(mobile:boolean){
    buoy.scale.set(width,height,width);
    buoy.rotation.set(.051*sin(3.21*time)+.191*splash,.119*time,.149*sin(2.147*time));
    end.y+=buoy.visible?.232*height:gear.method===3?.105:0;
+   if(glove.visible){
+    // Pull the existing tackle towards the fingers. Both follow camera pitch
+    // and yaw while walking or paddling. A quick cast reverses this motion.
+    const loose=1-grip,weight=gear.method===3;
+    glove.quaternion.copy(head);
+    glove.position.set((mobile?-.046:-.089)-.17*loose,-.021+.006*sin(2.42*time)-.31*loose,-.46-.18*loose).applyQuaternion(head);
+    temp.set(0,weight?-.111:-.031,0).applyQuaternion(head).add(glove.position);
+    lure.position.lerp(temp,grip);
+    lure.quaternion.slerp(head,grip);
+    end.lerp(glove.position,grip);
+    if(buoy.visible){
+     temp.lerpVectors(glove.position,tip,.24);
+     temp.add(side.set(0,.15,0).applyQuaternion(head));
+     buoy.position.lerp(temp,grip);
+     buoy.quaternion.slerp(head,grip);
+    }
+   }
   }else{
    body.position.copy(at);
    body.quaternion.copy(head).multiply(sway.setFromEuler(euler.set(.144*sin(6.41*time),.289*cos(7.81*time),-.18+.117*sin(9.42*time))));

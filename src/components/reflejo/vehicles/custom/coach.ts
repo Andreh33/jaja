@@ -94,7 +94,7 @@ export function coach(l: Layout, mobile: boolean) {
         well = j === 1 || j === 5;
       const target = j === 3 && s === 1 ? door : c;
       const zAt = (u: number) => mix(a, b, well ? (1 - cos(u * PI)) * 0.5 : u);
-      const divisions = well ? count : j === 3 ? (mobile ? 8 : 13) : j === 0 || j === 6 ? 9 : mobile ? 4 : 7;
+      const divisions = well ? count : j === 3 ? (mobile ? 9 : 16) : j === 0 || j === 6 ? 9 : mobile ? 4 : 7;
       target.panel(
         divisions,
         levels.length - 1,
@@ -207,13 +207,21 @@ export function coach(l: Layout, mobile: boolean) {
         trim,
         7,
       );
-      if (entry)
-        c.line(
-          points(5, (u) => wall(z - 0.126, mix(R + arch + 0.005, beltline(z), u), s, 0.004)),
-          0.005,
-          ink,
-          5,
-        );
+      if (entry) {
+        // The shut line runs down the rear quarter, round the wheel well
+        // and back to the sill, instead of ending in mid-panel.
+        const radius = arch + 0.059;
+        const corner = 1.17;
+        const seam = points(6, u => wall(J + radius, mix(bottom + 0.064, R, u), s, 0.004));
+        for (let i=1;i<=8;i++) {
+          const angle=corner*i/8;
+          seam.push(wall(J+radius*cos(angle),R+radius*sin(angle),s,0.004));
+        }
+        const shoulder=J+radius*cos(corner);
+        for (let i=1;i<=5;i++)
+          seam.push(wall(shoulder,mix(R+radius*sin(corner),beltline(shoulder),i/5),s,0.004));
+        c.line(seam,0.0038,ink,seam.length-1);
+      }
     }
     // Upper moulding, curved glass and the three load-bearing pillars.
     const breaks = [0, l.coupe ? 0.207 : l.hatch ? 0.122 : 0.18, post - 0.013, post + 0.014, 0.978, 1];
@@ -388,7 +396,23 @@ export function coach(l: Layout, mobile: boolean) {
     c.panel(2, 6, (u, v) => wall(z, mix(bottom, beltline(z), v), 1, -0.042 - 0.127 * u), ink);
   }
   c.block([0, bottom + 0.027, 0], [l.W * 1.315, 0.076, 2 * L - 0.734], ink, 0);
-  if (id === 4) {
+  // Follow the shoulder in both axes so the fuel door remains flush on
+  // narrow rear wings. Use a single recessed perimeter in the shell batch.
+  const fuelZ = J - 0.334, fuelY = beltline(fuelZ) - 0.117;
+  c.panel(mobile ? 16 : 24, 1, (u,v) => {
+    const r = 0.071 + v * 0.006;
+    return wall(fuelZ + cos(2*PI*u)*r, fuelY + sin(2*PI*u)*r, -1, 0.005);
+  }, ink);
+  if (!l.coupe) {
+    // Integrated aerial. Split the two painted sides along the crown.
+    for (const side of sides) c.panel(8,3,(u,v)=>{
+      const z=C+0.111+0.204*u;
+      const point=head(z,side*0.038*sin(PI*u)**0.55*(1-v));
+      point[1]+=v*0.078*sin(PI*u)*(1.43-u)-0.002;
+      return point;
+    },paint,side>0);
+  }
+  if (id === 4 || id === 9) {
     for (const s of sides) {
       const intake = (u: number, v: number, d: number) => {
         const near = J + arch + 0.066 + 0.026 * (1 - v);
@@ -427,7 +451,24 @@ export function coach(l: Layout, mobile: boolean) {
     }
     for (let j = 0; j < 6; j++) {
       const Z = J - 0.481 + 0.064 * j;
-      c.panel(mobile ? 6 : 11, 1, (u, v) => top(Z + v * 0.039, (u - 0.5) * 0.972, 0.013 + 0.006 * v), enamel);
+      const span = id === 9 ? 1.24 - j * 0.115 : 0.972;
+      c.panel(mobile ? 6 : 11, 1, (u, v) => top(Z + v * 0.039, (u - 0.5) * span, 0.013 + 0.006 * v), enamel);
+    }
+  }
+  if (id === 7) {
+    // The widened arches and hanging mudflaps stay attached to the body
+    // as the suspension moves. The flaps sit behind, clear of the wheels.
+    for (const s of sides) for (const z of [J, F]) {
+      c.line(points(count,u=>archAt(z,u,s,0.011)),0.019,rubber,count);
+      c.block([s*l.track/2, R-0.085, z-arch-0.013], [0.213,0.271,0.019],rubber,0);
+    }
+  }
+  if (id === 8) {
+    // A row of bright vertical vents in the front wing of the sport saloon.
+    for (const s of sides) for (let i=0;i<3;i++) {
+      const z=doorB+0.035+i*0.042;
+      c.line([wall(z,0.51,s,0.009),wall(z+0.034,0.697,s,0.009)],0.014,ink,1);
+      c.line([wall(z,0.51,s,0.021),wall(z+0.034,0.697,s,0.021)],0.006,trim,1);
     }
   }
   if (id === 6) {

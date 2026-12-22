@@ -50,6 +50,7 @@ export function paseantes(scene:T.Scene,ground:Ground,compact:boolean,sound:Retu
  }
  let notify:((hit:CrowdHit)=>void)|undefined;
  let ownsCar:((id:number)=>boolean)|undefined;
+ let report:((carId:number)=>void)|undefined;
  const received=new Map<number,{time:number;hit:CrowdHit}>();
  const impulse=new T.Vector3(),contactPoint=new T.Vector3();
  function launch(person:Person,velocity:T.Vector3,point:T.Vector3,local=true,wall?:WallHit){
@@ -91,8 +92,9 @@ export function paseantes(scene:T.Scene,ground:Ground,compact:boolean,sound:Retu
   paths.startle(contactPoint,Math.min(11,3+impulse.length()*.54));
   return true;
  }
- function carStrike(person:Person,velocity:T.Vector3,point:T.Vector3,speed:number){
+ function carStrike(person:Person,velocity:T.Vector3,point:T.Vector3,speed:number,vehicleId?:number){
   if(grasp.carries(person))return;
+  if(vehicleId!==undefined)report?.(vehicleId);
   sound.voices?.react(person,speed?'impact':'escape');
   launch(person,velocity,point,true,speed>launchSpeed?crossing?.wall:undefined);
   paths.startle(point,Math.min(11,3+velocity.length()*.54));
@@ -180,9 +182,9 @@ export function paseantes(scene:T.Scene,ground:Ground,compact:boolean,sound:Retu
   update,people,party:paths.party,remoteHit,
   road(service:Crossings){crossing=service},
   grasp,
-  onHit(callback?:(hit:CrowdHit)=>void,authority?:(carId:number)=>boolean){
+  onHit(callback?:(hit:CrowdHit)=>void,authority?:(carId:number)=>boolean,onCrash?:typeof report){
    if(disposed)return;
-   notify=callback;ownsCar=authority;
+   notify=callback;ownsCar=authority;report=onCrash;
   },
   impact(point:T.Vector3,radius:number,energy:number,direction?:T.Vector3){
    if(hidden||disposed||!(energy>0)||!(radius>0))return 0;
@@ -201,7 +203,7 @@ export function paseantes(scene:T.Scene,ground:Ground,compact:boolean,sound:Retu
   },
   dispose(){
    if(disposed)return;
-   disposed=true;notify=ownsCar=undefined;received.clear();
+   disposed=true;notify=ownsCar=report=undefined;received.clear();
    scene.remove(root);clothing.dispose();shadows.dispose();spray.dispose();
   }
  };

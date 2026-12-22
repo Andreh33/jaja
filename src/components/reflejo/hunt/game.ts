@@ -17,6 +17,7 @@ export function hunting({scene,camera,ground,mobile,body,wallet,sound,room,notif
  const backdrop=huntingScene(scene,ground,mobile),book=scorecard(),dir=new Vector3();
  let gun:ReturnType<typeof shotgun>|undefined,land:ReturnType<typeof field>|undefined;
  let now=0,local=0,low=false,offset=0,ammo=2,delay=0,reload=0,edge=0;
+ let scope=false,alignment=0;
  const spot=()=>reserves.findIndex(c=>Math.hypot(body.x-c.sign.x,body.z-c.sign.z)<4.8);
  function report(force=false,id=-1){
   const r=room();
@@ -42,7 +43,7 @@ export function hunting({scene,camera,ground,mobile,body,wallet,sound,room,notif
   if(event.flush!==-1)land?.flush(event.flush,event.at/1000);
  }
  function stop(){
-  book.leave();land=undefined;low=false;offset=0;gun?.update(0,false,false,false,0);
+  book.leave();land=undefined;low=scope=false;offset=alignment=0;gun?.update(0,false,false,false,0);
  }
  function load(){if(ammo<2&&!reload){reload=1.42;sound.hit('steel',0,.32,1.3)}}
  function fire(){
@@ -58,6 +59,7 @@ export function hunting({scene,camera,ground,mobile,body,wallet,sound,room,notif
   }
  }
  function update(dt:number,playing:boolean,elapsed:number){
+  if(!playing){scope=false;alignment=0}
   if(land){
    const r=room(),c=reserves[book.site];
    if(playing)local+=dt*1000;
@@ -77,21 +79,24 @@ export function hunting({scene,camera,ground,mobile,body,wallet,sound,room,notif
     delay=Math.max(0,delay-dt);
     if(reload>0){reload=Math.max(0,reload-dt);if(!reload){ammo=2;sound.hit('steel',0,.35,.95)}}
     offset+=(Number(low)-offset)*(1-Math.exp(-dt*12));
+    alignment+=(Number(scope&&!reload)-alignment)*(1-Math.exp(-dt*19));
     report();
     land.step(age/1000,book.board().taken,body,low,id=>report(true,id));
    }
   }
   backdrop.update(body,book.site,land?.animals??[],elapsed);
-  gun?.update(dt,playing&&!!land,Math.hypot(body.vx,body.vz)>.25,low,reload?1-reload/1.42:0);
+  gun?.update(dt,playing&&!!land,Math.hypot(body.vx,body.vz)>.25,low,reload?1-reload/1.42:0,alignment);
  }
  function panel(){
   if(!land)return;
   const {board,total}=book.board();
   return {name:reserves[book.site].name,seconds:Math.ceil((duration+book.start-now)/1000),
    wait:Math.max(0,Math.ceil((book.start-now)/1000)),low,ammo,reload:reload>0,edge:edge?Math.ceil(6-edge):0,
+   scope,sighted:alignment>.85,
    score:board.find(r=>r.seat===book.mine)!.count,total,leader:board[0],players:board.length,winning:board[0].seat===book.mine};
  }
  return {get active(){return !!land},get crouched(){return low},get drop(){return offset*.58},
+  get zoom(){return 1-.34*alignment},aim(down:boolean){scope=!!land&&down},
   join,spot,stop,receive,load,fire,update,panel,lower(){if(land)low=!low},
   clear(){stop();book.reset()},dispose(){gun?.dispose();backdrop.dispose()}};
 }

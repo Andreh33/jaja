@@ -6,7 +6,7 @@ export type Car={
  id:number;x:number;y:number;z:number;yaw:number;vx:number;vz:number;
  width:number;length:number;active:boolean
 };
-type Launch=(person:Person,velocity:Vector3,point:Vector3,speed:number)=>void;
+type Launch=(person:Person,velocity:Vector3,point:Vector3,speed:number,vehicleId?:number)=>void;
 export const launchSpeed=70/3.6;
 
 // Sweep a rounded pedestrian's centre against the moving car in its own
@@ -120,7 +120,8 @@ export function traffic(ground:Ground,warn?:(person:Person)=>void){
     deflect(car,body,speed,person.id,velocity);
     point.set(body.x-car.vx/speed*.15,body.y+.62,body.z-car.vz/speed*.15);
     cooldown.set(person,time+.74);
-    launch(person,velocity,point,speed);
+    // A dodge has no contact vehicle. Only a swept collision carries its ID.
+    launch(person,velocity,point,speed,car.id);
    }
   }
  }

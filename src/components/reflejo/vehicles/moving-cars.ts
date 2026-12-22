@@ -3,6 +3,7 @@ import {pieceAt,type Piece} from '../ground';
 import type {VehiclePose} from '../network/types';
 import {dimensions} from './custom/catalog';
 import type {Target} from './force-impact';
+import {isPatrol} from './pursuit';
 
 // Ambient cars are draw instances, not static Ground pieces. Reuse an
 // oriented collision proxy per nearby slot for all the solver substeps.
@@ -35,7 +36,7 @@ export function movingCars(){
    if(dist<.0001)launching.add(p.id);
    if(dist>36)launching.delete(p.id);
    if(launching.has(p.id)||dist>225||Math.abs(car.y-p.y)>1.4)continue;
-   const [length,width,height]=dimensions[p.id===-3?3:p.id===-2?1:0];
+   const [length,width,height]=dimensions[isPatrol(p.id)?3:p.id===-2?1:0];
    add(p,p.id,width,height,length);
   }
  }

@@ -137,6 +137,36 @@ export function customCar(model: number, mobile: boolean, probe?: T.CubeTexture)
     rearAngle = 0,
     low = false;
   const travel = [0, 0, 0, 0], differential = [0, 0, 0, 0];
+  // Geometry is shared between cars. Only clone the back pair on rupture.
+  let torn: T.InstancedMesh | undefined;
+  function clearTyres() {
+    if (!torn) return;
+    torn.removeFromParent();
+    torn.geometry.dispose();
+    torn.dispose();
+    torn = undefined;
+  }
+  function burstTyres() {
+    const rubber = tyres.geometry.clone();
+    const p = rubber.getAttribute('position');
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+      const r = Math.hypot(y, z);
+      if (r <= .268) continue;
+      const a = Math.atan2(y, z);
+      const shred = Math.pow(Math.abs(Math.cos(a*6 + Math.sin(a*9))), 9);
+      const k = (.268 + (r-.268)*(.11 + .24*shred)) / r;
+      p.setXYZ(i, x*(1.18 + .22*shred), y*k, z*k);
+    }
+    rubber.computeVertexNormals();
+    rubber.computeBoundingSphere();
+    torn = new T.InstancedMesh(rubber, material.surface, 2);
+    torn.name = 'Neumáticos reventados';
+    torn.layers.enable(5);
+    torn.frustumCulled = false;
+    torn.receiveShadow = true;
+    root.add(torn);
+  }
   function wheels(step = 0) {
     const steer = Math.tan(-T.MathUtils.clamp(steering, -1, 1) * 0.552);
     for (let n = 0; n < 4; n++) {
@@ -157,10 +187,15 @@ export function customCar(model: number, mobile: boolean, probe?: T.CubeTexture)
           rotation.set(m === tyres ? spin * side : 0, yaw, (side < 0 ? Math.PI : 0) + lean * side, 'YZX'),
         );
         at.scale(scale);
-        at.setPosition(x, R + travel[n] + shoulder, front ? F : J);
+        at.setPosition(x, R + travel[n] + shoulder - (!front && torn ? .18*R : 0), front ? F : J);
+        if (m === tyres && !front && torn) {
+          torn.setMatrixAt(n, at);
+          at.makeScale(0, 0, 0);
+        }
         m.setMatrixAt(n, at);
       }
     }
+    if (torn) torn.instanceMatrix.needsUpdate = true;
     tyres.instanceMatrix.needsUpdate = pads.instanceMatrix.needsUpdate = true;
   }
   function tune(style: Tuning) {
@@ -187,6 +222,7 @@ export function customCar(model: number, mobile: boolean, probe?: T.CubeTexture)
       else tyres.geometry.dispose();
       wheelPack = acquire('rims-' + Number(mobile) + '-' + rims, () => [wheel(rims, mobile)]);
       tyres.geometry = wheelPack.parts[0];
+      if (torn) { clearTyres(); burstTyres(); }
     }
     const key = [
       t.kit,
@@ -233,6 +269,7 @@ export function customCar(model: number, mobile: boolean, probe?: T.CubeTexture)
     rpm = 0,
     rearSpin = spin,
     suspension?: readonly number[],
+    flat = false,
   ) {
     material.drive.set(lights & 1, lights & 10 ? 1 : 0, speed < -0.12 ? 1 : 0);
     material.damage.value = T.MathUtils.clamp(damage, 0, 1);
@@ -257,7 +294,12 @@ export function customCar(model: number, mobile: boolean, probe?: T.CubeTexture)
     pads.visible = !low && distance < 37;
     shadow.visible = distance < 79;
     shell.castShadow = distance < (mobile ? 37 : 61);
-    let shifted = false;
+    let shifted = flat !== !!torn;
+    if (shifted) {
+      if (flat) burstTyres();
+      else clearTyres();
+    }
+    if (torn) torn.visible = !low;
     for (let i = 0; i < 4; i++) {
       const y = suspension?.[i] ?? 0;
       if (travel[i] !== y) { travel[i] = y; shifted = true; }
@@ -267,7 +309,7 @@ export function customCar(model: number, mobile: boolean, probe?: T.CubeTexture)
       const roll = (travel[1] + travel[3] - travel[0] - travel[2]) / (2 * track);
       shadow.rotation.set(pitch - Math.PI * 0.5, 0, roll, 'ZXY');
     }
-    if (!low && (shifted || angle !== spin || rearAngle !== rearSpin || steering !== steer)) {
+    if ((!low || shifted) && (shifted || angle !== spin || rearAngle !== rearSpin || steering !== steer)) {
       const step = (spin - angle) % (2 * Math.PI);
       angle = spin;
       rearAngle = rearSpin;
@@ -284,6 +326,7 @@ export function customCar(model: number, mobile: boolean, probe?: T.CubeTexture)
     wheelPack?.release();
     optionPack?.release();
     shadow.geometry.dispose();
+    clearTyres();
     tyres.dispose();
     pads.dispose();
     material.surface.dispose();

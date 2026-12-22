@@ -155,6 +155,7 @@ export function instrument(ground:Ground){
    if(count>6)orchestra.event('fracture',point,.16+Math.min(.2,count*.003),1.16,.135);
   },
   get enabled(){return active&&!muted},
+  get voiceVolume(){return active&&!muted&&!paused ? .86*(values.main*values.voice/10000)**1.43 : 0},
   step(floor:Floor,weight:number,side:number,pan:number,distance:number,wet:boolean,blocked=false){
    if(!active||!context||muted||onboard||distance>21)return;
    const c=context;

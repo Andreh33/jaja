@@ -80,6 +80,9 @@ test('a bordo se guarda el remo y se lanza desde la altura del asiento. La captu
   for(let i=0;i<30;i++)boat.step(1/30,1,0)
   tick()
   assert.ok(game.active)
+  assert.equal(game.status().button,'Cebo')
+  game.pulse(true);game.pulse(false)
+  assert.equal(game.status().button,'Lanzar')
   game.pulse(true);game.pulse(false)
   assert.equal(game.status().button,'Lance')
   gear={...basicGear,method:3}
@@ -95,6 +98,8 @@ test('a bordo se guarda el remo y se lanza desde la altura del asiento. La captu
   assert.equal(found.length,1)
   assert.equal(game.status().button,'Captura')
   game.resolve(true);game.resolve(false);tick()
+  assert.equal(game.status().button,'Cebo')
+  game.pulse(true);game.pulse(false)
   assert.equal(game.status().button,'Lanzar')
   assert.ok(scene.getObjectByName('Aparejo · Boile con plomo'))
   boat.fishing(false);boat.update(.016,0,player)
@@ -116,6 +121,8 @@ test('el jugador puede llevar la caña al caminar y el sedal no se estira sin l�
   assert.ok(game.active)
   assert.equal(scene.children[0].position.x,b.x)
   b.x+=2;tick();game.pulse(true);game.pulse(false)
+  assert.equal(game.status().button,'Lanzar')
+  game.pulse(true);game.pulse(false)
   // A short cast on this bank has twelve metres of spare line. Walk
   // directly away from the hook so that every step pays out more line.
   const start={x:b.x,z:b.z}

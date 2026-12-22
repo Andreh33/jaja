@@ -4,7 +4,7 @@ import type { Ground } from '../ground';
 import {customCar} from './custom/model';
 import {decodeStyle} from './custom/catalog';
 import {openDoor,trafficOfficer} from './officer';
-import type {OfficerPose} from './pursuit';
+import {isPatrol,type OfficerPose} from './pursuit';
 import type {sprint} from './sprint';
 
 function sign(text:string,bg:string,ink:string){
@@ -90,24 +90,22 @@ function checkpoint(){
  },dispose(){mesh.dispose();hoop.dispose();post.dispose();for(const m of [panel,finish]){m.map?.dispose();m.dispose()}root.removeFromParent()}};
 }
 
-// Keep only the three possible opponents, and only allocate on first use.
+// One pooled slot per opponent or patrol, allocated only on first use.
 export function motorsport(scene:T.Scene,ground:Ground,mobile:boolean,probe?:T.CubeTexture){
  function build(id:number){
-  const officer=id===-3;
+  const officer=isPatrol(id);
   const model=officer?3:id===-1?0:1;
   const car=customCar(model,mobile,probe);
   const style={...decodeStyle(undefined,model),paint:officer?3:id===-1?12:21,kit:officer?0:2,spoiler:officer?0:2,stripe:officer?0:1};
   car.tune(style);
   const livery=officer?beacon(car.root,true):undefined;
   scene.add(car.root);
-  return {car,livery,spin:0,style,model,code:undefined as string|undefined};
+  return {car,livery,spin:0,style,model,code:undefined as string|undefined,onFoot:false,agent:undefined as ReturnType<typeof trafficOfficer>|undefined};
  }
  const fleet=new Map<number,ReturnType<typeof build>>();
  let arch:ReturnType<typeof checkpoint>|undefined;
- let agent:ReturnType<typeof trafficOfficer>|undefined;
- function draw(vehicles:VehiclePose[],race:ReturnType<typeof sprint>|undefined,player:{x:number;z:number},dt:number,time:number,officer?:OfficerPose){
-  let onFoot=false;
-  for(const slot of fleet.values())slot.car.root.visible=false;
+ function draw(vehicles:VehiclePose[],race:ReturnType<typeof sprint>|undefined,player:{x:number;z:number},dt:number,time:number,officer?:OfficerPose|ReadonlyMap<number,OfficerPose>){
+  for(const slot of fleet.values()){slot.car.root.visible=false;slot.onFoot=false}
   for(const pose of vehicles){
    let slot=fleet.get(pose.id);
    if(!slot){slot=build(pose.id);fleet.set(pose.id,slot)}
@@ -117,11 +115,11 @@ export function motorsport(scene:T.Scene,ground:Ground,mobile:boolean,probe?:T.C
     car.tune(pose.tuning?decodeStyle(pose.tuning,slot.model):slot.style);
    }
    const d=Math.hypot(pose.x-player.x,pose.z-player.z);
-   const out=slot.livery?officer:undefined;
+   const out=officer&&'get' in officer?officer.get(pose.id):pose.id===-3?officer:undefined;
    if(out&&slot.livery&&Math.hypot(out.x-player.x,out.z-player.z)<=155){
-    agent??=trafficOfficer(scene,ground,slot.livery.board);
-    agent.update(out,pose,dt,time);
-    onFoot=true;
+    slot.agent??=trafficOfficer(scene,ground,slot.livery.board);
+    slot.agent.update(out,pose,dt,time);
+    slot.onFoot=true;
    }
    if(d>155)continue;
    car.root.visible=true;slot.spin+=dt*pose.speed/.335;
@@ -131,15 +129,14 @@ export function motorsport(scene:T.Scene,ground:Ground,mobile:boolean,probe?:T.C
    slot.livery?.door(out?.side??1);
    slot.livery?.pulse(time);
   }
-  if(!onFoot)agent?.hide();
+  for(const slot of fleet.values())if(!slot.onFoot)slot.agent?.hide();
   if(race){
    if(!arch){arch=checkpoint();scene.add(arch.root)}
    arch.root.visible=true;arch.update(race,ground);
   }else if(arch)arch.root.visible=false;
  }
  return {draw,dispose(){
-  agent?.dispose();
-  for(const {car,livery} of fleet.values()){livery?.dispose();car.dispose();car.root.removeFromParent()}
+  for(const {car,livery,agent} of fleet.values()){agent?.dispose();livery?.dispose();car.dispose();car.root.removeFromParent()}
   fleet.clear();arch?.dispose();
  }};
 }

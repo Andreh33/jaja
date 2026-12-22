@@ -425,7 +425,7 @@ export default function Garage({ model, balance, owned, choose, style, preview, 
                   >
                     {order.map(i => (
                       <option value={i} key={i}>
-                        {models[i]} · {euros(prices[i])}
+                        {models[i]} · {silhouettes[i]} · {euros(prices[i])}
                       </option>
                     ))}
                   </select>

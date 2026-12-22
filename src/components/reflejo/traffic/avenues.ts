@@ -1,5 +1,5 @@
 import type { Part } from '../city';
-import { trafficSize } from '../vehicles/traffic-physics';
+import { extraCarSlot, trafficSize } from '../vehicles/traffic-physics';
 
 // Surveyed road centre lines, in local metres. Keep the end manoeuvres
 // entirely inside uninterrupted stretches of the main carriageway.
@@ -181,25 +181,36 @@ function localRoute(path: number[][]) {
   return { length, sample, steering, timetable, spin: 1 / 0.337 };
 }
 export const townRoutes = guides.map(localRoute);
+// Three longer avenues have room for a third service halfway between the
+// first two. Append their pieces *after* the bikes to preserve all saved IDs.
+const additional = [1, 3, 7];
+export function townService(slot: number) {
+  const extra = slot >= extraCarSlot;
+  const route = extra ? additional[slot - extraCarSlot] : (slot - 13) >> 1;
+  return { lane: townRoutes[route], index: extra ? 0.5 : (slot - 13) % 2 };
+}
 export function townCars(): Part[] {
-  return Array.from({ length: guides.length * 2 }, (_, i) => {
-    const traffic = i + 13,
-      lane = townRoutes[i >> 1],
-      p = lane.sample(lane.timetable(0, i % 2).s);
-    const { w, h, d, y } = trafficSize(traffic);
-    return {
-      x: p.x,
-      z: p.z,
-      ry: p.yaw,
-      w,
-      h,
-      d,
-      y: y + 0.025,
-      color: '#42474b',
-      surface: 'steel',
-      fixed: true,
-      traffic,
-      automobile: 'occasion',
-    };
-  });
+  return Array.from({ length: guides.length * 2 }, (_, i) => trafficPart(i + 13));
+}
+export function extraCars(): Part[] {
+  return additional.map((_, i) => trafficPart(extraCarSlot + i));
+}
+function trafficPart(traffic: number): Part {
+  const { lane, index } = townService(traffic);
+  const p = lane.sample(lane.timetable(0, index).s);
+  const { w, h, d, y } = trafficSize(traffic);
+  return {
+    x: p.x,
+    z: p.z,
+    ry: p.yaw,
+    w,
+    h,
+    d,
+    y: y + 0.025,
+    color: '#42474b',
+    surface: 'steel',
+    fixed: true,
+    traffic,
+    automobile: 'occasion',
+  };
 }

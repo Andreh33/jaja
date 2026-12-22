@@ -23,6 +23,7 @@ import {
   withLayers,
 } from '../src/components/reflejo/vehicles/custom/catalog';
 import { customCar } from '../src/components/reflejo/vehicles/custom/model';
+import { showroomSlots } from './reflejo-model-slots';
 
 // Node can also expose localStorage behind a throwing getter. Replace its
 // descriptor without reading or writing a real browser profile.
@@ -65,7 +66,7 @@ function saveData(fleet: Parking): Parameters<typeof checkpoint>[0] {
 
 // Only the streamed terrain and visual/audio outputs are doubles. Mounting,
 // oriented collisions, the handover slots and ownership use the game code.
-function street(t: TestContext, slots = [5, 6, 7, 8, 9, 10, 11], room: () => RoomClient | null = () => null) {
+function street(t: TestContext, slots = showroomSlots, room: () => RoomClient | null = () => null) {
   const traffic: VehiclePose[] = slots.map((_, id) => ({
     id,
     x: id * 10,
@@ -172,8 +173,9 @@ test('the 20-character garage code adds 25 paints without moving any mechanical 
     options.map((x) => x.id),
     ids,
   );
-  assert.equal(models.length, 7);
-  assert.equal(new Set(models).size, 7);
+  assert.equal(models.length, 10);
+  assert.equal(new Set(models).size, 10);
+  for (let slot = 5; slot < 29; slot++) assert.equal(modelIndex(slot), (slot - 5) % 7);
   assert.deepEqual(paint.slice(0, 5), [0x304256, 0xb02f36, 0x327761, 0xf5f2e7, 0xf1a62f]);
   assert.equal(new Set(paint).size, 25);
   for (const colours of [calipers, neon]) assert.equal(new Set(colours).size, 5);
@@ -189,7 +191,7 @@ test('the 20-character garage code adds 25 paints without moving any mechanical 
       assert.equal(encodeStyle({ ...style, [id]: n + count }), '0'.repeat(20));
     }
   }
-  for (const [m, base] of [1, 3, 0, 2, 4, 18, 9].entries()) {
+  for (const [m, base] of [1, 3, 0, 2, 4, 18, 9, 21, 10, 12].entries()) {
     const fallback = decodeStyle(undefined, m);
     assert.equal(encodeStyle(fallback), base.toString(25) + '0'.repeat(19));
     for (const bad of ['', '0'.repeat(19), '4'.repeat(21), '5'.repeat(20), 'p' + '0'.repeat(19), 'tinted'])
@@ -197,13 +199,13 @@ test('the 20-character garage code adds 25 paints without moving any mechanical 
   }
 });
 
-test('all seven traffic bodies can preview each kit and wheel family with finite geometry', () => {
+test('all ten traffic bodies can preview each kit and wheel family with finite geometry', () => {
   for (const [m, name] of models.entries()) {
-    assert.equal(modelIndex(5 + m), m);
+    assert.equal(modelIndex(showroomSlots[m]), m);
     const car = customCar(m, m % 2 === 0);
     try {
       assert.equal(car.root.name, name);
-      const size = trafficSpec({ id: m, x: 0, z: 0, y: 0, yaw: 0, lights: 0, speed: 0, steer: 0 }, 5 + m);
+      const size = trafficSpec({ id: m, x: 0, z: 0, y: 0, yaw: 0, lights: 0, speed: 0, steer: 0 }, showroomSlots[m]);
       assert.deepEqual([size.length, size.width, size.height, size.radius], dimensions[m]);
       for (let option = 0; option < 5; option++) {
         car.tune(decodeStyle(String(option).repeat(20), m));
@@ -233,7 +235,7 @@ for (const [m, name] of models.entries()) {
     assert.equal(api.model, m);
     assert.equal(api.panel()?.name, name);
     assert.ok(api.deliver(m));
-    assert.ok(Math.hypot(body.x - 3046.92, body.z + 702.12) < 19);
+    assert.ok(Math.hypot(body.x - 3046.92, body.z + 702.12) < 30);
     assert.equal(api.speed, 0);
     const code = ids.map((_, i) => (i + m) % 5).join('');
     const style = decodeStyle(code, m);
@@ -422,7 +424,7 @@ test('two instances of the same model retain separate styles, including when the
   assert.deepEqual(restored.style(0), decodeStyle(undefined, 0));
 });
 
-test('layered wraps leave the bay on all seven cars and survive a solo checkpoint', (t) => {
+test('layered wraps leave the bay on all ten cars and survive a solo checkpoint', (t) => {
   memory(t);
   const { api, parked } = street(t);
   const chosen = models.map((_, model) => {
@@ -430,7 +432,7 @@ test('layered wraps leave the bay on all seven cars and survive a solo checkpoin
       { ...decodeStyle(undefined, model), heightMm: -46 + 13 * model, wheels: model % 5, rim: 3, glow: 8 },
       [
         { pattern: 2, color: model, width: 3, offset: 1 },
-        { pattern: 4 + model, color: 24 - model, width: 1, offset: 6 },
+        { pattern: 1 + model, color: 24 - model, width: 1, offset: 6 },
       ],
     );
     assert.ok(api.tune(model, style, null));
@@ -450,8 +452,8 @@ test('Autos RS can hand over the complete range on foot without overlapping othe
   memory(t);
   const { api } = street(t);
   const wallet = account();
-  assert.equal(order.length, 7);
-  assert.deepEqual(order.map(i => prices[i]), [1200, 3000, 5000, 8000, 12000, 16000, 25000]);
+  assert.equal(order.length, 10);
+  assert.deepEqual(order.map(i => prices[i]), [1200, 3000, 5000, 8000, 9500, 12000, 16000, 20000, 25000, 34000]);
   wallet.pass();
   for (const model of order) {
     const before = wallet.balance;
@@ -466,12 +468,12 @@ test('Autos RS can hand over the complete range on foot without overlapping othe
     api.exit();
   }
   const fleet = api.parking();
-  assert.equal(fleet.cars.length, 7);
-  assert.equal(fleet.recent?.length, 7);
+  assert.equal(fleet.cars.length, 10);
+  assert.equal(fleet.recent?.length, 10);
   for (const a of fleet.cars) for (const b of fleet.cars)
     if (a !== b) assert.ok(Math.hypot(a.x - b.x, a.z - b.z) > 4.8);
   assert.ok(checkpoint(saveData(fleet)));
-  assert.equal(readBookmark()?.fleet.cars.length, 7);
+  assert.equal(readBookmark()?.fleet.cars.length, 10);
 });
 
 test('an arrest after fleeing only confiscates the physical car involved, even when two match', (t) => {

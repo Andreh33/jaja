@@ -1,6 +1,6 @@
 import { edition } from '../vega/edition';
 import { stationOriginals } from '../metro-tags';
-import { trafficSize } from '../vehicles/traffic-physics';
+import { extraCarSlot, trafficSize } from '../vehicles/traffic-physics';
 import { MAX_PARTS } from './wire';
 
 type LayoutPart = {
@@ -83,9 +83,15 @@ export function registerLayout(pieces: readonly { id: number; part: LayoutPart }
   prior=appended>0 && previous.slice(appended).every((o,i)=>o.part.traffic===21+i)?layoutKey(previous.slice(0,appended)):'';
   const keys = layoutKeys(pieces);
   stationSaves.clear();
+  // The ten-model range appends three services after the motorbikes.
+  // Keep the exact old solo layout, including all owned car and cargo IDs.
+  const extra = pieces.findIndex(o => o.part.traffic === extraCarSlot);
+  const seven = extra > 0 && pieces.slice(extra).every((o, i) => o.part.traffic === extraCarSlot + i)
+    ? pieces.slice(0, extra) : pieces;
+  if (seven !== pieces) stationSaves.add(layoutKey(seven));
   const sevenCars = pieces.some(o => o.part.traffic === 10);
   if (sevenCars) {
-    stationSaves.add(layoutKey(originalCars(pieces)));
+    stationSaves.add(layoutKey(originalCars(seven)));
     if (beforeMotorcycles) stationSaves.add(layoutKey(originalCars(previous)));
     if (prior) stationSaves.add(layoutKey(originalCars(previous.slice(0, appended))));
   }

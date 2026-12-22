@@ -6,10 +6,11 @@ import { vehiclePhysics } from '../src/components/reflejo/vehicles/physics';
 import { trafficSpec } from '../src/components/reflejo/vehicles/traffic-physics';
 import { customCar } from '../src/components/reflejo/vehicles/custom/model';
 import { models } from '../src/components/reflejo/vehicles/custom/catalog';
+import { showroomSlots } from './reflejo-model-slots';
 
 function vehicle(id: number, speed: number, hz = 60) {
   const pose = { x: 0, y: 0, z: -60, yaw: 0, id: 44, steer: 0, speed, lights: 0 };
-  const spec = trafficSpec(pose, 5 + id);
+  const spec = trafficSpec(pose, showroomSlots[id]);
   const mode = vehiclePhysics(new Ground([]), spec);
   const run = (seconds: number, pedal = 0, steer = 0) => {
     for (let i = 0; i < Math.round(hz * seconds); i++) mode.step(pose, 1 / hz, pedal, steer, false);

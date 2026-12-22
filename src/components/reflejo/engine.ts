@@ -1,4 +1,4 @@
-import {townCars} from './traffic/avenues';
+import {townCars,extraCars} from './traffic/avenues';
 import {neighbours} from './vega/neighbours';
 import {extension} from './vega';
 import {heroes} from './heroes';
@@ -59,6 +59,7 @@ import type {CarEdit} from './controls';
 import {foreman,distanceToShop} from './vehicles/custom/foreman';
 import {models,order,type Tuning} from './vehicles/custom/catalog';
 import {account} from './vehicles/account';
+import {forecourt as dieselStation} from './vehicles/fuel';
 import {driving,driveKeys} from './vehicles/driving';
 import {qualifies} from './vehicles/licence';
 import {crossings} from './paseantes/crossings';
@@ -145,7 +146,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   sound.hit(cmd==='toggle'?'wood':'swoop',.08,.54);
  }
  const originalParts=[...city.parts,...works(),...trafficParts(),...townCars()];
- const ground=new Ground(withMotorcycles(originalParts));
+ const ground=new Ground([...withMotorcycles(originalParts),...extraCars()]);
  registerLayout(ground.pieces,originalParts);
  const lamps=lights(scene,ground);
  const soot=footprints(scene,ground);
@@ -222,8 +223,8 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   }
  });
  const wallet=account();
+ const diesel=dieselStation(scene,body,camera,wallet,driver.lastCar,hooks.notify,driver.tanks);
  const road=driving({ambient:()=>valley.ambient(),withdraw:id=>valley.withdrawAmbient(id),focus:(x,z)=>valley.focus(x,z),scene,ground,mobile,body,driver,wallet,sound,notify:hooks.notify,probe:blocks.probe});
- const gunButtons=buttons(combat);
  const travel=controlsClock(),mouse=lockedMouse(),arrows=lookKeys(),aim=viewSampler();
  const lifetime=new AbortController();
  const {signal}=lifetime;
@@ -239,6 +240,10 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  const club=discoteca(scene,ground,mobile,sound,valley.clubOpen);
  const patio=terrazas(scene,ground,mobile,sound,club.ready);
  const hunt=hunting({scene,camera,ground,mobile,body,wallet,sound,room:()=>room,notify:hooks.notify});
+ const gunButtons=buttons((name,down)=>{
+  if(hunt.active)act(name==='scope'?'grab':'pulse',down);
+  else combat(name,down);
+ });
  let landing:Fish|undefined;
  const canoe=canoas(scene,ground,mobile,sound,()=>player,camera);
  const fishing=pesca(scene,ground,mobile,sound,{
@@ -399,8 +404,9 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  let view:View='cover';
  let inspect=0,boom=-1,shoulder=1,buoyancy=0;
  const streetInbox=new StreetInbox();
- visitors.onHit(hit=>room?.change({kind:'crowd',hits:[hit]}),id=>!room||driver.drivingId===id);
- crowd.onHit(hit=>room?.change({kind:'crowd',hits:[hit]}),id=>!room||driver.drivingId===id);
+ const reportCrash=(id:number)=>{if(driver.drivingId===id)driver.reportPedestrian(id)};
+ visitors.onHit(hit=>room?.change({kind:'crowd',hits:[hit]}),id=>!room||driver.drivingId===id,reportCrash);
+ crowd.onHit(hit=>room?.change({kind:'crowd',hits:[hit]}),id=>!room||driver.drivingId===id,reportCrash);
  let third=false,night=false,rain=false;
  let running=false,action=0,opening=0;
  let yaw=0,pitch=0,spin=0,bridgeLag=0;
@@ -430,7 +436,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   if(view==='fitting'){spin+=dx*.012;return}
   if(view==='postcard'){panorama+=dx*.009;pitch=clamp(pitch-dy*.005,-.89,.77);return}
   if(view!=='play')return;
-  const gain=war?.zoom??1;
+  const gain=war?.zoom??hunt.zoom;
   steerLook(-dx*(finger?.0051:.00265)*gain,-dy*(finger?.0047:.0025)*gain,at,true);
  };
  // Keep the body in the shadow pass and reflected views while the player
@@ -627,7 +633,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   const activity=offer();
   if(activity)return activity.cue(body)??'';
   if(!flying&&!gantry.current&&!carsAbove.riding()&&!fare.travelling){
-   const action=driver.prompt(venue()?yaw:undefined);
+   const action=diesel.cue()||driver.prompt(venue()?yaw:undefined);
    if(action)return action;
   }
   const fareAction=fare.cue(body);
@@ -658,10 +664,11 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  function act(name:Action,down=true){
   if(view!=='play'||road.detained)return;
   if(hunt.active){
+   if(name==='grab'){hunt.aim(down);stamp=0;return}
    if(!down)return;
    if(name==='lever'){hunt.stop();cancel()}
    if(name==='pulse')hunt.fire();
-   if(name==='lower'||name==='grab')hunt.lower();
+   if(name==='lower')hunt.lower();
    if(name==='repair')hunt.load();
    stamp=0;return;
   }
@@ -740,7 +747,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    stamp=0;return;
   }
   if(fare.travelling)return;
-  if(name==='lever'&&down&&!flying&&!gantry.current&&!carsAbove.riding()&&driver.enter(venue()?yaw:undefined))return;
+  if(name==='lever'&&down&&!flying&&!gantry.current&&!carsAbove.riding()&&(diesel.use()||driver.enter(venue()?yaw:undefined))){stamp=0;return;}
   if(name==='lever'&&down&&!flying&&fare.use(body)){
    if(fare.travelling)cancel();
    stamp=0;return;
@@ -841,7 +848,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  function cancel(){
   pastime()?.pulse(false);
   battleKeys.reset();posture.clearTap();
-  gunButtons.reset();war?.cancel();driver.release();duel.release();heldCivilian()?.fling();
+  gunButtons.reset();hunt.aim(false);war?.cancel();driver.release();duel.release();heldCivilian()?.fling();
   aim.clear();mouse.clear();arrows.clear();gantry.releaseKeys();
   travel.reset();inspect=0;running=false;jump=0;charge=-1;
   pointer=null;
@@ -1032,7 +1039,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    if(e.type==='mouseup')act('pulse',false);
    return;
   }
-  if(view!=='play'||!war||war.dead)return;
+  if(view!=='play'||(!war&&!hunt.active)||war?.dead)return;
   if(e.target!==canvas&&document.pointerLockElement!==canvas&&!gunButtons.held)return;
   if(e.type==='mousedown'&&e.target!==canvas&&document.pointerLockElement!==canvas)return;
   gunButtons.set(e.buttons);
@@ -1047,7 +1054,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  },{signal,passive:false});
  canvas.addEventListener('pointerdown',e=>{
   if(view!=='play'&&view!=='fitting'&&view!=='postcard'&&view!=='boutique'||pointer)return;
-  if(e.pointerType==='mouse'&&view==='play'&&war){
+  if(e.pointerType==='mouse'&&view==='play'&&(war||hunt.active)){
    gunButtons.set(e.buttons);
    if(document.pointerLockElement===canvas)return;
   }else if(e.pointerType==='mouse'&&view==='play'&&document.pointerLockElement===canvas){
@@ -1057,11 +1064,11 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   }
   pointer={id:e.pointerId,...pointerSpace(canvas,e.clientX,e.clientY),button:e.button,moved:0};
   canvas.setPointerCapture(e.pointerId);
-  if(!war&&view==='play'&&e.pointerType==='mouse'&&e.button===0)act('pulse');
+  if(!war&&!hunt.active&&view==='play'&&e.pointerType==='mouse'&&e.button===0)act('pulse');
  },{signal});
  const mouseLook=(x:number,y:number,at:number)=>turn(x,y,at,false);
  document.addEventListener('pointermove',e=>{
-   if(e.pointerType==='mouse'&&war&&(gunButtons.held||e.button>=0))readButtons(e);
+   if(e.pointerType==='mouse'&&(war||hunt.active)&&(gunButtons.held||e.button>=0))readButtons(e);
    if(document.pointerLockElement===canvas&&view==='play'){
     if(e.pointerType!=='mouse')return;
     const reports=e.getCoalescedEvents?.();
@@ -1076,8 +1083,8 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    }
  },{signal});
  document.addEventListener('pointerup',e=>{
-  if(e.pointerType==='mouse'&&war&&view==='play')gunButtons.set(e.buttons);
-  if(e.pointerType==='mouse'&&document.pointerLockElement===canvas){if(!war&&e.button===0)act('pulse',false);return}
+  if(e.pointerType==='mouse'&&(war||hunt.active)&&view==='play')gunButtons.set(e.buttons);
+  if(e.pointerType==='mouse'&&document.pointerLockElement===canvas){if(!war&&!hunt.active&&e.button===0)act('pulse',false);return}
   if(pointer?.id!==e.pointerId)return;
   if(view==='boutique'&&pointer.moved<=6){
    const hit=gallery?.tap(pointer.x,pointer.y);
@@ -1085,7 +1092,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    if(hit==='horn')sound.emit('horn',undefined,.353);
    if(hit==='gps')sound.hit('light',0,.41);
   }
-  if(war&&view==='play'&&e.pointerType==='mouse'){
+  if((war||hunt.active)&&view==='play'&&e.pointerType==='mouse'){
    lookLock();
   }else if(view==='play'&&e.pointerType==='mouse'&&(pointer.moved<=6||pastime())){
    if(e.button===2)act('grab');else if(e.button===0)act('pulse',false);
@@ -1093,7 +1100,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   }
   pointer=null;
  },{signal});
- canvas.addEventListener('pointercancel',e=>{if(e.pointerType==='mouse'){gunButtons.reset();war?.cancel();pastime()?.pulse(false)}charge=-1;pointer=null},{signal});
+ canvas.addEventListener('pointercancel',e=>{if(e.pointerType==='mouse'){gunButtons.reset();hunt.aim(false);war?.cancel();pastime()?.pulse(false)}charge=-1;pointer=null},{signal});
 
  function walk(dt:number,lag:number){
   if(road.detained){body.vx=body.vz=0;return}
@@ -1296,6 +1303,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    const phi=yaw-offset.x+(shot?panorama:0);
    const theta=pitch-offset.y+(war?.climb??0);
    if(war)camera.fov=70*war.zoom;
+   else if(hunt.active)camera.fov*=hunt.zoom;
    dolly=T.MathUtils.damp(dolly,gantry.current?1:0,12.5,dt);
    cleanDir.set(-Math.sin(phi)*Math.cos(theta),Math.sin(theta),-Math.cos(phi)*Math.cos(theta));
    right.crossVectors(cleanDir,axis).normalize();
@@ -1469,7 +1477,8 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   if(!local.root.visible)sail.root.visible=false;
   if(room)room.sendPose(pose(),now);
   inspect=flying||body.swimming||!body.grounded||charge>=0||gesture>0||restore>0||Math.hypot(body.vx,body.vz)>=.375?0:Math.max(0,inspect-dt);
-  hands.update(dt,elapsed,playing&&!war&&!driver.driving&&!pastime()&&!hunt.active&&!local.root.visible,charge,flash,restore,workshopView.carrying||!!duel.holding||!!heldCivilian(),gesture,flying,body.swimming,Math.hypot(body.vx,body.vz),!body.grounded,inspect>0,local.gait(),ground.ascent(body),drizzle.exposure(stance.x,stance.level,stance.z),gantry.hands);
+  diesel.frame(playing?dt:0,!war&&!flying&&!driver.driving&&!pastime()&&!hunt.active&&!road.detained&&!gantry.current&&!fare.travelling);
+  hands.update(dt,elapsed,playing&&!war&&!driver.driving&&!pastime()&&!hunt.active&&!local.root.visible,charge,flash,restore,diesel.holding||workshopView.carrying||!!duel.holding||!!heldCivilian(),gesture,flying,body.swimming,Math.hypot(body.vx,body.vz),!body.grounded,inspect>0,local.gait(),ground.ascent(body),drizzle.exposure(stance.x,stance.level,stance.z),gantry.hands);
   visit(dt,now);
   athletes.clear();
   for(const person of remote.values())athletes.set(person.seat,person.model);
@@ -1646,7 +1655,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    lockMovement(false);
    disposed=true;hunt.dispose();road.dispose();driver.release();leaveShop();cancelAnimationFrame(frame);observer.disconnect();lifetime.abort();
    if(document.pointerLockElement===canvas)document.exitPointerLock();
-   forecourt.dispose();bay?.dispose();visitors.dispose();valley.dispose();driver.dispose();ride.dispose();commutersView.dispose();trains.dispose();
+   forecourt.dispose();bay?.dispose();visitors.dispose();valley.dispose();diesel.stop();driver.dispose();ride.dispose();commutersView.dispose();trains.dispose();
    for(const game of activities)game.dispose();
    club.dispose();
    court.dispose();kit.dispose();gadgets.dispose();war?.dispose();carsAbove.dispose();crowd.dispose();sound.dispose();movie.dispose();drizzle.dispose();lamps.dispose();soot.dispose();trails.dispose();workshopView.dispose();bridge.dispose();sparks.dispose();blocks.dispose();

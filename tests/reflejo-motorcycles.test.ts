@@ -9,7 +9,7 @@ import { bodyAt, Ground, works } from '../src/components/reflejo/ground';
 import { validCar } from '../src/components/reflejo/network/fleet';
 import { compatibleSave, layoutKey, registerLayout } from '../src/components/reflejo/network/layout';
 import { MAX_VEHICLES } from '../src/components/reflejo/network/wire';
-import { townCars } from '../src/components/reflejo/traffic/avenues';
+import { extraCars, townCars } from '../src/components/reflejo/traffic/avenues';
 import { trafficParts } from '../src/components/reflejo/traffic/route';
 import { assembly } from '../src/components/reflejo/vehicles/assembly';
 import { cruise } from '../src/components/reflejo/vehicles/cruise';
@@ -22,9 +22,11 @@ import { roomRequest } from '../src/lib/reflejo-red/validation';
 
 test('all eight motorbikes can be ridden, parked and reclaimed without renumbering saved vehicles', t => {
   const original = [...district().parts, ...works(), ...trafficParts(), ...townCars()];
-  const ground = new Ground(withMotorcycles(original));
+  const previous = withMotorcycles(original);
+  const ground = new Ground([...previous, ...extraCars()]);
   registerLayout(ground.pieces, original);
   assert.ok(compatibleSave(layoutKey(original.map((part, id) => ({ part, id })))));
+  assert.ok(compatibleSave(layoutKey(previous.map((part, id) => ({ part, id })))));
   for (const [id, part] of original.entries()) if (part.automobile) assert.equal(ground.pieces[id].part, part);
   assert.equal(ground.pieces.filter(o => o.part.automobile).length, MAX_VEHICLES);
   const bikes = ground.pieces.filter(o => o.part.automobile === 'motorcycle');

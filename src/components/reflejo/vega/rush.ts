@@ -3,6 +3,7 @@ import type {TrafficSound} from '../road-audio';
 import * as T from 'three';
 import { buildCommuterCars, commutersCars } from '../traffic/cars';
 import { recoil } from '../traffic/recoil';
+import { complaints } from '../traffic/complaints';
 import { buildFleet, fleet } from '../transit';
 import { commuterBase, wear, terminal, type Target } from '../vehicles/force-impact';
 import { decodeStyle, encodeStyle } from '../vehicles/custom/catalog';
@@ -123,6 +124,7 @@ function ahead(u: Unit, ground: Ground, seconds: number) {
 // Visual commuters are independent of the finite set of persistent,
 // network-owned vehicles. Only nearby timetables are evaluated per frame.
 export function rush(scene: T.Scene, ground: Ground, data: Valley, mobile: boolean, sound?:TrafficSound) {
+  const drivers = complaints(scene, ground, mobile, sound);
   let cars: ReturnType<typeof commutersCars> | undefined;
   let coaches: ReturnType<typeof fleet> | undefined;
   const root = new T.Group();
@@ -191,6 +193,10 @@ export function rush(scene: T.Scene, ground: Ground, data: Valley, mobile: boole
     cz = Infinity;
   const p = pose();
   function remove(u: Unit) {
+    if (drivers.out(u.group)) {
+      drivers.remove(u.group);
+      cars!.pilot(u.index, true);
+    }
     active.delete(u.trip);
     u.group.removeFromParent();
   }
@@ -353,9 +359,15 @@ export function rush(scene: T.Scene, ground: Ground, data: Valley, mobile: boole
       u.s = sin(p.yaw);
       u.c = cos(p.yaw);
       align(group,p);
+      group.position.y+=r.flip.lift;
+      group.rotation.z=r.flip.angle;
+      if (r.hold || drivers.out(group)) {
+        const out = drivers.update(group, r.flip.active ? 0 : r.hold, u.w * 2, index, local);
+        cars!.pilot(index, out === undefined);
+      }
       const speed=r.speed(p.speed*u.pace,p.yaw);
       if((p.x-x)**2+(p.z-z)**2<44**2)sound?.road?.(commuterBase+trip.id,group.position,speed,trip.bus);
-      const braking = r.brake>.09 || u.pace < 0.94 || p.speed < velocity - 0.002 || p.speed < 2.1;
+      const braking = r.hold>0 || r.brake>.09 || u.pace < 0.94 || p.speed < velocity - 0.002 || p.speed < 2.1;
       if (trip.bus)
         coaches!.motion(index, u.spin / 0.46, 0, -p.steer * 0.7, braking, dusk, speed, damage);
       else cars!.motion(index, u.spin / 0.338, p.steer, braking, Math.hypot(p.x - x, p.z - z), dusk, damage);
@@ -371,6 +383,7 @@ export function rush(scene: T.Scene, ground: Ground, data: Valley, mobile: boole
     dispose() {
       if (pending !== undefined) cancelIdleCallback(pending);
       setup.return();
+      drivers.dispose();
       root.removeFromParent();
       cars?.dispose();
       coaches?.dispose();

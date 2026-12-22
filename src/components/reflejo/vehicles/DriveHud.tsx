@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowUp, Backpack, ChevronDown, ChevronUp, Disc3, Flag, Gauge, Lightbulb, Power, Radio, Siren, Timer, Zap } from 'lucide-react';
+import { ArrowUp, Backpack, ChevronDown, ChevronUp, Disc3, Flag, Fuel, Gauge, Lightbulb, Power, Radio, Siren, Timer, Zap } from 'lucide-react';
 import type { Dashboard } from './cruise';
 import type { DriveAction, RoadStatus } from './driving';
 import css from './Driving.module.css';
@@ -56,6 +56,9 @@ export function DriveHud({ road, car, command }: Props) {
         {touring && <div className={css.tyres} data-alert={tyres <= 25 || car.burning} title="Estado de los neumáticos">
           <Disc3 /><span><em>Ruedas </em>{tyres}%</span>
         </div>}
+        {car.fuel !== undefined && <div className={css.tyres} data-alert={car.fuel < 6} title="Gasóleo A · depósito de 50 litros">
+          <Fuel /><span>{car.fuel.toFixed(1).replace('.', ',')} l</span>
+        </div>}
         {car.broken ? null : stopped ? (
           <button type="button" aria-keyshortcuts="K" className={css.start} onClick={() => command('startEngine')}>
             <kbd>K</kbd><Power /><span>Start engine</span>
@@ -77,7 +80,7 @@ export function DriveHud({ road, car, command }: Props) {
       </div>}
       {pursuit && <div className={css.chase}>
         <Siren /> <span>Guardia Civil</span>
-        <strong>{pursuit.arrest ? 'Detención' : pursuit.returning ? 'Vuelve a la patrulla' : pursuit.foot ? 'Agente a pie' : 'En persecución'}</strong>
+        <strong>{pursuit.arrest ? 'Detención' : pursuit.returning ? 'Vuelve a la patrulla' : pursuit.foot ? 'Agente a pie' : pursuit.hidden > 0 ? 'Sin contacto visual' : pursuit.count > 1 ? pursuit.count+' patrullas' : 'En persecución'}</strong>
         {pursuit.distance !== undefined && <b>{pursuit.distance} m</b>}
         <i style={{transform: 'scaleX(' + pursuit.arrest + ')'}} />
       </div>}

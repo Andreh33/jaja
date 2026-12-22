@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { Scene } from 'three';
 import { Ground } from '../src/components/reflejo/ground';
-import { townCars, townRoutes } from '../src/components/reflejo/traffic/avenues';
+import { extraCars, townCars, townRoutes, townService } from '../src/components/reflejo/traffic/avenues';
 import { field, sector, type Valley } from '../src/components/reflejo/vega/data';
 import { furniture } from '../src/components/reflejo/vega/furniture';
 import { foundations } from '../src/components/reflejo/vega/solid';
@@ -58,7 +58,7 @@ function asphalt(x: number, z: number) {
 }
 
 for (const [i, name] of names.entries()) {
-  test(name + ' · both models stay on asphalt and clear streamed facades and street fixtures', () => {
+  test(name + ' · all scheduled models stay on asphalt and clear streamed facades and street fixtures', () => {
     const ground = new Ground([]),
       walls = foundations(data, ground),
       props = furniture(new Scene(), ground, data, i % 2 === 0);
@@ -66,13 +66,12 @@ for (const [i, name] of names.entries()) {
     let seenFurniture = false,
       seenWalls = false;
     try {
-      for (let j = 0; j < 2; j++) {
-        const slot = i * 2 + j,
-          car = cars[slot];
-        assert.equal(car.traffic, slot + 13);
+      for (const car of [...cars,...extraCars()]) {
+        const {lane,index:j} = townService(car.traffic!);
+        if (lane !== route) continue;
         const spec = trafficSpec(
-          { id: slot, x: car.x, y: 0, z: car.z, yaw: car.ry!, speed: 0, steer: 0, lights: 0 },
-          slot + 13,
+          { id: car.traffic!, x: car.x, y: 0, z: car.z, yaw: car.ry!, speed: 0, steer: 0, lights: 0 },
+          car.traffic!,
         );
         const drive = vehiclePhysics(ground, spec);
         assert.equal(spec.length, car.d);
@@ -129,6 +128,7 @@ for (const [i, name] of names.entries()) {
 test('Both drivers advance continuously through turns, joins and timetable wraparound', () => {
   assert.equal(townRoutes.length, 8);
   assert.equal(cars.length, 16);
+  assert.deepEqual([...cars,...extraCars()].map(car => car.traffic), Array.from({length:19},(_,i)=>13+i));
   for (const [i, route] of townRoutes.entries()) {
     for (const driver of [0, 1]) {
       const start = Date.UTC(2026, 11, 21);

@@ -4,11 +4,11 @@ import type {instrument} from './sound';
 import {castAt,landing,type Bank,type Shore} from './pesca-orilla';
 import {aguaDePesca} from './vega/ribera';
 import {equipment} from './pesca-equipo';
-import {basicGear,encounter,fishFor,fightStep,rods,reels,methods,species,type FishingGear,type Fish} from './pesca-reglas';
+import {basicGear,encounter,fishFor,fightStep,rods,reels,lures,methods,species,type FishingGear,type Fish} from './pesca-reglas';
 
 type Status={title:string;score:string;hint:string;button:string;meter?:number;tension?:number;progress?:number;legendary?:boolean};
 type Options={gear:()=>FishingGear;catch:(fish:Fish)=>void;boat:()=>number|undefined};
-type Stage='ready'|'cast'|'wait'|'bite'|'reel'|'lift'|'caught'|'lost';
+type Stage='bait'|'ready'|'cast'|'wait'|'bite'|'reel'|'lift'|'caught'|'lost';
 const {min,max,sin,cos,abs,PI}=Math;
 const {clamp,smoothstep}=T.MathUtils;
 const kg=(n:number)=>n.toFixed(2).replace('.',',')+' kg';
@@ -20,13 +20,14 @@ export function pesca(scene:T.Scene,ground:Ground,mobile:boolean,sound?:Pick<Ret
  const hook={x:0,z:0},pivot={x:0,z:0},target={x:0,z:0};
  let lineLimit=0,remaining=0;
  let kit:ReturnType<typeof equipment>|undefined,shore:Shore|undefined;
- let stage:Stage='ready',age=0,clock=0,held=false,pressure=0,progress=0;
+ let stage:Stage='bait',age=0,clock=0,held=false,pressure=0,progress=0;
  let wait=0,duration=0,wind=0,reel=0,click=0,deadline=0;
  let cm=0,mass=0,record=0,newRecord=false,total=0,attempt=0,reason='';
  let gear=basicGear,fish:Fish|undefined,eye=0,aboard=false;
  const fight={pressure:0,progress:0,loose:0,over:0};
  let heading=0,aim=0,far=0,lip=0,charge=0,seed=options?Math.floor(Math.random()*4294967296):1093,warning=0;
- let splashAt=Infinity,backcast=0;
+ let splashAt=Infinity,backcast=0,releaseGrip=0;
+ const grip=()=>smoothstep(age,0,.39)*(1-smoothstep(wind,.031,.24));
  const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
  const biteTime=()=>(mobile?2.16:1.75)+rods[gear.rod].power;
  // A tap clears the reeds. Holding keeps building from that same power,
@@ -53,7 +54,7 @@ export function pesca(scene:T.Scene,ground:Ground,mobile:boolean,sound?:Pick<Ret
   if(!place)return;
   shore=place;bank.x=b.x;bank.z=b.z;bank.y=b.y;
   heading=aim=place.yaw;
-  change('ready');clock=wind=reel=warning=pressure=progress=0;held=false;
+  change('bait');clock=wind=reel=warning=pressure=progress=0;held=false;
   if(!kit){kit=equipment(mobile);scene.add(kit.root)}
   kit.reset();kit.root.visible=true;splashAt=Infinity;
   sound?.hit('cloth',.14,.238,1.211);
@@ -67,7 +68,7 @@ export function pesca(scene:T.Scene,ground:Ground,mobile:boolean,sound?:Pick<Ret
  }
  function launch(){
   if(!shore)return;
-  backcast=winding();charge=power();wind=0;
+  releaseGrip=grip();backcast=winding();charge=power();wind=0;
   const place=water(bank,aim);
   if(!place){lost('Acércate a la orilla para lanzar');return}
   shore=place;
@@ -101,11 +102,20 @@ export function pesca(scene:T.Scene,ground:Ground,mobile:boolean,sound?:Pick<Ret
    kit.release(clock,x,surfaceAt(kit.root.position.x+x,kit.root.position.z+z),z,heading);
    splashAt=clock+.667;
   }
-  change('ready');heading=shore.yaw;fish=undefined;held=false;wind=progress=pressure=0;
+  change('bait');heading=shore.yaw;fish=undefined;held=false;wind=progress=pressure=0;
  }
  function pulse(down:boolean){
   if(!shore||held===down)return;
   if(stage==='caught'&&options)return;
+  // Collecting the rig is a separate gesture. Releasing this first tap must
+  // never launch it, even when held down through the entire pickup.
+  if(stage==='bait'||stage==='lost'||stage==='caught'){
+   if(!down||(stage!=='bait'&&age<=.28))return;
+   if(stage==='caught')resolve();
+   change('ready');heading=shore.yaw;wind=progress=pressure=0;
+   sound?.hit('cloth',-.19,.28,1.14);
+   return;
+  }
   held=down;
   if(stage==='ready'){
    if(down){wind=0;sound?.hit('steel',.185,.144,1.574)}
@@ -113,13 +123,6 @@ export function pesca(scene:T.Scene,ground:Ground,mobile:boolean,sound?:Pick<Ret
    return;
   }
   if(!down)return;
-  if(stage==='caught'||stage==='lost'){
-   if(age>.28){
-    if(stage==='caught'){resolve();held=true}
-    else{change('ready');heading=shore.yaw;wind=0;progress=0;pressure=0}
-   }
-   return;
-  }
   if(stage==='wait'){lost('Demasiado pronto');return}
   if(stage==='bite'){
    change('reel');pressure=fight.pressure=.39;fight.progress=progress;click=clock;
@@ -199,10 +202,13 @@ export function pesca(scene:T.Scene,ground:Ground,mobile:boolean,sound?:Pick<Ret
   if(!shore||!kit)return;
   const boat=options?.boat();
   if((boat!==undefined)!==aboard||!aboard&&b.y<-.6){stop();return}
-  if(stage==='ready'||stage==='lost'){
+  if(stage==='bait'||stage==='ready'||stage==='lost'){
    bank.x=b.x;bank.y=b.y;bank.z=b.z;
    const current=options?.gear()??classic;
-   if(current!==gear){gear=current;kit.configure(gear)}
+   if(current!==gear){
+    if(current.lure!==gear.lure||current.method!==gear.method){change('bait');held=false;wind=0}
+    gear=current;kit.configure(gear);
+   }
   }else if(stage!=='caught'&&stage!=='lift'){
    follow(b);
    if((b.x-hook.x)**2+(b.z-hook.z)**2>lineLimit**2||abs(bank.y-b.y)>1.2)
@@ -221,9 +227,9 @@ export function pesca(scene:T.Scene,ground:Ground,mobile:boolean,sound?:Pick<Ret
   const raise=loading?winding():fly?(backcast+(.737-backcast)*smoothstep(age,0,.119))*(1-smoothstep(age,.119,.353)):
    fight?.159+.437*(1-smoothstep(age,0,.571))+.073*sin(6.52*age):.353*lift;
   const tip=kit.hold(yaw,pitch,clock,raise,pressure,reel);
-  if(stage==='ready'||stage==='lost'){
+  if(stage==='bait'||stage==='ready'||stage==='lost'){
    at.copy(tip);at.y-=.769;at.x+=.088*sin(2.46*clock);at.z+=.068*cos(2.46*clock);
-   kit.display(at,clock,.017,0,0,0,0);return;
+   kit.display(at,clock,.017,0,0,0,0,stage==='ready'?grip():0);return;
   }
   const run=distance();
   const sway=(fight?.587:.061)*sin(2.345*clock)*min(1,(run-lip)*.71);
@@ -248,20 +254,21 @@ export function pesca(scene:T.Scene,ground:Ground,mobile:boolean,sound?:Pick<Ret
    at.y+=.567*sin(PI*lift);splash=0;
   }
   const slack=fly?.182:lift>0?.025:fight?.128*(1-pressure):.247;
-  kit.display(at,clock,slack,splash,surface,lift,cm*.01);
+  kit.display(at,clock,slack,splash,surface,lift,cm*.01,fly?releaseGrip*(1-smoothstep(age,0,.122)):0);
  }
  function status():Status{
   const title=shore?.lake?'Los Canchales':'Río Guadiana';
   const score=total?total+(total===1?' captura':' capturas')+' · Récord '+kg(record):
    options?methods[gear.method].name+' · '+rods[gear.rod].name:'Pesca de orilla';
-  if(stage==='ready')return {title,score,hint:held?'Suelta para lanzar':'Toca para lanzar · Mantén para cargar',button:'Lanzar',meter:held?power():undefined};
+  if(stage==='bait')return {title,score,hint:'Recoge el cebo · '+lures[gear.lure].name,button:'Cebo'};
+  if(stage==='ready')return {title,score,hint:held?'Suelta para lanzar':lures[gear.lure].name+' en mano · Toca para lanzar o mantén para cargar',button:'Lanzar',meter:held?power():undefined};
   if(stage==='cast')return {title,score:far.toFixed(1).replace('.',',')+' m',hint:'Lanzando…',button:'Lance'};
   if(stage==='wait'){
    const hints=['Espera el tirón del boile','Recogida lenta · Espera la picada','Espera a que se hunda la boya','El plomo está en el fondo · Espera'];
    return {title,score,hint:wait-age<.735?'El sedal se mueve… espera':hints[gear.method],button:'Esperar'};
   }
   if(stage==='bite')return {title,score:'¡Picada!',hint:'Toca ahora para clavar',button:'Clavar',meter:max(0,1-age/biteTime())};
-  if(stage==='lost')return {title,score:reason,hint:'Toca para volver a lanzar',button:'Repetir'};
+  if(stage==='lost')return {title,score:reason,hint:'Recoge el cebo para volver a lanzar',button:'Repetir'};
   if(stage==='reel'){
    const hint=pressure>.77?'¡Suelta! El sedal se tensa':pressure<.198?'¡Mantén para recoger!':
     held?'Suelta antes de llegar al tope':'Mantén para recoger · Suelta para aflojar';
@@ -270,7 +277,7 @@ export function pesca(scene:T.Scene,ground:Ground,mobile:boolean,sound?:Pick<Ret
   }
   if(stage==='lift')return {title,score:'¡Ya lo tienes!',button:'Captura',hint:'Recuperando el sedal'};
   return {title:fish?.legendary?'¡Legendario!':newRecord?'¡Nuevo récord!':title,score:fish?.name+' · '+cm+' cm · '+kg(mass),
-   button:options?'Captura':'Repetir',hint:options?'Guárdalo o devuélvelo al agua':'Toca para devolverlo y lanzar',legendary:fish?.legendary};
+   button:options?'Captura':'Repetir',hint:options?'Guárdalo o devuélvelo al agua':'Toca para devolverlo y recoger el cebo',legendary:fish?.legendary};
  }
  return {get active(){return !!shore},cue,start,update,pulse,status,stop,resolve,dispose(){
   stop();kit?.dispose();kit=undefined;

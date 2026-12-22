@@ -14,6 +14,7 @@ import {
   bright,
   tail,
   steel,
+  spokeFinish,
   roof,
   trim,
 } from './layout';
@@ -55,7 +56,7 @@ export function distant(l: Layout) {
   for (const s of sides) {
     c.panel(
       stations.length - 1,
-      3,
+      4,
       (u, v) => {
         const z = stations[Math.round(u * (stations.length - 1))];
         return wall(z, mix(bottom, beltline(z), v), s);
@@ -114,6 +115,8 @@ export function distant(l: Layout) {
       (u, v) => ends(s, (u - 0.5) * 0.794, bottom + 0.033 + v * (y - bottom - 0.014), 0.046),
       ink,
     );
+    const plateHeight = s > 0 ? bottom + 0.142 : y - 0.095;
+    c.panel(4,1,(u,v)=>ends(s,(u-0.5)*0.478,plateHeight+(v-0.5)*0.1,0.057),steel);
     for (const k of sides) {
       c.panel(
         3,
@@ -131,8 +134,13 @@ export function distant(l: Layout) {
       const x = Math.max(W + 0.018, track * 0.5 + 0.112);
       c.panel(13, 1, (u, v) => at(u, R * (1.021 - 0.373 * v), x + 0.012 * v), ink);
       c.panel(13, 1, (u, v) => at(u, R * 0.989, x - 0.194 * v), ink);
-      c.pipe([s * (x + 0.004), R, z], R * 0.653, 0.019, steel, [0, 0, PI * 0.5], 12);
-      c.pipe([s * (x + 0.019), R, z], R * 0.27, 0.019, trim, [0, 0, PI * 0.5], 7);
+      // Retain the selected alloy and a legible rim silhouette without
+      // extra draw calls. The tyre and rim share the same 13 samples.
+      c.panel(13,1,(u,v)=>at(u, R*(0.66-0.092*v),x+0.014),spokeFinish);
+      c.panel(13,1,(u,v)=>at(u, R*0.652*v,x+0.003),ink);
+      for (let i=0;i<5;i++)
+        c.panel(1,1,(u,v)=>at(i/5+(u-.5)*(.145-.112*v)+.026*v,R*(.085+.54*v),x+.016),spokeFinish);
+      c.pipe([s * (x + 0.019), R, z], R * 0.197, 0.018, trim, [0, 0, PI * 0.5], 7);
     }
   }
   c.panel(

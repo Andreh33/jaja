@@ -45,7 +45,9 @@ test('driving follows +Z, right is negative yaw, braking preserves lights and th
  const z=pose.z
  straight.run(1,-1)
  assert.equal(pose.lights,7)
- straight.run(90,1,1,true)
+ // Keep the wheels straight here. Throttle + handbrake + steering
+ // now spins the stopped car around its front axle.
+ straight.run(90,1,0,true)
  assert.equal(pose.lights,15)
  assert.equal(pose.speed,0)
  straight.run(95,-1)
@@ -58,6 +60,22 @@ test('driving follows +Z, right is negative yaw, braking preserves lights and th
  assert.ok(Math.abs(left.pose.x+right.pose.x)<.001)
  assert.ok(Math.abs(left.pose.yaw+right.pose.yaw)<.001)
  assert.ok(Math.abs(left.pose.z-right.pose.z)<.001)
+})
+
+test('reverse after a stationary spin follows the new heading',()=>{
+ const turning=simulation([],{lights:5})
+ turning.run(100)
+ turning.run(1,-1)
+ turning.run(90,1,1,true)
+ const {x,z,yaw,speed,lights}=turning.pose
+ assert.equal(speed,0)
+ assert.equal(lights,15)
+ assert.ok(Math.abs(yaw)>1)
+ turning.run(95,-1)
+ const car=turning.pose
+ const along=(car.x-x)*Math.sin(yaw)+(car.z-z)*Math.cos(yaw)
+ assert.ok(along< -3&&car.speed<0)
+ assert.equal(car.lights,5)
 })
 
 test('steering and braking stay stable at 20, 60 and 120 Hz',()=>{

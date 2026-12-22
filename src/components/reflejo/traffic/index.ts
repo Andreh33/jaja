@@ -8,8 +8,9 @@ import { fleet } from '../transit';
 import { customCar } from '../vehicles/custom/model';
 import { modelIndex } from '../vehicles/traffic-physics';
 import { decodeStyle } from '../vehicles/custom/catalog';
-import { townRoutes } from './avenues';
+import { townService } from './avenues';
 import { recoil } from './recoil';
+import { complaints } from './complaints';
 import { buses, cars } from './route';
 import { reflectionLayer } from '../shopglass';
 
@@ -25,6 +26,7 @@ export function roadTraffic(
   probe?: T.CubeTexture,
 ) {
   const busView = fleet(mobile);
+  const drivers = complaints(scene, ground, mobile, sound);
   const root = new T.Group();
   root.name = 'Transporte urbano';
   scene.add(root);
@@ -32,10 +34,9 @@ export function roadTraffic(
   const units = vehicles
     .filter((piece) => piece.part.traffic !== undefined)
     .map((piece) => {
-      const slot = piece.part.traffic!,
-        bus = slot < 5,
-        index = bus ? slot : slot < 13 ? slot - 5 : (slot - 13) % 2;
-      const lane = bus ? buses : slot < 13 ? cars : townRoutes[(slot - 13) >> 1];
+      const slot = piece.part.traffic!, bus = slot < 5;
+      const { lane, index } = slot >= 13 ? townService(slot)
+        : bus ? { lane: buses, index: slot } : { lane: cars, index: slot - 5 };
       const group = bus ? busView.buses[index] : new T.Group();
       if (bus && !mobile) group.traverse((child) => child.layers.enable(reflectionLayer));
       root.add(group);
@@ -64,7 +65,7 @@ export function roadTraffic(
         group,
         bind,
         spin: 0,
-        rearSpin: 0,
+        rearSpin: 0, flat: false,
         suspension: undefined as readonly number[] | undefined,
         door: 0,
         ...empty(),
@@ -75,8 +76,8 @@ export function roadTraffic(
   const matrix = new T.Matrix4();
   function sync(unit: Unit, pitch: number, roll: number) {
     const { group, piece, pos: p, bind } = unit;
-    group.position.set(p.x, p.y, p.z);
-    group.rotation.set(pitch, p.yaw, roll, 'YXZ');
+    group.position.set(p.x, p.y+(unit.claimed?0:unit.recoil.flip.lift), p.z);
+    group.rotation.set(pitch, p.yaw, roll+(unit.claimed?0:unit.recoil.flip.angle), 'YXZ');
     group.updateMatrix();
     ground.moveVehicle(piece, matrix.multiplyMatrices(group.matrix, bind));
   }
@@ -85,18 +86,20 @@ export function roadTraffic(
   }
   // Parking never resumes autonomous motion. Only an explicit confiscation
   // or resetting the world returns a service to its timetable.
-  function pose(p: VehiclePose, pitch: number, roll: number, spin: number, driven: boolean, door: number, rearSpin = spin, suspension?: readonly number[]) {
+  function pose(p: VehiclePose, pitch: number, roll: number, spin: number, driven: boolean, door: number, rearSpin = spin, suspension?: readonly number[], flat = false) {
     const u = byId.get(p.id);
     if (!u) return;
     if (!u.claimed) {
       u.claimed = true;
       u.recoil.reset();
+      drivers.remove(u.group);
       pilot(u, false);
     }
     Object.assign(u.pos, p);
     u.spin = spin;
     u.rearSpin = rearSpin;
     u.suspension = suspension;
+    u.flat = flat;
     u.door = driven ? door : 0;
     sync(u, pitch, roll);
   }
@@ -137,6 +140,7 @@ export function roadTraffic(
   }
   function reset() {
     cockpit();
+    drivers.clear();
     last = -Infinity;
     for (const u of units) {
       Object.assign(u, empty());
@@ -185,6 +189,7 @@ export function roadTraffic(
     for (const u of units) {
       const { pos: p, lane, index, piece, bus, recoil:r } = u;
       if (u.claimed || piece.dead) {
+        if (drivers.out(u.group)) drivers.remove(u.group);
         if(r.active)r.reset();
         continue;
       }
@@ -218,10 +223,13 @@ export function roadTraffic(
       p.y = ground.surfaceHeight(x, z, 0);
       p.steer = bus ? max(-1, min(1, -lane.steering(state.s) / 0.725)) : lane.steering(state.s);
       if(r.active)p.steer=max(-1,min(1,p.steer-.15*r.rate));
-      p.lights = state.brake || u.ratio < 0.92 || r.brake>.09 ? 2 : 0;
+      p.lights = r.hold > 0 || state.brake || u.ratio < 0.92 || r.brake>.09 ? 2 : 0;
       u.spin = (state.s + (r.active?r.x*sin(yaw)+r.z*cos(yaw):0)) * lane.spin;
       u.door = state.door;
       sync(u, 0, 0);
+      if (r.hold || drivers.out(u.group)) {
+        u.door = drivers.update(u.group, r.flip.active ? 0 : r.hold, piece.part.w, u.model, body, piece.part.traffic) ?? 0;
+      }
       const dx = body.x - x,
         dz = body.z - z;
       if(playing&&dx*dx+dz*dz<44**2)sound.road?.(piece.id,p,p.speed,bus);
@@ -267,7 +275,7 @@ export function roadTraffic(
           p.steer,
           p.lights | (night > 0.55 ? 1 : 0),
           damage,
-          !u.claimed,
+          !u.claimed && !drivers.out(group),
           door,
           d,
           p.speed,
@@ -275,6 +283,7 @@ export function roadTraffic(
           rpm,
           u.claimed ? u.rearSpin : spin,
           u.claimed ? u.suspension : undefined,
+          u.claimed && u.flat,
         );
       }
     }
@@ -290,6 +299,7 @@ export function roadTraffic(
     draw,
     reset,
     dispose() {
+      drivers.dispose();
       busView.dispose();
       for (const unit of units) unit.rig?.dispose();
       root.removeFromParent();

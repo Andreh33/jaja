@@ -14,6 +14,7 @@ import type { Frame, Place } from '../controls';
 import { towns, type Valley } from './data';
 import { glazes } from '../figures/catalog';
 import { cartography } from './cartography';
+import type { Directions } from './map-route';
 import {
   area,
   districts,
@@ -40,6 +41,7 @@ type Props = {
   district: Place[];
   target: Target;
   frame: Frame;
+  route?: Directions;
   pick(p: Place): void;
   focus(p: Place): void;
   here(): void;
@@ -72,6 +74,7 @@ export function Guide({
   centres,
   target,
   frame,
+  route,
   pick,
   focus,
   here,
@@ -87,6 +90,7 @@ export function Guide({
   const flight = useRef(0);
   const last = useRef<Camera | null>(null);
   const [credit, credits] = useState(false);
+  const [placing, setPlacing] = useState(false);
   const [v, setViewport] = useState<Viewport>({ w: 0, h: 0 });
   const [cam, show] = useState<Camera>({ x: 0, z: 0, scale: 1 });
   const { w, h } = v;
@@ -134,7 +138,7 @@ export function Guide({
     return () => cancelAnimationFrame(flight.current);
   }, [target, centres, v]);
   const bridge = frame.bridge;
-  useEffect(() => draw(ref.current!, v, cam, point, bridge), [draw, cam, v, point, bridge]);
+  useEffect(() => draw(ref.current!, v, cam, point, bridge, route), [draw, cam, v, point, bridge, route]);
   function move(from: Position, to: Position, factor = 1) {
     if (!last.current || !w || !h) return;
     cancelAnimationFrame(flight.current);
@@ -173,11 +177,19 @@ export function Guide({
   const end = (e: PointerEvent<HTMLDivElement>) => {
     if (!fingers.current.delete(e.pointerId)) return;
     if (e.type === 'pointerup' && !moving.current) {
-      if (pressed.current) pressed.current.click();
+      if (placing) mark(cursor(e.currentTarget, e));
+      else if (pressed.current) pressed.current.click();
       else pickRoad(cursor(e.currentTarget, e));
     }
     pressed.current = null;
   };
+  function mark(at: Position) {
+    const {x,z}=unproject(cam,v,at);
+    if(x < -222 || x > 18750 || z < -16000 || z > 16250 || (x<350&&(z < -176||z>164)))return;
+    setPlacing(false);
+    pick({id:x<350?'map-pin':'vega-pin',x,z,yaw:0,name:'Punto marcado',zone:x<350?'Distrito':'Vegas Bajas',
+      hint:'Sigue la ruta hasta la marca. Los tramos fuera de la red se indican con puntos.'});
+  }
   function pickRoad(at: Position) {
     if (!data) return;
     const { x, z } = unproject(cam, v, at);
@@ -193,6 +205,7 @@ export function Guide({
         .map((p) => ({ p, d: Math.hypot(coordinate(p).x - x, coordinate(p).z - z) * scale }))
         .sort((a, b) => a.d - b.d)[0];
       if (close?.d < 22) pick(close.p);
+      else mark(at);
       return;
     }
     let best = Math.max(12 / scale, 8) ** 2,
@@ -212,6 +225,7 @@ export function Guide({
       }
     }
     if (chosen) pick(chosen);
+    else mark(at);
   }
 
   const line = scaleBar(scale);
@@ -257,6 +271,7 @@ export function Guide({
         role="group"
         aria-label="Mapa interactivo"
         data-wide={wide}
+        data-placing={placing}
         onPointerDown={start}
         onPointerMove={drag}
         onPointerUp={end}
@@ -277,9 +292,10 @@ export function Guide({
       >
         <canvas
           ref={ref}
-          aria-label="Arrastra para recorrer el mapa. Amplía con dos dedos o con la rueda. Toca una calle para seleccionarla."
+          aria-label="Arrastra para recorrer el mapa. Amplía con dos dedos o con la rueda. Pulsa Intro para marcar el centro."
           tabIndex={0}
           onKeyDown={(e) => {
+            if(e.key==='Enter'){e.preventDefault();mark(middle);return}
             const direction: Record<string, [number, number]> = {
               ArrowUp: [0, 1],
               ArrowDown: [0, -1],
@@ -295,6 +311,9 @@ export function Guide({
           }}
         />
         <div className={styles.compass}>↑ N</div>
+        <button data-controls className={styles.pinTool} aria-pressed={placing} onClick={() => setPlacing(!placing)}>
+          {placing ? <X size={15}/> : <MapPin size={15}/>} {placing ? 'Toca el destino' : 'Marcar punto'}
+        </button>
         {!wide && visible(loc({ x: 0, z: 47 })) && (
           <div className={styles.bridge}>{bridge ? 'Puente arriba' : 'Puente abajo'}</div>
         )}

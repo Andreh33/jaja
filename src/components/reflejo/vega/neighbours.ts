@@ -290,6 +290,7 @@ export function neighbours(scene: T.Scene, ground: Ground, mobile: boolean, soun
   const received=new Map<number,{time:number;hit:CrowdHit}>();
   const returning=new Uint8Array(cast.length);
   let notify:((hit:CrowdHit)=>void)|undefined,authority:((car:number)=>boolean)|undefined;
+  let report:((carId:number)=>void)|undefined;
   const grasp=grip(ground,active,launch,256,findWalker);
   function findWalker(id:number,h:Carry) {
     if(id>=streetStart+streetCapacity||hypot(h.x-viewer.x,h.z-viewer.z)>far+9)return;
@@ -322,8 +323,9 @@ export function neighbours(scene: T.Scene, ground: Ground, mobile: boolean, soun
     if(local&&notify)notify({id:256+p.id,x,y,z,yaw:atan2(sin(p.yaw),cos(p.yaw)),vx:v.x,vy:v.y,vz:v.z,dx:at.x-x,dy:at.y-y,dz:at.z-z});
     if(sound?.enabled&&at.distanceToSquared(viewer)<400)sound.emit('vault',at,.57,.86);
   }
-  function carStrike(p:Person,v:T.Vector3,at:T.Vector3,speed:number){
+  function carStrike(p:Person,v:T.Vector3,at:T.Vector3,speed:number,vehicleId?:number){
     if(grasp.carries(p))return;
+    if(vehicleId!==undefined)report?.(vehicleId);
     sound?.voices?.react(p,speed?'impact':'escape');
     launch(p,v,at,true,speed>launchSpeed?crossing?.wall:undefined);
   }
@@ -567,7 +569,7 @@ export function neighbours(scene: T.Scene, ground: Ground, mobile: boolean, soun
     if (disposed) return;
     disposed = true;
     grasp.reset();active.length=falling.length=0;received.clear();
-    notify=authority=undefined;
+    notify=authority=report=undefined;
     root.removeFromParent();
     clothing.dispose();
     bags.dispose();
@@ -575,6 +577,6 @@ export function neighbours(scene: T.Scene, ground: Ground, mobile: boolean, soun
   }
   return { update, people:active, dispose, grasp, reset, remoteHit, ...interaction,
    road(service:Crossings){crossing=service;},
-   onHit(fn:typeof notify,owns:typeof authority){notify=fn;authority=owns;}
+   onHit(fn:typeof notify,owns:typeof authority,onCrash?:typeof report){notify=fn;authority=owns;report=onCrash;}
   };
 }
