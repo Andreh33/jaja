@@ -1,4 +1,6 @@
 import type { Batch } from './geometry'
+import { marketAccess } from './umbrales'
+import { roadInk } from '../road-wear'
 import type { Street } from './aceras'
 import { field, sector, onMarket, type Shell, type Valley } from './data'
 import { enGlorieta } from './glorietas'
@@ -159,6 +161,25 @@ export function plantBoulevard(
   if (name.includes('Carmen Amigo') && s.mx > 2000) return
   const reserved = /Colón|Carmen Amigo|Ronda del Valle/.test(name)
   const hash = (Math.imul(row[0] ^ row[3], 723717) ^ Math.imul(row[1] ^ row[2], 139073)) >>> 0
+  if(name==='Ronda del Valle' && ((row[0]===315605 && row[2]===314222) ||
+      (row[0]===314222 && row[2]===312838))){
+    const north=row[0]===315605
+    // Narrow tree pits on either pavement. The two garage doors, domestic
+    // thresholds and the corner glazing all remain visible from the street.
+    for(const [t,q] of north?[[length-7.35,-4.55],[length-11.41,4.55]]:
+        [[.66,4.55],[12.72,4.55],[12.72,-4.55]]){
+      bed(b,trees,x+t*dx-q*dz,z+t*dz+q*dx,dx,dz,false,.18+.13*Math.cos(t*2.7))
+    }
+    // Each tile owns its half of the same parallel bay, down to the shared
+    // centreline knot. Keep the four corners outside the garage openings.
+    const a=north?length-2.236:0,c=north?length:3.231
+    const line=(u:number,v:number,across:number,width:number,y:number,col:number,map:number)=>
+      b.strip(x+dx*u,z+dz*u,x+dx*v,z+dz*v,y,width,col,map,0,0,-across)
+    line(a,c,4.093,2.074,.089,0x646665,3)
+    line(a,c,5.087,.071,.104,0xd1cdc0,roadInk)
+    line(north?a:c-.074,north?a+.074:c,4.093,2.071,.104,0xd1cdc0,roadInk)
+    return
+  }
   if (name.includes('Colón') && s.mz > -105 && s.mz < 80 && length > 13)
     for (let i = 0, count = Math.max(1, Math.floor(length / 7.2)); i < count; i++) {
       const f = (i + 0.5) / count
@@ -193,6 +214,9 @@ export function plantBoulevard(
       const u = x + t * dx - across * dz,
         v = z + t * dz + across * dx
       if (s.i === 1 && v > 221 && v < 371 && across * dz > 0) continue
+      if (marketAccess(u,v)) continue
+      // The near kerb at the Ronda del Valle greengrocer has parallel bays.
+      if (row[0]===326324 && row[1]===-97776 && Math.hypot(u-3242.868,v+958.483)<.15) continue
       if (!clear(data, places, near, u, v, median ? 1.82 : 1.38)) continue
       const wide =
         (median || (reserved && t > 4.5 && length - t > 4.5 && j === 0)) &&

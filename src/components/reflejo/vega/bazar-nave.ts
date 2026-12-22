@@ -9,8 +9,9 @@ type Pt=[number,number,number];
 // channel letter, including its returns and unlit back for oblique views.
 const paths:Record<string,string>={
   A:'003860 1454', B:'0008485766554434 04445362514000',C:'671808001061',
-  D:'00083857666562513000',E:'68080060 0444',F:'000868 0454',H:'0008 0464 6068',
+  D:'00083857666562513000',E:'68080060 0444',F:'000868 0454',G:'6718080010616434',H:'0008 0464 6068',
   I:'183848 3830 1040',N:'00086068',O:'180701105061675818',P:'000848576655443404',
+  M:'0008346860',T:'0868 3830',U:'080110506168',L:'080060',
   R:'000848576655443404 3460',S:'675818070514546361501001',Z:'08680060',
 };
 export function type(f:Yard,word:string,x:number,y:number,z:number,w:number,h:number,tint:number,depth:number){

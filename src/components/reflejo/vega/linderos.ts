@@ -2,18 +2,23 @@ import * as T from 'three';
 import type { Part } from '../city';
 import type { Valley } from './data';
 import { Yard } from './puebla';
+import { townDetails } from './carrasco';
+import { eli } from './herradores';
+import { tapias } from './tapias';
 import { puenteCalzada } from './puente-calzada';
 import { bark, furnish, stone, timber, zinc, type Spray } from './avenidas-acabados';
 
 export const almagroId = 19179;
 const lime = 0xe7e2d6, granite = 0x89847e, bone = 0xd7d4ca, pine = 0x345748;
-type Box = [x: number, y: number, z: number, w: number, h: number, d: number, tint: number];
-type Site = {
+export type Box = [x: number, y: number, z: number, w: number, h: number, d: number, tint: number];
+export type Site = {
   name: string;
   x: number;
   z: number;
   yaw: number;
   blocks: Box[];
+  custom?: boolean;
+  shell?: number;
   dress: (f: Yard, heads: Spray[], mobile: boolean) => void;
 };
 
@@ -25,6 +30,7 @@ function wing(left: number, right: number, front: number, back: number, h: numbe
 }
 
 const sites: Site[] = [
+  eli, ...townDetails,
   {
     name: 'Puente · Carolina Coronado', x: 2709.945, z: 766.83, yaw: 1.5113426675,
     blocks: [], dress: (f, _, mobile) => puenteCalzada(f, mobile),
@@ -77,7 +83,7 @@ const sites: Site[] = [
 ];
 
 export function linderosSolids(): Part[] {
-  return sites.flatMap(({ x, z, yaw, blocks }) => {
+  return sites.concat(tapias).flatMap(({ x, z, yaw, blocks }) => {
     const c = Math.cos(yaw), s = Math.sin(yaw);
     return blocks.map(([u, y, v, w, h, d]): Part => ({
       x: x + c * u + s * v, z: z - s * u + c * v, y, w, h, d, ry: yaw,
@@ -88,7 +94,7 @@ export function linderosSolids(): Part[] {
 
 export function linderos(data: Valley, mobile: boolean, canopy: T.Texture): T.Group[] {
   const groups: T.Group[] = [];
-  for (const { name, x, z, yaw, blocks, dress } of sites) {
+  for (const { name, x, z, yaw, blocks, dress, custom, shell } of sites.concat(tapias)) {
     const root = new T.Group(), f = new Yard(), leaves: Spray[] = [];
     if (dress === almagro) {
       if (!data.tiles[35489]?.[0].some((row) => row[4] === almagroId)) continue;
@@ -97,9 +103,10 @@ export function linderos(data: Valley, mobile: boolean, canopy: T.Texture): T.Gr
     root.name = 'Linderos · ' + name;
     root.position.set(x, 0, z);
     root.rotation.y = yaw;
-    if (dress !== garden) for (const block of blocks) f.box(...block);
+    if (shell !== undefined) root.userData.shellId = shell;
+    if (!custom && dress !== garden) for (const block of blocks) f.box(...block);
     dress(f, leaves, mobile);
-    furnish(root, f, leaves, canopy, mobile);
+    furnish(root, f, leaves, canopy, mobile, custom);
     groups.push(root);
   }
   return groups;

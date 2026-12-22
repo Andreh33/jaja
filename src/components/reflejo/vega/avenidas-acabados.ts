@@ -70,15 +70,64 @@ const finish = `
   }
 `;
 
+// Vertical surfaces use the local facade coordinates so joints do not
+// shear on skew streets. This variant is only compiled for boundary walls.
+export const block = 8, plaster = 9, sheet = 10, greenLed = 11, glazing = 12, wild = 13, earth = 14;
+const facadeCoat = `
+  if(layer==8||layer==9){
+    vec2 face=vec2(streetPoint.x+streetPoint.z,streetPoint.y);
+    vec2 grid=face*vec2(13.,6.);
+    vec2 cell=floor(grid), f=smoothstep(vec2(0.),vec2(1.),fract(grid));
+    float stains=mix(mix(kiln(cell),kiln(cell+vec2(1.,0.)),f.x),
+                     mix(kiln(cell+vec2(0.,1.)),kiln(cell+vec2(1.)),f.x),f.y);
+    float noise=kiln(floor(face*77.));
+    float speck=1.-smoothstep(.007,.031,fwidth(face.y));
+    float damp=1.-smoothstep(.06,.38+.39*stains+.14*noise,face.y);
+    diffuseColor.rgb*=1.-damp*.231+fine*(noise-.5)*.136*speck;
+    if(layer==8){
+      vec2 course=face/vec2(.421,.204);
+      course.x+=.5*mod(floor(course.y),2.);
+      float join=groove(course,vec2(.014,.028));
+      diffuseColor.rgb*=.853+.267*kiln(floor(course));
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.39,.349,.294),join*.8);
+    }else{
+      diffuseColor.rgb*=1.-fine*max(0.,stains-.63)*(.13+.51*damp);
+    }
+    roughnessFactor=.94;
+  }else if(layer==10){
+    float rib=streetPoint.x*11.;
+    float wave=sin(6.2831853*rib);
+    float closeup=1.-smoothstep(.16,.42,fwidth(rib));
+    diffuseColor.rgb*=1.+closeup*(wave*.132-.367*smoothstep(.72,.93,wave));
+    roughnessFactor=.477;
+    metalnessFactor=.404;
+  }else if(layer==11){
+    totalEmissiveRadiance+=vec3(.026,.65,.124)*(.76+1.52*avenueTime.y);
+  }else if(layer==12){
+    vec3 mirrored=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
+    float sky=smoothstep(-.15,.42,mirrored.y+.079*sin(19.*mirrored.x));
+    float glint=smoothstep(.11,.47,abs(mirrored.x+.1*mirrored.y));
+    diffuseColor.rgb+=mix(vec3(.019,.024,.023),vec3(.122,.221,.275),sky)*(.45+.66*glint);
+    roughnessFactor=.22;
+  }else if(layer==13||layer==14){
+    float fleck=kiln(floor(ground*vec2(47.,28.)));
+    float cover=sin(ground.x*1.72+sin(ground.y*3.1))+sin(ground.y*2.35+ground.x*.381);
+    float crop=smoothstep(.25,1.96,cover+.85*fleck);
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.149,.198,.041),crop*(layer==13?.97:.42));
+    diffuseColor.rgb*=.75+.53*fleck+.11*sin(ground.x*.633);
+    roughnessFactor=.996;
+  }
+`;
+
 export type Spray = [x: number, y: number, z: number, w: number, h: number, d: number, yaw: number, tint: number];
 
 export function furnish(
-  root: T.Group, yard: Yard, heads: Spray[], canopy: T.Texture, mobile: boolean,
+  root: T.Group, yard: Yard, heads: Spray[], canopy: T.Texture, mobile: boolean, masonry = false,
 ) {
   const phase = { value: new T.Vector2() };
   const mat = new T.MeshStandardMaterial({ vertexColors: true, roughness: .861, side: T.DoubleSide });
   mat.userData.vegaPaving = true;
-  mat.customProgramCacheKey = () => 'vega-avenidas-2';
+  mat.customProgramCacheKey = () => masonry ? 'vega-tapias-1' : 'vega-avenidas-2';
   mat.onBeforeCompile = (s) => {
     s.uniforms.avenueTime = phase;
     s.vertexShader = surface + '\nattribute float coat;\n' + s.vertexShader.replace(
@@ -86,7 +135,7 @@ export function furnish(
       '#include <begin_vertex>\n streetPoint=position;streetCoat=coat;',
     );
     s.fragmentShader = surface + pattern + roadWear + s.fragmentShader.replace(
-      '#include <lights_physical_fragment>', finish + '\n#include <lights_physical_fragment>',
+      '#include <lights_physical_fragment>', finish + (masonry ? facadeCoat : '') + '\n#include <lights_physical_fragment>',
     );
   };
   gradeLot(yard, root.position.x, root.position.z, root.rotation.y);

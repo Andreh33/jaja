@@ -387,7 +387,7 @@ function carpark(f: Yard, sign: Text, mobile: boolean) {
   for (let x = -59; x < 9; x += 1.17) {
     if ([-40.1, -23.7, -7.3].some((u) => Math.abs(u - x) < 0.59)) continue
     if (x > 7.72) continue
-    f.ground([x - 0.31, -1.69, x + 0.31, -1.69, x + 0.31, 1.69, x - 0.31, 1.69], 0.083, white, roadInk)
+    f.ground([x - 0.31, -1.69, x + 0.31, -1.69, x + 0.31, 1.69, x - 0.31, 1.69], x < -53.6 ? .098 : .083, white, roadInk)
   }
   const rows = [-53.91, -42.7, -37.5, -26.3, -21.1, -9.9, -4.7]
   for (const [j, x] of rows.entries())

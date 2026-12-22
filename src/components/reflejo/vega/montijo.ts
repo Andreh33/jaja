@@ -1,5 +1,7 @@
 import * as T from 'three'
 import type { Part } from '../city'
+import { roadWear } from '../road-wear'
+import { cajalMouth, cajalPaving, cajalUV } from './montijo-cajal'
 import { plazaBreeze } from './montijo-breeze'
 import { montijoCentre, montijoPalms } from './montijo-palms'
 import { angle, arcade as porchRing, gardens, localPoint, outerRing, paving as grade, sueloMontijo } from './montijo-suelo'
@@ -12,13 +14,14 @@ function graniteFinish(map:T.Texture) {
     polygonOffset:true,polygonOffsetFactor:0,polygonOffsetUnits:-1,
   })
   mat.userData.vegaPaving=true
-  mat.customProgramCacheKey=()=> 'montijo-pavement-1'
+  mat.customProgramCacheKey=()=> 'montijo-pavement-2'
   mat.onBeforeCompile=shader=>{
     shader.vertexShader='attribute float pavingId; varying vec4 vStone;\n'+shader.vertexShader
       .replace('#include <begin_vertex>',`#include <begin_vertex>
         vStone=vec4(uv/.82,position.y,pavingId);`)
     shader.fragmentShader=`
       varying vec4 vStone;
+      ${roadWear}
       float stoneRandom(vec2 cell) {
         vec3 p=fract(vec3(cell.xyx)*vec3(.1031,.11369,.13787));
         p+=dot(p,p.yzx+19.19);
@@ -71,6 +74,21 @@ function graniteFinish(map:T.Texture) {
         }else if(type<4.5){
           pitch=vec2(.716,.36);
           edge=.0021;
+        }else if(type>5.5){
+          // The street axis is oblique to the plaza. Run the short
+          // courses across the carriageway and the kerbs along it.
+          if(type<6.5){
+            p=st.yx; seam=metre.yx;
+            pitch=vec2(.197,.103);
+            edge=.0046; grain=.377;
+            diffuseColor.rgb*=mix(vec3(.83,1.33,2.36),vec3(1.),smoothstep(11.95,14.4,st.x));
+          }else{
+            float k=abs(st.y)-2.56;
+            p.y=k;
+            pitch=k<.184?vec2(.769,1.):vec2(.337,.335);
+            if(k>=.184)p.y-=.184;
+            cut=stoneMark(abs(k-.184),.006,metre.y);
+          }
         }else{
           if(abs(p.x)>abs(p.y)){p=p.yx;seam=metre.yx;}
           pitch=vec2(.543,48.);
@@ -94,6 +112,35 @@ function graniteFinish(map:T.Texture) {
         vec3 tint=vec3(1.+grain*tone)+warmth*vec3(.053,.014,-.029);
         diffuseColor.rgb*=mix(vec3(1.),tint,fade.x*fade.y);
         diffuseColor.rgb*=1.+.076*bevel-.58*lip-.342*cut*(1.-smoothstep(.021,.11,pixel));
+        if(type>5.5 && type<6.5){
+          // Five three-metre bands and the parking restriction are dyed
+          // directly into the stones. Recessed mortar shows through both.
+          float bar=stoneMark(abs(st.x-10.45),1.5,metre.x)
+            *stoneMark(abs(st.y),2.33,metre.y)
+            *stoneMark(abs(fract(st.y+.5)-.5),.248,metre.y);
+          float saw=1.-abs(2.*fract(max(st.x-31.7,0.)/2.42)-1.);
+          float stripe=stoneMark(abs(st.y-2.347+.51*saw),.054,metre.y+.43*metre.x)
+            *stoneMark(abs(st.x-30.55),8.43,metre.x);
+          float loss=stoneRandom(floor(st*vec2(5.71,10.4)));
+          float flecks=mix(.51,smoothstep(.22,.77,loss),1.-smoothstep(.028,.16,pixel));
+          vec3 enamel=trafficPaint(mix(vec3(.93,.545,.031),vec3(.891,.876,.825),bar),st);
+          diffuseColor.rgb=mix(diffuseColor.rgb,enamel*(1.-.39*lip),
+            max(.94*bar,.85*stripe*flecks));
+
+          // 40 cm square cast iron catch basin, two metres upstream of
+          // the first band. Subpixel slits converge to dark metal.
+          vec2 offset=abs(st-vec2(13.95,0.));
+          float d=max(offset.x,offset.y);
+          grate=stoneMark(d,.2,pixel);
+          float frame=stoneMark(abs(d-.183),.007,pixel);
+          float inset=stoneMark(d,.155,pixel);
+          float slit=stoneMark(abs(fract(st.y*25.+.5)-.5)*.04,.011,metre.y);
+          float ribs=mix(.52,slit,1.-smoothstep(.005,.036,pixel));
+          float slots=ribs*inset*(1.-stoneMark(offset.x,.012,metre.x));
+          float bolts=stoneMark(length(offset-.171),.008,pixel);
+          vec3 metal=vec3(.092,.086,.073)*(1.+frame*.68-.864*slots+.71*bolts);
+          diffuseColor.rgb=mix(diffuseColor.rgb,metal,grate);
+        }
       `)
       .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
         roughnessFactor=clamp(.801+lip*.163+.068*tone*fade.x*fade.y-.362*grate,.34,1.);
@@ -878,7 +925,7 @@ export function montijo(mobile: boolean, foliage?: T.Texture): T.Group {
   const pavingIds:number[] = []
   function paver(p:Point,type:number,color:number) {
     const [x,y,z]=p
-    const u=x*cos(angle)-z*sin(angle),v=x*sin(angle)+z*cos(angle)
+    const [u,v]=type>=6 ? cajalUV(x,z) : [x*cos(angle)-z*sin(angle),x*sin(angle)+z*cos(angle)]
     paving.uv.push(u*.82,v*.82)
     pavingIds.push(type)
     return paving.vertex([x,y,z],color)
@@ -893,6 +940,12 @@ export function montijo(mobile: boolean, foliage?: T.Texture): T.Group {
   }
   function slab(a:Point,b:Point,q:Point,d:Point,type:number,col:number) {
     const j=paver(a,type,col)
+    // A tapered kerb has only one vertex at its flush end.
+    if(a[0]===b[0] && a[1]===b[1] && a[2]===b[2]){
+      paver(q,type,col); paver(d,type,col)
+      paving.indices.push(j,j+1,j+2)
+      return
+    }
     paver(b,type,col); paver(q,type,col); paver(d,type,col)
     paving.indices.push(j,j+1,j+2,j,j+2,j+3)
   }
@@ -930,6 +983,7 @@ export function montijo(mobile: boolean, foliage?: T.Texture): T.Group {
   // tall side facing the old town hall, and no overlapping ground faces.
   const ring=outerRing
   plain(ring,[fieldEdge],cobbles,1,0x988e87)
+  cajalPaving(slab)
   plain(porchRing,[],porch,3,0x898581)
   function skirt(path:Pair[],level:number) {
     for(let i=0;i<path.length;i++){
@@ -940,6 +994,7 @@ export function montijo(mobile: boolean, foliage?: T.Texture): T.Group {
   for(let i=0;i<ring.length;i++){
     const [x,z]=ring[i],[u,v]=ring[(i+1)%ring.length]
     if(porchRing.includes(ring[i])&&porchRing.includes(ring[(i+1)%ring.length]))continue
+    if(cajalMouth.includes(ring[i])&&cajalMouth.includes(ring[(i+1)%ring.length]))continue
     slab([x,-.018,z],[u,-.018,v],[u,cobbles,v],[x,cobbles,z],2,0x867c74)
   }
   skirt(porchRing,porch)

@@ -2,6 +2,7 @@ import * as T from 'three';
 import type {Part} from '../city';
 import {assembly} from '../pistas-formas';
 import {sections} from './parques-relieve';
+import {isaacGate} from './parques-isaac';
 
 // UTM 29N. Pond outlines and walks adapted from OpenStreetMap contributors
 // (ODbL): ways 654308465, 654307773, 653967293 and 653967283.
@@ -14,7 +15,7 @@ export const ponds:Pair[][]=[
  [[-5.4,-9.1],[-4,10.7],[5.5,10],[4.1,-9.8]],
 ];
 export const grass:Pair[][]=[
- [[-95,-36],[124,-34],[120,2],[60,56],[-59,91],[-63,91]],
+ [[-95,-36],[124,-34],[120,2],[60,56],[-61.39,94.08],[-69.14,95.34],[-74.56,71.81]],
  [[-51.5,-33.5],[45,-45.5],[46,38.5],[-40,38.5]],
 ];
 export const paths:Pair[][][]=[
@@ -37,6 +38,7 @@ export const paths:Pair[][][]=[
   [[24.8,-43],[26.8,-17],[30,2],[28.8,25.1]],
   [[-12.6,17],[.4,16.4],[29,14.9]],
   [[-13,-11.8],[0,-12.7],[26.9,-14]],
+  [[-44.09,14.89],[-38.81,14.26],[-33.27,12.11],[-28.13,12.31]],
  ],
 ];
 export const benches:Row[][]=[
@@ -65,12 +67,14 @@ export const trees:Row[][]=[
   [-22,24,7],[-8,34,6],[12,32,8],[23,31,6],[35,23,6],[32,-31,6]],
 ];
 export const gate:Pair=[2910.15-2929,1251.38-1289];
+export const westGate:Pair=[-44.09,14.89];
+const west=(z:number):Pair=>[-52.3+12.3*(z+33.5)/72.5,z];
 const {sin,cos,hypot,atan2}=Math;
 const fence:Pair[][]=[
  [[-52.3,-33.5],[-20.97,-37.36]],[[-16.73,-37.88],[45.5,-45.5]],
  [[45.5,-45.5],[45.8,-20.3]],[[45.8,-15.3],[46,39]],
  [[46,39],[32.4,39]],[[27.6,39],[-8.9,39]],[[-13.4,39],[-23.5,39]],
- [[-27.8,39],[-40,39]],[[-40,39],[-52.3,-33.5]],
+ [[-27.8,39],[-40,39]],[[-40,39],west(17.01)],[west(12.76),[-52.3,-33.5]],
 ];
 const brick=0xab5338,red=0x913626,white=0xf5ebd6,stone=0xc6ba9d;
 export function span(f:Batch,a:Pair,b:Pair,y:number,h:number,d:number,tint:number,origin?:Pair){
@@ -112,9 +116,11 @@ export function border(i:number,solid?:Fixture,f?:Batch,mobile=false){
    }
   }
  }
- if(i===0)return;
+ if(i===0)return isaacGate(strip,solid,f,mobile);
  for(const [a,b] of fence){
   solid?.(a,b,.276,1.923);
+  for(const [x,z] of [a,b])if(hypot(x-gate[0],z-gate[1])<2.31||hypot(x-westGate[0],z-westGate[1])<2.31)
+   solid?.([x-.245,z],[x+.245,z],.49,2.146);
   if(!f)continue;
   const dx=b[0]-a[0],dz=b[1]-a[1],length=hypot(dx,dz);
   const front=a[1]<-30&&b[1]<-30;
@@ -131,15 +137,41 @@ export function border(i:number,solid?:Fixture,f?:Batch,mobile=false){
   }
   for(let k=0;k<=count;k++){
    const x=a[0]+dx*k/count,z=a[1]+dz*k/count;
-   const entry=hypot(x-gate[0],z-gate[1])<2.31;
+   const entry=hypot(x-gate[0],z-gate[1])<2.31||hypot(x-westGate[0],z-westGate[1])<2.31;
    const h=entry?2.146:1.923,w=entry?.49:.335;
    f.box(x,h*.5,z,w,h,w,brick);
-   if(front&&Math.abs(x-gate[0])<15){
+   if(entry||(front&&Math.abs(x-gate[0])<15)){
     for(let j=1;j<h/.093;j++)f.box(x,j*.093,z,w+.005,.008,w+.005,stone);
    }
    f.box(x,h,z,w+.08,.087,w+.08,0xb7b8b2);
    f.box(x,h+.064,z,w+.035,.043,w+.035,stone);
    if(entry)f.put(new T.ConeGeometry(.378,.183,4).rotateY(Math.PI/4),x,h+.172,z,brick);
+  }
+ }
+ // Against the blind flank of the school, finish the path in a shallow
+ // recess. The backing panel stays behind the existing arrival point.
+ const closure:Pair[]=[[45.8,-20.3],[46.212,-20.3],[46.27,-15.3],[45.8,-15.3]];
+ for(let j=1;j<closure.length;j++){
+  const a=closure[j-1],b=closure[j];
+  solid?.(a,b,.064,1.9);
+  strip(a,b,.296,.592,.064,white);
+  for(const y of [.625,1.002,1.42,1.857])strip(a,b,y,.053,.054,red);
+  if(f)for(let k=0,n=Math.ceil(hypot(a[0]-b[0],a[1]-b[1])/.164);k<n;k++){
+   f.box(a[0]+(b[0]-a[0])*k/n,1.228,a[1]+(b[1]-a[1])*k/n,.026,1.317,.026,red);
+  }
+ }
+ // Two scarlet leaves are pinned open against the inside fence. Leave
+ // the entire centre of the entrance unobstructed, including the posts.
+ for(const side of [-1,1]){
+  const a=west(westGate[1]+side*2.176),b=west(westGate[1]+side*4.196);
+  a[0]+=.316;b[0]+=.316;
+  solid?.(a,b,.09,1.89);
+  strip(a,b,.356,.534,.081,red);
+  for(const y of [.668,1.674,1.842])strip(a,b,y,.064,.071,red);
+  if(f)for(let k=0;k<=15;k++){
+   const x=a[0]+(b[0]-a[0])*k/15,z=a[1]+(b[1]-a[1])*k/15;
+   f.box(x,1.24,z,.038,1.296,.038,red);
+   if(k%3===0)f.bar([x,1.888,z],[x,1.982,z],.05,red,4,.005);
   }
  }
  const heading=.121,yaw=cos(heading),rot=sin(heading);

@@ -1,6 +1,7 @@
 import {molinoLevel,molinoFixtures} from './molino-bridge';
 import { railFixtures } from './rail-stops';
 import { carmenSolids } from './carmen-amigo';
+import { aljucen, aljucenSolids } from './aljucen';
 import { murosMontijo } from './montijo-suelo';
 import { plazaLift, murosPuebla } from './puebla-suelo';
 import { railFixtures as roadsideFixtures, streetPaving } from './aceras';
@@ -9,6 +10,7 @@ import { cabrillasLevel, cabrillasSlab, cabrillasAbutments } from './cabrillas-l
 import { pozoLevel } from './pozoquebrao';
 import { colonPaving, colonSolids } from './colon-plano';
 import { bazarSolids, aisleFixtures } from './bazar-entrada';
+import { solarLevel } from './solares';
 import { linderosSolids } from './linderos';
 import { montijoSolids } from './montijo';
 import { pueblaSolids } from './puebla-calle';
@@ -22,6 +24,8 @@ import { almendroSolids } from './almendro';
 import { madronoSolids } from './madrono';
 import { ex209Solids } from './ex209';
 import { colegiosSolids } from './colegios';
+import { crucesSolids } from './cruces-puebla';
+import { porcheSolids } from './porches';
 import { romanaSolids } from './romana';
 import { forecourtShells, stationShells, landmarks, entry as doorway, walls, portals, containsShop, shopFixtures, exposed } from './access';
 import { muebles } from './hogar';
@@ -30,7 +34,7 @@ import { roofHeight, roofDistance } from './cubiertas';
 import { plazaBarbano } from './barbano';
 import { civicFixtures, civicFront, civicInterior } from './barbano-civic';
 import { breakable, type Plan, type Failure } from './fracture';
-import { rotondas } from './glorietas';
+import { herradoresLevel, rotondas } from './glorietas';
 import { marketPlot, plazaPaving } from './data';
 import { insideHall, civicLevel } from './council';
 import type { Part } from '../city';
@@ -71,6 +75,8 @@ export function foundations(data: Valley, ground: Ground) {
   masonry.push(...colonSolids(),...bazarSolids());
   masonry.push(...montijoSolids(), ...linderosSolids(), ...parquesSolids(), ...almendroSolids(), ...madronoSolids(), ...romanaSolids());
   masonry.push(...ex209Solids(), ...colegiosSolids());
+  masonry.push(...crucesSolids(data));
+  masonry.push(...porcheSolids(data));
   masonry.push(...mercoguadianaSolids(), ...gasolineraSolids(), ...saludSolids(), ...eurosparSolids());
   for (const part of pueblaSolids([px, pz])) masonry.push({ ...part, y: part.y + plazaLift });
   masonry.push(...carmenSolids(data));
@@ -127,7 +133,7 @@ export function foundations(data: Valley, ground: Ground) {
       if (!wound || wound.state.gone.size < wound.plan.cells.length) return floorY;
     }
     if (row || plaza || shops.some((p) => containsShop(p, x, z))) return plaza;
-    return street(x, z);
+    return herradoresLevel(x,z) ?? solarLevel(x,z) ?? street(x, z);
   }
   function covering(x: number, z: number, solid = false) {
     if (solid && shops.some((p) => containsShop(p, x, z))) return 0;
@@ -151,6 +157,7 @@ export function foundations(data: Valley, ground: Ground) {
     for (const row of shells) {
       if (row[1] === 5 || stationShells.has(row[4]) || forecourtShells.has(row[4])) continue;
       const pieces: Part[] = landmarks.has(row[4]) ? civicFixtures(row[4]) : [];
+      if(aljucen(row[4]))pieces.push(...aljucenSolids(row,doorway(row)?.face));
       if (row[4]===7148 || row[4]===7150)pieces.push(...aisleFixtures(row));
       let minX = Infinity,
         maxX = -Infinity,
@@ -227,6 +234,8 @@ export function foundations(data: Valley, ground: Ground) {
                   .filter((c) => !wound.state.gone.has(c.key))
                   .flatMap((c) => exposed(row, c)),
                 ...muebles(wound.plan, wound.state, data),
+                ...(aljucen(row[4])?aljucenSolids(row,doorway(row)?.face,
+                  wound.plan.cells.filter(c=>wound.state.gone.has(c.key))):[]),
               ]
             : pieces,
         );

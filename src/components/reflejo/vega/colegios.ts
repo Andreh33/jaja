@@ -123,13 +123,13 @@ function schoolWindows(f:Yard,row:Shell,index:number,mobile:boolean){
   }
   f.place();
 }
-// A single hand-drawn atlas for the namesake panel, sliding gate and
-// six lengths of painted wall. All artwork is generated locally.
+// One hand-drawn atlas for the name, two gates and six painted walls.
+const bands=[24.41,12.58,5.08,20.87,22.33,9,9.64,6.37,7.06];
 function murals(mobile:boolean){
   if(typeof document==='undefined')return;
   const canvas=document.createElement('canvas');
   canvas.width=mobile?1024:2048;
-  canvas.height=canvas.width/2;
+  canvas.height=canvas.width*bands.length/16;
   const c=canvas.getContext('2d');
   if(!c)return;
   let seed=1273;
@@ -145,8 +145,7 @@ function murals(mobile:boolean){
     if(stroke){c.lineWidth=stroke;c.strokeStyle=tone;c.stroke();}
     else {c.closePath();c.fillStyle=tone;c.fill();}
   };
-  const bands=[24.41,12.58,5.08,20.87,22.33,9,9.64,6.37];
-  for(let row=0;row<8;row++){
+  for(let row=0;row<bands.length;row++){
     const w=bands[row]*64;
     c.save();
     c.scale(canvas.width/2048,canvas.width/2048);
@@ -155,7 +154,8 @@ function murals(mobile:boolean){
     c.beginPath();c.rect(0,0,w,128);c.clip();
     const paper=c.createLinearGradient(0,0,w,0);
     const paint=[['#4985ad','#4cb1c0'],['#4cb1c0','#3d7197'],['#1a2539','#171c2a'],
-      ['#b2d8e4','#faf6dd'],['#faf6dd','#cee7cc'],['#3c7cbb','#568ec8'],['#ded9ce','#f4e5cf'],[milk,milk]][row];
+      ['#b2d8e4','#faf6dd'],['#faf6dd','#cee7cc'],['#3c7cbb','#568ec8'],['#ded9ce','#f4e5cf'],[milk,milk],
+      ['#252a31','#141922']][row];
     paper.addColorStop(0,paint[0]);paper.addColorStop(1,paint[1]);
     c.fillStyle=paper;c.fillRect(0,0,w,128);
     if(row<2){
@@ -231,6 +231,18 @@ function murals(mobile:boolean){
         oval(x,y,25,29,colors[j]);oval(x,y,16,29,milk);oval(x,y,8,29,colors[(j+3)%7]);
         path([x-8,y+38,x+8,y+38,x+6,y+49,x-6,y+49],'#83522e');
       }
+    }else if(row===8){
+      // Hand-painted initials on just the left leaf of the black gate.
+      for(let j=0;j<68;j++){
+        const x=12+173*rnd(),y=30+69*rnd();
+        oval(x,y,1+rnd()*6,1+rnd()*7,colors[j%7]);
+      }
+      const tags=[[42,36,32,89],[93,41,69,38,61,89,89,88],[66,65,84,62],
+        [151,36,123,36,111,53,117,64,143,69,136,87,104,89]];
+      c.lineJoin='round';c.lineCap='round';
+      for(const size of [25,19,12])tags.forEach((g,i)=>
+        path(g,size===25?'#161c32':size===19?milk:[pink,ochre,ochre,'#37bdc8'][i],size));
+      for(let i=0;i<w;i+=8)path([i,0,i,128],'#11182f55',1);
     }else{
       c.fillStyle='#25394c';c.font='600 35px sans-serif';c.textAlign='center';
       c.fillText('enrique díez-canedo',w*.5,81,w-23);
@@ -250,7 +262,7 @@ const prints=new WeakMap<Yard,number[]>();
 function picture(f:Yard,row:number,y:number,z:number,w:number,h:number){
   const coords=prints.get(f)??[];
   prints.set(f,coords);
-  const n=Math.ceil(w/2.5),lo=1-(row+.986)/8,hi=1-(row+.014)/8;
+  const n=Math.ceil(w/2.5),lo=1-(row+.986)/bands.length,hi=1-(row+.014)/bands.length;
   while(coords.length<f.material.length*2)coords.push(0,0);
   for(let i=0;i<n;i++){
     const left=i/n,right=(i+1)/n;
@@ -436,6 +448,7 @@ const fences=[
   [2996.42,1234.99,3039.62,1234.47],
   [3044.68,1234.42,3086.84,1233.93],
 ];
+const eastGate=[3086.84,1233.93,3093.91,1233.86] as const;
 function boundary(f:Yard){
   let row=0;
   for(let j=fences.length-1;j>=0;j--){
@@ -461,6 +474,18 @@ function boundary(f:Yard){
       for(const s of [-1,1])f.box(s*2.519,1.141,.186,.063,2.163,.098,0x262524);
     }
   }
+  // The eastern end meets the residence. The other two gates remain open.
+  const [a,b,u,v]=eastGate;
+  const width=f.face(u-cx,v-cz,a-cx,b-cz);
+  for(const s of [-1,1]){
+    f.box(s*width*.25,1.083,0,width*.5-.017,2.095,.121,0x1b2024,metal);
+    f.box(s*(width*.5-.079),1.11,0,.139,2.193,.197,0x31343b,metal);
+    f.box(s*.054,1.079,.089,.057,2.033,.076,0x222531,metal);
+    for(let i=1;i<=12;i++)f.box(s*width*i/26,1.083,-.075,.026,2.043,.044,0x262a30,metal);
+  }
+  picture(f,8,1.078,.065,width-.256,2.009);
+  for(const y of [.109,2.076])f.box(0,y,.088,width,.069,.074,0x303235,metal);
+  f.box(-.138,1.004,.126,.26,.115,.071,steel,metal);
   // The black pedestrian leaves fold against the wall to leave a clear path.
   for(const [x,z] of [[2994.1,1235.01],[2996.42,1234.99],[3039.62,1234.47],[3044.68,1234.42]]){
     f.place(x-cx,z-cz);
@@ -537,7 +562,9 @@ export function colegiosSolids():Part[]{
   for(const [x,z] of bins)wall(x,z,1.148,.896,1.212);
   for(const [x,z] of lights)wall(x,z,.183,.183,6.826);
   for(const [x,z] of grove)wall(x,z,.302,.302,2.635);
-  for(const [a,b,x,z] of fences)wall((a+x)*.5,(b+z)*.5,hypot(x-a,z-b),.249,2.29,atan2(z-b,x-a));
+  for(const [a,b,x,z] of fences)wall((a+x)*.5,(b+z)*.5,hypot(x-a,z-b),.249,2.069,atan2(z-b,x-a));
+  const [a,b,x,z]=eastGate;
+  wall((a+x)*.5,(b+z)*.5,hypot(x-a,z-b),.187,2.176,atan2(z-b,x-a));
   return parts;
 }
 

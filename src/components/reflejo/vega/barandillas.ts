@@ -1,6 +1,7 @@
 import type { Part } from '../city'
 import type { Street } from './aceras'
 import { nearPlot } from './bulevar'
+import { approachDepth, kerbOpenings } from './barandillas-vados'
 import { addresses, field, sector, type Valley, type Shell } from './data'
 import type { Batch } from './geometry'
 
@@ -46,24 +47,28 @@ function nearby(s: Street, data: Valley) {
   const reach = s.length * .5 + s.r + 2.6
   const stops = sites.filter(([x,z,r]) => Math.abs(x-s.mx)<reach+r && Math.abs(z-s.mz)<reach+r)
   const plots: Shell[] = []
-  for (let i=field(s.left-10); i<=field(s.right+10); i++)
-    for (let j=field(s.top-10); j<=field(s.bottom+10); j++)
+  // A long workshop can belong to the next sector even with its shutter
+  // on this street. Include a neighbouring sector before the footprint test.
+  for (let i=field(s.left)-1; i<=field(s.right)+1; i++)
+    for (let j=field(s.top)-1; j<=field(s.bottom)+1; j++)
       for (const row of data.tiles[sector(i,j)]?.[0] ?? [])
-        if (nearPlot(row,s.mx*100,s.mz*100,reach*100)) plots.push(row)
-  return (x: number, z: number) => !reserved(x,z) &&
+        if (nearPlot(row,s.mx*100,s.mz*100,(reach+approachDepth(row[4]))*100)) plots.push(row)
+  const clear = (x: number, z: number) => !reserved(x,z) &&
     !stops.some(([u,v,r]) => (x-u)**2 + (z-v)**2 < r*r) &&
     !plots.some(row => nearPlot(row,x*100,z*100,206))
+  return { clear, plots }
 }
 
 export function railingPlan(s: Street, style: Style, data: Valley, zebra: number,
   spans: (q: number) => [number,number][]) {
   const { x,z,dx,dz,length,row } = s
   const plan: Rail[] = []
-  const clear = nearby(s,data)
+  const {clear,plots} = nearby(s,data)
   const seed = (Math.imul(row[0]^row[3], 732317) ^ Math.imul(row[1]^row[2], 103123)) >>> 0
   const sign = (row[0]+row[3])%2 ? 1 : -1
   const guard = style==='guard'
-  const frontage = data.names[s.i]==='Avenida de la Puebla'
+  const name = data.names[s.i] ?? ''
+  const frontage = name==='Avenida de la Puebla'
   const color = guard ? 0xb5b8b2 : style==='cross' ? (s.town ? 0x344c47 : 0x444740) : (s.town ? 0x2d5159 : 0x405447)
   for (const side of [-1,1]) {
     if (!frontage && side!==((seed & 4) ? -1 : 1) && seed%5 > (guard ? 2 : 1)) continue
@@ -88,12 +93,17 @@ export function railingPlan(s: Street, style: Style, data: Valley, zebra: number
       }
       return clear(u,v)
     }
+    const minimum = guard ? 5.2 : 3.13
+    const clip = kerbOpenings(s,ox,oz,side,guard,plots,name)
+    const panel = (a: number,b: number) => {
+      if (b-a < minimum) return
+      plan.push({ x: ox+dx*a, z: oz+dz*a, dx, dz, length: b-a, style, side, ink:color })
+    }
     const add = (a: number,b: number) => {
-      const min=guard ? 5.2 : 3.13
-      if (b-a < min) return
+      if (b-a < minimum) return
       const span=Math.min(b-a,guard ? 23.6 : 8.8+(seed%5)*1.22)
       const t=a+(b-a-span)*.5
-      plan.push({ x: ox+dx*t, z: oz+dz*t, dx, dz, length: span, style, side, ink:color })
+      clip(t,t+span,panel)
     }
     for (const [a,b] of spans(q)) {
       const start=Math.max(a+.21,1.45), end=Math.min(b-.21,length-1.45)
@@ -112,6 +122,34 @@ export function railingPlan(s: Street, style: Style, data: Valley, zebra: number
     }
   }
   return plan
+}
+
+// A two-panel return can make sense beside a crossing or as part of a run
+// interrupted by a lamp. Check both ends, including reverse-directed lanes.
+export function continues(r: Rail, t: Rail) {
+  if (r === t) return false
+  const dot = r.dx*t.dx + r.dz*t.dz
+  if (dot * r.side * t.side < .92) return false
+  for (const end of [-1,1]) {
+    const a = end > 0 ? r.length : 0
+    const b = end*dot > 0 ? 0 : t.length
+    const x = t.x + b*t.dx - r.x - a*r.dx, z = t.z + b*t.dz - r.z - a*r.dz
+    const along = (x*r.dx + z*r.dz)*end
+    if (along >= -.04 && x*x+z*z <= 9.07**2 &&
+        Math.abs(z*r.dx - x*r.dz) < Math.max(1.05, along*.14)) return true
+  }
+  return false
+}
+
+export function nearCrossing(r: Rail, s: Street, start: number) {
+  if (start < 0) return false
+  for (const t of [0, r.length*.5, r.length]) {
+    const x = r.x + t*r.dx - s.x, z = r.z + t*r.dz - s.z
+    const along = Math.abs(x*s.dx + z*s.dz - start - 1.21) - 1.21
+    const across = Math.abs(z*s.dx - x*s.dz) - s.r - .21
+    if (Math.max(0,along)**2 + Math.max(0,across)**2 < 6.09**2) return true
+  }
+  return false
 }
 
 export function railSolid(r: Rail): Part {

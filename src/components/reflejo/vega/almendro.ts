@@ -1,5 +1,6 @@
 import type { Part } from '../city';
 import type { Yard } from './puebla';
+import { fresnoSolids } from './fresno-plano';
 
 type V = [number,number,number];
 const { sin, cos, PI, atan2, hypot } = Math;
@@ -29,6 +30,11 @@ export function almendroSolids():Part[]{
   }
   for(const a of lights)wall(28.5*sin(a),-37.1*cos(a),.146,4.33,.146);
   wall(signX,signZ,.112,2.73,.112);
+  for(const a of trees)parts.push({
+    x:ox+26.312*cos(a),z:oz+34.157*sin(a),w:.367,d:.367,h:2.41,y:1.501,
+    shape:'cylinder',surface:'wood',color:'#847461',fixed:true,
+  });
+  parts.push(...fresnoSolids());
   return parts;
 }
 
@@ -110,7 +116,7 @@ function seat(f:Yard,a:number){
 function pollard(f:Yard,h:number,mobile:boolean){
   const tone=f.random()>.5?0x947b60:0x83715a;
   const x=.23*f.random()-.114,z=.13*f.random()-.065;
-  f.rod([0,.304,0],[x,1.345,z],.179,tone,0,.126,7);
+  f.rod([0,.27,0],[x,1.345,z],.179,tone,0,.126,7);
   f.rod([x,1.333,z],[0,h,0],.128,tone,0,.163,7);
   f.ring(0,.309,0,.686,.68,0x967650,soil,9);
   for(let j=0;j<5;j++){

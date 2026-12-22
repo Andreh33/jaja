@@ -3,6 +3,7 @@ import type { Part, Place } from '../city';
 import { hatch, varnish, wheelBase } from './mercadona';
 import { Yard } from './puebla';
 import { stops } from './rail-corridor';
+import { molinoCars, parking } from './molino-aparcamiento';
 
 // PNOA Máxima Actualidad + Catastro 13331–13333. Architectural reference:
 // Zarateman, 1 August 2024, Montijo Estación de Adif (1, 4) and Montijo-El
@@ -315,6 +316,7 @@ function kit(s: Stop, f: Yard | undefined, mobile: boolean) {
       paving(0, railEdge + 1.18 + i * 0.5, length, 0.012, H + 0.005, 0x948f88, 0);
     paving(0, back + 4.58, length, 9.17, 0.105, 0xb6b0a7, 7);
     solid(0, back + 4.58, length, 9.17, 0.105, 0);
+    parking(f,solid,mobile);
     for (const x of [-21, 3.1, 22.17]) bench(x, back - 0.897);
     // Freestanding open shelter set back into the south-side screen.
     slab(mid, back + 1.711, 6.35, 3.422, H);
@@ -353,17 +355,21 @@ function kit(s: Stop, f: Yard | undefined, mobile: boolean) {
       [11, 38],
       [42, 50],
     ]) {
-      const n = Math.ceil((hi - lo) / 2.96);
-      box((lo + hi) * 0.5, H + 0.092, back, hi - lo, 0.184, 0.198, 0xffcd38, 1);
-      for (const y of [0.196, 1.136, 2.388, 3.46])
-        box((lo + hi) * 0.5, H + y, back, hi - lo, 0.035, 0.073, iron, 11);
-      solid((lo + hi) * 0.5, back, hi - lo, 0.102, 3.49);
-      for (let i = 0; i <= n; i++)
-        box(lo + ((hi - lo) * i) / n, H + 1.745, back, 0.071, 3.49, 0.082, iron, 11);
-      for (const h of [0.19, 1.2, 2.43]) box((lo + hi) * 0.5, H + h, back, hi - lo, 0.045, 0.066, grey, 11);
-      if (f)
-        for (let x = lo + 0.108; x < hi; x += mobile ? 0.169 : 0.092)
-          f.panel(x, H + 1.827, back - 0.011, 0.013, 3.28, grey, 11);
+      const n = Math.round((hi-lo)/3.48), pitch=(hi-lo)/n, green=0x275947;
+      solid((lo+hi)*.5,back,hi-lo,.268,3.126,0);
+      for(let i=0;i<=n;i++){
+        const x=lo+i*pitch;
+        box(x,2.324,back,.089,1.629,.094,green,11);
+        box(x,3.142,back,.116,.039,.118,0x537564,11);
+        if(i===n)continue;
+        const u=x+pitch*.5;
+        box(u,.735,back,pitch,1.47,.261,0xefe9dc,1);
+        box(u,.209,back+.128,pitch,.202,.028,0xc2b8a4,1);
+        box(u,1.483,back,pitch,.097,.326,0xd7cfba,1);
+        for(const y of [1.617,2.987])box(u,y,back,pitch,.055,.046,green,11);
+        const bars=Math.ceil(pitch/(mobile?.189:.131));
+        if(f)for(let k=1;k<bars;k++)f.panel(x+k*pitch/bars,2.338,back,.026,1.558,green,11);
+      }
     }
     for (const x of [9, 40]) stair(x, back, 4);
   } else {
@@ -720,6 +726,13 @@ export function railStops(mobile: boolean, sunset: T.IUniform<number>) {
    float railFinish=floor(vRailCoat+.5);
    if(railFinish==10.)totalEmissiveRadiance+=vec3(1.,.823,.543)*(.18+stationDusk*2.35);
    if(railFinish==11.){metalnessFactor=.343;roughnessFactor=.475;}
+   if(railFinish==13.){
+     vec3 clump=floor(vRailSite*vec3(19.,23.,19.));
+     vec3 seed=fract(clump*vec3(.1031,.103,.0973));
+     seed+=dot(seed,seed.yzx+33.33);
+     float fleck=fract((seed.x+seed.y)*seed.z);
+     diffuseColor.rgb*=.79+.41*fleck;
+   }
    if(railFinish==4.){
     vec3 ray=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
     totalEmissiveRadiance+=vec3(.11,.145,.182)*smoothstep(-.2,.64,ray.y)*(1.-stationDusk);
@@ -738,24 +751,29 @@ export function railStops(mobile: boolean, sunset: T.IUniform<number>) {
    `,
       );
   };
+  const body=hatch(mobile), paint=varnish(sunset,true);
+  const vehicles:T.InstancedMesh[]=[];
+  root.userData.dispose=()=>vehicles.forEach(cars=>cars.dispose());
   for (const s of stops) {
     const f = new Yard(),
       station = new T.Group();
     const { labels } = kit(s, f, mobile);
     station.add(new T.Mesh(f.finish(), mat));
     nameplates(station, labels, mobile);
-    if (s.id === 'montijo') {
-      const cars = new T.InstancedMesh(hatch(mobile), varnish(sunset, true), forecourt.length);
+    {
+      const row=s.id==='montijo'?forecourt:molinoCars;
+      const cars = new T.InstancedMesh(body,paint,row.length);
       const m = new T.Matrix4(),
         colour = new T.Color();
-      for (const [i, { x, z, tint }] of forecourt.entries()) {
-        m.makeRotationY(((i === 3 ? -1 : 1) * PI) / 2 + 0.026 * sin(i * 31)).setPosition(x, .148 - wheelBase, z);
+      for (const [i, { x, z, tint }] of row.entries()) {
+        const level=s.id==='montijo'?.148:.12;
+        m.makeRotationY(((i%4 === 3 ? -1 : 1) * PI) / 2 + 0.026 * sin(i * 31)).setPosition(x, level-wheelBase, z);
         cars.setMatrixAt(i, m);
         cars.setColorAt(i, colour.setHex(tint));
       }
       cars.castShadow = cars.receiveShadow = true;
       station.add(cars);
-      root.userData.dispose = () => cars.dispose();
+      vehicles.push(cars);
     }
     station.name = s.id === 'montijo' ? 'Estación de Montijo' : 'Montijo-El Molino';
     station.position.set(s.x, 0, s.z);

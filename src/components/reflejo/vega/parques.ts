@@ -5,6 +5,7 @@ import {assembly} from '../pistas-formas';
 import type {Valley} from './data';
 import {level,paseo,wildlife} from './parques-vida';
 import {fuente} from './parques-fuente';
+import {entryLight,isaacMesh} from './parques-isaac';
 import {surface} from './parques-relieve';
 import {centers,paths,trees,grass,ponds,lamps,benches,border,span,type Batch,type Pair} from './parques-plano';
 
@@ -112,7 +113,7 @@ function planting(i:number,f:Batch,group:T.Group,canopy:T.Texture,mobile:boolean
 function playground(i:number,f:Batch){
  const [x,z]=i===0?[35,21]:[4,-26];
  const zinc=0x79878a,yellow=0xf5b942,red=0xc65136,blue=0x227e8c;
- span(f,[x-13,z],[x+13,z],.058,.046,11.91,0xcca86f,centers[i]);
+ span(f,[x-13,z],[x+13,z],i===1?.101:.058,.046,11.91,0xcca86f,centers[i]);
  for(const d of [-1,1]){
   for(const s of [-1,1]){
    f.bar([x-6.65+d*2.49,.084,z+s*1.184],[x-6.65+d*2.49,2.916,z],.081,d>0?blue:red);
@@ -134,6 +135,7 @@ function playground(i:number,f:Batch){
 
 function furniture(i:number,f:Batch){
  const bulbs=assembly();
+ if(i===0)entryLight(f,bulbs);
  for(const [x,z,a] of benches[i]){
   const p=(u:number,v:number):Pair=>[x+cos(a)*u+sin(a)*v,z-sin(a)*u+cos(a)*v];
   for(const d of [-1,1]){
@@ -166,14 +168,16 @@ export function parques(_data:Valley,mobile:boolean,canopy:T.Texture):T.Group[]{
   const group=new T.Group(),clock={value:new T.Vector2()},f=assembly();
   group.name=i===0?'Parque Municipal de Montijo':'Parque de los Patos · Puebla';
   group.position.set(x,0,z);
-  f.put(surface(grass[i],centers[i]),0,.047,0,0x77994c);
+  // The park meets existing 75 mm sidewalks on two sides in Puebla.
+  const rise=i===1?.045:0;
+  f.put(surface(grass[i],centers[i]),0,.047+rise,0,0x77994c);
   for(const [j,line] of paths[i].entries())for(let k=1;k<line.length;k++){
-   const y=.058+.001*j;
+   const y=.058+rise+.001*j;
    span(f,line[k-1],line[k],y,.009,j===0?4.05:2.564,0xd3b989,centers[i]);
    f.bar([line[k][0],y-.008,line[k][1]],[line[k][0],y+.005,line[k][1]],1.37,0xd3b989,11);
   }
   const [u,v]=i===0?[-20,-13.097]:[-13.55,2.17];
-  f.put(new T.RingGeometry(5.43,8.52,56).rotateX(-PI/2),u,.081,v,0xd9bf8e);
+  f.put(new T.RingGeometry(5.43,8.52,56).rotateX(-PI/2),u,.081+rise,v,0xd9bf8e);
   f.bar([u,.061,v],[u,.216,v],4.359,0xbfb5a4,32);
   f.bar([u,.217,v],[u,.242,v],4.149,0x597733,32);
   for(let k=0;k<42;k++){
@@ -181,6 +185,7 @@ export function parques(_data:Valley,mobile:boolean,canopy:T.Texture):T.Group[]{
    f.put(new T.IcosahedronGeometry(1,0).scale(.64,.516,.614),u+r*cos(a),.413,v+r*sin(a),k%3===0?0xb24864:0x809447);
   }
   border(i,undefined,f,mobile);playground(i,f);
+  if(i===0)group.add(isaacMesh(centers[0]));
   if(i===1)group.add(fuente(f,mobile,clock));
   const bulbs=furniture(i,f);
   const free=planting(i,f,group,canopy,mobile,clock);

@@ -123,29 +123,49 @@ export function frontage(f:Yard,label:Lettering,mobile:boolean){
 }
 
 export function school(f:Yard,label:Lettering,heads:Spray[],mobile:boolean){
-  const gold=0xc77a43;
-  for(const [a,b,d] of schoolFence){
-    const l=line(a,d),r=line(b,d),w=f.face(l.x,l.z,r.x,r.z);
-    const n=Math.ceil(w/3.62);
-    f.box(0,.408,0,w,.731,.231,gold,brick);
-    f.box(0,.797,0,w,.075,.284,0xc48554);
-    for(let j=0;j<=n;j++){
-      const u=w*(j/n-.5);
-      f.box(u,1.122,0,.275,2.077,.298,gold,brick);
-      f.box(u,2.193,0,.326,.079,.346,0xd1a276);
-      if(j===n)continue;
-      if(d>6){
-        const [x,y,z]=f.point(u+w/(2*n),1.71,-1.61);
-        heads.push([x,y,z,2.724,2.991,2.287,u,0xa6c07b]);
+  const clay=0xc36a40,cap=0xe7a26e,mesh=0x232522;
+  for(const [index,[l,r]] of schoolFence.entries()){
+    const w=f.face(l.x,l.z,r.x,r.z);
+    // Each bay is a complete short unit, including its coping. This avoids
+    // long quads crossing a change of grade at a different height to the piers.
+    const bays=(start:number,end:number)=>{
+      const n=Math.max(1,Math.round((end-start)/2.74)),pitch=(end-start)/n;
+      const width=Math.min(2.023,pitch-.368),jamb=(pitch-width)/2;
+      for(let j=0;j<n;j++){
+        const x=start+(j+.5)*pitch-w/2;
+        f.box(x,.314,0,pitch,.522,.247,clay,brick);
+        f.box(x,.593,0,pitch,.049,.272,cap);
+        for(const s of [-1,1]){
+          f.box(x+s*(pitch-jamb)*.5,1.295,0,jamb,1.36,.247,clay,brick);
+          f.box(x+s*(width-.04)*.5,1.294,.014,.042,1.36,.052,mesh,zinc);
+        }
+        f.box(x,2.048,0,pitch,.154,.247,clay,brick);
+        f.box(x,2.155,0,pitch,.062,.293,cap);
+        const wires=Math.ceil(width/(mobile?.156:.101));
+        for(let i=1;i<wires;i++)
+          f.box(x+width*(i/wires-.5),1.299,.014,.014,1.362,.016,mesh,zinc);
+        for(let i=0;i<=6;i++)
+          f.box(x,.636+i*.219,.029,width,i%6?.014:.036,.018,mesh,zinc);
+        if(index>1){
+          const [u,y,v]=f.point(x,1.71,-1.61);
+          heads.push([u,y,v,2.45,2.9,2.287,x,0x849f62]);
+        }
       }
+    };
+    if(index!==0){bays(0,w);continue;}
+    // A closed double-leaf service gate with an eyeleted canvas banner.
+    const a=2.76,b=7.06,center=(a+b-w)*.5;
+    bays(0,a);bays(b,w);
+    for(const s of [-1,1]){
+      const x=center+s*(b-a)*.25;
+      for(const h of [.189,1.049,2.065])f.box(x,h,0,2.14,.063,.071,mesh,zinc);
+      for(const k of [-1,1])f.box(x+k*1.034,1.104,0,.061,1.974,.072,mesh,zinc);
+      for(let k=-7;k<=7;k++)f.box(x+k*.129,1.104,0,.028,1.907,.038,mesh,zinc);
     }
-    const bars=Math.floor(w/(mobile?.252:.139));
-    for(let i=0;i<bars;i++)f.box(w*((i+.5)/bars-.5),1.452,0,.028,1.334,.029,0x242623,zinc);
-    for(const y of [.976,1.986,2.099])f.box(0,y,0,w,.044,.039,dark,zinc);
-    if(b===-144.44){
-      f.box(0,1.589,.059,3.974,.785,.089,ivory);
-      label(4,0,1.595,.121,3.807,.649);
-    }
+    f.box(center,1.217,.063,3.998,.912,.029,ivory);
+    label(4,center,1.221,.084,3.819,.651);
+    for(const h of [.81,1.623])for(let i=-4;i<=4;i++)
+      f.box(center+i*.482,h,.082,.026,.026,.009,dark,zinc);
   }
   // The kiosk's street face is separate from the southern door.
   const w=f.face(3196.75,-131.59,3195.32,-128.12);

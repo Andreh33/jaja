@@ -2,6 +2,7 @@ import * as T from 'three';
 import { roadInk, roadWear } from '../road-wear';
 import { Yard } from './puebla';
 import { almendro } from './almendro';
+import { pila, surtidores } from './herradores-fuente';
 
 // Local metres. IGN IGR-RT 2026 centrelines, with PNOA corrections to
 // island sizes, the divided junction on Progreso and the oval by Cabrilla.
@@ -19,7 +20,7 @@ const sites: Circle[] = [
   ['Mujer', 3028.62, 505.29, 6.91, 15.92, 1],
   ['Lope de Vega', 2668.39, 644.63, 7.28, 14.64, 1],
   ['Almendro', 3209.57, 836.57, 33.42, 41.93, 1.296],
-  ['Herradores', 2757.51, 1014.22, 6.47, 11.07, 0.604],
+  ['Herradores', 2757.51, 1014.22, 6.47, 14.11, 0.604],
   ['Merco', 4060.79, 1073.45, 21.13, 30.77, 1],
   ['Alcornoque', 3381.22, 1163.7, 10.24, 18.11, 1],
   ['Calzada Romana', 2859.04, 1216.69, 11.14, 18.74, 1],
@@ -27,6 +28,14 @@ const sites: Circle[] = [
   ['Progreso', 4303.9, -344.27, 10.47, 15.16, 1],
   ['Marqués de la Vega', 2868.73, 545.41, 3.26, 8.35, 0.683],
 ];
+
+// Match the raised surface that spans the four old pavement corners.
+export function herradoresLevel(x:number,z:number){
+  if(Math.abs(x-2757.51)>14.11 || Math.abs(z-1014.22)>8.53)return;
+  const r=Math.hypot(x-2757.51,(z-1014.22)/.604);
+  if(r<6.47)return r>6.13?.326:.295;
+  if(r<=14.11)return .094;
+}
 
 export function enGlorieta(x: number, z: number) {
   for (const [, u, v, , r, s] of sites) {
@@ -66,6 +75,7 @@ for (const [name, x, z, r, , aspect] of sites) {
         ]);
       }
   } else if (aspect < 1) {
+    if(name==='Herradores') for(let i=-3;i<=3;i++) rotondas.push([x+i*.97,z,1.399,.889]);
     for (const k of [-0.54, -0.27, 0, 0.27, 0.54])
       rotondas.push([x + k * r, z, r * aspect * (1 - k * k * 0.96), top]);
   } else rotondas.push([x, z, r, top]);
@@ -81,6 +91,7 @@ const fill = (id: number) =>
   id === 1 || id === 6 || id === 12 || id === 15 || id === 17 ? 0xba9a72 : 0x768747;
 function roadbed(f: Yard, site: Circle, id: number, mobile: boolean) {
   const [, , , r, outer, ratio] = site;
+  const roadY=id===11?.094:.0395;
   const n = id === 10 ? 256 : Math.max(36, Math.ceil((r * (mobile ? 3 : 4)) / 2) * 2);
   const p = (a: number, l: number, y: number): V => [cos(a) * l, y, sin(a) * l * ratio];
   const band = (a: number, b: number, l: number, h: number, m: number, k: number, c: number, kind = 0) =>
@@ -91,11 +102,11 @@ function roadbed(f: Yard, site: Circle, id: number, mobile: boolean) {
     const a = (i * tau) / n,
       b = ((i + 1) * tau) / n;
     // The resurfacing lies above old lane joints and below the curb.
-    band(a, b, split ? 0.001 : r - 0.18, 0.0395, outer, 0.0395, 0x555559, pavement);
+    band(a, b, split ? 0.001 : r - 0.18, roadY, outer, roadY, 0x555559, pavement);
     if (split) continue;
     const tone = id === 10 ? (i % 2 ? 0xb44234 : 0xe7ded2) : i % 2 ? granite : cream;
-    if (id === 5 || id === 6 || id === 12 || id === 8 || id === 13 || id === 14) {
-      band(a, b, r + 0.288, 0.045, r + 0.403, 0.045, cream, roadInk);
+    if (id === 5 || id === 6 || id === 12 || id === 8 || id === 11 || id === 13 || id === 14) {
+      band(a, b, r + 0.288, roadY+.0055, r + 0.403, roadY+.0055, cream, roadInk);
       if (i % 2 === 0 && outer - r > 8.34)
         band(a, b, (outer + r) * 0.5, 0.046, (outer + r) * 0.5 + 0.105, 0.046, 0xd7d4cb, roadInk);
     }
@@ -103,7 +114,13 @@ function roadbed(f: Yard, site: Circle, id: number, mobile: boolean) {
     band(a, b, r - 0.056, top - 0.036, r - 0.092, top, tone);
     band(a, b, r - 0.092, top, r - 0.34, top, tone);
     band(a, b, r - 0.34, top, r - 0.398, top - 0.031, iron);
-    band(a, b, r - 0.398, top - 0.031, 0.001, top - 0.031, green, green === 0x768747 ? turf : soil);
+    if (id===10) {
+      // Shorten the radial wedges on the large oval. Sharing more than
+      // forty metres between only two vertices left the tree roots aloft.
+      const shell=r-.398;
+      for(let j=0;j<9;j++)
+        band(a,b,shell*(9-j)/9,top-.031,Math.max(.001,shell*(8-j)/9),top-.031,green,soil);
+    } else band(a, b, r - 0.398, top - 0.031, 0.001, top - 0.031, green, green === 0x768747 ? turf : soil);
   }
   if (split) {
     // Progreso runs along the diameter between two planted medians.
@@ -543,8 +560,8 @@ function garden(f: Yard, leaves: Yard, uv: number[], id: number, mobile: boolean
       almendro(f, mobile);
       break;
     case 11:
-      f.box(0, 0.487, 0, 7.431, 0.346, 1.943, cream);
-      f.box(0, 0.665, 0, 7.143, 0.027, 1.638, 0x608986, metal);
+      pila(f, mobile);
+
       break;
     case 12:
       letters(f, 0.121, 10.54, 2.38);
@@ -660,6 +677,7 @@ export function glorietas(mobile: boolean, canopy: T.Texture): T.Group[] {
       uv: number[] = [];
     roadbed(f, site, id, mobile);
     garden(f, leaves, uv, id, mobile);
+    if (id === 11) surtidores(group, mobile);
     const mesh = new T.Mesh(f.finish(), surface());
     mesh.castShadow = mesh.receiveShadow = true;
     group.add(mesh);

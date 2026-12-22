@@ -10,7 +10,7 @@ import { muebles } from '../src/components/reflejo/vega/hogar';
 import { storeys } from '../src/components/reflejo/vega/hogar-planta';
 import { foundations } from '../src/components/reflejo/vega/solid';
 
-test('Three off-centre thresholds clear neighbouring walls with the same furniture before and after a roof hit', () => {
+test('Four off-centre thresholds clear neighbouring walls with the same furniture before and after a roof hit', () => {
   const load = (name: string) =>
     JSON.parse(readFileSync('public/district/reflejo/vega/' + name + '.json', 'utf8'));
   const v: Valley = load('valle');
@@ -22,9 +22,10 @@ test('Three off-centre thresholds clear neighbouring walls with the same furnitu
     base = foundations(v, g);
   assert.deepEqual(
     list.rows.filter((row) => row && thresholdOffset(row[4])).map((row) => row[4]),
-    [7033, 11426, 17237],
+    [6481, 7033, 11426, 17237],
   );
   for (const [id, face, shift] of [
+    [6481, 2, 3.22],
     [17237, 3, -1],
     [7033, 6, -1],
     [11426, 3, 0.61],

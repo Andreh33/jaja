@@ -1,9 +1,11 @@
-import { paintRail, railSolid, railStyle, railingPlan, type Rail } from './barandillas'
+import { continues, nearCrossing, paintRail, railSolid, railStyle, railingPlan, type Rail } from './barandillas'
 import { roadInk, stopStencil } from '../road-wear'
 import type { Batch } from './geometry'
 import { field, sector, onMarket, valleyReady, type Lane, type Valley } from './data'
 import { enGlorieta } from './glorietas'
 import { plantBoulevard, pedestrian } from './bulevar'
+import { driveway } from './umbrales'
+import { stoneFrame } from './adoquines'
 
 // Geometry is computed only for the streamed tile. Use the same coordinates
 // on either side of a tile boundary even when its neighbour isn't loaded yet.
@@ -113,7 +115,8 @@ function kerbProfile(b: Batch, s: Street, start: number, end: number, q: number,
   ribbon(-.069,.028,-.003,.028,0x44403c)
   ribbon(0,.012,0,low ? .031 : .074,0x998e7f,.5)
   if(low) {
-    ribbon(0,.031,.21,.076,kerb)
+    const yellow=s.row[0]===295911 && s.row[1]===49567 && side>0 && start<9
+    ribbon(0,.031,.21,.076,yellow?0xe7b344:kerb)
   } else {
     ribbon(0,.074,.023,.082,kerb)
     ribbon(.023,.082,.201,.082,kerb)
@@ -227,10 +230,16 @@ function patch(
     for (const polygon of pieces) cut(polygon, o, next)
     pieces = next
   }
+  const frame=stoneFrame(s,map,height)
   for (const p of pavingGrid(pieces)) {
     const start = b.pts.length / 3,
       scale = map === 3 ? 2.45 : 1.75
     for (const [x, z] of p) {
+      if(frame){
+        const u=x-frame.x,v=z-frame.z
+        b.point(x,height,z,color,u*frame.dx+v*frame.dz,v*frame.dx-u*frame.dz,frame.id)
+        continue
+      }
       const q = (z - s.z) * s.dx - (x - s.x) * s.dz
       b.point(x, height, z, color, x / scale, z / scale, map === 3 ? map + (0.45 * q) / s.r : map)
     }
@@ -294,6 +303,8 @@ function protectedAt(x: number, z: number, data = valleyReady()) {
     data?.plazas.some(({ at: [u, v] }) => (x - u) ** 2 + (z - v) ** 2 < 31 ** 2)
   )
 }
+// Both legs of Cabrilla converge on the junction with El Brocense.
+const cabrilla = (s: Street) => s.row[2]===295331 && s.i===363
 function crossingSpace(s: Street, other: Street[]) {
   const { dx, dz, r, length, w } = s
   const crossing = other.filter((o) => Math.abs(o.dx * dx + o.dz * dz) < 0.865)
@@ -317,6 +328,11 @@ function crossingSpace(s: Street, other: Street[]) {
       if (puente && s.i === 416) zebra = 13.39
     }
   }
+  // Align the zebra and both dropped kerbs with the two Isaac Peral gates.
+  if (s.row[0]===349067 && s.row[2]===352804) zebra=31
+  if (s.row[0]===364698 && s.row[2]===367054) zebra=8.652
+  // José Alarcón ends at the northeast corner of the hardware shop.
+  if (s.row[0]===317682 && s.row[2]===315605) zebra=16.14
   // Common station across the two or three carriageways, including the kerb cuts.
   if (s.i === 356 && Math.abs(s.dx) > .94) {
     for (const x of [1999, 2214, 2696]) {
@@ -328,7 +344,18 @@ function crossingSpace(s: Street, other: Street[]) {
   // tactile paving, curb cuts and pedestrian signage.
   if (s.row[0]===331765 && s.row[2]===331941) zebra=4.65
   if (s.row[0]===329107 && s.row[2]===327838) zebra=24.09
-  return {zebra,roadSpace,streetName,puente,salmeron}
+  // The park's west entrance faces the approach from Calle del Parque.
+  if (s.row[0]===287372 && s.row[2]===287885) zebra=25.86
+  if (s.row[0]===328651 && s.row[3]===84432) zebra=5.01
+  let measured=0
+  if (cabrilla(s)) {
+    zebra=length-7.91
+    measured=8
+  } else if (s.row[0]===210560 && s.row[3]===128301) {
+    zebra=14.26
+    measured=10
+  }
+  return {zebra,roadSpace,streetName,puente,salmeron,measured}
 }
 function notch(s:Street,zebra:number,side:number) {
   const [x,z]=local(s,zebra,side*(s.r+.1))
@@ -367,11 +394,12 @@ function detail(b: Batch, s: Street, other: Street[], avenue: boolean) {
   const line = (a: number, c: number, q: number, width: number, y: number, color: number, map = color === paint ? roadInk : 16) => {
     if (c - a > 0.01) b.strip(x + a * dx, z + a * dz, x + c * dx, z + c * dz, y, width, color, map, 0, 0, q)
   }
-  const {zebra,roadSpace,streetName,puente,salmeron} = crossingSpace(s,other)
+  const {zebra,roadSpace,streetName,puente,salmeron,measured} = crossingSpace(s,other)
   if(zebra>=0) {
-    const count = Math.floor((w - 0.3) / 0.93)
+    const count = measured || Math.floor((w - 0.3) / 0.93)
+    const step = measured ? (w-.25)/count : .93
     for (let j = 0; j < count; j++)
-      line(zebra, zebra + 2.42, (j - (count - 1) * 0.5) * 0.93, 0.484, 0.033, paint)
+      line(zebra, zebra + 2.42, (j - (count - 1) * 0.5) * step, measured ? step*.54 : .484, 0.033, paint)
     if (puente && s.i === 253) {
       carolinaStop(b,s,zebra)
       line(zebra - 2.118, zebra - 1.893, -r * .50, r * .911, .033, paint)
@@ -391,6 +419,13 @@ function detail(b: Batch, s: Street, other: Street[], avenue: boolean) {
   }
   for (const side of [-1, 1]) {
     const q = r * side
+    // At a shallow bend, free() trims the kerb on both sides of the seam.
+    // Continue a surveyed driveway across it, overlapping the bevel by 3 cm.
+    const apron=driveway(s.row,side)
+    if(apron)kerbProfile(b,s,apron[0]===0?-.03:apron[0],
+      apron[1]>=s.length?s.length+.03:apron[1],q,side,true)
+    if(apron && s.row[0]===295911 && s.row[1]===49567)
+      line(apron[0],apron[1],q-.106,.113,.034,0xe5ac35,roadInk)
     // Only test against crossing mouths. A straight continuation meets at
     // precisely t = length, and never needs an uncurbed gap at that seam.
     const neighbors = other.filter(
@@ -405,11 +440,17 @@ function detail(b: Batch, s: Street, other: Street[], avenue: boolean) {
           edge(7.92,end,low)
           return
         }
+        if(!low && apron && start<apron[1] && end>apron[0]){
+          edge(start,apron[0],false)
+          edge(apron[1],end,false)
+          return
+        }
         kerbProfile(b,s,start,end,q,side,low)
         if (low) {
-          line(start, end, q + 0.47 * side, 0.5, 0.078, 0xbc8455, 6)
+          const pink=streetName==='Calle Isaac Peral'
+          line(start, end, q + 0.47 * side, 0.5, 0.078, pink?0xb8726c:0xbc8455, 6)
           for (let u = start + 0.07; u < end - 0.04; u += 0.13)
-            line(u, u + 0.034, q + 0.47 * side, 0.46, 0.081, 0xd2a77a, 6)
+            line(u, u + 0.034, q + 0.47 * side, 0.46, 0.081, pink?0xe09b8c:0xd2a77a, 6)
         } else {
           const h = 0.082
           // Worn yellow paint wraps over the top and down the riser.
@@ -489,17 +530,43 @@ function surroundings(s:Street, data: Valley|undefined, width:number, avenue:boo
 }
 // The same lane owns both geometry and collision, even across streamed
 // sector boundaries and regardless of which one is requested first.
-const rails = new WeakMap<Lane, Rail[]>()
-export function roadside(row: Lane, data: Valley, adjacent?: Street[], crossing?: number) {
-  if(data.names[row[6]]==='Avenida Colón' && row[5]===0)return []
-  const cached=rails.get(row)
+type RailPlan = { pieces: Rail[]; kept?: Rail[] }
+const plans = new WeakMap<Lane, RailPlan>()
+function draft(row: Lane, data: Valley, adjacent?: Street[], crossing?: number) {
+  if (row[5]>1 || (row[5]===0 && data.names[row[6]]==='Avenida Colón')) return
+  const cached=plans.get(row)
   if (cached) return cached
   const s=road(row), style=railStyle(s,data)
-  if (!style || profile(s,data)?.quiet) return []
+  if (!style || profile(s,data)?.quiet) return
   const other=adjacent ?? surroundings(s,data,6,false).nearRoads
   const pieces=railingPlan(s,style,data,crossing ?? adjacentZebra(s,data),q=>free(s,other,q,.96))
-  rails.set(row,pieces)
-  return pieces
+  const plan: RailPlan = {pieces}
+  plans.set(row,plan)
+  return plan
+}
+export function roadside(row: Lane, data: Valley, adjacent?: Street[], crossing?: number) {
+  const plan=draft(row,data,adjacent,crossing)
+  if (!plan) return []
+  if (plan.kept) return plan.kept
+  const {pieces}=plan
+  // Inspect neighbours only for short fragments. Read their original plans
+  // to avoid recursion and any dependence on the order sectors were mounted.
+  if (!pieces.some(p=>p.length<4.25)) {
+    plan.kept=pieces
+    return pieces
+  }
+  const s=road(row), neighbours=surroundings(s,data,10,false).nearRoads
+  const kept=pieces.filter(p=>{
+    if (p.length>=4.25 || pieces.some(other=>continues(p,other))) return true
+    if (nearCrossing(p,s,crossing ?? adjacentZebra(s,data))) return true
+    for (const n of neighbours) {
+      if (n.k<2 && n.length>12 && nearCrossing(p,n,adjacentZebra(n,data))) return true
+      if (n.i===s.i && draft(n.row,data)?.pieces.some(other=>continues(p,other))) return true
+    }
+    return false
+  })
+  plan.kept=kept
+  return kept
 }
 export function railFixtures(rows: Lane[], data: Valley) {
   return rows.flatMap(row=>roadside(row,data).map(railSolid))
@@ -513,15 +580,30 @@ export function sidewalk(b: Batch, row: Lane, trees: number[][], places: Valley[
   const {network, nearRoads, around}=surroundings(s,data,width,avenue)
   const apron = ext + 0.33
   const fitted = data?.names[s.i]==='Avenida Colón' && s.k===0
-  const zebra = quiet || foot || dirt || fitted || length < 1.6 ? -1 : detail(b, s, network, avenue)
+  const cajal = row[0]===349371 && row[1]===-67580 && row[2]===353300 && row[3]===-68982
+  const zebra = quiet || cajal || foot || dirt || fitted || length < 1.6 ? -1 : detail(b, s, network, avenue)
   if (!dirt) {
     // Keep the fill below both the visible and shadow surfaces. A single
     // long slab can otherwise overtake the asphalt on a change of grade.
     patch(b, s, [], -r-width, r+width, apron+1.6, -.015, slabs, 1)
+    // Montijo's stone paving continues from the plaza to the bend. Retain
+    // only the asphalt overrun that ties this lane into the next segment.
+    if (cajal) {
+      patch(b,{...s,x:row[2]*.01,z:row[3]*.01,length:ext},[],-r,r,0,height,0x555559,3)
+      return
+    }
     if (!quiet) {
       // An intersecting street's wide pavement can otherwise fill the
       // dropped kerb from behind. Trim the same notch out of both streets.
       const masks=nearRoads.slice()
+      const drivewayCut=(lane:Street)=>{
+        for(const side of [-1,1]){
+          const slot=driveway(lane.row,side)
+          if(slot)masks.push({...notch(lane,slot[0],side),length:slot[1]-slot[0]})
+        }
+      }
+      drivewayCut(s)
+      for (const lane of nearRoads)drivewayCut(lane)
       if(s.row[0]===329107 && s.row[2]===327838)masks.push({...notch(s,1.18,1),length:6.74})
       if(data)for(const other of network) {
         if(other.k===2||other.k===3||other.length<=12||other.w<=3.64)continue
@@ -551,7 +633,9 @@ export function sidewalk(b: Batch, row: Lane, trees: number[][], places: Valley[
     dirt ? 14 : foot ? 8 : 3,
   )
   if (quiet || foot || dirt || fitted || length < 1.6) return
-  if (data && zebra >= 0 && (avenue || highway || (s.i >= 0 && w >= 5 && length > 16)))
+  // Cabrilla's steel posts are placed and collidable in cruces-puebla.
+  if (data && zebra >= 0 && !cabrilla(s) &&
+      (avenue || highway || (s.i >= 0 && w >= 5 && length > 16)))
     pedestrian(b, s, nearRoads, zebra, data)
   if (data && length > 12 && w >= 4.4 && (avenue || highway) && s.town !== 2)
     plantBoulevard(b, s, nearRoads, around, trees, places, data, avenue, zebra)
@@ -606,11 +690,12 @@ export function streetPaving(data: Valley) {
       }
       if(lane||p.dirt||p.quiet||d<0||d>p.width)continue
       let rise=.075
-      if(d<.223 && t>=0 && t<=s.length && !p.foot && s.length>=1.6) {
+      if(d<.223 && t>=-.03 && t<=s.length+.03 && !p.foot && s.length>=1.6) {
         const zebra=adjacentZebra(s,data)
-        if(zebra>=0 && t>=zebra && t<=zebra+2.42) {
+        const slot=driveway(s.row,b*s.dx-a*s.dz)
+        if((zebra>=0 && t>=zebra && t<=zebra+2.42)||(slot && t>=slot[0]-.001 && t<=slot[1]+.001)) {
           if(d<=.21)ramp=.031+.045*d/.21
-        } else rise=d<.023 ? .074+.008*d/.023 : d<.201 ? .082 : .079
+        } else if(t>=0&&t<=s.length)rise=d<.023 ? .074+.008*d/.023 : d<.201 ? .082 : .079
       }
       walk=Math.max(walk,rise)
     }

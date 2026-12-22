@@ -52,7 +52,9 @@ for(const s of [-1,1]){
     const t=z+.81*s+.42*cos(z);
     if(sideRoad(t,s)||nearCrossing(t)||s>0&&t> -32&&t<24||s<0&&t> -174&&t< -157)continue;
     if(s>0&&t> -176&&t< -162)continue;
-    trees.push(line(t,s*(t< -190?4.08:5.09)));
+    // Keep the sight line from the map arrival to González del Viejo clear.
+    const at=s<0 && t> -127 && t< -124 ? t-1.6 : t;
+    trees.push(line(at,s*(t< -190?4.08:5.09)));
   }
   for(const t of [-302,-269,-237,-201,-176,-151,-108,-80,-49,-29,10,42,68]){
     const z=t+4.62*s;
@@ -74,7 +76,15 @@ for(const [z,d] of [[-255,-5.95],[-230,5.45],[-199,-5.64],[-148,6.42],[-97,7.37]
 }
 export const hedges:Pose[]=[];
 for(let z=-100;z<72;z+=2.72)if(!sideRoad(z,-1)&&!nearCrossing(z))hedges.push(line(z,-9.426));
-export const schoolFence=[[-171,-156,4.598],[-156,-144.44,7.71],[-140.1,-130.31,7.71]];
+// The first bay starts on the chamfer of residence 6014. The short third
+// corner is a return, not another gate. Keep the public entrance to the south.
+const northCorner=line(-156,4.598),returnCorner=line(-156,7.71);
+export const schoolFence=[
+  [{x:3201.495,z:-166.404},northCorner],
+  [northCorner,returnCorner],
+  [returnCorner,line(-144.44,7.71)],
+  [line(-140.1,7.71),line(-130.31,7.71)],
+] as const;
 export const railings=[[-112,-101.28,12.41],[-94.365,-78.18,12.41]];
 export const fuel=line(-3.78,8.48),monolith=line(13.886,5.41),speed=line(31.479,-3.93);
 export const islands=[-7.617,0,7.617].map(t=>move(fuel,0,t));
@@ -98,7 +108,10 @@ export function colonSolids():Part[]{
   place(monolith,.64,1.47,6.38);
   for(const p of patios)place(p,1.76,1.36,.975,'wood');
   for(const p of hedges)place(p,1.02,2.884,1.699,'plant');
-  for(const [a,b,x] of [...schoolFence,...railings]){
+  for(const [p,q] of schoolFence){
+    place({x:(p.x+q.x)/2,z:(p.z+q.z)/2,a:atan2(p.x-q.x,q.z-p.z)},.288,hypot(p.x-q.x,q.z-p.z)+.094,2.176,'stone');
+  }
+  for(const [a,b,x] of railings){
     const p=line(a,x),q=line(b,x);
     place({x:(p.x+q.x)/2,z:(p.z+q.z)/2,a:atan2(p.x-q.x,q.z-p.z)},.289,hypot(p.x-q.x,q.z-p.z),1.826,'stone');
   }

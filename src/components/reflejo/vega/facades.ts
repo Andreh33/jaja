@@ -2,6 +2,8 @@ import type { Rect } from './revestimiento'
 import { cafes } from './hosteleria'
 import { civicLogo } from '../city/town/seal'
 import { esquinaPuente } from './puente'
+import { rondaVigara } from './ronda-vigara'
+import { patioAljucen } from './aljucen'
 import { casaPozoquebrao, fachadaPozo } from './casa-pozoquebrao'
 import { roomFor, thresholdOffset } from './access'
 import * as T from 'three'
@@ -793,7 +795,7 @@ function finish(weather:Weather,mobile:boolean,skyline?:Skyline){
 
 
 interface Lettering{
- logo?:{project:string;aspect:number;back:number};text:string; style:'civic'|'cafe'|'brass'|'neon'|'tile'|'orange'|'indigo';
+ logo?:{project:string;aspect:number;back:number};text:string; style:'civic'|'cafe'|'brass'|'neon'|'tile'|'orange'|'indigo'|'vigara';
 }
 
 /** Only sectors with specific venues have a third draw. Each word occupies
@@ -822,8 +824,10 @@ function signs(b:Batch,names:Lettering[],weather:Weather){
   const civic=style==='civic',cafe=style==='cafe',light=style==='neon'
   ctx.font=civic?'900 103px Arial,sans-serif':cafe?'italic bold 109px Georgia,serif':light?'italic 102px Arial,sans-serif':'bold 94px Georgia,serif'
   if(style==='indigo'||style==='orange')ctx.font='bold 101px Arial,sans-serif'
+  if(style==='vigara')ctx.font='900 110px Arial,sans-serif'
   ctx.scale((width-61)/max(10,ctx.measureText(text).width),1)
   ctx.fillStyle=civic?'#272625':cafe?'#20211b':light?'#ffc795':style==='orange'?'#ed772d':style==='indigo'?'#3845ae':style==='tile'?'#345275':'#fff0c3'
+  if(style==='vigara')ctx.fillStyle='#fffef9'
   if(light){
    ctx.lineWidth=7
    ctx.strokeStyle='#ff4931'
@@ -995,6 +999,10 @@ function collection(weather:Weather,mobile:boolean,skyline?:Skyline,masks?:Maski
  * as a whole unit so a crowded frontage never gets a partial balustrade.
  * Assembly is independent of sector order and random state in the game. */
 function masonry(f:Front,mobile:boolean){
+ const ronda=rondaVigara(f,mobile)
+ if(ronda)return ronda
+ const patio=patioAljucen(f,mobile)
+ if(patio)return patio
  if(casaPozoquebrao(f.shellId))return fachadaPozo(f,mobile)
  if(f.shellId===16744&&(f.edgeId===8||f.edgeId===9))return esquinaPuente(f,mobile)
  const {w,h,town,kind}=f
@@ -2327,6 +2335,30 @@ function masonry(f:Front,mobile:boolean){
  }
 
  }
+ // Huerta de los Frailes at San Antonio. The two faces share their
+ // jamb at [3595.17,-604.29]. Only the end bays of 9031 face the corner.
+ const friary=f.edgeId===5 && f.shellId===9031
+ const salmon=f.edgeId===5 && f.shellId===9030
+ if(friary){
+  const span=12.59,centre=(w-span)*.5-.006
+  put(centre,(h+levels)*.5,.056,span,h-levels,.012,0xecc78d,plaster,.806,1)
+  put(centre,levels*.5,.059,span,levels,.016,0xb35439,brick,.712,1)
+  put(centre,.24,.085,span,.48,.022,0x96442f,brick,.673,1)
+  // The striped blind rolls out beneath the balcony, over the end window.
+  const x=w*.5-3.33,width=2.46,reach=1.104,fall=.46,lip=2.572
+  const head=.149,front=head+reach,n=13
+  for(let i=0;i<n;i++){
+   const u=x+width*((i+.5)/n-.5),color=i%2?0xfff8e9:0xefbd33
+   put(u,lip+fall*.5,head+reach*.5,width/n,Math.hypot(reach,fall),0,color,canvas,.92,1,0,-Math.atan2(reach,fall),.31)
+   put(u,lip-.077,front,width/n,.154,0,color,canvas,.74,.96,0,0,.31)
+  }
+  run(x,lip+fall,head+.034,width+.078,.095,.135,white,metal)
+  run(x,lip,front+.009,width+.042,.029,.028,white,metal)
+  for(const s of [-1,1])run(x+s*(width*.5-.043),lip-.025,front,.029,.035,reach+.075,white,metal)
+ }
+ if(salmon){
+  for(const s of [-1,1])run(s*(w*.5-.093),h*.5,.126,.165,h-.05,.091,white,stone)
+ }
  const total=(set:Part[])=>set.reduce((n,p)=>n+(p.d?12:2),0)
  const result=mass.slice()
  let available=(mobile&&!f.place?896:1488)-total(mass)
@@ -2335,6 +2367,10 @@ function masonry(f:Front,mobile:boolean){
   if(cost>available)continue
   available-=cost
   result.push(...set)
+ }
+ if(salmon)for(const p of result){
+  if(p.code===plaster||p.code===shadow||p.code===29)p.colour=0xe6a28b
+  if(p.code===stone&&!p.roof)p.colour=0xfffaf0
  }
  return result
 }
@@ -2389,7 +2425,7 @@ function openStore(f:Front, parts:Part[]){
  bar(x,.014,.28,half*2-.09,.028,.44,0x998e80,stone)
  if(f.threshold){
    const side=f.seed%2===0?1:-1
-   const woodTone=[0x674733,0x40554b,0x593426,0x4b5360][f.seed%4]
+   const woodTone=f.shellId===6481?0x1e2224:f.shellId===6508?0x244a59:[0x674733,0x40554b,0x593426,0x4b5360][f.seed%4]
    const panel=(u:number,y:number,d:number,w:number,h:number,thick:number,cl:number,material:number)=>{
     bar(x+side*(half-.105-u),y,-d+thick*.5,w,h,thick,cl,material)
     out[out.length-1].ry=PI*.5

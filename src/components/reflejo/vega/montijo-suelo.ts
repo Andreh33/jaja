@@ -1,4 +1,5 @@
 import type { Part } from '../city';
+import { cajalLevel, cajalMouth } from './montijo-cajal';
 
 // Plaza de España, ETRS89 29N 706669.19 / 4309308.32. IGN MDT05 gives
 // 194 m at the kiosk, the broader grade is applied by the terrain pass.
@@ -22,7 +23,7 @@ export const paving = {
 export const perimeter: PlanPoint[] = [
   [-31.37,-9.23],[-24.03,-14.8],[-19.04,-19.57],[-10.94,-22.43],
   [-.19,-25.03],[10.49,-28.29],[23.24,-32.17],[30.57,-27.67],
-  [32.29,-7.52],[31.33,.93],[34.48,18.21],[27.8,20.11],[23.68,21.29],
+  [32.29,-7.52],...cajalMouth,[34.48,18.21],[27.8,20.11],[23.68,21.29],
   [14.68,25.78],[4.93,25.59],[-26.28,24.99],[-27.67,15.38],[-30.52,1.06],
 ];
 export const arcade: PlanPoint[] = [
@@ -39,6 +40,10 @@ const inside = (p: PlanPoint[], x:number, z:number) => {
 };
 
 export function sueloMontijo(x: number, z: number) {
+  if(x>28 && x<66 && z> -18 && z<2) {
+    const access=cajalLevel(x,z);
+    if(access)return access;
+  }
   if(x < -32.2 || x > 34.48 || z < -32.17 || z > 25.78)return 0;
   if(x < -25 && inside(arcade,x,z))return paving.porch;
   const u=Math.abs(x*c-z*s), v=Math.abs(z*c+x*s);

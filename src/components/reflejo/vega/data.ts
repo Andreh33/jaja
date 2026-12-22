@@ -153,7 +153,7 @@ export function plazaPaving(data: Valley) {
     if (Math.abs(x - px) < 60 && Math.abs(z - pz) < 65) return sueloPuebla(x - px, z - pz);
     if (Math.abs(x - mx) < 70 && Math.abs(z - mz) < 70) return sueloMontijo(x - mx, z - mz);
     if (Math.abs(x - bx) < 42 && Math.abs(z - bz) < 36) return sueloBarbano(x - bx, z - bz);
-    if (Math.abs(x - ax) < 72 && Math.abs(z - az) < 49) return marketFloor(x - ax, z - az);
+    if (Math.abs(x - ax) < 77 && Math.abs(z - az) < 49) return marketFloor(x - ax, z - az);
     return 0;
   };
 }

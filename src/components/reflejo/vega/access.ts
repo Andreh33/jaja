@@ -46,6 +46,9 @@ const entries = new WeakMap<Shell, Entry | null>();
 // three lots. Only shift the cut and street trim, leaving the seeded room
 // layout, stair position and persistent structural addresses unchanged.
 export function thresholdOffset(id?: number) {
+  // Ronda del Valle. The black arched entrance sits to the right of the
+  // barred window, well clear of the large green garage gate on its left.
+  if (id === 6481) return 3.22;
   return id === 17237 || id === 7033 ? -1 : id === 11426 ? 0.61 : 0;
 }
 export function entry(row: Shell): Entry | undefined {

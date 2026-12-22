@@ -14,6 +14,7 @@ import { enGlorieta } from './glorietas'
 import { cabrillasLevel } from './cabrillas-lecho'
 import { pozoLevel } from './pozoquebrao'
 import { replacesFurniture } from './colon-plano'
+import { omitirReja } from './umbrales'
 import { Yard } from './puebla'
 
 const first = 25000,
@@ -209,6 +210,14 @@ export function furniturePlan(data: Valley) {
   for (const lane of eligible) {
     if (first + list.length >= limit - 32) break
     populate(lane, true)
+  }
+  // The Ronda del Valle bench and curved lamp belong between doors. Apply
+  // their offsets after allocation so the damage IDs of both towns stay fixed.
+  for(const [id,d] of [[27474,-2.96],[27475,4.442]]){
+    const spot=list[id-first]
+    if(!spot || Math.hypot(spot.x-3142.22,spot.z+816.95)>14)continue
+    spot.x+=Math.cos(spot.yaw)*d
+    spot.z-=Math.sin(spot.yaw)*d
   }
   return list
 }
@@ -470,7 +479,13 @@ export function furniture(scene: T.Scene, ground: Ground, data: Valley, mobile: 
     // Keep the plan and all its network IDs stable. These pieces are
     // superseded by the fitted forecourt, supermarket and bridge furniture.
     for (const p of list) {
-        if (replacesFurniture(p.x,p.z)) continue
+        if (replacesFurniture(p.x,p.z) || omitirReja(p.x,p.z)) continue
+        // Level crossings east of Montijo. The bin at 30082 straddled a rail.
+        if (p.id === 29926 || (p.id >= 30081 && p.id <= 30084)) continue
+        // Calzada Romana planting bed and doorways of parcels 14869 and 18203.
+        if (p.id === 26750 || p.id === 32455 || p.id === 32660) continue
+        // Door 3804 and the flush garage approach on Avenida de la Paz.
+        if (p.id === 26623 || (p.id >= 32504 && p.id <= 32506)) continue
         // The hand-graded road and stream replace both generic pavements.
         if (cabrillasLevel(p.x,p.z,0) !== undefined || pozoLevel(p.x,p.z) !== undefined ||
             (p.x > 2878 && p.x < 3033 && cabrillasLevel(p.x,p.z+.82,0) !== undefined)) continue

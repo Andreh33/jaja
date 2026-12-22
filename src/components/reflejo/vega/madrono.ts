@@ -5,6 +5,8 @@ import { Yard } from './puebla';
 import { magnolia, palmStem } from './puebla-jardines';
 import { bench } from './puebla-hierro';
 import { plazaBreeze } from './montijo-breeze';
+import { inlay } from './firme-local';
+import type { Pair } from './parques-plano';
 
 type Point=[number,number,number];
 const { sin, cos, PI }=Math;
@@ -51,17 +53,29 @@ export function madronoSolids():Part[]{
 
 function grounds(f:Yard,mobile:boolean){
   // The park remains flush with the surrounding public pavement.
-  f.box(0,.039,0,32.2,.109,81.1,0xcac6b9,path);
+  const pad=(x:number,z:number,w:number,d:number,y:number,tint:number)=>{
+    inlay(f,[[x-w/2,z-d/2],[x+w/2,z-d/2],[x+w/2,z+d/2],[x-w/2,z+d/2]],
+      [ox,oz],angle,y,tint,path);
+  };
+  pad(0,0,32.2,81.1,.094,0xcac6b9);
   const corners=[[-14.28,-38.9],[14.28,-38.9],[14.28,38.93],[-14.28,38.93]];
   const edge:number[]=[];
   for(const [x,z] of corners){
     const a=PI*.5*(x<0?(z<0?2:1):(z<0?3:0));
     for(let i=0;i<6;i++)edge.push(x+.895*cos(a+PI*i/10),z+.895*sin(a+PI*i/10));
   }
-  f.prism(edge,.093,.122,0xb1a592);
-  f.ground(edge.map(v=>v*.993),.127,0x899048,lawn);
-  f.box(0,.128,-6.091,3.704,.022,66.272,0xd7c9ae,path);
-  for(const side of [-1,1])f.box(side*1.846,.135,-6.11,.121,.023,66.247,stone);
+  // The straight sides also need intermediate vertices at kerb height.
+  const rim:Pair[]=[];
+  for(let i=0;i<edge.length;i+=2){
+    const a=edge[i],b=edge[i+1],u=edge[(i+2)%edge.length],v=edge[(i+3)%edge.length];
+    const steps=Math.ceil(Math.hypot(u-a,v-b)/2.5);
+    for(let k=0;k<steps;k++)rim.push([a+(u-a)*k/steps,b+(v-b)*k/steps]);
+  }
+  f.wall(rim.flat(),.081,.122,0xb1a592);
+  inlay(f,rim,[ox,oz],angle,.122,0xb1a592,0);
+  inlay(f,rim.map(([u,v])=>[u*.993,v*.993]),[ox,oz],angle,.128,0x899048,lawn);
+  pad(0,-6.091,3.704,66.272,.139,0xd7c9ae);
+  for(const side of [-1,1])pad(side*1.846,-6.11,.121,66.247,.147,stone);
   // A pair of rounded cross paths serves the benches and the tall palms.
   for(const z of [25.51,-15.31]){
     for(let i=0;i<32;i++){

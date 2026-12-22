@@ -25,6 +25,7 @@ import { showWindows } from './dealership';
 import { paving } from './paving';
 import { furniture } from './furniture';
 import type { Part } from '../city';
+import { detailFront } from './carrasco';
 import { glorietas } from './glorietas';
 import { mercadona } from './mercadona';
 import { onMarket, market, marketPlot } from './data';
@@ -36,6 +37,9 @@ import { eurospar } from './eurospar';
 import { parques } from './parques';
 import { ex209 } from './ex209';
 import { colegios } from './colegios';
+import { fresno, fresnoFront } from './fresno';
+import { crucesPuebla, pueblaFront } from './cruces-puebla';
+import { porches, porcheFront } from './porches';
 import { romana } from './romana';
 import { madrono } from './madrono';
 import { interiorCultura } from './cultura';
@@ -116,7 +120,7 @@ function district(
   scene.add(root);
   const streets: T.Group[] = [];
   const carmen = [...carmenSections];
-  const fitted = new Set([almagroId, 18548, 18547, 18543, 4061, 4062, 17684, 17685, 17321, 17322]);
+  const fitted = new Set([almagroId, 6619, 18548, 18547, 18543, 4061, 4062, 17684, 17685, 17321, 17322]);
   const avenue = [
     { z: 416, build: mercoguadiana }, { z: 327, build: gasolinera },
     { z: 276, build: eurospar }, { z: 151, build: salud },
@@ -129,6 +133,9 @@ function district(
     () => linderos(data, mobile, textures.canopy),
     () => parques(data, mobile, textures.canopy),
     () => [madrono(mobile, textures.canopy)],
+    () => fresno(data,mobile,textures.canopy),
+    () => crucesPuebla(data,mobile,textures.canopy),
+    () => porches(data,mobile,textures.canopy),
     () => romana(mobile, textures.canopy),
     () => colegios(data, mobile, textures.canopy),
     () => ex209(mobile, textures.canopy),
@@ -347,7 +354,10 @@ function district(
       }
       if (dist < near && !patch.detail) {
         const fronts = frontage(block[0], data).filter((f) =>
-          !fitted.has(f.shellId ?? -1) && !bazarFront(f.shellId,f.edgeId));
+          !detailFront(f.shellId,f.edgeId) &&
+          !fitted.has(f.shellId ?? -1) && !bazarFront(f.shellId,f.edgeId) &&
+          !fresnoFront(f.shellId,f.edgeId) && !pueblaFront(f.shellId,f.edgeId) &&
+          !porcheFront(f.shellId,f.edgeId));
         patch.detail = fronts.length
           ? facades(fronts, mobile, textures, rain?.skyline, masks)
           : new T.Group();

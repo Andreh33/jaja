@@ -45,7 +45,8 @@ export function pistas(scene:T.Scene,ground:Ground,mobile:boolean,sound?:Pick<Re
    const pair=baskets(mobile,true);
    for(const j of courts){
     const row=new T.Group();
-    row.position.z=j;row.add(...pair.map(g=>g.clone()));
+    // Keep the hoop, ball and its contact shadow in the flight solver's frame.
+    row.position.set(0,madrono.floor-patio.floor,j);row.add(...pair.map(g=>g.clone()));
     fields.push(row);street.add(row);
    }
   }
