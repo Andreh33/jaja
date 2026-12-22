@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { ArrowLeft, CircleAlert, Globe2, LockKeyhole, MapPin, Users, Gamepad2, MousePointer2, Play } from 'lucide-react';
+import { ArrowLeft, AudioLines, CircleAlert, Globe2, LockKeyhole, MapPin, Users, Gamepad2, MousePointer2, Play } from 'lucide-react';
 import { auth } from '@/lib/auth';
 import type { Report } from '@/lib/reflejo-red/visitas-db';
 import { RefreshVisits, VisitDetail, VisitList } from './controls';
@@ -166,6 +166,9 @@ export default async function ReflejoAdminPage() {
           <p className="mt-2 text-sm leading-6 text-slate-300">Cada apertura cuenta como una visita. Una persona puede generar varias.</p>
         </div>
         <div className="flex flex-wrap items-center gap-4">
+          <Link href="/admin/reflejo/voces" className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/15 px-4 text-sm font-medium text-white hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-sky-300">
+            <AudioLines size={17} aria-hidden="true" /> Tomas de voz
+          </Link>
           <div className="text-xs leading-5 text-slate-400">
             {report && <p role="status" className="text-slate-200">Actualizado a las {clock.format(report.now)}</p>}
             <span>Se actualiza cada 30 s</span>

@@ -3,6 +3,8 @@ import type { VehiclePose } from '../network/types';
 import type { Ground } from '../ground';
 import {customCar} from './custom/model';
 import {decodeStyle} from './custom/catalog';
+import {openDoor,trafficOfficer} from './officer';
+import type {OfficerPose} from './pursuit';
 import type {sprint} from './sprint';
 
 function sign(text:string,bg:string,ink:string){
@@ -16,12 +18,18 @@ function sign(text:string,bg:string,ink:string){
  texture.colorSpace=T.SRGBColorSpace;
  return new T.MeshBasicMaterial({map:texture});
 }
-export function beacon(root:T.Group){
+export function beacon(root:T.Group,movingDoor=false){
  const board=sign('GUARDIA CIVIL','#09513b','#ffffff');
  const dark=new T.MeshStandardMaterial({color:0x142832});
  const green=new T.MeshStandardMaterial({color:0x086647});
  const blue=[0,1].map(()=>new T.MeshBasicMaterial({color:0x329dff}));
  const box=new T.BoxGeometry();
+ const labels:T.Mesh[]=[];
+ const pivot=movingDoor?root.getObjectByName('Puerta')?.parent?.parent:undefined;
+ // Follow the physical hinge independently of cabin LOD. The green stripe
+ // must not bridge the open doorway while the officer steps through it.
+ const decals=new T.Group();
+ if(pivot){decals.position.copy(pivot.position);root.add(decals)}
  function block(x:number,y:number,z:number,w:number,h:number,l:number,mat:T.Material){
   const piece=new T.Mesh(box,mat);
   piece.scale.set(w,h,l);piece.position.set(x,y,z);root.add(piece);return piece;
@@ -29,12 +37,31 @@ export function beacon(root:T.Group){
  block(0,1.67,-.12,1.2,.085,.27,dark);
  for(const side of [1,-1]){
   block(side*.37,1.748,-.12,.42,.094,.24,blue[side>0?0:1]);
-  block(side*.931,.788,-.125,.026,.26,2.52,green);
-  block(side*.955,.8,-.125,1.34,.235,.02,board).rotation.y=side*Math.PI/2;
+  const stripe=block(side*.931,.788,-.125,.026,.26,2.52,green);
+  const doorSign=block(side*.955,.8,-.125,1.34,.235,.02,board);
+  doorSign.rotation.y=side*Math.PI/2;
+  labels.push(doorSign);
+  if(pivot&&side===1){
+   block(.931,.788,-.918,.026,.26,.93,green);
+   block(.931,.788,.967,.026,.26,.33,green);
+   stripe.position.z=doorSign.position.z=.174;
+   stripe.scale.z=1.242;doorSign.scale.x=1.114;
+   for(const piece of [stripe,doorSign]){piece.position.sub(pivot.position);decals.add(piece)}
+  }
   block(side*.44,.65,2.19,.13,.06,.044,blue[side>0?0:1]);
  }
- block(0,.83,-2.208,1.11,.2,.018,board).rotation.y=Math.PI;
+ const rear=block(0,.83,-2.208,1.11,.2,.018,board);
+ rear.rotation.y=Math.PI;labels.push(rear);
  return {
+  board,
+  door(side:number){
+   if(pivot)decals.rotation.y=pivot.rotation.y;
+   // Mirror the hinged shell on a blocked driver's side but keep type legible.
+   if(side!==root.scale.x){
+    root.scale.x=side;
+    for(const label of labels)label.scale.x=Math.abs(label.scale.x)*side;
+   }
+  },
   pulse(t:number){for(let i=0;i<2;i++)blue[i].color.setHex(Math.floor(t*5)%2===i?0x77deff:0x0038bc)},
   dispose(){box.dispose();board.map?.dispose();for(const m of [board,green,dark,...blue])m.dispose()},
  };
@@ -71,13 +98,15 @@ export function motorsport(scene:T.Scene,ground:Ground,mobile:boolean,probe?:T.C
   const car=customCar(model,mobile,probe);
   const style={...decodeStyle(undefined,model),paint:officer?3:id===-1?12:21,kit:officer?0:2,spoiler:officer?0:2,stripe:officer?0:1};
   car.tune(style);
-  const livery=officer?beacon(car.root):undefined;
+  const livery=officer?beacon(car.root,true):undefined;
   scene.add(car.root);
   return {car,livery,spin:0,style,model,code:undefined as string|undefined};
  }
  const fleet=new Map<number,ReturnType<typeof build>>();
  let arch:ReturnType<typeof checkpoint>|undefined;
- function draw(vehicles:VehiclePose[],race:ReturnType<typeof sprint>|undefined,player:{x:number;z:number},dt:number,time:number){
+ let agent:ReturnType<typeof trafficOfficer>|undefined;
+ function draw(vehicles:VehiclePose[],race:ReturnType<typeof sprint>|undefined,player:{x:number;z:number},dt:number,time:number,officer?:OfficerPose){
+  let onFoot=false;
   for(const slot of fleet.values())slot.car.root.visible=false;
   for(const pose of vehicles){
    let slot=fleet.get(pose.id);
@@ -88,19 +117,28 @@ export function motorsport(scene:T.Scene,ground:Ground,mobile:boolean,probe?:T.C
     car.tune(pose.tuning?decodeStyle(pose.tuning,slot.model):slot.style);
    }
    const d=Math.hypot(pose.x-player.x,pose.z-player.z);
+   const out=slot.livery?officer:undefined;
+   if(out&&slot.livery&&Math.hypot(out.x-player.x,out.z-player.z)<=155){
+    agent??=trafficOfficer(scene,ground,slot.livery.board);
+    agent.update(out,pose,dt,time);
+    onFoot=true;
+   }
    if(d>155)continue;
    car.root.visible=true;slot.spin+=dt*pose.speed/.335;
    car.root.position.set(pose.x,pose.y,pose.z);
    car.root.rotation.y=pose.yaw;
-   car.update(slot.spin,pose.steer,pose.lights,0,true,0,d,pose.speed);
+   car.update(slot.spin,pose.steer,pose.lights,0,!out,out?openDoor(out.exit):0,d,pose.speed);
+   slot.livery?.door(out?.side??1);
    slot.livery?.pulse(time);
   }
+  if(!onFoot)agent?.hide();
   if(race){
    if(!arch){arch=checkpoint();scene.add(arch.root)}
    arch.root.visible=true;arch.update(race,ground);
   }else if(arch)arch.root.visible=false;
  }
  return {draw,dispose(){
+  agent?.dispose();
   for(const {car,livery} of fleet.values()){livery?.dispose();car.dispose();car.root.removeFromParent()}
   fleet.clear();arch?.dispose();
  }};

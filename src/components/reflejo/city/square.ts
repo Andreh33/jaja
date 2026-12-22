@@ -31,7 +31,7 @@ export function compass(f:Frame,r:number){
 }
 
 function bollard(f:Frame){
-  const post=f.pole(0,.513,0,.276,.903,p.iron,{shape:'turning'});
+  const post=f.pole(0,.513,0,.276,.903,p.iron,{shape:'turning',breakaway:0});
   const a=f.trimOn(post,'near');
   a.pole(0,.763,0,.158,.037,p.bronze);
   a.pole(0,.881,0,.151,.033,p.ironBlue);

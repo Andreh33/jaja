@@ -1,5 +1,7 @@
 import * as T from 'three'
 import type { Part } from '../city'
+import { barrierBase } from './barriers'
+import { claim, type Masking, type Slice } from './masking'
 import { roadWear } from '../road-wear'
 import { cajalMouth, cajalPaving, cajalUV } from './montijo-cajal'
 import { plazaBreeze } from './montijo-breeze'
@@ -189,6 +191,7 @@ const seatingBeds=[
 ] as const
 const eastPosts=[-12.97,-8.13,-.78,1.59,7.99]
 const southPosts=[-18.353,-16.316,-14.279,9.214,11.31]
+const squarePosts=[...eastPosts.map(z=>[23.198,z]),...southPosts.map(x=>[x,16.171])]
 const tubs=[[23.13,-20.4],[24.314,-11.862],[-15.27,18.384]]
 export function montijoSolids():Part[]{
   const parts:Part[]=[]
@@ -212,8 +215,10 @@ export function montijoSolids():Part[]{
     }
   }
   for(let i=0;i<2;i++)local(20.309+i*.378,-9.75,3.12,.378,.15-i*.047,pi/2)
-  for(const z of eastPosts)local(23.198,z,.203,.203,.609,0,true)
-  for(const x of southPosts)local(x,16.171,.203,.203,.609,0,true)
+  for(const [i,[x,z]] of squarePosts.entries()){
+    local(x,z,.203,.203,.609,0,true)
+    parts[parts.length-1].breakaway=barrierBase.montijo+i
+  }
   for(let i=0;i<4;i++)fixture(23.393+.178*i,-18.938+1.778*i,1.29,.056,.8,-1.471)
   for(const [x,z] of tubs)fixture(x,z,.673,.673,.624,0,true)
   return parts
@@ -332,7 +337,8 @@ function plaster(sunset:{value:number}){
   return mat
 }
 
-export function montijo(mobile: boolean, foliage?: T.Texture): T.Group {
+export function montijo(mobile: boolean, foliage?: T.Texture, masks?: Masking): T.Group {
+  const posts:Slice[]=[],postShadows:Slice[]=[]
   const town = new T.Group()
   town.name = 'Plaza de España · Montijo'
   const solid = new Layer(mobile), detail = new Layer(mobile), sign = new Layer(), bulbs = new Layer(), sails = new Layer()
@@ -1562,8 +1568,12 @@ export function montijo(mobile: boolean, foliage?: T.Texture): T.Group {
   at(0,0,pavingYaw,()=>{
     at(20.12,-9.75,pi/2,eastAccess)
     for(const [x,z,length,angle,bin] of seatingBeds)at(x,z,angle,()=>garden(length,bin))
-    for(const z of eastPosts)at(23.198,z,0,bollard)
-    for(const x of southPosts)at(x,16.171,0,bollard)
+    for(const [i,[x,z]] of squarePosts.entries()){
+      const first=detail.indices.length, shadowStart=shade.indices.length
+      at(x,z,0,bollard)
+      claim(posts,barrierBase.montijo+i,first,detail.indices.length)
+      claim(postShadows,barrierBase.montijo+i,shadowStart,shade.indices.length)
+    }
   })
   // The terrace runs on the building line, slightly skew to the paving.
   for(let i=0;i<4;i++)at(23.393+.178*i,-18.938+1.778*i,-1.471,guard)
@@ -1615,7 +1625,8 @@ export function montijo(mobile: boolean, foliage?: T.Texture): T.Group {
   floor.geometry.setAttribute('pavingId',new T.Float32BufferAttribute(pavingIds,1))
   const finish = {vertexColors:true,side:T.DoubleSide}
   solid.bake(town,'Casas de la plaza',plaster(smooth),true)
-  detail.bake(town,'Forja y mobiliario',new T.MeshStandardMaterial({...finish,roughness:.712,metalness:.129}),!mobile)
+  const furniture=detail.bake(town,'Forja y mobiliario',new T.MeshStandardMaterial({...finish,roughness:.712,metalness:.129}),!mobile)
+  masks?.indexed(furniture,posts)
   const breeze={value:new T.Vector2()}
   const fronds=new T.MeshLambertMaterial({...finish,map:foliage??null,alphaTest:.315})
   const grove=crown.bake(town,'Palmerales y sombra',fronds,true)
@@ -1635,7 +1646,9 @@ export function montijo(mobile: boolean, foliage?: T.Texture): T.Group {
   const shadowMat=new T.MeshBasicMaterial({transparent:true,vertexColors:true,color:0x32291f,depthWrite:false,side:T.DoubleSide,polygonOffset:true,polygonOffsetUnits:-3})
   const alpha=new Float32Array(shade.positions.length/3*4)
   for(let i=0;i<alpha.length/4;i++)alpha.set([1,1,1,shade.uv[i*2]],i*4)
-  shade.bake(town,'Contacto',shadowMat).geometry.setAttribute('color',new T.Float32BufferAttribute(alpha,4))
+  const shadows=shade.bake(town,'Contacto',shadowMat)
+  shadows.geometry.setAttribute('color',new T.Float32BufferAttribute(alpha,4))
+  masks?.indexed(shadows,postShadows)
 
   const lightPool = new Layer()
   for (const [x,z] of lamps) {

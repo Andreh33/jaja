@@ -1,6 +1,8 @@
 import type { Part } from '../city';
 import type { Yard } from './puebla';
 import { sign } from './cabrillas-viario';
+import { barrierBase } from './barriers';
+import { claim, type Slice } from './masking';
 
 type Pair=[number,number];
 type Point=[number,number,number];
@@ -21,9 +23,15 @@ for(let i=1;i<walks.length;i++){
   const [x,z]=walks[i], [u,v]=walks[i-1];
   corners.push(offset(x,z,atan2(z-v,x-u),0,-1.184));
 }
-const barriers=corners.slice(1).map(([x,z],i)=>{
+// Use the original distance between posts for both collision and rendering.
+// One impact opens one bay instead of deleting the whole stretch to a bend.
+const barriers=corners.slice(1).flatMap(([x,z],i)=>{
   const [u,v]=corners[i];
-  return {x:(x+u)*.5,z:(z+v)*.5,y:.605,h:1.21,w:hypot(x-u,z-v),d:.082,ry:-atan2(z-v,x-u)};
+  const length=hypot(x-u,z-v),n=Math.ceil(length/2.95);
+  return Array.from({length:n},(_,j)=>{
+    const t=(j+.5)/n;
+    return {x:u+(x-u)*t,z:v+(z-v)*t,y:.605,h:1.21,w:length/n,d:.082,ry:-atan2(z-v,x-u)};
+  });
 });
 
 // Side streets enter from the south. The second pair has raised striped
@@ -44,7 +52,7 @@ const bins=[0,1,2].map(i=>offset(2732.8,486.39,-.551,i*1.52,-4.491));
 
 export function pozoSolids():Part[]{
   const steel={fixed:true,color:'#f5f2e7',surface:'steel' as const};
-  const parts:Part[]=barriers.map(box=>({...box,...steel}));
+  const parts:Part[]=barriers.map((box,i)=>({...box,...steel,breakaway:barrierBase.pozoquebrao+i}));
   for(const {x,z} of posts)parts.push({...steel,x,z,y:1.39,h:2.78,w:.115,d:.115,shape:'cylinder'});
   for(const [x,z] of bins)parts.push({...steel,x,z,y:.583,w:1.259,d:.849,h:1.166,ry:.551});
   return parts;
@@ -96,7 +104,7 @@ function zebra(f:Yard,x:number,z:number,a:number,raised:number){
 
 // The three-bar rail folds back at the pale paved apron beyond the red
 // surface. A small route panel is drawn with solid enamel inlays.
-function terminal(f:Yard){
+function terminal(f:Yard,slices:Slice[]){
   f.place(redX,redZ,endYaw);
   f.box(-3.035,.051,0,6.07,.128,2.553,cream,10);
   for(const x of [1.73,3.231])f.box(x,.121,0,.112,.006,2.143,paint,6);
@@ -107,6 +115,7 @@ function terminal(f:Yard){
   stroke(1.982,.848,1.982,-.598);
   stroke(1.982,-.598,2.971,.136);
   stroke(2.971,.136,1.982,.848);
+  const first=f.ids.length;
   f.place(...tip(-6.011,-.078),endYaw-PI/2);
   f.box(0,.851,0,2.166,.429,.043,ivory);
   f.panel(-.63,.851,.028,.84,.345,0x2d6877);
@@ -114,9 +123,10 @@ function terminal(f:Yard){
   f.panel(-.439,.864,.033,.29,.031,cream);
   f.panel(.501,.873,.034,.616,.034,cream);
   for(const s of [-1,1])f.rod([-.764,.849,.041],[-.901,.849+s*.088,.041],.028,cream,0,.028,5);
+  claim(slices,barrierBase.pozoquebrao,first,f.ids.length);
 }
 
-export function pozo(f:Yard,mobile:boolean){
+export function pozo(f:Yard,mobile:boolean,slices:Slice[]=[]){
   // Wide asphalt and the light tiled southern footpath. The strips share
   // vertices across changes of heading so the joins do not flicker.
   const knots=path.map(([x,z],i)=>{
@@ -161,17 +171,15 @@ export function pozo(f:Yard,mobile:boolean){
   for(const [x,z,a] of [[2952.828,417.113,-.09],[2937.17,426.88,-.08],[2911,420.91,-.085],[2883.26,423.06,-.085],[2866,433.913,-.09],[2787.53,455.83,-.55]])
     lantern(f,x,z,a);
   for(const [i,{x,z,w,ry}] of barriers.entries()){
+    const first=f.ids.length;
     f.place(x,z,-ry);
-    const n=Math.ceil(w/2.95);
-    for(let j=0;j<n;j++){
-      const u=w*(j/n-.5);
-      f.box(u,.659,0,.054,1.108,.061,ivory);
-      if(!mobile)f.box(u,.149,0,.121,.055,.119,0xb1aaa0,9);
-      for(const y of [.48,.829,1.188])f.box(u+w/(2*n),y,0,w/n,y>1?.058:.047,.046,ivory);
-    }
+    f.box(-w*.5,.659,0,.054,1.108,.061,ivory);
+    if(!mobile)f.box(-w*.5,.149,0,.121,.055,.119,0xb1aaa0,9);
+    for(const y of [.48,.829,1.188])f.box(0,y,0,w,y>1?.058:.047,.046,ivory);
     if(i===barriers.length-1)f.box(w*.5,.659,0,.054,1.108,.061,ivory);
+    claim(slices,barrierBase.pozoquebrao+i,first,f.ids.length);
   }
-  terminal(f);
+  terminal(f,slices);
   for(const [i,[x,z]] of bins.entries()){
     f.place(x,z,-.551);
     const tint=i===2?0x536454:0xdfa71b;

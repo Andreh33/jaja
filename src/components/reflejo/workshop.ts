@@ -158,7 +158,8 @@ export function workshop({scene,ground,blocks,sound,sparks,body,crowd,valley,com
    holes.push(...strike.ids,...apply(strike.panels,true,point,power,false));
   }
   if(holes.length)commit({kind:'break',ids:holes.map(String)});
-  const affected=ground.cluster(point,r,false,hit);
+  const isolated=collision&&hit?.part.breakaway!==undefined;
+  const affected=isolated?[hit.id]:ground.cluster(point,r,false,hit);
   // A bumper strike cracks the masonry ahead of the driver, without
   // deleting the car that struck it, the road deck, or an adjacent car.
   const ids=collision||source==='hand'?affected.filter(id=>{
@@ -178,7 +179,7 @@ export function workshop({scene,ground,blocks,sound,sparks,body,crowd,valley,com
    cloud.emit(point,Math.min(2.4,.16+Math.sqrt(out.length)*.19+power*.57),target.part.color,false);
   }
   if(out.length){
-   const unseated=support.unstable(out);
+   const unseated=isolated?[]:support.unstable(out);
    for(const id of unseated)if(ground.set(id,true))out.push(id);
    startFall(unseated,point);
    if(onTable){

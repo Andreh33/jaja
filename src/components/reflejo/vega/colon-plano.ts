@@ -1,4 +1,5 @@
 import type { Part } from '../city';
+import { barrierBase } from './barriers';
 
 // Existing avenue centreline in metres, north to south. A positive offset
 // denotes the eastern pavement, even after the bend at Calle Sevilla.
@@ -120,7 +121,10 @@ export function colonSolids():Part[]{
   for(const p of trees)place(p,.444,.444,2.7,'wood',true);
   for(const p of seats)place(p,1.94,.628,1.042);
   for(const p of [...lights,speed])place(p,.214,.214,5.15,'steel',true);
-  for(const p of [...bollards,...redPosts])place(p,.116,.116,.826,'steel',true);
+  for(const [i,p] of [...bollards,...redPosts].entries()){
+    place(p,.116,.116,.826,'steel',true);
+    parts[parts.length-1].breakaway=barrierBase.colon+i;
+  }
   for(const p of islands)place(p,.913,2.714,2.206);
   place(monolith,.64,1.47,6.38);
   place(kiosk,2.37,1.845,2.67);

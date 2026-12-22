@@ -6,7 +6,7 @@ import type {Target} from './force-impact';
 
 // Ambient cars are draw instances, not static Ground pieces. Reuse an
 // oriented collision proxy per nearby slot for all the solver substeps.
-type Proxy=Piece&{vx:number;vz:number};
+type Proxy=Piece&{vx:number;vz:number;onImpact?:Target['onImpact']};
 export function movingCars(){
  const pool:Proxy[]=[],active:Proxy[]=[],size=new Vector3();
  const launching=new Set<number>();
@@ -16,6 +16,7 @@ export function movingCars(){
    x:0,y:0,z:0,w,h,d,fixed:true,automobile:'occasion',color:'#777777',surface:'steel'
   },id),{vx:0,vz:0});
   item.id=id;
+  item.onImpact='onImpact' in p?p.onImpact:undefined;
   item.matrix.makeRotationY(p.yaw).scale(size.set(w,h,d)).setPosition(p.x,p.y+h*.5,p.z);
   item.inverse.copy(item.matrix).invert();
   item.vx=Math.sin(p.yaw)*(p.speed??0);

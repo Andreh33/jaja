@@ -111,20 +111,20 @@ function district(
   level: GraphicsLevel,
   sound?: ValleyAudio,
 ) {
-  const fixtures = foundations(data, ground);
+  const masks = masking();
+  const fixtures = foundations(data, ground, masks);
   const cars = rush(scene, ground, data, mobile, sound);
   const props = furniture(scene, ground, data, mobile);
   const pavingMaps = paving();
   const clock = { value: 0 };
   textures = { ...textures, paving: pavingMaps, clock };
   const main = finish(textures);
-  const masks = masking();
   const rain = afterRain(data, mobile, textures, props, masks);
   rain?.bind(main, true);
   const root = new T.Group();
   root.name = 'Vegas Bajas';
   const banks = ribera(scene, mobile, textures.canopy);
-  const water = cauces(root, () => 0, mobile, textures.wet, textures.canopy);
+  const water = cauces(root, () => 0, mobile, textures.wet, textures.canopy, masks);
   const stores = portals(data);
   const houses = demolition(
     data,
@@ -150,10 +150,10 @@ function district(
   const streetBuilders: { sites:number[][]; build:()=>T.Group[] }[] = [
     { sites:[[3449,-761],[3308,-771],[2976,689]], build:()=>plazoletas(mobile, textures.canopy) },
     { sites:[[3167,-130],[2506,1222]], build:()=>avenidas(data, mobile, textures.canopy) },
-    { sites:[[3173,-110]], build:()=>avenidaColon(mobile, textures.canopy) },
+    { sites:[[3173,-110]], build:()=>avenidaColon(mobile, textures.canopy, masks) },
     { sites:[[3292,-399]], build:()=>bazar(data,mobile,textures.canopy) },
-    { sites:[], build:()=>linderos(data, mobile, textures.canopy) },
-    ...parkSites.map(([x,z],i)=>({sites:[[x,z]], build:()=>parques(data, mobile, textures.canopy,i)})),
+    { sites:[], build:()=>linderos(data, mobile, textures.canopy, masks) },
+    ...parkSites.map(([x,z],i)=>({sites:[[x,z]], build:()=>parques(data, mobile, textures.canopy,i,masks)})),
     { sites:[[3114,598]], build:()=>[madrono(mobile, textures.canopy)] },
     { sites:[[3247,803]], build:()=>fresno(data,mobile,textures.canopy) },
     { sites:[[2953,471],[2099,1251]], build:()=>crucesPuebla(data,mobile,textures.canopy) },
@@ -161,7 +161,7 @@ function district(
     { sites:[[2910,1251]], build:()=>romana(mobile, textures.canopy) },
     { sites:[[3010,1264]], build:()=>colegios(data, mobile, textures.canopy) },
     { sites:[[3124,115]], build:()=>ex209(mobile, textures.canopy) },
-    ...avenue.map(({z,build})=>({sites:[[3080,z]], build:()=>build(data,mobile,textures.canopy)})),
+    ...avenue.map(({z,build})=>({sites:[[3080,z]], build:()=>build(data,mobile,textures.canopy,masks)})),
     ...carmenSections.map(x=>({sites:[[x,1260]], build:()=>carmenAmigo(data,x,mobile,textures.canopy)})),
   ];
   let ringsLoaded = false;
@@ -199,7 +199,7 @@ function district(
     return { place, inside: !!room, destination: threshold(hall, place, !room) };
   }
   const church = list.find((p) => p.name === 'San Pedro Apóstol')!;
-  const places = [montijo, puebla, sanPedro, mercadona, barbano].map((fn, i) => {
+  const places = [() => montijo(mobile, textures.canopy, masks), puebla, sanPedro, mercadona, barbano].map((fn, i) => {
     const [x, z] = i === 4 ? plazaBarbano.at : i === 3 ? marketPlot.at : data.plazas[i].at;
     return {
       x,
@@ -316,7 +316,7 @@ function district(
         place.group.userData.tick?.(elapsed, textures.sunset.value);
         built = true;
       } else if (!ringsLoaded && x > 1170) {
-        install(glorietas(mobile, textures.canopy));
+        install(glorietas(mobile, textures.canopy, masks));
         ringsLoaded = built = true;
       }
     }
@@ -528,6 +528,7 @@ function district(
   }
   return {
     props,
+    roadside: fixtures.roadside,
     houses,
     cars,
     headlights: rain?.lights,
@@ -589,6 +590,7 @@ export function extension(
     local = district(scene, ground, mobile, textures, data, level, sound);
     local.cars.bind(() => damage);
     local.props.sync(damage);
+    local.roadside.sync(damage);
     local.houses.sync(damage, true);
     if (effects) local.houses.listen(effects);
   };
@@ -640,7 +642,9 @@ export function extension(
     },
     crash(part: Part, point: T.Vector3, radius: number, energy: number) {
       const ids =
-        part.group === 'vega-casa'
+        part.breakaway
+          ? (local?.roadside.crash(part) ?? [])
+          : part.group === 'vega-casa'
           ? (local?.houses.damage(point, radius, energy, true) ?? [])
           : (local?.props.crash(part, point, radius, energy) ?? []);
       for (const id of ids) damage.add(id);
@@ -656,6 +660,7 @@ export function extension(
         ),
       );
       local?.props.sync(damage);
+      local?.roadside.sync(damage);
       local?.houses.sync(damage, quiet);
     },
     facing(at: { x: number; y: number; z: number }, yaw: number) {

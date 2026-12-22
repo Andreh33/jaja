@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { useInbox, type Take } from './useInbox';
 
-type Take = { line: string; alias: string; number: number; name: string; audio: Blob };
 type Session = { recorder?: MediaRecorder; stopTimer?: number; clock?: number };
 type Phase = 'ready' | 'request' | 'recording' | 'saving' | 'packing';
 
@@ -33,7 +33,9 @@ function save(file: Blob, name: string) {
 }
 
 export function useRecorder() {
-  const [takes, setTakes] = useState<Take[]>([]);
+  const inbox = useInbox();
+  const { takes, loading } = inbox;
+  const unsaved = takes.some(t => ['saving','queued','deleting'].includes(t.status) || (!!inbox.localError && !t.synced));
   const [phase, setPhase] = useState<Phase>('ready');
   const [elapsed, setElapsed] = useState(0);
   const [error, setError] = useState('');
@@ -83,14 +85,14 @@ export function useRecorder() {
   }, []);
 
   useEffect(() => {
-    if (!takes.length && phase === 'ready') return;
+    if (!unsaved && phase === 'ready') return;
     function warn(e: BeforeUnloadEvent) {
       e.preventDefault();
       e.returnValue = true;
     }
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
-  }, [takes.length, phase]);
+  }, [unsaved, phase]);
 
   function listen(take: Take) {
     stopPreview();
@@ -108,7 +110,7 @@ export function useRecorder() {
   }
 
   async function record(line: string, alias: string) {
-    if (phase !== 'ready' || session.current) return;
+    if (loading || phase !== 'ready' || session.current) return;
     stopPreview();
     setError('');
     const number = 1 + takes.reduce((n, t) =>
@@ -137,7 +139,7 @@ export function useRecorder() {
         if (session.current === current) stop();
         return;
       }
-      const rec = new MediaRecorder(stream, { mimeType: format[0] });
+      const rec = new MediaRecorder(stream, { mimeType: format[0], audioBitsPerSecond: 96000 });
       current.recorder = rec;
       const parts: Blob[] = [];
       rec.ondataavailable = e => { if (e.data.size) parts.push(e.data); };
@@ -149,7 +151,7 @@ export function useRecorder() {
         release(current);
         const audio = new Blob(parts, { type: rec.mimeType || format[0] });
         const name = `${line}-${alias}-${number}.${format[1]}`;
-        setTakes(previous => [{ line, alias, number, name, audio }, ...previous]);
+        void inbox.add({ line, alias, number, name, audio });
         setPhase('ready');
       };
       rec.start();
@@ -187,9 +189,10 @@ export function useRecorder() {
   }
 
   function remove(take: Take) {
+    if (!window.confirm('¿Borrar ' + take.name + ' de este dispositivo y de la bandeja de Reflejo?')) return;
     if (take.name === playing) stopPreview();
-    setTakes(previous => previous.filter(t => t !== take));
+    void inbox.remove(take);
   }
 
-  return { takes, playing, phase, elapsed, error, record, stop, listen, remove, download, save, stopPreview, clearError: () => setError('') };
+  return { ...inbox, playing, phase, elapsed, error, record, stop, listen, remove, download, save, stopPreview, clearError: () => setError('') };
 }

@@ -9,6 +9,7 @@ import { customCar } from '../vehicles/custom/model';
 import { modelIndex } from '../vehicles/traffic-physics';
 import { decodeStyle } from '../vehicles/custom/catalog';
 import { townRoutes } from './avenues';
+import { recoil } from './recoil';
 import { buses, cars } from './route';
 import { reflectionLayer } from '../shopglass';
 
@@ -55,6 +56,7 @@ export function roadTraffic(
         rig: undefined as ReturnType<typeof customCar> | undefined,
         finish: '?',
         piece,
+        recoil: recoil(bus,size.w,size.d,size.y+size.h*.5),
         pos,
         index,
         bus,
@@ -88,6 +90,7 @@ export function roadTraffic(
     if (!u) return;
     if (!u.claimed) {
       u.claimed = true;
+      u.recoil.reset();
       pilot(u, false);
     }
     Object.assign(u.pos, p);
@@ -100,6 +103,10 @@ export function roadTraffic(
   function motion(id: number) {
     const u = byId.get(id);
     return u && !u.claimed ? u.pos : undefined;
+  }
+  function impact(id:number,vx:number,vz:number,yawRate:number) {
+    const u=byId.get(id);
+    if(u&&!u.claimed&&!u.piece.dead)u.recoil.onImpact(vx,vz,yawRate);
   }
   let last = -Infinity;
   let driver: number | undefined,
@@ -176,30 +183,43 @@ export function roadTraffic(
       jump = delta < 0 || delta > 750;
     last = epochMs;
     for (const u of units) {
-      const { pos: p, lane, index, piece, bus } = u;
-      if (u.claimed || piece.dead) continue;
+      const { pos: p, lane, index, piece, bus, recoil:r } = u;
+      if (u.claimed || piece.dead) {
+        if(r.active)r.reset();
+        continue;
+      }
+      const previousLag=u.lag;
       if (jump) {
         u.lag = 0;
         u.ratio = 1;
+        r.reset();
       } else if (delta > 0) {
         let gap = margin(u, body, 0.68, 0.68, p.yaw);
         for (const peer of peers) if (peer.online) gap = min(gap, margin(u, peer.pose, 0.68, 0.68, p.yaw));
         for (const car of vehicles) gap = min(gap, obstruction(u, car));
         const nominal = lane.timetable(epochMs - u.lag, index).velocity;
         const goal = min(1 + min(0.19, u.lag / 3300), Math.sqrt(9 * max(0, gap)) / max(0.9, nominal));
-        u.ratio = min(goal, u.ratio + delta * 0.00057);
+        u.ratio = r.pace(min(goal, u.ratio + delta * 0.00057),u.ratio,delta*.001);
         u.lag = max(0, u.lag + delta * (1 - u.ratio));
       }
-      const state = lane.timetable(epochMs - u.lag, index);
-      const { x, z, yaw } = lane.sample(state.s);
-      p.x = x;
-      p.z = z;
-      p.yaw = yaw;
-      p.speed = state.velocity * u.ratio;
+      let state = lane.timetable(epochMs - u.lag, index);
+      let next=lane.sample(state.s);
+      if (!r.advance(ground,p,p.yaw,next,delta*.001)) {
+        u.lag=previousLag+delta;
+        u.ratio=0;
+        state=lane.timetable(epochMs-u.lag,index);
+        next=lane.sample(state.s);
+      }
+      p.x = next.x+r.x;
+      p.z = next.z+r.z;
+      p.yaw = next.yaw+r.yaw;
+      const {x,z,yaw}=p;
+      p.speed = r.speed(state.velocity * u.ratio,yaw);
       p.y = ground.surfaceHeight(x, z, 0);
       p.steer = bus ? max(-1, min(1, -lane.steering(state.s) / 0.725)) : lane.steering(state.s);
-      p.lights = state.brake || u.ratio < 0.92 ? 2 : 0;
-      u.spin = state.s * lane.spin;
+      if(r.active)p.steer=max(-1,min(1,p.steer-.15*r.rate));
+      p.lights = state.brake || u.ratio < 0.92 || r.brake>.09 ? 2 : 0;
+      u.spin = (state.s + (r.active?r.x*sin(yaw)+r.z*cos(yaw):0)) * lane.spin;
       u.door = state.door;
       sync(u, 0, 0);
       const dx = body.x - x,
@@ -264,6 +284,7 @@ export function roadTraffic(
     cockpit,
     returnToRoute,
     motion,
+    impact,
     pose,
     advance,
     draw,

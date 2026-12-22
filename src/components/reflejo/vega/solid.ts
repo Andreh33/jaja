@@ -5,6 +5,8 @@ import { aljucen, aljucenSolids } from './aljucen';
 import { murosMontijo } from './montijo-suelo';
 import { plazaLift, murosPuebla } from './puebla-suelo';
 import { railFixtures as roadsideFixtures, streetPaving } from './aceras';
+import { barriers } from './barriers';
+import type { Masking } from './masking';
 import { bridgeSolids } from './cauces';
 import { nivelDeNado } from './ribera';
 import { guadianaTrack,trackHeight,trackRails,trackSlab } from './guadiana-paso';
@@ -54,7 +56,8 @@ const wall = (x: number, z: number, w: number, d: number, h: number, ry: number)
   h,
   ry,
 });
-export function foundations(data: Valley, ground: Ground) {
+export function foundations(data: Valley, ground: Ground, masks?: Masking) {
+  const roadside = barriers(ground, masks);
   const masonry: Part[] = [wall(286, 80.8, 129, 0.22, 1.14, 0), wall(286, 93.2, 129, 0.22, 1.14, 0)];
   const [mx, mz] = data.plazas[0].at,
     [px, pz] = data.plazas[1].at;
@@ -86,7 +89,7 @@ export function foundations(data: Valley, ground: Ground) {
   for (const part of pueblaSolids([px, pz])) masonry.push({ ...part, y: part.y + plazaLift });
   masonry.push(...carmenSolids(data));
   const shops = portals(data);
-  const clear = ground.fixtures(masonry);
+  const clear = roadside.fixtures(masonry);
   const loaded = new Map<number, () => void>();
   type Box = { furnished: boolean; minX: number; maxX: number; minZ: number; maxZ: number; row: Shell };
   const buckets = new Map<number, Box[]>();
@@ -157,8 +160,8 @@ export function foundations(data: Valley, ground: Ground) {
   }
   function add(id: number, shells: Shell[]) {
     const cleanup: (() => void)[] = [];
-    const rails = roadsideFixtures(data.tiles[id][1], data);
-    if (rails.length) cleanup.push(ground.fixtures(rails));
+    const rails = roadsideFixtures(data.tiles[id][1], data, true);
+    if (rails.length) cleanup.push(roadside.fixtures(rails));
     for (const row of shells) {
       if (row[1] === 5 || stationShells.has(row[4]) || forecourtShells.has(row[4])) continue;
       const pieces: Part[] = landmarks.has(row[4]) ? civicFixtures(row[4]) : [];
@@ -365,6 +368,7 @@ export function foundations(data: Valley, ground: Ground) {
   };
   return {
     nearby,
+    roadside,
     change(id: number, wound?: Wound) {
       if (wound) ruined.set(id, wound);
       else ruined.delete(id);

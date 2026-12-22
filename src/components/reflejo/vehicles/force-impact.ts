@@ -11,6 +11,8 @@ export type Target = {
   id: number;
   bus: boolean;
   speed?: number;
+  /** Local commuter only. World-space velocity increments (m/s, rad/s). */
+  onImpact?: (vx:number, vz:number, yawRate:number) => void;
   x: number;
   y: number;
   z: number;

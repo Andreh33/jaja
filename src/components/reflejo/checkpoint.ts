@@ -10,6 +10,7 @@ import { models } from './vehicles/custom/catalog';
 
 export type Parking = {
   recent?: number[];
+  impounded?: number[];
   active: number | null;
   special: boolean;
   outside: boolean;
@@ -69,6 +70,11 @@ function valid(b: Bookmark) {
       (Array.isArray(f.recent) &&
         f.recent.length <= models.length &&
         f.recent.every((id) => f.cars.some((v) => v.id === id)))) &&
+    (f.impounded === undefined ||
+      (Array.isArray(f.impounded) &&
+        f.impounded.length <= f.cars.length &&
+        new Set(f.impounded).size === f.impounded.length &&
+        f.impounded.every((id) => id !== f.active && !f.recent?.includes(id) && f.cars.some((v) => v.id === id)))) &&
     (f.active === null || f.cars.some((c) => c.id === f.active))
   );
 }

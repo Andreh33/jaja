@@ -514,7 +514,7 @@ export default function Experience(){
      <span>{frame.driving.repair?'Reparando':frame.driving.broken?'Motor averiado':frame.driving.damage>=.62?'Motor dañado':'Estado'}</span>
      <meter aria-label={frame.driving.repair?'Reparación':'Estado del vehículo'} min={0} max={1} value={frame.driving.repair||1-frame.driving.damage}/>
      <span>{Math.round(100*(frame.driving.repair||1-frame.driving.damage))}%</span>
-     {!frame.driving.repair&&<strong>{frame.driving.speed>1?'Frena':touch?'Toca la llave':'R · Reparar'}</strong>}
+     {!frame.driving.repair&&<strong>{frame.driving.repairBlocked?'Patrulla a 12 m o menos':frame.driving.speed>1?'Frena':touch?'Toca la llave':'R · Reparar'}</strong>}
     </aside>}
     {!touch&&<span>W S · Gas y reversa　A D · Giro　Espacio · Freno　V · Cámara　F · Luces　Q · Claxon　E · Salir</span>}
   </div>}

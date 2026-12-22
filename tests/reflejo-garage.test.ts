@@ -126,6 +126,25 @@ function street(t: TestContext, slots = [5, 6, 7, 8, 9, 10, 11], room: () => Roo
   return { api, ground, body, parked };
 }
 
+test('Un choque desplaza y abolla el coche aparcado, sin arrancarle el motor', t => {
+  const { api, parked } = street(t, [5, 6]);
+  const cars = [0, 1].map(id=>({
+    id,x:id*.7,y:0,z:id*8,yaw:0,speed:0,steer:0,lights:0,damage:0,
+  }));
+  api.loadGarage({active:0,special:false,outside:false,cars});
+  api.vehicle!.speed=15;
+  for(let i=0;i<180;i++){
+    api.step(1/60,0,0,false);
+    api.frame(1/60,true);
+  }
+  const target=parked.get(1)!;
+  assert.ok(target.z>8.5&&target.z<15);
+  assert.ok(Math.abs(target.yaw)>.05);
+  assert.ok((target.damage??0)>0);
+  assert.equal(target.speed,0);
+  assert.ok(api.vehicle!.z<target.z-3.5);
+});
+
 const ids = [
   'paint',
   'wheels',
@@ -355,6 +374,9 @@ test('malformed, oversized or incompatible bookmark contents fail closed', (t) =
     { broken: [-1] },
     { fleet: null },
     { fleet: { ...fleet, active: 5 } },
+    { fleet: { ...fleet, impounded: [3] } },
+    { fleet: { ...fleet, active: null, impounded: [7] } },
+    { fleet: { ...fleet, active: null, recent: [3], impounded: [3] } },
     { fleet: { ...fleet, cars: [sample, sample] } },
     { fleet: { ...fleet, cars: Array.from({ length: MAX_VEHICLES + 1 }, (_, id) => ({ ...sample, id })) } },
     ...[
@@ -473,15 +495,132 @@ test('an arrest after fleeing only confiscates the physical car involved, even w
   assert.equal(wallet.cargo(1), 0);
   assert.equal(wallet.balance, 700);
   assert.equal(wallet.owns(m), true);
-  assert.deepEqual([...parked.keys()], [0]);
+  assert.deepEqual([...parked.keys()], [0, 1]);
+  assert.deepEqual(api.parking().impounded, [1]);
+  assert.equal(api.enter(), false);
   assert.ok(api.tune(m, s, null, wallet.ownedId(m)));
   assert.equal(api.drivingId, 0);
   api.impound(0);
   wallet.fine(0);
   assert.equal(api.driving, false);
-  assert.equal(api.parking().cars.length, 0);
+  assert.equal(api.parking().cars.length, 2);
+  assert.deepEqual(api.parking().impounded, [1, 0]);
+  assert.deepEqual(api.parking().recent, []);
   assert.equal(wallet.owns(m), false);
   assert.equal(wallet.balance, 600);
+});
+
+test('a wreck stays in its own parking slot, locked with the same paint and damage through save and load', (t) => {
+  memory(t);
+  const { api, parked } = street(t, [5]);
+  const style = decodeStyle('4'.repeat(20));
+  assert.ok(api.tune(0, style, null));
+  api.damageFromPatrol(1);
+  const wreck = { ...api.vehicle! };
+  api.impound(0);
+  assert.equal(api.driving, false);
+  assert.deepEqual(parked.get(0), wreck);
+  assert.equal(api.prompt(), undefined);
+  assert.equal(api.tune(0, style, null, 0), false);
+  const saved = api.parking();
+  assert.ok(checkpoint(saveData(saved)));
+  const next = street(t, [5]);
+  Object.assign(next.body, bodyAt(wreck.x + 2, wreck.z));
+  next.api.loadGarage(readBookmark()!.fleet);
+  next.api.network(0, 1 / 60);
+  assert.deepEqual(next.api.parking().impounded, [0]);
+  assert.deepEqual(next.api.parking().recent, []);
+  assert.deepEqual(next.parked.get(0), saved.cars[0]);
+  assert.equal(next.api.enter(), false);
+  assert.equal(next.api.tune(0, style, null), false);
+  assert.equal(next.ground.safe(bodyAt(wreck.x, wreck.z)), false);
+  next.body.x += 120;
+  next.api.network(30_000, 1 / 30);
+  assert.ok(next.parked.has(0));
+  next.body.x += 80;
+  next.api.network(31_000, 1 / 30);
+  assert.equal(next.parked.has(0), false);
+  assert.equal(next.api.parking().impounded, undefined);
+  assert.ok(next.api.tune(0, style, null));
+});
+
+test('the room keeps the only parked car after a fine, even if a different player takes it', async (t) => {
+  let pose: VehiclePose | undefined;
+  let owner: string | null = null;
+  const session: Partial<RoomClient> = {
+    playerId: 'me',
+    get driving() { return owner === 'me' ? 0 : null; },
+    async takeVehicle(car) {
+      pose = { ...car };
+      owner = 'me';
+      return { ...pose, driver: owner };
+    },
+    park(car) { pose = { ...car }; owner = null; },
+    vehicles() { return pose ? [{ ...pose, driver: owner }] : []; },
+  };
+  const { api, body, parked } = street(t, [5], () => session as RoomClient);
+  assert.ok(api.enter());
+  await new Promise(resolve => setImmediate(resolve));
+  api.damageFromPatrol(1);
+  api.impound(0);
+  api.network(0, 1 / 60);
+  assert.equal(api.driving, false);
+  assert.equal(pose?.damage, 1);
+  assert.equal(api.enter(), false);
+  owner = 'peer';
+  pose!.z = 12;
+  api.network(100, 1 / 60);
+  assert.equal(parked.get(0)?.z, 12);
+  body.x = 250;
+  api.network(200, 1 / 60);
+  assert.equal(parked.get(0)?.z, 12);
+  assert.equal(api.driving, false);
+  assert.equal(api.parking().impounded, undefined);
+});
+
+test('patrol contact has a solid collider but uses metered damage and interrupts repairs', (t) => {
+  const { api } = street(t, [5]);
+  assert.ok(api.enter());
+  api.frame(1, true);
+  assert.equal(api.vehicleLength, dimensions[0][0]);
+  assert.equal(api.vehicleWidth, dimensions[0][1]);
+  const car = api.vehicle!;
+  const patrol = { ...car, id: -3, yaw: Math.PI, z: 5.2, speed: 9 };
+  api.opponents([patrol], true);
+  car.speed = 15;
+  api.step(.1, 0, 0, false);
+  assert.ok(api.speed < .1);
+  assert.ok(patrol.z - car.z >= (dimensions[0][0] + dimensions[3][0]) * .5);
+  assert.equal(car.damage, .25);
+  for (const amount of [0, -1, NaN, Infinity]) api.damageFromPatrol(amount);
+  assert.equal(car.damage, .25);
+  assert.equal(api.panel()?.repairBlocked, true);
+  api.control('repair', true);
+  assert.equal(api.panel()?.repair, 0);
+  api.opponents([{ ...patrol, z: car.z + 13 }], true);
+  assert.equal(api.panel()?.repairBlocked, false);
+  api.control('repair', true);
+  assert.ok(api.panel()!.repair > 0);
+  api.opponents([patrol], true);
+  assert.equal(api.panel()?.repair, 0);
+  api.opponents([patrol], false);
+  assert.equal(api.panel()?.repairBlocked, false);
+  api.control('repair', true);
+  assert.ok(api.panel()!.repair > 0);
+  api.damageFromPatrol(.125);
+  assert.equal(api.panel()?.repair, 0);
+  assert.equal(car.damage, .375);
+  car.speed = 8;
+  api.damageFromPatrol(.5);
+  assert.equal(car.speed, 8);
+  assert.equal(api.panel()?.broken, false);
+  api.damageFromPatrol(.2);
+  assert.equal(car.damage, 1);
+  assert.equal(api.speed, 0);
+  assert.equal(api.panel()?.broken, true);
+  api.opponents([]);
+  api.step(.1, 1, 0, false);
+  assert.equal(api.speed, 0);
 });
 
 test('the previous five traffic sizes migrate only in solo saves with the very same part IDs', (t) => {

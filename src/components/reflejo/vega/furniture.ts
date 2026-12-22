@@ -641,6 +641,7 @@ export function furniture(scene: T.Scene, ground: Ground, data: Valley, mobile: 
             color: '#465252',
             fixed: true,
             group: 'vega-mobiliario',
+            ...(spot.kind === 'bollard' ? { breakaway: 0 } : {}),
             surface: spot.kind === 'wall' ? 'brick' : spot.kind === 'bench' ? 'wood' : 'steel',
             shape: w === depth ? 'cylinder' : 'box',
           }
@@ -663,6 +664,7 @@ export function furniture(scene: T.Scene, ground: Ground, data: Valley, mobile: 
     const ids: number[] = []
     const reach = Math.min(3.85, Math.max(0.01, radius) * Math.min(1.48, 0.76 + energy * 0.55))
     for (const item of visible.values()) {
+      if (part.breakaway !== undefined && item !== hit) continue
       if (
         item !== hit &&
         (item.x - point.x) ** 2 + (item.z - point.z) ** 2 > (reach + (item.kind === 'wall' ? 0.69 : 0)) ** 2

@@ -2,6 +2,7 @@ import * as T from 'three';
 import { roadInk, roadWear } from '../road-wear';
 import { Yard } from './puebla';
 import { almendro } from './almendro';
+import type { Masking, Slice } from './masking';
 import { pila, surtidores } from './herradores-fuente';
 
 // Local metres. IGN IGR-RT 2026 centrelines, with PNOA corrections to
@@ -419,7 +420,7 @@ function letters(f: Yard, angle: number, distance: number, h: number) {
   f.place();
 }
 
-function garden(f: Yard, leaves: Yard, uv: number[], id: number, mobile: boolean) {
+function garden(f: Yard, leaves: Yard, uv: number[], id: number, mobile: boolean, slices: Slice[]) {
   const r = sites[id][3],
     scale = sites[id][5];
   function tuft(x: number, y: number, z: number, w: number, h: number, olive = false) {
@@ -557,7 +558,7 @@ function garden(f: Yard, leaves: Yard, uv: number[], id: number, mobile: boolean
       tribute(f);
       break;
     case 10:
-      almendro(f, mobile);
+      almendro(f, mobile, slices);
       break;
     case 11:
       pila(f, mobile);
@@ -667,7 +668,7 @@ float islandGrain(vec2 q){
   };
   return mat;
 }
-export function glorietas(mobile: boolean, canopy: T.Texture): T.Group[] {
+export function glorietas(mobile: boolean, canopy: T.Texture, masks?: Masking): T.Group[] {
   return sites.map((site, id) => {
     const group = new T.Group();
     group.position.set(site[1], 0, site[2]);
@@ -676,9 +677,11 @@ export function glorietas(mobile: boolean, canopy: T.Texture): T.Group[] {
       leaves = new Yard(),
       uv: number[] = [];
     roadbed(f, site, id, mobile);
-    garden(f, leaves, uv, id, mobile);
+    const slices: Slice[] = [];
+    garden(f, leaves, uv, id, mobile, slices);
     if (id === 11) surtidores(group, mobile);
     const mesh = new T.Mesh(f.finish(), surface());
+    masks?.indexed(mesh, slices);
     mesh.castShadow = mesh.receiveShadow = true;
     group.add(mesh);
     if (uv.length) {

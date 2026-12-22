@@ -1,4 +1,4 @@
-import { sqliteTable, text, integer, real, index, uniqueIndex, check, primaryKey } from 'drizzle-orm/sqlite-core';
+import { sqliteTable, text, integer, real, blob, index, uniqueIndex, check, primaryKey } from 'drizzle-orm/sqlite-core';
 import { sql } from 'drizzle-orm';
 
 /**
@@ -509,6 +509,20 @@ export const reflejoVisits = sqliteTable('reflejo_visits', {
   city: text('city'),
   name: text('name'),
 }, t => [index('reflejo_visits_seen').on(t.seen)]);
+
+/** Private booth inbox. Withdrawn takes retain just their id to prevent offline replays. */
+export const reflejoTakes = sqliteTable('reflejo_takes', {
+  id: text('id').primaryKey(),
+  owner: text('owner'),
+  digest: text('digest'),
+  line: text('line'),
+  alias: text('alias'),
+  number: integer('number'),
+  ext: text('ext'),
+  created: integer('created'),
+  size: integer('size'),
+  audio: blob('audio', { mode: 'buffer' }),
+}, t => [index('reflejo_takes_size').on(t.size)]);
 
 /** Private game sessions. All timestamps are in milliseconds. See scripts/sql/reflejo.sql. */
 export const reflejoRooms = sqliteTable('reflejo_rooms', {

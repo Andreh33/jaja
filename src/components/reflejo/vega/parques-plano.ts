@@ -3,6 +3,8 @@ import type {Part} from '../city';
 import {assembly} from '../pistas-formas';
 import {sections} from './parques-relieve';
 import {isaacGate} from './parques-isaac';
+import {barrierBase} from './barriers';
+import {claim,type Slice} from './masking';
 
 // UTM 29N. Pond outlines and walks adapted from OpenStreetMap contributors
 // (ODbL): ways 654308465, 654307773, 653967293 and 653967283.
@@ -77,6 +79,11 @@ const fence:Pair[][]=[
  [[-27.8,39],[-40,39]],[[-40,39],west(17.01)],[west(12.76),[-52.3,-33.5]],
 ];
 const brick=0xab5338,red=0x913626,white=0xf5ebd6,stone=0xc6ba9d;
+const bays=fence.flatMap(([a,b])=>{
+ const n=Math.ceil(hypot(b[0]-a[0],b[1]-a[1])/3.148);
+ const point=(k:number):Pair=>[a[0]+(b[0]-a[0])*k/n,a[1]+(b[1]-a[1])*k/n];
+ return Array.from({length:n},(_,k)=>({a:point(k),b:point(k+1),last:k===n-1}));
+});
 export function span(f:Batch,a:Pair,b:Pair,y:number,h:number,d:number,tint:number,origin?:Pair){
  const u=b[0]-a[0],v=b[1]-a[1];
  const length=hypot(u,v),cuts=origin?sections(origin,a,b):[0,1];
@@ -91,8 +98,8 @@ export function span(f:Batch,a:Pair,b:Pair,y:number,h:number,d:number,tint:numbe
  }
  f.put(geo.rotateY(atan2(-v,u)),(a[0]+b[0])/2,y,(a[1]+b[1])/2,tint);
 }
-type Fixture=(a:Pair,b:Pair,d:number,h:number)=>void;
-export function border(i:number,solid?:Fixture,f?:Batch,mobile=false){
+type Fixture=(a:Pair,b:Pair,d:number,h:number,breakaway?:number)=>void;
+export function border(i:number,solid?:Fixture,f?:Batch,mobile=false,slices:Slice[]=[]){
  const ring=ponds[i];
  const strip=(a:Pair,b:Pair,y:number,h:number,d:number,tint:number)=>{
   if(f)span(f,a,b,y,h,d,tint,centers[i]);
@@ -116,12 +123,28 @@ export function border(i:number,solid?:Fixture,f?:Batch,mobile=false){
    }
   }
  }
- if(i===0)return isaacGate(strip,solid,f,mobile);
- for(const [a,b] of fence){
-  solid?.(a,b,.276,1.923);
-  for(const [x,z] of [a,b])if(hypot(x-gate[0],z-gate[1])<2.31||hypot(x-westGate[0],z-westGate[1])<2.31)
-   solid?.([x-.245,z],[x+.245,z],.49,2.146);
+ if(i===0)return isaacGate(strip,solid,f,mobile,slices);
+ let next=barrierBase.patos;
+ for(const {a,b,last} of bays){
+  const id=next++;
+  solid?.(a,b,.276,1.923,id);
+  for(const [x,z] of last?[a,b]:[a]){
+   const entry=hypot(x-gate[0],z-gate[1])<2.31||hypot(x-westGate[0],z-westGate[1])<2.31;
+   if(entry)solid?.([x-.245,z],[x+.245,z],.49,2.146);
+   if(!f)continue;
+   const first=f.indexCount;
+   const h=entry?2.146:1.923,w=entry?.49:.335;
+   f.box(x,h*.5,z,w,h,w,brick);
+   if(entry||(z< -30&&Math.abs(x-gate[0])<15)){
+    for(let j=1;j<h/.093;j++)f.box(x,j*.093,z,w+.005,.008,w+.005,stone);
+   }
+   f.box(x,h,z,w+.08,.087,w+.08,0xb7b8b2);
+   f.box(x,h+.064,z,w+.035,.043,w+.035,stone);
+   if(entry)f.put(new T.ConeGeometry(.378,.183,4).rotateY(Math.PI/4),x,h+.172,z,brick);
+   else claim(slices,id,first,f.indexCount);
+  }
   if(!f)continue;
+  const first=f.indexCount;
   const dx=b[0]-a[0],dz=b[1]-a[1],length=hypot(dx,dz);
   const front=a[1]<-30&&b[1]<-30;
   strip(a,b,.281,.562,.235,white);
@@ -129,43 +152,34 @@ export function border(i:number,solid?:Fixture,f?:Batch,mobile=false){
   strip(a,b,.647,.054,.054,red);
   strip(a,b,1.819,.051,.056,red);
   for(let j=1;j<5;j++)strip(a,b,.647+j*.233,.016,.026,red);
-  const count=Math.ceil(length/3.148);
   const bars=Math.ceil(length/(mobile&&!front?.422:front?.132:.229));
   for(let k=0;k<bars;k++){
    const x=a[0]+dx*k/bars,z=a[1]+dz*k/bars;
    f.box(x,1.211,z,.023,1.252,.023,red);
   }
-  for(let k=0;k<=count;k++){
-   const x=a[0]+dx*k/count,z=a[1]+dz*k/count;
-   const entry=hypot(x-gate[0],z-gate[1])<2.31||hypot(x-westGate[0],z-westGate[1])<2.31;
-   const h=entry?2.146:1.923,w=entry?.49:.335;
-   f.box(x,h*.5,z,w,h,w,brick);
-   if(entry||(front&&Math.abs(x-gate[0])<15)){
-    for(let j=1;j<h/.093;j++)f.box(x,j*.093,z,w+.005,.008,w+.005,stone);
-   }
-   f.box(x,h,z,w+.08,.087,w+.08,0xb7b8b2);
-   f.box(x,h+.064,z,w+.035,.043,w+.035,stone);
-   if(entry)f.put(new T.ConeGeometry(.378,.183,4).rotateY(Math.PI/4),x,h+.172,z,brick);
-  }
+  claim(slices,id,first,f.indexCount);
  }
  // Against the blind flank of the school, finish the path in a shallow
  // recess. The backing panel stays behind the existing arrival point.
  const closure:Pair[]=[[45.8,-20.3],[46.212,-20.3],[46.27,-15.3],[45.8,-15.3]];
  for(let j=1;j<closure.length;j++){
   const a=closure[j-1],b=closure[j];
-  solid?.(a,b,.064,1.9);
+  const id=next++,first=f?.indexCount??0;
+  solid?.(a,b,.064,1.9,id);
   strip(a,b,.296,.592,.064,white);
   for(const y of [.625,1.002,1.42,1.857])strip(a,b,y,.053,.054,red);
   if(f)for(let k=0,n=Math.ceil(hypot(a[0]-b[0],a[1]-b[1])/.164);k<n;k++){
    f.box(a[0]+(b[0]-a[0])*k/n,1.228,a[1]+(b[1]-a[1])*k/n,.026,1.317,.026,red);
   }
+  if(f)claim(slices,id,first,f.indexCount);
  }
  // Two scarlet leaves are pinned open against the inside fence. Leave
  // the entire centre of the entrance unobstructed, including the posts.
  for(const side of [-1,1]){
   const a=west(westGate[1]+side*2.176),b=west(westGate[1]+side*4.196);
   a[0]+=.316;b[0]+=.316;
-  solid?.(a,b,.09,1.89);
+  const id=next++,first=f?.indexCount??0;
+  solid?.(a,b,.09,1.89,id);
   strip(a,b,.356,.534,.081,red);
   for(const y of [.668,1.674,1.842])strip(a,b,y,.064,.071,red);
   if(f)for(let k=0;k<=15;k++){
@@ -173,6 +187,7 @@ export function border(i:number,solid?:Fixture,f?:Batch,mobile=false){
    f.box(x,1.24,z,.038,1.296,.038,red);
    if(k%3===0)f.bar([x,1.888,z],[x,1.982,z],.05,red,4,.005);
   }
+  if(f)claim(slices,id,first,f.indexCount);
  }
  const heading=.121,yaw=cos(heading),rot=sin(heading);
  const point=(x:number,z:number):Pair=>[-13.7+x*yaw+z*rot,-50+x*-rot+z*yaw];
@@ -209,7 +224,10 @@ export function parquesSolids():Part[]{
   const place=(x:number,z:number,w:number,d:number,h:number,ry:number,cylinder=false)=>{
    result.push({x:x+cx,y:h*.5,z:z+cz,w,d,h,ry,color:'#706b54',surface:'stone',fixed:true,shape:cylinder?'cylinder':'box'});
   };
-  border(i,([x,z],[u,v],d,h)=>place((x+u)/2,(z+v)/2,hypot(u-x,v-z)+.048,d,h,atan2(z-v,u-x)));
+  border(i,([x,z],[u,v],d,h,id)=>{
+   place((x+u)/2,(z+v)/2,hypot(u-x,v-z)+.048,d,h,atan2(z-v,u-x));
+   if(id!==undefined)result[result.length-1].breakaway=id;
+  });
   for(const [x,z,h] of trees[i])place(x,z,.364,.364,h,0,true);
   for(const [x,z,ry] of benches[i])place(x,z,1.947,.563,.943,ry);
   for(const [x,z] of lamps[i])place(x,z,.181,.181,4.08,0,true);

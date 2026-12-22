@@ -1,6 +1,8 @@
 import { stopStencil } from '../road-wear';
 import type { Part } from '../city';
 import type { Yard } from './puebla';
+import { barrierBase } from './barriers';
+import { claim, type Slice } from './masking';
 
 type Point = [number, number, number];
 const { sin, cos, PI } = Math;
@@ -153,12 +155,12 @@ export function cabrillasStops():Part[]{
   for(let i=1;i<guard.length;i++){
     const [x,z]=guard[i-1],[u,v]=guard[i];
     parts.push({x:(x+u)*.5,z:(z+v)*.5,y:.421,h:.842,w:Math.hypot(u-x,v-z)+.046,
-      d:.206,ry:-Math.atan2(v-z,u-x),surface:'steel',fixed:true,color:'#9da5a2'});
+      d:.206,ry:-Math.atan2(v-z,u-x),surface:'steel',fixed:true,color:'#9da5a2',breakaway:barrierBase.cabrillas+2+i});
   }
   parts.push({x:post[0],z:post[1],y:1.415,h:2.83,w:.112,d:.112,shape:'cylinder',surface:'steel',fixed:true,color:'#abb1ad'});
   return parts;
 }
-function parkApproach(f:Yard){
+function parkApproach(f:Yard,slices:Slice[]){
   f.place(mouthX,mouthZ,roadHead);
   for(let i=1;i<profile.length;i++){
     const n=Math.ceil((profile[i].u-profile[i-1].u)/1.2);
@@ -177,6 +179,7 @@ function parkApproach(f:Yard){
     const a=guard[i-1],b=guard[i];
     const w=f.face(...a,...b),n=Math.ceil(w/2.06);
     f.box(0,.084,.013,w,.127,.211,0xb7ae9c,1);
+    const first=f.ids.length;
     const profile=[-.064,-.096,-.029,-.021,-.088,-.109,-.066];
     for(let k=1;k<profile.length;k++){
       const at=(s:number,j:number):Point=>[s*w*.5,.476+.052*j,profile[j]];
@@ -187,6 +190,7 @@ function parkApproach(f:Yard){
       f.box(x,.467,.039,.096,.691,.113,steel,9);
       f.rod([x,.631,-.016],[x,.631,-.063],.024,0x535f64,9,.021,7);
     }
+    claim(slices,barrierBase.cabrillas+2+i,first,f.ids.length);
     f.place();
   }
   f.place(mouthX,mouthZ,roadHead);
@@ -197,17 +201,19 @@ function parkApproach(f:Yard){
   sign(f,...post,roadHead+PI/2,true);
 }
 
-function bridgeWalk(f:Yard,mobile:boolean){
+function bridgeWalk(f:Yard,mobile:boolean,slices:Slice[]){
   f.place(3065.75,388.16,spin);
   // The footway sits on the outboard side of the original cycle railing.
   f.box(-5.641,.037,2.018,2.053,.132,13.964,0xb7afa4,5);
   f.box(-6.756,.114,4.387,.223,.226,8.872,0xb6b0a7,1);
+  const first=f.ids.length;
   for(let i=.044;i<8.88;i+=1.739){
     f.box(-6.756,.664,i,.064,.949,.072,0xe5e6db);
     f.box(-6.756,.254,i,.139,.058,.14,steel);
   }
   for(const y of [.387,.643,.884,1.128])
     f.rod([-6.756,y,.044],[-6.756,y,8.74],y>1?.044:.022,0xf4f3e8);
+  claim(slices,barrierBase.cabrillas+2,first,f.ids.length);
   f.place(3065.75-2.1*sin(spin),388.16+2.1*cos(spin),spin);
   for(let i=-2;i<=2;i++)f.box(-6.665+i*.099,.508,8.448,.084,.071,1.926,0xa23d2b);
   for(const z of [7.749,9.147]){
@@ -227,9 +233,9 @@ function bridgeWalk(f:Yard,mobile:boolean){
   cycleWarning(f,3065.75+cos(spin)*x-sin(spin)*z,388.16+sin(spin)*x+cos(spin)*z,spin+PI,mobile);
 }
 
-export function approach(f:Yard,mobile:boolean) {
-  parkApproach(f);
-  bridgeWalk(f,mobile);
+export function approach(f:Yard,mobile:boolean,slices:Slice[]=[]) {
+  parkApproach(f,slices);
+  bridgeWalk(f,mobile,slices);
   // Cabrilla, +Z towards Puebla. The bridge remains the datum for both
   // pedestrian crossings. Leave the eastern gate and pedestrian entry flush.
   f.place(3065.75,388.16,spin);

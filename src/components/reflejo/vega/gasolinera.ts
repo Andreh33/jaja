@@ -5,6 +5,8 @@ import type { Part } from '../city';
 import { Yard } from './puebla';
 import { furnish, lens, stone, tile, zinc } from './avenidas-acabados';
 import { approachCycle } from './gasolinera-carril';
+import { barrierBase } from './barriers';
+import { claim, type Slice, type Masking } from './masking';
 
 // Same local basis as the neighbouring shop and its car park. Measured
 // building outlines are 4055–4058. The service lanes and open sides are
@@ -38,14 +40,18 @@ wash[3].push([2.641,1.171,-.942,.103,2.342,19.564,white]);
 const sites=[pump,wash,office,shop,shed,...fences];
 
 export function gasolineraSolids(): Part[] {
-  return sites.flatMap(([x,z,a,blocks])=>blocks.map(([u,y,v,w,h,d,col]):Part=>{
-    const angle=yaw-a;
-    return {
-      x:ox+x*Math.cos(yaw)+z*Math.sin(yaw)+u*Math.cos(angle)+v*Math.sin(angle),
-      z:oz-x*Math.sin(yaw)+z*Math.cos(yaw)-u*Math.sin(angle)+v*Math.cos(angle),
-      y,w,h,d,ry:angle,fixed:true,surface:'steel',color:'#'+col.toString(16).padStart(6,'0'),
-    };
-  }));
+  return sites.flatMap(site=>{
+    const [x,z,a,blocks]=site, rail=fences.indexOf(site);
+    return blocks.map(([u,y,v,w,h,d,col]):Part=>{
+      const angle=yaw-a;
+      return {
+        x:ox+x*Math.cos(yaw)+z*Math.sin(yaw)+u*Math.cos(angle)+v*Math.sin(angle),
+        z:oz-x*Math.sin(yaw)+z*Math.cos(yaw)-u*Math.sin(angle)+v*Math.cos(angle),
+        y,w,h,d,ry:angle,fixed:true,surface:'steel',color:'#'+col.toString(16).padStart(6,'0'),
+        ...(rail>=0?{breakaway:barrierBase.gasolinera+rail}:{}),
+      };
+    });
+  });
 }
 
 // Compact, hand-drawn strokes for the fascia and pump fuel grades.
@@ -145,8 +151,9 @@ function kiosk(f:Yard,w:number,d:number,h:number) {
 }
 const bone=0xd4d0c8;
 
-export function gasolinera(data:Valley,mobile:boolean,canopy:T.Texture):T.Group[] {
+export function gasolinera(data:Valley,mobile:boolean,canopy:T.Texture,masks?:Masking):T.Group[] {
   if(!data.tiles)return [];
+  const slices:Slice[]=[];
   const root=new T.Group(),f=new Yard();
   root.name='Avenida de la Puebla · estación de servicio y lavado';
   root.position.set(ox,0,oz);
@@ -157,6 +164,7 @@ export function gasolinera(data:Valley,mobile:boolean,canopy:T.Texture):T.Group[
     f.place(x,z,a);
     for(const box of parts){
       if(fences.includes(site)){
+        const first=f.ids.length;
         const w=box[3], n=Math.ceil(w/2.1);
         // The curb, mesh and panels all follow each pair of posts.
         for(let i=0;i<=n;i++){
@@ -169,6 +177,7 @@ export function gasolinera(data:Valley,mobile:boolean,canopy:T.Texture):T.Group[
         }
         const count=Math.ceil(w/(mobile?.258:.154));
         for(let i=1;i<count;i++)f.panel(w*(i/count-.5),1.051,.015,.008,1.23,silver,zinc);
+        claim(slices,barrierBase.gasolinera+fences.indexOf(site),first,f.ids.length);
       }else f.box(...box);
     }
     if(site===pump)forecourt(f,mobile);
@@ -181,6 +190,7 @@ export function gasolinera(data:Valley,mobile:boolean,canopy:T.Texture):T.Group[
   f.quad([-56.24,.095,17.74],[-48.6,.095,18.57],[-49.192,.095,5.18],[-57.58,.095,4.28],0xaca89c,tile);
   for(let x=-56.581;x<-49.223;x+=1.054)paintBar(f,x,.109,12.41,.481,2.381,white);
   approachCycle(f,mobile);
-  furnish(root,f,[],canopy,mobile);
+  const furniture=furnish(root,f,[],canopy,mobile);
+  masks?.indexed(furniture,slices);
   return [root];
 }

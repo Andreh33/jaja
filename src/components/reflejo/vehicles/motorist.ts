@@ -14,7 +14,15 @@ export function motorist(scene:Scene,car:VehiclePose,variant:number){
   [0xbd7e57,0x9b5942,0xe1b594,0xd29c71,0x7b4937,0xbd8758,0xd6a889][variant],
   [0x382821,0x181818,0x4a3326,0x6d5443,0x241c1a,0x754f35,0x302e28][variant]
  ].map(rgb=>new Color(rgb));
- const g=model(0,0);
+ const actor=articulatedDriver(model(0,0),dyes);
+ actor.mesh.name='Conductor saliendo';
+ actor.mesh.position.set(car.x,car.y,car.z);
+ actor.mesh.rotation.y=car.yaw;
+ scene.add(actor.mesh);
+ return actor;
+}
+
+export function articulatedDriver(g:ReturnType<typeof model>,dyes:readonly Color[]){
  const {position,color,dye,joint,bend}=g.attributes;
  const ids=new Uint16BufferAttribute(position.count*4,4);
  const weights=new Float32BufferAttribute(position.count*4,4);
@@ -32,15 +40,12 @@ export function motorist(scene:Scene,car:VehiclePose,variant:number){
  const mesh=new SkinnedMesh(g,material);
  const bones=rest.map(()=>new Bone());
  const skeleton=new Skeleton(bones,rest.map(([x,y,z])=>new Matrix4().makeTranslation(-x,-y,-z)));
- mesh.name='Conductor saliendo';
  mesh.add(...bones);
  mesh.bind(skeleton,new Matrix4());
  mesh.frustumCulled=false;
  mesh.castShadow=mesh.receiveShadow=true;
- mesh.position.set(car.x,car.y,car.z);
- mesh.rotation.y=car.yaw;
- scene.add(mesh);
  return {
+  mesh,bones,
   pose(p:Pose){
    for(let i=0;i<bones.length;i++){
     bones[i].position.copy(p.point[i]);

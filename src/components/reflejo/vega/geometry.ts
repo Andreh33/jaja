@@ -459,7 +459,7 @@ export function fabric([buildings, lanes]: Block, mat: T.Material, places: Valle
   for (const road of lanes) {
     // The railway now crosses under Calle Tentudía. No flat road or lamps on the rails.
     if ((road[0]===344633 && road[1]===-132619) || (road[0]===344622 && road[1]===-130397)) continue;
-    lane(b, road, trees, places);
+    lane(b, road, trees, places, masks ? slices : undefined);
     ironwork(b, road);
   }
   const body = b.build(mat);

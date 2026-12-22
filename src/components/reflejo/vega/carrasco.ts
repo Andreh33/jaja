@@ -1,4 +1,6 @@
 import type { Site,Box } from './linderos';
+import { barrierBase } from './barriers';
+import { claim } from './masking';
 import { type as lettering } from './bazar-nave';
 import { stone, glazing, zinc, bark, plaster } from './avenidas-acabados';
 
@@ -13,11 +15,14 @@ const blocks: Box[]=[
 ];
 const street: Site = {
   name:'Carrasco · bolardos y arbolado', x:2818.01,z:944.72,yaw:Math.atan2(5.71,35.83),
-  custom:true,blocks,dress(f){
-    for(const t of posts){
+  breakaway:i=>i<posts.length?barrierBase.carrasco+i:undefined,
+  custom:true,blocks,dress(f,_heads,_mobile,slices){
+    for(const [i,t] of posts.entries()){
+      const first=f.ids.length;
       f.box(2.62,.303,-t,.18,.478,.206,ash,stone);
       f.box(2.62,.55,-t,.164,.023,.187,0xd3cfc6,stone);
       f.panel(2.62,.397,-t+.106,.089,.056,0xe6d4a3);
+      claim(slices,barrierBase.carrasco+i,first,f.ids.length);
     }
     for(const t of trees){
       const x=-2.331,z=-t;

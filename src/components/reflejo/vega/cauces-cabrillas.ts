@@ -6,6 +6,8 @@ import { Yard } from './puebla';
 import { approach, cabrillasStops } from './cabrillas-viario';
 import { earthworks, cabrillasLevel } from './cabrillas-lecho';
 import { pozo, pozoSolids, westSpine } from './pozoquebrao';
+import { barrierBase } from './barriers';
+import { claim, type Slice, type Masking } from './masking';
 
 // ES040, hy-p:Crossing intersecting Arroyo de las Cabrillas, south of the
 // roundabout. X is cross-deck, Z points from Montijo towards Puebla.
@@ -28,11 +30,16 @@ const grove: Pair[] = [
 ];
 
 export function bridgeSolids(): Part[] {
-  const fixtures: Part[] = rails.map(x=>({
+  const fixtures: Part[] = rails.map((x,i)=>({
     x:centerX+c*x, z:centerZ+s*x, y:.61, w:.24, d:10.5, h:1.22, ry:-angle,
-    surface:'steel',color:'#e4e6df',fixed:true,
+    surface:'steel',color:'#e4e6df',fixed:true,breakaway:barrierBase.cabrillas+i,
   }));
-  fixtures.push({x:centerX-c*6.756-s*4.387,z:centerZ-s*6.756+c*4.387,y:.58,w:.223,d:8.872,h:1.16,ry:-angle,surface:'steel',color:'#f4f3e8',fixed:true},...cabrillasStops());
+  // The concrete end blocks still support the deck after losing a metal rail.
+  for(const x of rails)for(const z of [-5.1,5.1])fixtures.push({
+    x:centerX+c*x-s*z,z:centerZ+s*x+c*z,y:.41,w:.42,d:.51,h:.82,ry:-angle,
+    surface:'stone',color:'#b5ab9b',fixed:true,
+  });
+  fixtures.push({x:centerX-c*6.756-s*4.387,z:centerZ-s*6.756+c*4.387,y:.58,w:.223,d:8.872,h:1.16,ry:-angle,surface:'steel',color:'#f4f3e8',fixed:true,breakaway:barrierBase.cabrillas+2},...cabrillasStops());
   for (const [x,z] of grove) fixtures.push({
     x,z,y:1.63+(cabrillasLevel(x,z,0)??0),w:.45,d:.45,h:3.26,shape:'cylinder',surface:'wood',color:'#756349',fixed:true,
   });
@@ -44,7 +51,7 @@ export function bridgeSolids(): Part[] {
 }
 
 const stone = 0xc3b9ab, rail = 0xf4f3e8, iron = 0xd7d9d4;
-function crossing(f:Yard) {
+function crossing(f:Yard,slices:Slice[]) {
   f.place(centerX,centerZ,angle);
   const rod = f.rod.bind(f);
   // Converging hard shoulders preserve both 2.85 m lanes. No solid or high
@@ -72,6 +79,7 @@ function crossing(f:Yard) {
       for(const d of [-1,1]) f.box(x,.48+d*.063,z+.281*end,.121,.064,.013,0xf6d692,4);
       f.box(0,.034,4.82*end,5.64,.005,.043,0x655f59);
     }
+    const first=f.ids.length;
     for(let i=0;i<=6;i++) {
       const z = -4.8 + i*1.6;
       f.box(x,.271,z,.185,.049,.223,iron);
@@ -88,6 +96,7 @@ function crossing(f:Yard) {
       }
       rod([x,.965,5.043*end],[x,.792,5.043*end],.041,rail);
     }
+    claim(slices,barrierBase.cabrillas+(sign>0?1:0),first,f.ids.length);
   }
   f.place();
 }
@@ -182,14 +191,15 @@ function bridgeMaterial() {
   return mat;
 }
 
-export function cabrillas(mobile:boolean,clock:T.IUniform<number>,canopy?:T.Texture) {
+export function cabrillas(mobile:boolean,clock:T.IUniform<number>,canopy?:T.Texture,masks?:Masking) {
   const group = new T.Group();
   group.name = 'Puente del arroyo de las Cabrillas';
   const f = new Yard();
-  crossing(f);
-  pozo(f,mobile);
+  const slices:Slice[]=[];
+  crossing(f,slices);
+  pozo(f,mobile,slices);
   cycleway(f);
-  approach(f,mobile);
+  approach(f,mobile,slices);
   banks(f,mobile);
   const leaf = new T.MeshStandardMaterial({
     roughness:.87,vertexColors:true,alphaTest:.43,side:T.DoubleSide,map:canopy??null,
@@ -254,6 +264,7 @@ export function cabrillas(mobile:boolean,clock:T.IUniform<number>,canopy?:T.Text
   }
   const structural = bridgeMaterial();
   const deck = new T.Mesh(f.finish(),structural);
+  masks?.indexed(deck,slices);
   deck.name = 'Calle Cabrilla · paso y carril bici';
   deck.castShadow = deck.receiveShadow = true;
   group.add(deck);

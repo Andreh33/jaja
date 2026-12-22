@@ -31,7 +31,7 @@ export function DriveHud({ road, car, command }: Props) {
   if (road.arrest > 0) return (
     <div className={css.detained} role="alert">
       <Siren />
-      <div><strong>Vehículo retirado</strong><span>Multa de 100 €</span></div>
+      <div><strong>Vehículo inmovilizado</strong><span>Multa de 100 €</span></div>
     </div>
   );
   return (
@@ -56,7 +56,7 @@ export function DriveHud({ road, car, command }: Props) {
         {touring && <div className={css.tyres} data-alert={tyres <= 25 || car.burning} title="Estado de los neumáticos">
           <Disc3 /><span><em>Ruedas </em>{tyres}%</span>
         </div>}
-        {stopped ? (
+        {car.broken ? null : stopped ? (
           <button type="button" aria-keyshortcuts="K" className={css.start} onClick={() => command('startEngine')}>
             <kbd>K</kbd><Power /><span>Start engine</span>
           </button>
@@ -77,7 +77,7 @@ export function DriveHud({ road, car, command }: Props) {
       </div>}
       {pursuit && <div className={css.chase}>
         <Siren /> <span>Guardia Civil</span>
-        <strong>{pursuit.arrest ? 'Detención' : 'En persecución'}</strong>
+        <strong>{pursuit.arrest ? 'Detención' : pursuit.returning ? 'Vuelve a la patrulla' : pursuit.foot ? 'Agente a pie' : 'En persecución'}</strong>
         {pursuit.distance !== undefined && <b>{pursuit.distance} m</b>}
         <i style={{transform: 'scaleX(' + pursuit.arrest + ')'}} />
       </div>}

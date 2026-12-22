@@ -3,6 +3,7 @@ import type { Part } from '../city';
 import type { Valley } from './data';
 import { Yard } from './puebla';
 import { townDetails } from './carrasco';
+import type { Masking, Slice } from './masking';
 import { eli } from './herradores';
 import { tapias } from './tapias';
 import { puenteCalzada } from './puente-calzada';
@@ -19,7 +20,8 @@ export type Site = {
   blocks: Box[];
   custom?: boolean;
   shell?: number;
-  dress: (f: Yard, heads: Spray[], mobile: boolean) => void;
+  breakaway?: (index: number) => number | undefined;
+  dress: (f: Yard, heads: Spray[], mobile: boolean, slices: Slice[]) => void;
 };
 
 // +Z faces the street. Projecting each existing entrance onto the street
@@ -83,16 +85,17 @@ const sites: Site[] = [
 ];
 
 export function linderosSolids(): Part[] {
-  return sites.concat(tapias).flatMap(({ x, z, yaw, blocks }) => {
+  return sites.concat(tapias).flatMap(({ x, z, yaw, blocks, breakaway }) => {
     const c = Math.cos(yaw), s = Math.sin(yaw);
-    return blocks.map(([u, y, v, w, h, d]): Part => ({
+    return blocks.map(([u, y, v, w, h, d], index): Part => ({
       x: x + c * u + s * v, z: z - s * u + c * v, y, w, h, d, ry: yaw,
       fixed: true, color: '#dedacd', surface: 'stone',
+      breakaway: breakaway?.(index),
     }));
   });
 }
 
-export function linderos(data: Valley, mobile: boolean, canopy: T.Texture): T.Group[] {
+export function linderos(data: Valley, mobile: boolean, canopy: T.Texture, masks?: Masking): T.Group[] {
   const groups: T.Group[] = [];
   for (const { name, x, z, yaw, blocks, dress, custom, shell } of sites.concat(tapias)) {
     const root = new T.Group(), f = new Yard(), leaves: Spray[] = [];
@@ -105,8 +108,10 @@ export function linderos(data: Valley, mobile: boolean, canopy: T.Texture): T.Gr
     root.rotation.y = yaw;
     if (shell !== undefined) root.userData.shellId = shell;
     if (!custom && dress !== garden) for (const block of blocks) f.box(...block);
-    dress(f, leaves, mobile);
-    furnish(root, f, leaves, canopy, mobile, custom);
+    const slices: Slice[] = [];
+    dress(f, leaves, mobile, slices);
+    const furniture = furnish(root, f, leaves, canopy, mobile, custom);
+    masks?.indexed(furniture, slices);
     groups.push(root);
   }
   return groups;

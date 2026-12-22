@@ -7,6 +7,7 @@ import {level,paseo,wildlife} from './parques-vida';
 import {fuente} from './parques-fuente';
 import {entryLight,isaacMesh} from './parques-isaac';
 import {surface} from './parques-relieve';
+import type { Masking, Slice } from './masking';
 import {centers,paths,trees,grass,ponds,lamps,benches,border,span,type Batch,type Pair} from './parques-plano';
 
 export {parquesSolids} from './parques-plano';
@@ -163,7 +164,7 @@ function furniture(i:number,f:Batch){
  return bulbs.mesh('Farolas del paseo');
 }
 
-export function parques(_data:Valley,mobile:boolean,canopy:T.Texture,only?:number):T.Group[]{
+export function parques(_data:Valley,mobile:boolean,canopy:T.Texture,only?:number,masks?:Masking):T.Group[]{
  return centers.flatMap(([x,z],i)=>{
   if(only!==undefined && i!==only)return [];
   const group=new T.Group(),clock={value:new T.Vector2()},f=assembly();
@@ -185,12 +186,14 @@ export function parques(_data:Valley,mobile:boolean,canopy:T.Texture,only?:numbe
    const a=k*2.399,r=3.73*Math.sqrt((k+1)/43);
    f.put(new T.IcosahedronGeometry(1,0).scale(.64,.516,.614),u+r*cos(a),.413,v+r*sin(a),k%3===0?0xb24864:0x809447);
   }
-  border(i,undefined,f,mobile);playground(i,f);
-  if(i===0)group.add(isaacMesh(centers[0]));
+  const slices:Slice[]=[];
+  border(i,undefined,f,mobile,slices);playground(i,f);
+  if(i===0)group.add(isaacMesh(centers[0],masks));
   if(i===1)group.add(fuente(f,mobile,clock));
   const bulbs=furniture(i,f);
   const free=planting(i,f,group,canopy,mobile,clock);
   const land=f.mesh('Alamedas y jardines',.86,.015);
+  masks?.indexed(land,slices);
   land.castShadow=!mobile;
   land.material.onBeforeCompile=shader=>{
    shader.vertexShader='varying vec3 vGarden;\n'+shader.vertexShader.replace('#include <begin_vertex>',

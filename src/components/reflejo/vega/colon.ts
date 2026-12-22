@@ -3,6 +3,8 @@ import { paintBar,roadInk } from '../road-wear';
 import { furnish, bark, lens, tile, zinc, type Spray } from './avenidas-acabados';
 import { banco } from './avenidas-mobiliario';
 import { Yard } from './puebla';
+import { barrierBase } from './barriers';
+import { claim, type Slice, type Masking } from './masking';
 import { frontage,school,station } from './colon-frentes';
 import { signs,type Lettering } from './colon-rotulos';
 import {
@@ -163,7 +165,8 @@ function solar(f:Yard,label:Lettering){
   for(let i=-3;i<=3;i++)f.rod([i*.212,4.413,-.419],[i*.212,4.055,.498],.009,chrome,zinc,.009,3);
 }
 
-export function avenidaColon(mobile:boolean,canopy:T.Texture):T.Group[]{
+export function avenidaColon(mobile:boolean,canopy:T.Texture,masks?:Masking):T.Group[]{
+  const slices:Slice[]=[];
   const group=new T.Group(),heads:Spray[]=[],f=new Yard();
   const decal=signs(f);
   group.position.set(3173.24,0,-109.62);
@@ -181,11 +184,13 @@ export function avenidaColon(mobile:boolean,canopy:T.Texture):T.Group[]{
     }
   }
   for(const p of lights)lamp(f,p,mobile);
-  for(const p of [...bollards,...redPosts]){
+  for(const [i,p] of [...bollards,...redPosts].entries()){
+    const first=f.ids.length;
     f.place(p.x,p.z,p.a);
     const red=redPosts.includes(p);
     f.rod([0,.059,0],[0,.873,0],.064,red?0xb83229:iron,zinc,.061,6);
     f.rod([0,.658,0],[0,.772,0],.066,ivory,0,.066,6);
+    claim(slices,barrierBase.colon+i,first,f.ids.length);
   }
   for(const p of seats){
     const from=f.pos.length;
@@ -207,7 +212,8 @@ export function avenidaColon(mobile:boolean,canopy:T.Texture):T.Group[]{
   solar(f,decal.label);
   for(let i=0;i<f.pos.length;i+=3){f.pos[i]-=group.position.x;f.pos[i+2]-=group.position.z;}
   for(const h of heads){h[0]-=group.position.x;h[2]-=group.position.z;}
-  furnish(group,f,heads,canopy,mobile);
+  const furniture=furnish(group,f,heads,canopy,mobile);
+  masks?.indexed(furniture,slices);
   decal.finish(group,mobile);
   return [group];
 }

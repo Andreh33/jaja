@@ -125,7 +125,13 @@
 .transport .record svg { color: var(--gold) }
 .transport .record[data-recording=true] { background: #b43329 }
 .record[data-recording=true] svg { color: var(--paper) }
-.hint { padding: 12px 0 18px }
+.permission { display: flex; gap: 11px; align-items: flex-start; font-size: 14px; margin: 0 0 16px; cursor: pointer; text-wrap: pretty }
+.permission input { flex-shrink: 0; width: 19px; height: 19px; accent-color: var(--gold); margin-top: 1px; cursor: pointer }
+.delivery { margin-top: 14px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 14px; color: var(--gold) }
+.delivery[data-saved=true], .takes li small[data-saved=true] { color: #90e9c4 }
+.delivery button { text-decoration: underline; font-weight: 650; text-underline-offset: 3px }
+.takes li small { display: block; font-size: 13px; color: var(--gold) }
+.hint { padding: 6px 0 18px }
 .error { color: #ffb098; font-size: 15px; margin-bottom: 16px; overflow-wrap: anywhere }
 .takes { border-top: 1px solid var(--line); padding-top: 18px }
 .takes h2, .script h2 { font-size: 24px; font-weight: 650; letter-spacing: -.04em }

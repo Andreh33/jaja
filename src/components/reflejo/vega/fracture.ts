@@ -1,5 +1,6 @@
 import type { Part } from '../city';
-import { FIRST_HOUSE, HOUSE_LIMIT } from '../network/wire';
+import { FIRST_HOUSE } from '../network/wire';
+import { firstBarrier } from './barriers';
 import { addressHeight, edge, segments, type Valley, type Shell } from './data';
 import { roofImpact } from './cubiertas';
 import type { Vector3 } from 'three';
@@ -57,7 +58,7 @@ export function lots(data: Valley) {
     });
     end += 1 + count * levels(row);
   }
-  if (end > HOUSE_LIMIT) throw Error('La edición del mapa supera el espacio reservado para las casas');
+  if (end > firstBarrier) throw Error('La edición del mapa supera el espacio reservado para las casas');
   starts[rows.length] = end;
   function find(key: number) {
     if (!Number.isInteger(key) || key < FIRST_HOUSE || key >= end) return;

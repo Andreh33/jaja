@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { cabrillas } from './cauces-cabrillas';
+import type { Masking } from './masking';
 import { channelStart, channelEnd, streamZ, sections, incision } from './cabrillas-lecho';
 export { bridgeSolids } from './cauces-cabrillas';
 
@@ -283,7 +284,7 @@ function bed(tile: Tile, rivers: Rivers, height: Height, mobile: boolean) {
   return geo;
 }
 
-export function cauces(root: T.Object3D, height: Height, mobile: boolean, wet: T.IUniform<number> = {value:0}, canopy?: T.Texture) {
+export function cauces(root: T.Object3D, height: Height, mobile: boolean, wet: T.IUniform<number> = {value:0}, canopy?: T.Texture, masks?: Masking) {
   const group = new T.Group();
   group.name = 'Vegas Bajas · cauces y ramblas';
   root.add(group);
@@ -311,7 +312,7 @@ export function cauces(root: T.Object3D, height: Height, mobile: boolean, wet: T
     if(!group.visible) return;
     const crossing = hypot(x-max(2733,min(x,3066)),z-426);
     if(crossing < 356 && !bridge) {
-      bridge = cabrillas(mobile,clock,canopy);
+      bridge = cabrillas(mobile,clock,canopy,masks);
       group.add(bridge.group);
     }
     if(bridge) {

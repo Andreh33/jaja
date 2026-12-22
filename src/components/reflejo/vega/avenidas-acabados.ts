@@ -144,7 +144,7 @@ export function furnish(
   furniture.castShadow = furniture.receiveShadow = true;
   root.add(furniture);
   root.userData.tick = (time: number, dusk: number) => phase.value.set(time, dusk);
-  if (!heads.length) return;
+  if (!heads.length) return furniture;
 
   // Build asymmetrical crowns by overlapping separate limbs, with smaller
   // sprays for the dark undersides and the regrowth around pruning cuts.
@@ -192,4 +192,5 @@ export function furnish(
     green.customDepthMaterial?.dispose();
     green.dispose();
   };
+  return furniture;
 }

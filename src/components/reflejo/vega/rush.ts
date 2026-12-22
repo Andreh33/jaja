@@ -2,6 +2,7 @@ import {molinoLevel,roadGrade} from './molino-bridge';
 import type {TrafficSound} from '../road-audio';
 import * as T from 'three';
 import { buildCommuterCars, commutersCars } from '../traffic/cars';
+import { recoil } from '../traffic/recoil';
 import { buildFleet, fleet } from '../transit';
 import { commuterBase, wear, terminal, type Target } from '../vehicles/force-impact';
 import { decodeStyle, encodeStyle } from '../vehicles/custom/catalog';
@@ -26,6 +27,7 @@ type Unit = {
   next: number;
   gap: number;
   spin: number;
+  recoil: ReturnType<typeof recoil>;
   lookahead: { p: Arrival; s: number; c: number; w: number; d: number }[];
 };
 type Position = { x: number; z: number; y: number };
@@ -148,7 +150,8 @@ export function rush(scene: T.Scene, ground: Ground, data: Valley, mobile: boole
         z,
         id: commuterBase + u.trip.id,
         bus: u.trip.bus,
-        speed: u.p.speed*u.pace,
+        speed: u.recoil.speed(u.p.speed*u.pace,u.p.yaw),
+        onImpact: u.recoil.onImpact,
         w: u.w * 2,
         d: u.d * 2,
         h: u.trip.bus ? 3.164 : 1.532,
@@ -264,6 +267,7 @@ export function rush(scene: T.Scene, ground: Ground, data: Valley, mobile: boole
         next: 0,
         gap: Infinity,
         spin: spot.arc,
+        recoil: recoil(bus,bus?2.46:1.8,bus?9.82:4.22,bus?3.164:1.532),
         lookahead: Array.from({ length: 6 }, () => ({
           p: pose(),
           s: 0,
@@ -328,21 +332,32 @@ export function rush(scene: T.Scene, ground: Ground, data: Valley, mobile: boole
       const brake = sqrt(8 * max(0, gap - 0.88)) / max(0.7, p.speed);
       const goal = min(brake, 1 + min(0.16, u.lag * 0.31));
       const delta = jump ? 0 : dt;
-      u.pace = min(goal, u.pace + 0.52 * delta);
+      const {recoil:r}=u;
+      const previousLag=u.lag;
+      u.pace = r.pace(min(goal, u.pace + 0.52 * delta),u.pace,delta);
       u.lag = max(0, u.lag + (1 - u.pace) * delta);
       const arc = p.arc,
         velocity = p.speed;
-      sample(trip, t - u.lag, p);
+      const dx=r.x, dz=r.z;
+      sample(trip,t-u.lag,p);
+      if (!r.advance(ground,group.position,group.rotation.y,p,delta)) {
+        u.lag=previousLag+delta;
+        u.pace=0;
+        sample(trip, t - u.lag, p);
+      }
+      p.x+=r.x; p.z+=r.z; p.yaw+=r.yaw;
+      p.steer=max(-1,min(1,p.steer-.15*r.rate));
       const travel = max(0, p.arc - arc + (p.arc + 0.001 < arc ? trip.track.length : 0));
-      u.spin += travel;
+      u.spin += travel+(r.x-dx)*u.s+(r.z-dz)*u.c;
       u.gap -= travel;
       u.s = sin(p.yaw);
       u.c = cos(p.yaw);
       align(group,p);
-      if((p.x-x)**2+(p.z-z)**2<44**2)sound?.road?.(commuterBase+trip.id,group.position,p.speed*u.pace,trip.bus);
-      const braking = u.pace < 0.94 || p.speed < velocity - 0.002 || p.speed < 2.1;
+      const speed=r.speed(p.speed*u.pace,p.yaw);
+      if((p.x-x)**2+(p.z-z)**2<44**2)sound?.road?.(commuterBase+trip.id,group.position,speed,trip.bus);
+      const braking = r.brake>.09 || u.pace < 0.94 || p.speed < velocity - 0.002 || p.speed < 2.1;
       if (trip.bus)
-        coaches!.motion(index, u.spin / 0.46, 0, -p.steer * 0.7, braking, dusk, p.speed * u.pace, damage);
+        coaches!.motion(index, u.spin / 0.46, 0, -p.steer * 0.7, braking, dusk, speed, damage);
       else cars!.motion(index, u.spin / 0.338, p.steer, braking, Math.hypot(p.x - x, p.z - z), dusk, damage);
     }
   }

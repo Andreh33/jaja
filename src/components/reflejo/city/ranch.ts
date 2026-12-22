@@ -15,7 +15,7 @@ function paddockRail(f:Frame,span:number,segments:number){
   const step=span/segments;
   for(let i=0;i<=segments;i++){
     const u=i*step-span*.5;
-    const trunk=f.box(u,.779,0,.187,1.581,.194,pine);
+    const trunk=f.box(u,.779,0,.187,1.581,.194,pine,{breakaway:0});
     const post=f.trimOn(trunk);
     post.box(u,1.54,0,.236,.119,.243,p.ironBlue);
     post.box(u,1.62,0,.224,.069,.235,p.zinc);
@@ -23,7 +23,7 @@ function paddockRail(f:Frame,span:number,segments:number){
     for(const y of [.613,1.228])post.pole(u,y,.161,.044,.065,p.iron,{rx:Q});
   }
   for(const s of sides){
-    const bar=f.box(s*span*.25,1.228,.12,span*.5,.196,.084,p.oak);
+    const bar=f.box(s*span*.25,1.228,.12,span*.5,.196,.084,p.oak,{breakaway:0});
     f.trimOn(bar).box(s*span*.25,.613,.121,span*.5,.15,.087,p.oak);
   }
 }
@@ -130,14 +130,14 @@ function portico(f:Frame){
 function postAndRail(f:Frame){
   const x=1.556;
   for(const s of sides){
-    const gate=f.box(x*s,.881,0,.194,1.784,.204,p.white);
+    const gate=f.box(x*s,.881,0,.194,1.784,.204,p.white,{breakaway:0});
     const side=f.trimOn(gate);
     side.box(x*s,1.597,0,.221,.144,.217,green);
     side.box(x*s,.172,0,.301,.264,.296,green);
     side.box(x*s,.183,0,.14,.133,1.184,p.dust);
   }
   for(const y of [.534,1.113]){
-    const bar=f.pole(0,y,0,.13,3.215,p.ivory,{rz:Q});
+    const bar=f.pole(0,y,0,.13,3.215,p.ivory,{rz:Q,breakaway:0});
     const stripe=f.trimOn(bar);
     for(let i=-2;i<=2;i++)stripe.pole(.611*i,y,0,.136,.272,i%2?p.coral:green,{rz:Q});
   }

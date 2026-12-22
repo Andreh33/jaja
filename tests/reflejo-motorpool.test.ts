@@ -8,6 +8,7 @@ import {showroomCar} from '../src/components/reflejo/vehicles/garage';
 import {cars} from '../src/components/reflejo/vehicles/stage';
 import {coachwork} from '../src/components/reflejo/city/panels';
 import {motorpool} from '../src/components/reflejo/vehicles/motorpool';
+import {cruise} from '../src/components/reflejo/vehicles/cruise';
 
 const models=['school','kuga','occasion'] as const;
 const close=(a:number,b:number,epsilon=1e-8)=>assert.ok(Math.abs(a-b)<epsilon,`${a} vs ${b}`);
@@ -62,6 +63,35 @@ test('every car moves its colliders and plates with it, leaving the showroom wal
  assert.equal(JSON.stringify(ground.pieces.map(p=>p.part)),parts);
  assert.equal(ground.revision,0);
  assert.equal(ground.safe(bodyAt(0,-1)),false);
+});
+
+test('impounding a showroom car leaves the entire damaged rig on site until the player has left',t=>{
+ const {ground,rig,ids}=garage();
+ const body=bodyAt(21,18);
+ type Host=Parameters<typeof cruise>[0];
+ const blocks:Partial<Host['blocks']>={update(){},signals(){}};
+ const api=cruise({ground,body,blocks:blocks as Host['blocks'],active:()=>true,room:()=>null,
+  sound:{hit(){},emit(){},motor(){}},notify(){},changed(){}});
+ t.after(()=>api.dispose());
+ const id=ids[0],rest=rig.spec(id).rest,pose={...rest,x:24,z:18,yaw:0,damage:1};
+ api.loadGarage({cars:[pose],active:id,special:false,outside:false});
+ const members=ground.pieces.filter(o=>o.id===id||o.part.carrier===id);
+ const matrices=members.map(o=>o.matrix.clone());
+ const officer={x:pose.x+1.43,z:pose.z-.18};
+ api.impound(id,officer);
+ api.network(0,.1);
+ assert.ok(Math.hypot(body.x-officer.x,body.z-officer.z)>=.85);
+ assert.ok(ground.safe(body));
+ assert.equal(api.enter(),false);
+ api.summon('school');
+ assert.equal(api.driving,false);
+ assert.equal(ground.safe(bodyAt(rest.x,rest.z)),true);
+ assert.equal(ground.safe(bodyAt(pose.x,pose.z)),false);
+ members.forEach((o,i)=>same(o.matrix,matrices[i]));
+ body.x=240;
+ api.network(1,.1);
+ assert.equal(ground.safe(bodyAt(rest.x,rest.z)),false);
+ assert.equal(ground.safe(bodyAt(pose.x,pose.z)),true);
 });
 
 test('missing wheels travel as repair targets and never reappear until the workshop reinstalls them',()=>{

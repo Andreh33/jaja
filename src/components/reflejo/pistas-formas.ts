@@ -65,7 +65,7 @@ export function assembly(){
   m.name=name;m.receiveShadow=true;
   return m;
  }
- return {put,bar,box,ring,mesh,get vertices(){return position.length/3}};
+ return {put,bar,box,ring,mesh,get vertices(){return position.length/3},get indexCount(){return index.length}};
 }
 
 export function recycle(root:T.Group){

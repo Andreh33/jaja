@@ -23,6 +23,8 @@ export type Part = {
   w: number; h: number; d: number;
   color: string;
   surface: Surface;
+  /** Yields to vehicles on contact. Zero uses the part's existing damage ID. */
+  breakaway?: number;
   map?: SurfaceMap;
   automobile?: 'school'|'kuga'|'occasion'|'motorcycle';
   /** Zero-based service slot: 0–4 are buses, 5–12 are commuter cars. */

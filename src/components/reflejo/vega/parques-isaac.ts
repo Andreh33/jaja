@@ -1,9 +1,11 @@
 import * as T from 'three';
 import type { Batch, Pair } from './parques-plano';
 import { sections } from './parques-relieve';
+import { barrierBase } from './barriers';
+import { claim, type Masking, type Slice } from './masking';
 
 type Frame={x:number;z:number;angle:number};
-type Fixture=(a:Pair,b:Pair,d:number,h:number)=>void;
+type Fixture=(a:Pair,b:Pair,d:number,h:number,breakaway?:number)=>void;
 type Strip=(a:Pair,b:Pair,y:number,h:number,d:number,tint:number)=>void;
 const {sin,cos,hypot}=Math;
 const iron=0x235940, enamel=0x327151, stone=0xb9ac94, white=0xede8d9;
@@ -24,6 +26,14 @@ const courses:Pair[][]=[
 ];
 const gateLeaf:Pair[]=[wicket(-1.175,-.078),wicket(-1.31,-2.36)];
 const lerp=(a:Pair,b:Pair,t:number):Pair=>[a[0]+t*(b[0]-a[0]),a[1]+t*(b[1]-a[1])];
+const panels=courses.flatMap(line=>line.slice(1).flatMap((b,i)=>{
+ const a=line[i],n=Math.ceil(hypot(b[0]-a[0],b[1]-a[1])/3.038);
+ return Array.from({length:n},(_,j)=>({
+  a:lerp(a,b,j/n),b:lerp(a,b,(j+1)/n),end:i===line.length-2&&j===n-1,
+  brace:j%8===0,returnBrace:j===n-1,
+ }));
+}));
+const leafId=barrierBase.isaac+panels.length;
 const post=(f:Batch,p:Pair,a:number,b:number,r:number,c=iron,n=7,tip=r)=>{
  f.bar([p[0],a,p[1]],[p[0],b,p[1]],r,c,n,tip);
 };
@@ -33,7 +43,8 @@ const rod=(f:Batch,p:Pair,h:number,q:Pair,y:number,r:number,c=iron)=>{
 
 // A single two-sided pass for the diamond weave, independent of resolution.
 // Integrate thin wires over the pixel footprint instead of flickering strips.
-export function isaacMesh(origin:Pair){
+export function isaacMesh(origin:Pair,masks?:Masking){
+ const slices:Slice[]=[];
  const geo=new T.BufferGeometry(),positions:number[]=[],uv:number[]=[],ix:number[]=[];
  const panel=(a:Pair,b:Pair,low:number,high:number)=>{
   const marks=sections(origin,a,b),width=hypot(b[0]-a[0],b[1]-a[1]);
@@ -43,8 +54,14 @@ export function isaacMesh(origin:Pair){
    if(t)ix.push(i-2,i,i+1,i-2,i+1,i-1);
   }
  };
- for(const line of courses)for(let i=1;i<line.length;i++)panel(line[i-1],line[i],.596,1.602);
+ for(const [i,{a,b}] of panels.entries()){
+  const first=ix.length;
+  panel(a,b,.596,1.602);
+  claim(slices,barrierBase.isaac+i,first,ix.length);
+ }
+ const start=ix.length;
  panel(gateLeaf[0],gateLeaf[1],.181,1.63);
+ claim(slices,leafId,start,ix.length);
  geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));
  geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
  geo.setIndex(ix);geo.computeVertexNormals();
@@ -65,36 +82,36 @@ export function isaacMesh(origin:Pair){
   `);
  };
  const mesh=new T.Mesh(geo,material);
+ masks?.indexed(mesh,slices);
  mesh.name='Isaac Peral · malla de simple torsión';
  return mesh;
 }
 
-export function isaacGate(strip:Strip,solid?:Fixture,f?:Batch,mobile=false){
- for(const line of courses)for(let i=1;i<line.length;i++){
-  const a=line[i-1],b=line[i],n=Math.ceil(hypot(b[0]-a[0],b[1]-a[1])/3.038);
-  solid?.(a,b,.216,1.642);
+export function isaacGate(strip:Strip,solid?:Fixture,f?:Batch,mobile=false,slices:Slice[]=[]){
+ for(const [i,{a,b,end,brace,returnBrace}] of panels.entries()){
+  const id=barrierBase.isaac+i;
+  solid?.(a,b,.216,1.642,id);
   if(!f)continue;
+  const first=f.indexCount;
   strip(a,b,.302,.529,.211,white);
   strip(a,b,.123,.102,.218,0xbfb8a6);
   strip(a,b,.564,.065,.247,0xd7d1c3);
   strip(a,b,1.605,.031,.036,iron);
   strip(a,b,.617,.022,.026,iron);
-  for(let j=0;j<=n;j++){
-   const p=lerp(a,b,j/n);
-   if(j<n || i===line.length-1){
-    post(f,p,.563,1.653,.034,iron,mobile?5:8);
-    post(f,p,1.637,1.673,.042,enamel,6,.035);
-   }
-   if(j===0||j===n||j%8===0){
-    const q=lerp(a,b,(j+(j===n?-.44:.44))/n);
-    rod(f,p,1.501,q,.592,.023);
-   }
+  for(const p of end?[a,b]:[a]){
+   post(f,p,.563,1.653,.034,iron,mobile?5:8);
+   post(f,p,1.637,1.673,.042,enamel,6,.035);
   }
+  if(brace)rod(f,a,1.501,lerp(a,b,.44),.592,.023);
+  if(returnBrace)rod(f,b,1.501,lerp(a,b,.56),.592,.023);
+  claim(slices,id,first,f.indexCount);
  }
  // Street-facing wicket, clipped open against the inside of the garden.
  const [u,v]=gateLeaf;
- solid?.(u,v,.071,1.665);
- for(const p of [u,v,wicket(1.22)]){
+ solid?.(u,v,.071,1.665,leafId);
+ if(f)post(f,wicket(1.22),.07,1.704,.051);
+ const first=f?.indexCount??0;
+ for(const p of [u,v]){
   if(f)post(f,p,.07,1.704,.051);
  }
  for(const y of [.178,.839,1.636])strip(u,v,y,.052,.054,iron);
@@ -102,6 +119,7 @@ export function isaacGate(strip:Strip,solid?:Fixture,f?:Batch,mobile=false){
   rod(f,u,.205,v,1.61,.022);
   const [x,z]=lerp(u,v,.918);
   f.box(x,.948,z,.117,.18,.108,0x35463c);
+  claim(slices,leafId,first,f.indexCount);
  }
  // Short return of the white masonry at the east corner.
  const a=wicket(10.69,-8.32),b=wicket(10.69,-11.52);
@@ -147,7 +165,8 @@ export function isaacGate(strip:Strip,solid?:Fixture,f?:Batch,mobile=false){
   strip(entry(x-.265),entry(x+.265),2.29,.063,.527,white);
   // Both iron leaves are folded inwards. Running down the centre stays clear.
   const left=entry(2.036*s,-.042),right=entry(s<0?-1.884:2.127,-2.096);
-  solid?.(left,right,.082,2.061);
+  const id=leafId+(s<0?1:2),start=f?.indexCount??0;
+  solid?.(left,right,.082,2.061,id);
   for(const y of [.317,.758,1.79,1.958])strip(left,right,y,.056,.06,iron);
   strip(left,right,.537,.398,.048,enamel);
   if(!f)continue;
@@ -156,6 +175,7 @@ export function isaacGate(strip:Strip,solid?:Fixture,f?:Batch,mobile=false){
    post(f,p,.275,2.006,j%7?.016:.031,iron,5);
    post(f,p,1.993,2.101,.039,enamel,4,.004);
   }
+  claim(slices,id,start,f.indexCount);
   for(let j=0;j<9;j++)strip(entry(x-.252),entry(x+.252),.456+.187*j,.009,.513,0x897d6d);
   const pot=entry(x,.682);
   post(f,pot,.078,.547,.192,iron,10,.298);

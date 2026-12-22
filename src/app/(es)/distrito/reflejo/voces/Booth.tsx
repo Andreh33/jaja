@@ -52,7 +52,12 @@ export default function Booth() {
   const line = lines[index];
   const nickname = alias ?? 'anonimo';
   const valid = /^[a-z][a-z0-9_]{0,23}$/.test(nickname);
-  const busy = phase !== 'ready';
+  const [permission, setPermission] = useState(false);
+  const busy = phase !== 'ready' || recorder.loading;
+  const pending = takes.filter(t => t.status === 'pending').length;
+  const uploading = takes.some(t => t.status === 'queued' || t.status === 'saving');
+  const rejected = takes.some(t => t.status === 'rejected');
+  const delivered = takes.filter(t => t.synced).length;
   const recording = phase === 'recording';
   const waiting = phase === 'request';
   const voices = new Map<string, number>();
@@ -69,6 +74,7 @@ export default function Booth() {
     ?? takes.find(t => t.line === partner.id));
 
   function changeVoice(name: string) {
+    if (name !== nickname) setPermission(false);
     recorder.stopPreview();
     recorder.clearError();
     setAlias(name);
@@ -95,13 +101,17 @@ export default function Booth() {
 
   function renderTake(take: typeof takes[number]) {
     const active = playing === take.name;
-    return <li key={take.name}>
+    const locked = ['saving','queued','deleting'].includes(take.status);
+    return <li key={take.id}>
       <button disabled={busy} onClick={() => recorder.listen(take)} aria-label={(active ? 'Parar ' : 'Escuchar ') + take.name}>
         {active ? <Square size={14} fill="currentColor"/> : <Play size={16} fill="currentColor"/>}
       </button>
-      <span>{take.line} · {take.alias} · Toma {take.number}</span>
+      <span>{take.line} · {take.alias} · Toma {take.number}
+        <small data-saved={take.synced && !take.notice}>{take.status === 'deleting' ? 'Retirando…' :
+          take.notice || (take.synced ? 'Guardado en Reflejo' : 'Subiendo…')}</small>
+      </span>
       <button disabled={busy} onClick={() => recorder.save(take.audio, take.name)} aria-label={'Descargar ' + take.name}><Download size={17}/></button>
-      <button disabled={busy} onClick={() => recorder.remove(take)} aria-label={'Borrar ' + take.name}><Trash2 size={17}/></button>
+      <button disabled={busy || locked} onClick={() => recorder.remove(take)} aria-label={'Borrar ' + take.name}><Trash2 size={17}/></button>
     </li>;
   }
 
@@ -147,6 +157,10 @@ export default function Booth() {
               {name}{present.some(t => t.alias === name) && <Check size={15} aria-label={'Ya grabó ' + line.id}/>}
             </button>)}
           </div>}
+          <label className={css.permission}>
+            <input type="checkbox" checked={permission} disabled={busy || !valid} onChange={e => setPermission(e.target.checked)}/>
+            <span>Autorizo el envío automático de mi voz y apodo al equipo de Reflejo para su revisión. Las tomas son privadas.</span>
+          </label>
           <section aria-label="Grabadora" className={css.deck}>
             <div className={css.scene}><b>{line.id}</b><span>{line.scene}</span><small>{index+1} / {lines.length}</small></div>
             <div className={css.copy} data-long={line.text.length > 18} key={line.id} aria-live="polite">
@@ -170,17 +184,25 @@ export default function Booth() {
               <button className={css.record} data-recording={recording} onClick={() => {
                 if (recording || waiting) recorder.stop();
                 else void recorder.record(line.id, nickname);
-              }} disabled={!valid || phase === 'saving' || phase === 'packing'}>
+              }} disabled={!valid || !permission || recorder.loading || phase === 'saving' || phase === 'packing'}>
                 {recording || waiting ? <Square size={17} fill="currentColor"/> : <Mic size={20}/>}
                 {recording ? 'Parar' : waiting ? 'Cancelar' : phase === 'saving' ? 'Guardando…' : finished.has(line.id) ? 'Otra toma' : 'Grabar'}
               </button>
               <button onClick={() => choose(index+1)} aria-label="Frase siguiente" disabled={busy || index === lines.length - 1}><ChevronRight/></button>
             </div>
           </section>
+          <div className={css.delivery} role="status" data-saved={!busy && !uploading && !pending && !rejected && delivered > 0}>
+            {recorder.loading ? 'Recuperando tus tomas…' : waiting || recording || phase === 'saving' ? 'La toma se subirá en cuanto termine la grabación.' :
+              takes.some(t => t.status === 'deleting') ? 'Retirando la toma…' : uploading ? 'Subiendo a Reflejo… Espera a que termine.' :
+              pending ? <>{pending === 1 ? 'Queda una toma por subir.' : 'Quedan ' + pending + ' tomas por subir.'} <button onClick={recorder.retry}>Reintentar</button></> :
+              rejected ? 'Hay tomas sin enviar. Revisa la lista de abajo.' :
+              delivered ? <><Check size={18}/> Guardado en Reflejo. Ya puedes salir.</> : 'Cada toma se envía al pulsar Parar o al llegar a 7 segundos.'}
+          </div>
           <p className={css.hint} role="status">{waiting ? 'Permite el acceso al micrófono para empezar.' : recording ? 'Grabando… Pulsa Parar al terminar.'
             : sharedLines.has(line.id) ? 'Podéis grabar esta frase por turnos. Pulsad «Otra voz» al pasar el móvil.'
             : 'Graba en un sitio tranquilo. Si vas a gritar, aleja un poco el micro.'}</p>
           {error && <p className={css.error} role="alert">{error}</p>}
+          {recorder.localError && <p className={css.error} role="alert">{recorder.localError}</p>}
           <section className={css.takes}>
             <div>
               <h2>Tomas <span aria-live="polite">{takes.length}</span></h2>
@@ -197,7 +219,7 @@ export default function Booth() {
               <summary>Otras frases · {others.length} {others.length===1?'toma':'tomas'}</summary>
               <ul>{others.map(renderTake)}</ul>
             </details>}
-            <p>Los audios se quedan en esta pestaña. Descarga el ZIP antes de cerrar o recargar. Incluye todas las voces y frases, incluso con un filtro activo. Comparte solo voces con permiso para usarlas en el juego.</p>
+            <p>Guardamos una copia en este navegador. Si se corta la conexión, vuelve a abrir la cabina aquí para enviar lo pendiente. La papelera retira la toma de la bandeja y borra la copia local. El ZIP es opcional.</p>
           </section>
         </div>
         <aside className={css.script}>

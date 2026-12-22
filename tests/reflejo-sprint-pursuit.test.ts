@@ -136,22 +136,26 @@ test('real Montijo sprint orders gates, caps difficulty and awards the win only 
   }
 });
 
-test('a patrol follows the real route in Montijo, catches slow cars and can lose fast ones', () => {
+test('a patrol can ram a slow car in Montijo without arresting its driver and can lose fast cars', () => {
   for (const speed of [5, 28]) {
     const car = autosRS();
     const route = courseAt(car, valley)!;
     const guard = pursuit(car, () => true);
     assert.ok(guard.deployed);
     assert.ok(Math.abs(gap(car, guard.patrol) - 38) < 1e-6);
-    let result: ReturnType<typeof guard.step>;
+    let result: ReturnType<typeof guard.step>,hits=0;
     for (let tick = 0; tick < 400 && !result; tick++) {
       const p = along(route.line, speed * tick / 20);
       Object.assign(car, p, { speed });
       result = guard.step(0.05, car, true);
+      if (guard.hit) { hits++; car.damage=(car.damage??0)+guard.hit; }
+      assert.equal(guard.officer, undefined);
+      assert.equal(guard.arrest, 0);
       assert.ok(guard.patrol.speed >= 0 && guard.patrol.speed <= 19.8);
       assert.ok(guard.arrest >= 0 && guard.arrest <= 1);
     }
-    assert.equal(result, speed === 5 ? 'caught' : 'lost');
+    assert.equal(result, speed === 5 ? undefined : 'lost');
+    assert.ok(speed === 5 ? hits>0 && hits<=4 : hits===0);
     assert.equal(guard.id, 0);
   }
 });
@@ -186,7 +190,52 @@ test('on-foot arrest requires continuous sight of the target and retains the ori
   guard.step(0.1, car, false);
   assert.equal(guard.arrest, 0);
   visible = true;
-  for (let i = 0; i < 4; i++) assert.equal(guard.step(0.1, car, false), undefined);
+  for (let i = 0; i < 10; i++) assert.equal(guard.step(0.1, car, false), undefined);
   assert.equal(guard.step(0.1, car, false), 'caught');
   assert.equal(guard.id, 71);
+});
+
+test('stalling does not cause an arrest, only sustained contact can disable the car',()=>{
+  const car={...pose(),damage:0,tuning:'player-style'};
+  const chase=pursuit(car,()=>true);
+  assert.equal(chase.patrol.tuning,undefined);
+  for(let n=0;n<600;n++){
+    assert.equal(chase.step(.05,car,true),undefined);
+    if(n===310)car.z+=22;
+    if(chase.hit){
+      assert.ok(gap(car,chase.patrol)<4.53);
+      car.damage+=chase.hit;
+    }
+    assert.equal(chase.officer,undefined);
+  }
+  assert.ok(car.damage>0&&car.damage<1);
+});
+
+test('a blocked door forces the officer to use the other side and changing cars cancels an arrest',()=>{
+  const car={...pose(),damage:1};
+  const chase=pursuit(car,()=>true,pose(0,-6),{height:()=>0,walkable:p=>p.x<0});
+  for(let n=0;n<150&&!chase.arrest;n++)chase.step(.05,car,true);
+  assert.equal(chase.officer?.side,-1);
+  assert.ok(chase.arrest>0);
+  const replacement={...pose(0,12),id:32};
+  for(let n=0;n<150&&chase.officer;n++){
+    assert.equal(chase.step(.05,replacement,true),undefined);
+    assert.equal(chase.arrest,0);
+    assert.equal(chase.patrol.speed,0);
+  }
+  assert.equal(chase.id,32);
+  assert.equal(chase.officer,undefined);
+});
+
+test('a car out of sight or on another level receives no patrol damage',()=>{
+  const car=pose();
+  for(const height of [0,4]){
+    let clear=true;
+    const chase=pursuit(car,()=>clear,pose(0,-4.47));
+    clear=height>0;
+    for(let n=0;n<50;n++){
+      chase.step(.05,{...car,y:height},true);
+      assert.equal(chase.hit,0);
+    }
+  }
 });

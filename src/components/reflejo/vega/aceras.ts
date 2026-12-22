@@ -1,5 +1,7 @@
 import { continues, nearCrossing, paintRail, railSolid, railStyle, railingPlan, type Rail } from './barandillas'
 import { closures, closureSolid, paintClosure } from './cierres'
+import { barrierKey } from './barriers'
+import { claim, type Slice } from './masking'
 import { guadianaTrack, trackBed } from './guadiana-paso'
 import { roadInk, stopStencil } from '../road-wear'
 import type { Batch } from './geometry'
@@ -579,13 +581,21 @@ export function roadside(row: Lane, data: Valley, adjacent?: Street[], crossing?
   plan.kept=kept
   return kept
 }
-export function railFixtures(rows: Lane[], data: Valley) {
-  const parts=rows.flatMap(row=>roadside(row,data).map(railSolid))
-  for(const row of rows)for(const piece of closures(row))parts.push(closureSolid(piece))
+export function railFixtures(rows: Lane[], data: Valley, persistent=false) {
+  const parts=rows.flatMap(row=>roadside(row,data).map((rail,i)=>{
+    const part=railSolid(rail)
+    if(persistent)part.breakaway=barrierKey(data,row,i)
+    return part
+  }))
+  for(const row of rows)for(const [i,piece] of closures(row).entries()){
+    const part=closureSolid(piece)
+    if(persistent&&piece.kind!=='wall')part.breakaway=barrierKey(data,row,32+i)
+    parts.push(part)
+  }
   return parts
 }
 
-export function sidewalk(b: Batch, row: Lane, trees: number[][], places: Valley['places']) {
+export function sidewalk(b: Batch, row: Lane, trees: number[][], places: Valley['places'], slices?: Slice[]) {
   if(guadianaTrack(row))return trackBed(b)
   const s = road(row), data = valleyReady(), spec = profile(s,data)
   if(!spec)return
@@ -653,8 +663,16 @@ export function sidewalk(b: Batch, row: Lane, trees: number[][], places: Valley[
     pedestrian(b, s, nearRoads, zebra, data)
   if (data && length > 12 && w >= 4.4 && (avenue || highway) && s.town !== 2)
     plantBoulevard(b, s, nearRoads, around, trees, places, data, avenue, zebra)
-  if (data) for (const rail of roadside(row,data,nearRoads,zebra)) paintRail(b,rail)
-  if (data) for (const piece of closures(row)) paintClosure(b,piece)
+  if (data) for (const [i,rail] of roadside(row,data,nearRoads,zebra).entries()) {
+    const first=b.ids.length
+    paintRail(b,rail)
+    if(slices)claim(slices,barrierKey(data,row,i),first,b.ids.length)
+  }
+  if (data) for (const [i,piece] of closures(row).entries()) {
+    const first=b.ids.length
+    paintClosure(b,piece)
+    if(slices&&piece.kind!=='wall')claim(slices,barrierKey(data,row,32+i),first,b.ids.length)
+  }
 }
 
 // Local support above the asphalt datum only. Call after resolving houses,

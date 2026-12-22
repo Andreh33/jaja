@@ -1,6 +1,8 @@
 import type { Part } from '../city';
 import type { Yard } from './puebla';
 import { fresnoSolids } from './fresno-plano';
+import { barrierBase } from './barriers';
+import { claim, type Slice } from './masking';
 
 type V = [number,number,number];
 const { sin, cos, PI, atan2, hypot } = Math;
@@ -22,7 +24,9 @@ export function almendroSolids():Part[]{
   }
   for(let i=0;i<bays;i++){
     const [x,z]=point(i),[u,v]=point(i+1);
-    if(!open(i))wall((x+u)*.5,(z+v)*.5,hypot(u-x,v-z)+.19,2.23,.38,atan2(v-z,u-x));
+    if(open(i))continue;
+    wall((x+u)*.5,(z+v)*.5,hypot(u-x,v-z)+.19,2.23,.38,atan2(v-z,u-x));
+    parts[parts.length-1].breakaway=barrierBase.almendro+i;
   }
   for(const a of seats){
     wall(23.8*sin(a),-31.4*cos(a),1.96,1.13,.63,a);
@@ -38,8 +42,9 @@ export function almendroSolids():Part[]{
   return parts;
 }
 
-function fence(f:Yard,mobile:boolean){
+function fence(f:Yard,mobile:boolean,slices:Slice[]){
   for(let i=0;i<bays;i++){
+    const first=f.ids.length;
     const [x,z]=point(i),[u,v]=point(i+1);
     f.place(x,z,atan2(v-z,u-x));
     f.box(0,1.332,0,.402,2.077,.393,white);
@@ -71,6 +76,7 @@ function fence(f:Yard,mobile:boolean){
       for(const s of [-1,1])f.panel(a+s*.317,.432,-.695,.017,.278,iron,metal);
       for(let j=0;j<steps;j++)f.quad(at(a,j,0),at(a,j,.017),at(a,j+1,.017),at(a,j+1,0),iron,metal);
     }
+    claim(slices,barrierBase.almendro+i,first,f.ids.length);
   }
   f.place();
 }
@@ -134,8 +140,8 @@ function pollard(f:Yard,h:number,mobile:boolean){
   }
 }
 
-export function almendro(f:Yard,mobile:boolean){
-  fence(f,mobile);
+export function almendro(f:Yard,mobile:boolean,slices:Slice[]=[]){
+  fence(f,mobile,slices);
   turnSign(f);
   for(const a of seats)seat(f,a);
   for(const a of lights){
