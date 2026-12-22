@@ -121,7 +121,7 @@ export default function Touch({activity,tennis,api,holding,tip,flight,crane,war,
  </>}
  </div>
  {driving?<div className={css.ordnance}>
-  {driving.damage>0&&<button aria-label="Reparar vehículo" disabled={driving.repair>0} onClick={()=>api.current?.action('repair')}><Wrench/></button>}
+  {(driving.damage>0||driving.tyres>0)&&<button aria-label="Reparar vehículo" disabled={driving.repair>0} onClick={()=>api.current?.action('repair')}><Wrench/></button>}
   <button aria-label="Luces" aria-pressed={driving.lights} onClick={()=>api.current?.action('grab')}><Lightbulb/></button>
   <button aria-label="Cambiar cámara" aria-pressed={driving.exterior} onClick={()=>api.current?.action('focus')}><ScanEye/></button>
  </div>:war?<div className={css.ordnance}>

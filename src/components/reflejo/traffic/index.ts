@@ -62,6 +62,8 @@ export function roadTraffic(
         group,
         bind,
         spin: 0,
+        rearSpin: 0,
+        suspension: undefined as readonly number[] | undefined,
         door: 0,
         ...empty(),
       };
@@ -79,9 +81,9 @@ export function roadTraffic(
   function pilot(u: Unit, show: boolean) {
     if (u.bus) busView.pilot(u.index, show);
   }
-  // The very first human pose withdraws this service for the rest of the
-  // session. A later park or disconnect never resurrects the original NPC.
-  function pose(p: VehiclePose, pitch: number, roll: number, spin: number, driven: boolean, door: number) {
+  // Parking never resumes autonomous motion. Only an explicit confiscation
+  // or resetting the world returns a service to its timetable.
+  function pose(p: VehiclePose, pitch: number, roll: number, spin: number, driven: boolean, door: number, rearSpin = spin, suspension?: readonly number[]) {
     const u = byId.get(p.id);
     if (!u) return;
     if (!u.claimed) {
@@ -90,6 +92,8 @@ export function roadTraffic(
     }
     Object.assign(u.pos, p);
     u.spin = spin;
+    u.rearSpin = rearSpin;
+    u.suspension = suspension;
     u.door = driven ? door : 0;
     sync(u, pitch, roll);
   }
@@ -103,6 +107,26 @@ export function roadTraffic(
   function cockpit(id?: number, revs = 0) {
     driver = id;
     rpm = revs;
+  }
+  function returnToRoute(id: number) {
+    const u = byId.get(id);
+    if (!u || !u.claimed) return;
+    Object.assign(u, empty());
+    const now = Number.isFinite(last) ? last : 0;
+    // Keep a returning NPC clear of the arrest, including at a bus stop.
+    for (let delay = 0; delay <= 30000; delay += 5000) {
+      const state = u.lane.timetable(now - delay, u.index);
+      const { x, z, yaw } = u.lane.sample(state.s);
+      if (delay < 30000 && Math.hypot(u.pos.x - x, u.pos.z - z) < 15) continue;
+      u.lag = delay;
+      Object.assign(u.pos, { x, z, yaw, y: ground.surfaceHeight(x, z, 0), speed: state.velocity, steer: 0, lights: 0, damage: 0 });
+      delete u.pos.tuning;
+      u.spin = state.s * u.lane.spin;
+      u.door = state.door;
+      pilot(u, true);
+      sync(u, 0, 0);
+      break;
+    }
   }
   function reset() {
     cockpit();
@@ -229,6 +253,8 @@ export function roadTraffic(
           p.speed,
           p.id === driver,
           rpm,
+          u.claimed ? u.rearSpin : spin,
+          u.claimed ? u.suspension : undefined,
         );
       }
     }
@@ -236,6 +262,7 @@ export function roadTraffic(
   reset();
   return {
     cockpit,
+    returnToRoute,
     motion,
     pose,
     advance,

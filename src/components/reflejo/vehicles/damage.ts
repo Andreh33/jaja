@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {plumeMaterial} from '../rubble/dust/cloud'
 import type {VehiclePose} from '../network/types'
+import type {VehicleSpec} from './assembly'
 
 const {min,max,cos,sin,exp}=Math
 const n=224,metal=96
@@ -31,7 +32,7 @@ export function breakdown(scene:T.Scene,light:{wet:T.IUniform<number>;sunset:T.I
  scene.add(engine,chips)
  let cursor=0,eject=0,seed=66
  const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
- const list=Array.from({length:n},()=>({x:0,y:0,z:0,vx:0,vz:0,age:3,life:0,power:0,phase:0}))
+ const list=Array.from({length:n},()=>({x:0,y:0,z:0,vx:0,vz:0,age:3,life:0,power:0,phase:0,rubber:false,flame:false}))
  const bits=Array.from({length:metal},()=>({x:0,y:0,z:0,vx:0,vy:0,vz:0,age:3,life:0,angle:0,base:0,glow:false}))
  const fractions=new Map<number,number>()
  function smoke(p:VehiclePose,bus:boolean,dt:number){
@@ -41,6 +42,7 @@ export function breakdown(scene:T.Scene,light:{wet:T.IUniform<number>;sunset:T.I
   const s=sin(p.yaw),c=cos(p.yaw)
   for(let i=0;i<min(3,Math.floor(fraction));i++){
    const gas=list[cursor++%n]
+   gas.rubber=gas.flame=false
    const side=(bus?-.66:-.308)+.31*(rand()-.5),front=(bus?-4.94:1.524)+.118*(rand()-.5)
    gas.x=p.x+s*front+c*side
    gas.y=p.y+(bus?1.16:.876)+rand()*.082
@@ -49,6 +51,33 @@ export function breakdown(scene:T.Scene,light:{wet:T.IUniform<number>;sunset:T.I
    gas.vz=c*p.speed*.496+.31*(rand()-.5)
    gas.age=0;gas.life=1.36+rand()*.747+power*.357
    gas.phase=rand()*6.28;gas.power=power
+  }
+ }
+ // Share the plume buffer with the radiator. Emit paired puffs from the
+ // contact patches, with a much shorter and hotter core during ignition.
+ let carry=0
+ function tyres(p:VehiclePose,spec:VehicleSpec,slip:number,burning:boolean,dt:number){
+  if(slip<.035||!(dt>0))return
+  const s=sin(p.yaw),c=cos(p.yaw)
+  carry+=min(.1,dt)*slip*33
+  const pairs=Math.floor(carry)
+  carry-=pairs
+  for(let i=0;i<pairs;i++)for(let side=-1;side<=1;side+=2){
+   const back=-spec.wheelbase*.5-p.speed*dt*i/pairs
+   for(let j=0;j<(burning?3:1);j++){
+    const gas=list[cursor++%n],flame=j>0
+    const offset=side*(spec.track*.5+.068+rand()*.122)
+    const along=back-rand()*.26
+    gas.x=p.x+s*along+c*offset
+    gas.z=p.z+c*along-s*offset
+    gas.y=p.y+.093+rand()*.133
+    const f=p.speed*(flame?.73:.21)-rand()*.58
+    const lateral=side*rand()*(flame?.44:1.26)
+    gas.vx=s*f+c*lateral;gas.vz=c*f-s*lateral
+    gas.age=0;gas.life=flame?.197+rand()*.181:1.36+rand()*.721
+    gas.phase=rand()*6.28;gas.power=burning?.88:.26
+    gas.rubber=true;gas.flame=flame
+   }
   }
  }
  function hit(point:T.Vector3,strength:number){
@@ -73,13 +102,14 @@ export function breakdown(scene:T.Scene,light:{wet:T.IUniform<number>;sunset:T.I
    const k=p.power
    p.x+=dt*(p.vx+.176+.201*cos(phase))
    p.z+=dt*(p.vz-.083+.191*sin(phase))
-   p.y+=dt*(.51+.52*k+.41*sin(phase+2.95)+.086*progress)
+   p.y+=dt*(p.flame?1.69+.38*cos(phase):.51+.52*k+.41*sin(phase+2.95)+.086*progress)
    p.vx*=exp(-dt*2.7);p.vz*=exp(-dt*2.7)
-   const radius=(.123+progress*.523)*(1+k*.411)
-   const opacity=(.177+.463*k)*(1-progress)**1.39
+   const radius=p.flame?.219*(1-.63*progress):p.rubber?.187+progress*.957:(.123+progress*.523)*(1+k*.411)
+   const opacity=(p.flame?3.5:p.rubber?.624:.177+.463*k)*(1-progress)**1.39
    const value=(.554-.516*k)*(1+.114*cos(p.phase))
    parcel.setXYZW(count,p.x,p.y,p.z,radius)
-   optics.setXYZW(count,value,value*1.04,value*1.088,opacity)
+   if(p.flame)optics.setXYZW(count,24*(1-progress),3.7*(1-progress)**3,.034,opacity)
+   else optics.setXYZW(count,value,value*1.04,value*1.088,opacity)
    flow.setXYZW(count,.96,progress,p.phase,p.y-radius-.15)
    count++
   }
@@ -117,9 +147,9 @@ export function breakdown(scene:T.Scene,light:{wet:T.IUniform<number>;sunset:T.I
   geo.instanceCount=chips.count=0
   for(const p of list)p.life=0
   for(const p of bits)p.life=0
-  fractions.clear()
+  fractions.clear();carry=0
  }
- return {tick,smoke,hit,clear,dispose(){
+ return {tick,smoke,tyres,hit,clear,dispose(){
   clear();engine.removeFromParent();chips.removeFromParent()
   cloud.dispose();chip.dispose();enamel.dispose();chips.dispose();geo.dispose();plane.dispose()
  }}

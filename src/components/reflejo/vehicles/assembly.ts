@@ -6,6 +6,7 @@ import type {VehiclePose} from '../network/types'
 
 export type VehicleSpec={
  width:number;length:number;height:number;wheelbase:number;track:number;radius:number;steering:number;rest:VehiclePose;motorcycle?:boolean
+ handling?:{pull:number;cornering:number;braking:number}
 }
 export type Seat={x:number;y:number;z:number;yaw:number}
 export type ApplyPart=(part:Piece,matrix:Matrix4)=>void
@@ -94,7 +95,7 @@ export function assembly(ground:Pick<Ground,'pieces'>){
   /** Angles in radians. A positive steering command turns right, pitch
    * lowers the bonnet and roll lowers the passenger side. Each callback
    * receives one persistent matrix per part, valid until the next pose. */
-  pose(value:VehiclePose,pitch:number,roll:number,spin:number,update:ApplyPart){
+  pose(value:VehiclePose,pitch:number,roll:number,spin:number,update:ApplyPart,rearSpin=spin,suspension?:readonly number[]){
    const {spec,parts}=car(value.id)
    q.setFromEuler(a.set(pitch,value.yaw,roll,'YXZ'))
    root.compose(v.set(value.x,value.y,value.z),q,unit)
@@ -108,8 +109,9 @@ export function assembly(ground:Pick<Ground,'pieces'>){
    for(const {piece,local,world,wheel,fixed,rim} of parts){
     if(wheel){
      const angle=wheel.z>0&&!spec.motorcycle?Math.atan2(tangent*spec.wheelbase,spec.wheelbase-wheel.x*tangent):0
-     q.setFromEuler(a.set(fixed?0:spin,angle,0,'YXZ'))
-     axle.compose(wheel,q,unit)
+     q.setFromEuler(a.set(fixed?0:wheel.z<0?rearSpin:spin,angle,0,'YXZ'))
+     const stroke=suspension?.[(wheel.z>0?2:0)+(wheel.x>0?1:0)]??0
+     axle.compose(v.set(wheel.x,wheel.y+stroke,wheel.z),q,unit)
      if(spec.motorcycle&&wheel.z>0)axle.premultiply(fork)
      world.multiplyMatrices(root,axle).multiply(local)
     }else if(piece.part.shape==='moto-fork'){

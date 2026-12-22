@@ -8,26 +8,41 @@ const step = 10, radius = 108, width = 2*radius+1;
 const offset = 189;
 const smooth = (n:number) => n<=0 ? 0 : n>=1 ? 1 : n*n*(3-2*n);
 
-// Local road datums in metres, followed by grade east/south and fit radius.
+// Local road datums in metres, grade east/south, fit radius and taper.
 // Keep the survey untouched. The Puebla plinth is already modelled above
 // its carriageway, so the survey bump must not lift its staircases twice.
 const squares = [
   // The dance floor and roof share the slab of the warehouse on Concepción Arenal.
-  [3274, -383, 192.77, 0, 0, 24],
-  [3469.19, -675.32, 193.92, -0.00335, -0.01158, 42],
-  [2722.25, 876.75, 191, 0, 0, 38],
-  [6172, 3040, 191, 0, 0, 34],
+  [3274, -383, 192.77, 0, 0, 24, 55],
+  // Give the steeper approaches to Montijo's square room to flatten.
+  [3469.19, -675.32, 193.92, -0.00335, -0.01158, 42, 99],
+  [2722.25, 876.75, 191, 0, 0, 38, 55],
+  [6172, 3040, 191, 0, 0, 34, 55],
 ] as const;
 function plazaGrade(x: number, z: number, base: number) {
-  for (const [cx, cz, level, dx, dz, reach] of squares) {
+  for (const [cx, cz, level, dx, dz, reach, apron] of squares) {
     const u = x - cx, v = z - cz;
-    if (abs(u) >= reach + 55 || abs(v) >= reach + 55) continue;
+    if (abs(u) >= reach + apron || abs(v) >= reach + apron) continue;
     const d = Math.hypot(u, v);
-    if (d >= reach + 55) continue;
+    if (d >= reach + apron) continue;
     const plane = level + dx * u + dz * v;
-    return plane + (base - plane) * smooth((d - reach) / 55);
+    return plane + (base - plane) * smooth((d - reach) / apron);
   }
   return base;
+}
+
+// Visual exaggeration of existing landforms, never a change to the survey.
+// Amplify the district-scale trend, not stair-steps in individual DEM cells.
+// Fade out before the Cabrillas watercourse and the rural surroundings.
+function streetGrade(x: number, z: number, height: number, trend: number) {
+  const north = z < 150;
+  const weight = north
+    ? smooth(Math.min((x-1770)/720,(5280-x)/820,(z+2010)/590,(130-z)/420))
+    : smooth(Math.min((x-1540)/500,(3940-x)/540,(z-496)/255,(1780-z)/305));
+  if (!weight) return height;
+  const delta = trend - (north ? 193.92 : 191);
+  const rise = delta * (north ? .54 : .45) / (1 + Math.abs(delta)/15);
+  return height + weight * (rise + .25*(trend-height));
 }
 
 // Keep original metre coordinates and simulation transforms. The same
@@ -78,9 +93,12 @@ export function heightWindow() {
   // moving coincident edges by up to a centimetre across a byte carry.
   const cells = width - 1;
   const corners = new Uint16Array(cells*cells*4);
-  const halo = 3, length = width+halo*2;
+  const pad = 2, span = width+2*pad, halo = 3+pad, length = width+halo*2;
   const raw = new Float32Array(length*length);
-  const scratch = new Float32Array(width*length);
+  const scratch = new Float32Array(span*length);
+  const fine = new Float32Array(span*span);
+  const trend = new Float32Array(width*span);
+  const mean = (a:Float32Array,i:number,d:number) => (a[i-2*d]+a[i-d]+a[i]+a[i+d]+a[i+2*d])*.2;
   const origin = new T.Vector4(0,0,offset,0);
   const texture = new T.DataTexture(corners,cells,cells,T.RGBAIntegerFormat,T.UnsignedShortType);
   texture.minFilter = texture.magFilter = T.NearestFilter;
@@ -113,11 +131,17 @@ export function heightWindow() {
       const elevation = terrain.elevation(max(minX,min(maxX,u)),max(minZ,min(maxZ,v)));
       raw[k]=offset+(elevation-offset)*smooth((boundary-35)/270);
     }
-    for(let j=0;j<length;j++)for(let i=0;i<width;i++)
-      scratch[j*width+i]=average(raw,j*length+i+halo,1);
+    // Include a full halo on both passes. A street must look identical
+    // whether it entered the moving texture from the east or the west.
+    for(let j=0;j<length;j++)for(let i=0;i<span;i++)
+      scratch[j*span+i]=average(raw,j*length+i+3,1);
+    for(let k=0;k<fine.length;k++) fine[k]=average(scratch,k+3*span,span);
+    for(let j=0;j<span;j++)for(let i=0;i<width;i++)
+      trend[j*width+i]=mean(fine,j*span+i+pad,1);
     for(let k=0;k<values.length;k++) {
-      const u=cx+(k%width-radius)*step, v=cz+(floor(k/width)-radius)*step;
-      const cm=round(100*plazaGrade(u,v,average(scratch,k+halo*width,width)));
+      const i=k%width, j=floor(k/width), u=cx+(i-radius)*step, v=cz+(j-radius)*step;
+      const grade=streetGrade(u,v,fine[(j+pad)*span+i+pad],mean(trend,k+pad*width,width));
+      const cm=round(100*plazaGrade(u,v,grade));
       values[k]=cm;
     }
     for(let j=0;j<cells;j++)for(let i=0;i<cells;i++){

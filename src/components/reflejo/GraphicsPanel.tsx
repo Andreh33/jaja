@@ -1,5 +1,5 @@
 import {useEffect,useRef,type KeyboardEvent} from 'react';
-import {Check,Gauge,Layers3,MonitorCog,SlidersHorizontal,Sparkles,X} from 'lucide-react';
+import {Check,Gauge,Layers3,MonitorCog,MonitorUp,ScanLine,SlidersHorizontal,Sparkles,X} from 'lucide-react';
 import {graphicsLevels,type GraphicsSettings,type GraphicsValues} from './graphics';
 import css from './GraphicsPanel.module.css';
 
@@ -8,6 +8,8 @@ const profiles=[
  {id:'performance',name:'Rendimiento',icon:Gauge},
  {id:'balanced',name:'Equilibrado',icon:Layers3},
  {id:'ultra',name:'Ultra',icon:Sparkles},
+ {id:'qhd',name:'Ultra 2K',icon:MonitorUp},
+ {id:'uhd',name:'Ultra 4K',icon:ScanLine},
 ] as const;
 const rows=[
  {key:'shadows',label:'Sombras',options:['Bajas','Medias','Altas']},
@@ -16,6 +18,7 @@ const rows=[
  {key:'world',label:'Detalle del entorno',options:['Bajo','Medio','Alto']},
 ] as const;
 type Props={
+ resolution?:string;
  settings:GraphicsSettings;
  values:GraphicsValues;
  saved:boolean;
@@ -23,7 +26,7 @@ type Props={
  close:()=>void;
 };
 
-export default function GraphicsPanel({settings,values,saved,change,close}:Props){
+export default function GraphicsPanel({settings,values,saved,change,close,resolution}:Props){
  const sheet=useRef<HTMLElement>(null);
  useEffect(()=>{
   const panel=sheet.current!;
@@ -49,6 +52,8 @@ export default function GraphicsPanel({settings,values,saved,change,close}:Props
   performance:'Prioriza la fluidez y reduce el consumo gráfico.',
   balanced:'Combina una imagen nítida con efectos moderados.',
   ultra:'Usa la resolución nativa y el máximo detalle.',
+  qhd:'Hasta 2560 × 1440 · Texturas y sombras de alta precisión.',
+  uhd:'Hasta 3840 × 2160 · Requiere una GPU potente.',
   custom:'Personalizado · Mantiene tus ajustes mientras juegas.',
  };
  return <div className={css.backdrop}>
@@ -64,11 +69,11 @@ export default function GraphicsPanel({settings,values,saved,change,close}:Props
        <Icon aria-hidden="true"/>{name}
       </button>)}
      </div>
-     <p role="status">{descriptions[settings.profile]}</p>
+     <p role="status">{descriptions[settings.profile]}{resolution&&<strong className={css.resolution}>Renderizado · {resolution}</strong>}</p>
     </div>
     <div className={css.controls}>
      <label className={css.scale}>
-      <span>Resolución 3D</span>
+      <span>{values.target?'Escala '+(values.target===2160?'4K':'2K'):'Resolución 3D'}</span>
       <input type="range" min="50" max="100" step="5" aria-label="Resolución 3D" aria-valuetext={values.scale+' %'} value={values.scale} onChange={event=>edit({scale:event.target.valueAsNumber})}/>
       <output>{values.scale} %</output>
      </label>

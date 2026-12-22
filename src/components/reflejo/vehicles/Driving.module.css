@@ -1,0 +1,297 @@
+.road, .detained {
+  position: absolute;
+  z-index: 3;
+  top: max(22px, var(--safe-t));
+  inset-inline: max(var(--safe-l), 12px) max(var(--safe-r), 12px);
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
+  font-weight: 610;
+  line-height: 1.15;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.instruments, .route, .chase, .trunk, .detained {
+  display: flex;
+  align-items: center;
+  border-radius: 12px;
+  background: linear-gradient(117deg, #0b2126f5, #133338f0);
+  box-shadow: inset 0 0 0 1px #effff525, 0 4px 15px #03191d29;
+}
+.road svg, .road button svg {
+  width: 17px;
+  height: 17px;
+  stroke-width: 1.9;
+  flex: none;
+}
+.road .instruments > *, .road .trunk > * {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font: inherit;
+  color: inherit;
+  min-height: 48px;
+  padding: 4px 13px;
+  background: none;
+}
+.road .instruments > * + *, .road .trunk > * + button {
+  border-left: 1px solid #fff2;
+}
+.road .instruments button, .road .trunk button {
+  touch-action: manipulation;
+  pointer-events: auto;
+  border-radius: 8px;
+}
+.road .instruments button:not(.start):hover, .road .trunk button:hover {
+  color: var(--aqua);
+  background: #d7fff315;
+}
+.road .instruments kbd, .road .trunk kbd {
+  color: var(--sun);
+  border: 1px solid #ffca5361;
+  padding: 4px 5px;
+  line-height: 1;
+  font-size: 11px;
+}
+.road .instruments b, .route strong, .route b, .trunk b {
+  color: var(--sun);
+}
+.road .instruments [data-boost=true], .road .instruments [data-boost=true] b {
+  color: var(--aqua);
+}
+.road .instruments .tyres { color: #b6f0de; }
+.road .instruments .timer { color: var(--sun); }
+.road .instruments em { font-style: normal; }
+.road .instruments [data-alert=true] { color: #ff9a79; }
+.road .instruments .start {
+  color: #11252b;
+  background: var(--sun);
+}
+.road .instruments .start kbd {
+  color: inherit;
+  border-color: #11252b69;
+}
+.road .instruments .start:hover { background: #ffdf97; }
+.route, .chase, .trunk {
+  gap: 15px;
+  min-height: 35px;
+  padding: 5px 15px;
+}
+.route span, .route b {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.route strong { font-size: 17px; }
+.route strong span { color: #ecf8f6; font-size: 12px; }
+.route b svg {
+  width: 22px;
+  height: 22px;
+  stroke-width: 3;
+}
+.route b { min-width: 68px; }
+.route > span:last-child { color: #bce7e1; min-width: 67px; }
+.road .countdown {
+  position: absolute;
+  top: 24cqh;
+  display: grid;
+  place-items: center;
+  width: clamp(70px, 13cqh, 116px);
+  aspect-ratio: 1;
+  color: var(--sun);
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 3px var(--sun), 0 5px 20px #02191d38;
+  background: #071d21e8;
+  font-size: clamp(42px, 8cqh, 74px);
+  font-weight: 720;
+  line-height: 1;
+}
+@media (prefers-reduced-motion:no-preference) {
+  .road .countdown { animation: count .25s ease-out; }
+  @keyframes count { from { scale: 1.2; opacity: .35; } }
+}
+.chase, .detained {
+  background: linear-gradient(105deg, #351e27f7, #172c41f7);
+  color: #fff3ef;
+  box-shadow: inset 0 0 0 1px #ffae9270, 0 4px 15px #03191d29;
+  position: relative;
+  overflow: hidden;
+  gap: 9px;
+}
+.chase svg, .detained svg, .chase strong { color: #ff9a90; }
+.chase i {
+  position: absolute;
+  background: #ff806b;
+  inset: auto 0 0;
+  height: 3px;
+  transform-origin: left center;
+}
+.detained {
+  position: absolute;
+  justify-self: center;
+  padding: 10px 19px;
+  font-size: 14px;
+}
+.detained > div { display: grid; gap: 3px; }
+.detained span { color: #ffc9b8; font-size: 12px; }
+.trunk { gap: 0; padding: 0; }
+.road .trunk > * {
+  min-height: 44px;
+  padding-inline: 11px;
+}
+.road .trunk > span + span { padding-left: 0; }
+@container (max-width:1450px) {
+  .road .instruments > * { padding-inline: 9px; }
+  .road .instruments em { display: none; }
+}
+@container (max-width:1470px) or (max-height:620px) {
+  .road, .detained {
+    top: max(66px, calc(var(--safe-t) + 56px));
+    gap: 4px;
+    font-size: 12px;
+  }
+  .road .instruments > * { min-height: 44px; }
+  .road .instruments em { display: none; }
+  .route, .chase { min-height: 29px; padding: 3px 11px; }
+}
+@container (max-width:1470px) and (min-height:641px) {
+  .road, .detained { top: max(82px, calc(var(--safe-t) + 61px)); }
+}
+@container (max-width:930px) or (max-height:510px) {
+  .road, .detained { font-size: 11px; }
+  .road .instruments > * {
+    flex-direction: column;
+    padding: 4px 10px;
+    min-width: 48px;
+    gap: 3px;
+  }
+  .road .trunk > * { padding-inline: 8px; gap: 3px; }
+  .road .instruments kbd, .road .trunk kbd { display: none; }
+  .road .instruments button span {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 94px;
+  }
+  .route, .chase { gap: 9px; min-height: 26px; }
+  .route strong { font-size: 14px; }
+  .route b { min-width: 54px; }
+  .route b svg { width: 18px; height: 18px; }
+  .route > span:last-child { min-width: 51px; }
+}
+@container (max-width:680px) {
+  .road {
+    padding-left: calc(clamp(62px, 19cqw, 88px) + 10px);
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .road .countdown { left: 50%; translate: -50% 0; }
+  .road .instruments, .road .route, .road .trunk { max-width: 100%; }
+  .road .instruments, .road .trunk { flex-wrap: wrap; justify-content: center; }
+  .road .route { white-space: normal; gap: 6px; }
+  .road .instruments > * { padding-inline: 6px; min-width: 44px; }
+  .road .instruments button span { max-width: 71px; }
+  .road .trunk > * { padding-inline: 6px; }
+  .route > span:last-child, .chase span { display: none; }
+}
+@container (max-width:490px) {
+  .road .instruments > * { padding-inline: 4px; font-size: 10px; }
+  .road .trunk button svg { display: none; }
+}
+.shade[data-exam] {
+  position: absolute;
+  inset: 0;
+  z-index: 14;
+  display: grid;
+  place-items: center;
+  pointer-events: auto;
+  padding: max(16px, var(--safe-t)) max(16px, var(--safe-r)) max(16px, var(--safe-b)) max(16px, var(--safe-l));
+  background: radial-gradient(ellipse at 50% 32%, #112c3099, #06181ddb);
+}
+.exam {
+  display: grid;
+  gap: clamp(16px, 3cqh, 32px);
+  width: min(595px, 100%);
+  max-height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  outline: 0;
+  border-radius: 21px;
+  padding: 22px clamp(21px, 3cqw, 36px) 28px;
+  background: linear-gradient(132deg, #18383e, #0c2027);
+  box-shadow: inset 0 0 0 1px #ecfff524, 0 17px 60px #03141755;
+}
+.exam header small { color: var(--sun); font-weight: 600; }
+.shade .exam header button {
+  background: #ffffff10;
+  border-radius: 50%;
+  padding: 0;
+}
+.shade .exam h2 {
+  font-size: clamp(25px, 3cqw, 36px);
+  letter-spacing: -.047em;
+  line-height: 1.1;
+  text-wrap: balance;
+}
+.shade .exam p { margin-top: 15px; color: #c4ddd9; }
+.answers {
+  display: grid;
+  gap: 8px;
+  margin-top: clamp(16px, 3.2cqh, 30px);
+}
+.shade .answers button {
+  justify-content: flex-start;
+  text-align: left;
+  border-radius: 10px;
+  border: 1px solid #c7f7ef2a;
+  background: #061c2373;
+  font-size: 15px;
+  padding: 9px 13px;
+}
+.shade .answers b {
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border: 1px solid #dcfff03b;
+  color: var(--sun);
+  font: 600 13px var(--font-geist-mono), monospace;
+}
+.shade .exam button:hover { background: #ffffff18; }
+.shade .answers button[aria-pressed=true] {
+  background: #ffca531a;
+  border-color: var(--sun);
+}
+.shade .answers [aria-pressed=true] b {
+  color: var(--ink);
+  background: var(--sun);
+}
+.exam footer {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  color: #c9dedb;
+  font-size: 13px;
+}
+.shade .exam footer button {
+  border-radius: 30px;
+  padding-inline: 22px;
+  min-height: 46px;
+  background: var(--sun);
+  color: var(--ink);
+}
+.shade .exam footer button:hover:not(:disabled) { background: #ffdc92; }
+.shade .exam footer button:disabled { cursor: default; opacity: .46; }
+@container (max-height:560px) {
+  .shade[data-exam] { padding-block: max(7px, var(--safe-t)) max(7px, var(--safe-b)); }
+  .exam { gap: 9px; padding: 7px 20px 11px; border-radius: 15px; }
+  .shade .exam h2 { font-size: 20px; }
+  .answers { margin-top: 11px; gap: 5px; }
+  .shade .answers button { padding: 5px 10px; font-size: 13px; }
+  .shade .exam footer button { min-height: 44px; }
+}

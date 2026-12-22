@@ -1,4 +1,5 @@
 import type {Gait} from './performance'
+import {inertia} from './inertia'
 import {strides} from './stride'
 import {swimmer} from './swim'
 import {WALK_SPEED,RUN_SPEED} from '../ground'
@@ -95,6 +96,7 @@ export function movement(c:Chassis,mechanism:ReturnType<typeof skull>,cast:Cast,
  const path=strides(seat,baseWidth,countIn*.081)
  const shoePoint=new Vector3(),toePoint=new Vector3()
  const stride:{-readonly [K in keyof Gait]:Gait[K]}={phase,pace:0,run:0,weight:0,drive:0,rise:0,contact:0}
+ const kinetics=inertia()
  const sit=drivingPose(c,seat)
  const bounds=cast.root.getObjectByName('Traje') as import('three').SkinnedMesh
  const standing=bounds.boundingSphere!.clone()
@@ -105,7 +107,7 @@ export function movement(c:Chassis,mechanism:ReturnType<typeof skull>,cast:Cast,
    low=prone=0
    seatAge=brace=load=0
    loadAge=1
-   path.reset()
+   path.reset();kinetics.reset()
    pace=lean=side=facing=air=swim=lift=crouch=charge=pulse=restore=hello=grip=aim=0
    landing=sprint=windUp=flight=bank=0
    stride.pace=stride.run=stride.weight=stride.drive=stride.rise=stride.contact=0
@@ -228,14 +230,23 @@ export function movement(c:Chassis,mechanism:ReturnType<typeof skull>,cast:Cast,
     stance(leg,x,y,z-setback,toe,-s*.136*resting)
   }
 
-  const effort=.125*grade*lean+.121*impact+.068*brace+.028*running*cos(2*phase-1.42)
+  const response=kinetics.step(dt,m.forward??m.speed,m.placement?.yaw??0)
+  const freeBalance=(1-low)*(1-power)*(1-air)*(1-swim)*(1-flight)
+  const turnLoad=freeBalance*response.bank
+  const forwardLoad=freeBalance*response.pitch
+  const effort=.105*forwardLoad+.125*grade*lean+.121*impact+.068*brace+.028*running*cos(2*phase-1.42)
   const bow=lerp((lean+.37*abs(side)*pace)*(.137+sprint*.221)+swim*.36+effort,.411,flight)
   chest.rotation.set(-bow+(aim*.19+pulse*.11+.018*sin(t*2.35)-.032*resting)*(1-flight),-.123*step*cos(phase)+.161*side*(1-flight)-.105*pulse+turn*resting,lateralRoll*(1-flight)+hello*.051+shift*.064)
+  chest.rotation.z+=turnLoad*.128
+  chest.rotation.y+=turnLoad*.083
   chest.rotation.y-=frame*.655+.064*drive
   chest.position.z=(-bow*.114-.043*flight)*(1-low)
   chest.rotation.x+=-.394*squat+.26*prone
   head.rotation.set(aim*.34+bow*.81-.071*resting+.021*sin(3.13*t)+.031*weight,-chest.rotation.y-frame-.142*side+.113*sin(1.38*t)*(1-pace),-lateralRoll*.7-.11*hello-shift*.105)
 
+  head.rotation.x+=.037*forwardLoad
+  head.rotation.z-=.074*turnLoad
+  head.rotation.y+=.19*turnLoad
   const front=facing*cos(frame)-side*sin(frame)
   for(const {arm,elbow,hand,rotor,s} of arms){
     const right=s>0
@@ -247,6 +258,9 @@ export function movement(c:Chassis,mechanism:ReturnType<typeof skull>,cast:Cast,
     // Let the elbow lead the recovering wrist. The uphill arm travels
     // higher, while a downhill step opens the elbows for balance.
     const pump=running*(.5-.5*s*cos(phase-.354))
+    x+=freeBalance*(response.lag*.098-response.pitch*.074)
+    z+=.115*turnLoad
+    bend+=.135*forwardLoad
     x+=.087*pump+.092*grade*swing+.172*impact-.093*brace*s*airLead
     bend+=.244*pump-.089*running-.138*brace
     z+=s*(.113*Math.max(0,-grade)+.094*impact+.052*pump)

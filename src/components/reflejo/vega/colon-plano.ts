@@ -69,6 +69,15 @@ for(const s of [-1,1]){
     bollards.push(p);
   }
 }
+// The custom promenade is excluded from the generated street furniture.
+// Pairs flank its lower crossings on the pedestrian side of the yellow kerb.
+// Leave the CEPA gate, the eastern parking bays and the two pump aisles open.
+for (const [side, stations] of [
+  [-1, [-97.75, -87.75, -32.5, -22.75, 6.75, 16.25, 54.25]],
+  [ 1, [-139.25, -38.25, 42.5]],
+] as const) {
+  for (const z of stations) for (const t of [z,z+2]) bollards.push(line(t,side*3.35));
+}
 for(const [z,d] of [[-255,-5.95],[-230,5.45],[-199,-5.64],[-148,6.42],[-97,7.37],
   [-80,6.983],[-56,-7.41],[-33,6.288],[2,-7.28],[37,7.743],[55,-6.42]]){
   const p=line(z,d);

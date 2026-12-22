@@ -5,6 +5,8 @@ import * as T from 'three';
 import {Ground,bodyAt} from '../src/components/reflejo/ground';
 import {mapArrival} from '../src/components/reflejo/rendezvous';
 import {pesca} from '../src/components/reflejo/pesca';
+import {canoas,amarres} from '../src/components/reflejo/canoa';
+import {basicGear} from '../src/components/reflejo/pesca-reglas';
 import {castAt,landing} from '../src/components/reflejo/pesca-orilla';
 import {loadRivers} from '../src/components/reflejo/vega/cauces';
 import {addresses,getValley} from '../src/components/reflejo/vega/data';
@@ -156,4 +158,55 @@ test('Anticiparse, ignorar una picada, tensar de más y dejar el sedal flojo per
  game.pulse(false);tap();until('Clavar');tap();seconds(4);
  assert.equal(game.status().score,'Se soltó el anzuelo');
  finish();
+});
+
+for(const aboard of [false,true])test('El lance admite desplazamiento y la recogida vuelve al pescador '+(aboard?'en canoa':'a pie'),()=>{
+ const scene=new T.Scene(),ground=new Ground([]),canoe=canoas(scene,ground,true);
+ const bank=sites[0],b=bodyAt(bank.x,bank.z);
+ const gear={...basicGear,method:2,lure:1,line:3,reel:3};
+ let caught=false;
+ const game=pesca(scene,ground,true,undefined,{
+  boat:()=>canoe.active?canoe.eye:undefined,gear:()=>gear,catch:()=>{caught=true},
+ });
+ try{
+  if(aboard){
+   b.x=amarres[0].x;b.z=amarres[0].z;
+   assert.ok(canoe.start(b));canoe.fishing(true);
+  }
+  const pose=game.start(b,aboard?amarres[0].yaw:bank.yaw)!;
+  const origin={x:b.x,z:b.z};
+  const buoy=()=>scene.getObjectByName('Boya de dos tonos')!.getWorldPosition(new T.Vector3());
+  const tick=()=>game.update(1/60,0,b,pose.yaw,pose.pitch);
+  game.pulse(true);game.pulse(false);
+  for(let i=0;i<78;i++)tick();
+  const first=buoy();
+  for(let i=0;i<120;i++){
+   if(aboard)canoe.step(1/60,1,0);
+   else{b.x+=.083*Math.cos(bank.yaw);b.z-=.083*Math.sin(bank.yaw)}
+   tick();
+  }
+  const second=buoy();
+  assert.ok(Math.hypot(b.x-origin.x,b.z-origin.z)>6.4);
+  assert.ok(Math.hypot(first.x-second.x,first.z-second.z)<.2);
+  assert.ok(aguaDePesca(second.x,second.z));
+  for(let i=0;i<300&&game.status().button!=='Clavar';i++)tick();
+  assert.equal(game.status().button,'Clavar');
+  game.pulse(true);
+  let end=Infinity;
+  for(let i=0;i<900&&!caught;i++){
+   const {tension}=game.status();
+   if(tension!==undefined){
+    if(tension>.72)game.pulse(false);
+    if(tension<.35)game.pulse(true);
+    const point=buoy();
+    end=Math.hypot(b.x-point.x,b.z-point.z);
+   }
+   tick();
+  }
+  assert.ok(caught);
+  assert.ok(end<(aboard?3:4.2));
+  game.resolve(true);
+  game.pulse(true);game.pulse(false);
+  b.x+=130;tick();assert.equal(game.status().score,'Te alejaste del lance');
+ }finally{game.dispose();canoe.dispose()}
 });

@@ -90,7 +90,11 @@ const guides = [
     [2513.03, 908.9],
     [2476.24, 913.71],
     [2439.45, 918.51],
-    [2407.12, 922.72],
+    // Calle Badajoz narrows to 5.70 m. Align the last half of the approach
+    // with the surveyed centre at the U-turn, keeping both bumpers inside
+    // the kerbs even on the 4.84 m estate. Keep the upstream spawn unchanged.
+    [2423.285, 920.615],
+    [2407.122, 922.737],
   ],
   [
     [3566.35, -437.5],
@@ -138,7 +142,7 @@ function localRoute(path: number[][]) {
       p = centre(s);
     const yaw = Math.atan2(b.x - a.x, b.z - a.z) + (forward ? 0 : Math.PI) + Math.max(0, t - end) / radius;
     // The axis of a turning car moves toward the crown of the street.
-    // Leave clearance for the 4.76 m saloon's outside bumper corners.
+    // Leave clearance for the estate's outside bumper corners.
     const f = Math.min(1, s / 10, (end - s) / 10),
       r = radius + (offset - radius) * f * f * (3 - 2 * f);
     return { x: p.x - r * Math.cos(yaw), z: p.z + r * Math.sin(yaw) };

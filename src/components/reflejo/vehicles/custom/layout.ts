@@ -32,7 +32,12 @@ export const paint = '#ff00ff',
   enamel = '#88ff11',
   projector = '#5bee66',
   mesh = '#7733cc',
-  reflector = '#ff5577';
+  reflector = '#ff5577',
+  reverse = '#88ddbb',
+  backlight = '#66aaee',
+  windshield = '#66eeaa',
+  spokeFinish = '#66aabb',
+  underglow = '#dd6699';
 const keys = [
   paint,
   trim,
@@ -53,6 +58,11 @@ const keys = [
   projector,
   mesh,
   reflector,
+  reverse,
+  backlight,
+  windshield,
+  spokeFinish,
+  underglow,
 ];
 const lookup = new Map(
   keys.map((hex, i) => {
@@ -78,7 +88,7 @@ export function bake(c: Casting) {
 }
 
 // Longitudinal stations describe a fastback, short hot hatch, touring
-// saloon, high-roof crossover and rear-mid-engine two-seater respectively.
+// saloon, high-roof crossover, rear-mid-engine two-seater, city car and estate.
 // Wheelbase, track, eyes, cowl limits, roof limits, beltline, scuttle,
 // decklid, wheel offset, roof inset, rear taper, nose rake and tail rake.
 const frames = [
@@ -102,6 +112,14 @@ const frames = [
     2.633, 1.681, 0.446, 1.012, 0.109, -1.308, 1.182, -0.664, 0.314, 0.792, 0.763, 0.887, 0.031, 0.295, 0.058,
     0.295, 0.194,
   ],
+  [
+    2.395, 1.476, 0.379, 1.269, -0.051, -1.775, 0.827, -1.451, 0.293, 0.84, 0.801, 0.852, 0.022, 0.184,
+    0.023, 0.168, 0.083,
+  ],
+  [
+    2.902, 1.625, 0.427, 1.247, -0.159, -2.302, 0.977, -1.986, 0.117, 0.924, 0.906, 0.991, 0.022, 0.175,
+    0.028, 0.154, 0.086,
+  ],
 ];
 export function layout(id: number) {
   const [length, width, H, R] = dimensions[id],
@@ -112,9 +130,9 @@ export function layout(id: number) {
     J = F - wb;
   const coupe = id === 0 || id === 4,
     suv = id === 3,
-    hatch = id === 1 || suv;
-  const bottom = [0.152, 0.167, 0.171, 0.207, 0.141][id];
-  const arch = R + [0.047, 0.048, 0.052, 0.072, 0.044][id];
+    hatch = id === 1 || suv || id === 5 || id === 6;
+  const bottom = [0.152, 0.167, 0.171, 0.207, 0.141, 0.155, 0.182][id];
+  const arch = R + [0.047, 0.048, 0.052, 0.072, 0.044, 0.052, 0.056][id];
   const breadth = profile([
     [-L, W - 0.115],
     [-L + 0.085, W - 0.047],

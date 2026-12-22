@@ -5,6 +5,7 @@ import { Ground, bodyAt } from '../src/components/reflejo/ground'
 import { entry, portals, thresholdOffset } from '../src/components/reflejo/vega/access'
 import { kerbLayout, railFixtures, sidewalk, streetPaving } from '../src/components/reflejo/vega/aceras'
 import { closureSolid, closures, paintClosure } from '../src/components/reflejo/vega/cierres'
+import { bollards, colonSolids } from '../src/components/reflejo/vega/colon-plano'
 import layout from '../src/components/reflejo/vega/cierres.json'
 import { addresses, field, getValley, outerLanes, sector, survey, type Valley } from '../src/components/reflejo/vega/data'
 import { Batch } from '../src/components/reflejo/vega/geometry'
@@ -30,12 +31,14 @@ const {min,max,cos,sin,abs,hypot}=Math
 test('Cierres · cada pieza tiene un único dueño, apoyo continuo y separación de todos los viales',()=>{
   assert.equal(streets.length,layout.lanes.length)
   assert.equal(pieces.length,layout.lanes.reduce((sum,row)=>sum+(row.length-4)/5,0))
-  assert.ok(new Set(streets.map(r=>r[6])).size>260)
+  assert.ok(new Set(streets.map(r=>r[6])).size>300)
   for(const town of [0,1]){
     const rows=streets.filter(r=>r[7]===town).flatMap(closures)
     for(const kind of ['bollard','yard','garden','rail','wall','loading'])
       assert.ok(rows.some(p=>p.kind===kind))
-    assert.ok(rows.reduce((sum,r)=>sum+r.length,0)>3400)
+    assert.ok(rows.filter(r=>!r.length).length >= (town ? 600 : 1450))
+    assert.ok(rows.filter(r=>r.kind==='wall').length >= (town ? 160 : 330))
+    assert.ok(rows.reduce((sum,r)=>sum+r.length,0)>(town ? 5500 : 13500))
   }
   const sheds=streets.filter(r=>data.names[r[6]]==='Calle Zona Indust -1').flatMap(closures)
   assert.ok(sheds.filter(r=>r.kind==='loading').length>=12)
@@ -91,6 +94,9 @@ test('Cierres · los portales, llegadas, pasos, rebajes y vados siguen transitab
 })
 
 test('Cierres · la caja completa de cada coche y autobús pasa sin tocar los postes en los giros',()=>{
+  const lower=bollards.filter(p=>p.z> -150)
+  assert.ok(lower.length>=20)
+  const remove=ground.fixtures(colonSolids().filter(p=>lower.some(q=>p.x===q.x&&p.z===q.z)))
   const tracks=new Set([...schedules(data).values()].flatMap(trips=>trips.map(t=>t.track)))
   let checked=0
   for(const {line,bus}of tracks)for(let i=1;i<line.length;i++){
@@ -110,6 +116,7 @@ test('Cierres · la caja completa de cada coche y autobús pasa sin tocar los po
     }
   }
   assert.ok(checked>350000)
+  remove()
 })
 
 test('Cierres · modelos y colisiones comparten posición, altura y ciclo de carga',async t=>{

@@ -89,3 +89,9 @@
     left: max(calc(var(--safe-l) + 80px), 90px);
   }
 }
+@container (max-width:680px) {
+  .dial.dial[data-motor] {
+    --diameter: clamp(62px, 19cqw, 88px);
+    left: max(12px, var(--safe-l));
+  }
+}

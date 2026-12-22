@@ -6,6 +6,8 @@ import {canal,waterAt} from '../geography'
 import {clamp,type Ground,type Piece} from '../ground'
 import {supportTop,rampOffset} from '../city/pavement'
 import {footprint,planarContact,type Contact} from '../contact'
+import {movingCars} from './moving-cars'
+import {cushionNear,cushionLevel,type Cushion} from './speed-cushions'
 
 const {sin,cos,abs,min,max,hypot,exp,atan2,tan}=Math
 const TAU=Math.PI*2
@@ -59,6 +61,12 @@ const yielding=new Set(['wood','lime','tile','rubber'])
 export function vehiclePhysics(ground: Ground, spec: VehicleSpec, turbo=false,smash?:Impact){
  const bus=spec.length>8
  const bike=!!spec.motorcycle
+ const touring=!bus&&!bike
+ const handling=spec.handling??{pull:7.34,cornering:9.75,braking:12}
+ const moving=movingCars()
+ let racing=false,stalled=false,cushion:Cushion|undefined
+ let nitro=0,wear=0,skid=0,drift=0,slipSpin=0,grade=0,crossGrade=0,burnout=false
+ let velocity:((id:number)=>VehiclePose|undefined)|undefined
  const strike=new Vector3()
  let lastCrash:Piece|undefined,delay=0,impactSpeed=0
  const loss=bus?.78:1
@@ -69,6 +77,9 @@ export function vehiclePhysics(ground: Ground, spec: VehicleSpec, turbo=false,sm
  const point={x:0,z:0}
  let pitch=0,roll=0,spin=0,impact=0,target:Piece|undefined
  let rollLoad=0,pitchLoad=0,roadPitch=0,roadRoll=0
+ let twist=0,pitchRate=0,rollRate=0,shiftTime=0,shiftDirection=0
+ // Per-wheel travel relative to the sprung chassis, rear pair first.
+ const travel=[0,0,0,0]
  let worst=0,nx=0,nz=0,obstacle:Piece|undefined
 
  // The floor under each tyre excludes the vehicle itself. A stock exhaust
@@ -76,6 +87,7 @@ export function vehiclePhysics(ground: Ground, spec: VehicleSpec, turbo=false,sm
  function support(x:number,z:number,y:number){
   const base=ground.floor(x,z,y)
   let level=ground.surfaceHeight(x,z,base)
+  if(cushion)level=max(level,cushionLevel(cushion,x,z))
   point.x=x;point.z=z
   for(const item of ground.local(x,z,.045)){
    const part=item.part
@@ -104,6 +116,7 @@ export function vehiclePhysics(ground: Ground, spec: VehicleSpec, turbo=false,sm
   if(low<y-.91||high>y+.91||mean<y-.374||mean>y+.34||high-low>1.46)return NaN
   roadPitch=atan2(bl+br-fl-fr,4*axle)
   roadRoll=atan2(fl+bl-fr-br,4*track)
+  twist=(fl-fr-bl+br)*.25
   return mean
  }
 
@@ -123,6 +136,9 @@ export function vehiclePhysics(ground: Ground, spec: VehicleSpec, turbo=false,sm
   deepest(bounds.north+length-z,0,1)
   deepest(z+length-bounds.south,0,-1)
   const lower=y+(bus?.269:.188),upper=y+spec.height-.013
+  for(const piece of moving.active){
+   if(overlap(car,piece,touch))deepest(touch.depth,touch.x,touch.z,piece)
+  }
   for(const piece of ground.local(x,z,span)){
    const part=piece.part
    if(piece.id===spec.rest.id||piece.dead||part.solid===false||part.carrier!==undefined)continue
@@ -216,37 +232,73 @@ export function vehiclePhysics(ground: Ground, spec: VehicleSpec, turbo=false,sm
   if(withdraw(pose,h))return
   const v=pose.speed
   const magnitude=abs(v)
+  const damaged=(pose.damage??0)>=1
+  if(lock||throttle<0||damaged||wear>=1||stalled)nitro=0
+  const boost=nitro>1e-8
+  if(boost){throttle=1;nitro=max(0,nitro-h)}
+  // The same input brakes and selects reverse. Briefly hold the stop
+  // before engaging another gear. Releasing the key cancels the shift.
+  if(shiftTime>0){
+   if(lock||throttle*shiftDirection<=0||boost)shiftTime=0
+   else{shiftTime=max(0,shiftTime-h);throttle=0}
+  }
+  const loose=touring&&lock&&magnitude>(abs(skid)>.04?5:11.5)&&abs(steering)>.16&&wear<1
+  burnout=touring&&lock&&throttle>.25&&magnitude<.06&&!damaged&&wear<1&&!stalled
+  const slip=burnout?1:loose?min(1,magnitude*.072)*abs(steering):0
+  drift+=(slip-drift)*(1-exp(-h*(slip>drift?19:5)))
+  wear=min(1,wear+h*slip*(burnout?.113:.047))
+  slipSpin=(slipSpin+h*slip*(burnout?46:17))%TAU
+  if(wear>=1)steering*=.57
   const brake=v*throttle<0
   const grip=1/(1+.00535*magnitude*magnitude)
-  // Limit lateral acceleration on two wheels instead of snapping into a
-  // full-lock turn at speed. The bike can still turn tightly while parking.
+  // The tighter the bend, the less of the tyre's capacity remains for
+  // braking. Preserve full-lock manoeuvres at walking pace and the separate
+  // handbrake slide. A tall crossover reaches its limit before the coupé.
+  const rubber=1-.23*wear*wear
+  const lateral=handling.cornering*rubber*(brake?1-.19*abs(throttle):1)
   const limit=bike?Math.min(1,Math.atan(8.45*spec.wheelbase/Math.max(1,v*v))/spec.steering):
-    lock?max(.57,grip):max(.154,grip)
-  pose.steer+=(steering*limit-pose.steer)*(1-exp(-h*(abs(steering)>.01?10:14)))
+    lock?max(.57,grip):bus?max(.154,grip):min(grip,Math.atan(lateral*spec.wheelbase/max(1,v*v))/spec.steering)
+  const response=abs(steering)>.01?10:14
+  pose.steer+=(steering*limit-pose.steer)*(1-exp(-h*(touring&&!lock?response*(.78+.22*grip):response)))
   const damage=pose.damage??0
   // Keep enough torque in the low gear to back out of a crushed façade.
-  const power=1-.816*damage**1.46*(throttle<0?.16:1)
-  const pull=(throttle>0?(bike?9.8:bus?3.8:turbo?17.9:7.34):bike?2.1:bus?2.91:4.83)*power
-  const start=lock||damage>=1?coast(v,h*(bus?9.8:14.64)):brake?coast(v,h*(bus?10.73:15.3)*abs(throttle)):v+throttle*h*pull
-  const speed=clamp(coast(start,h*((abs(throttle)>.04?.261:1.04)+(turbo?.0052:bus?.0071:bike?.0077:.0117)*v*v)),bike?-1.65:bus?-5.15:-8.6,bike?34:bus?22.1:turbo?54:27.5)
+  const power=(1-.816*damage**1.46*(throttle<0?.16:1))*(wear>=1?.41:1)
+  const pull=(throttle>0?(bike?9.8:bus?3.8:turbo?17.9:handling.pull):bike?2.1:bus?2.91:4.83)*power
+  const gravity=abs(v)>.04||throttle?9.81*sin(grade):0
+  const load=touring&&brake?min(1,v*v*abs(tan(pose.steer*spec.steering))/(spec.wheelbase*handling.cornering)):0
+  const stopping=touring?handling.braking*rubber*(1-.18*load*load):bus?10.73:15.3
+  const start=lock||damage>=1?coast(v,h*(loose?5.8:bus?9.8:14.64)):brake?coast(v,h*stopping*abs(throttle)):v+h*((boost?42:throttle*pull)+gravity)
+  // Rolling resistance on lift-off is lower than the power curve's
+  // high-rpm falloff. Avoid applying that falloff again on the brakes.
+  const rolling=touring&&(abs(throttle)<.04||brake||lock)
+  const drag=rolling?(brake||lock?.29:1.04)+.0031*v*v:
+    (abs(throttle)>.04?.261:1.04)+(turbo?.0052:bus?.0071:bike?.0077:.0117)*v*v
+  const speed=clamp(coast(start,h*drag),bike?-1.65:bus?-5.15:wear>=1?-3.2:-8.6,boost?100/3.6:bike?34:bus?22.1:wear>=1?4.6:turbo?54:27.5)
+  if(touring&&brake&&!lock&&speed===0){shiftTime=.157;shiftDirection=Math.sign(throttle)}
   pose.speed=speed
   const distance=(v+speed)*.5*h
-  if(abs(distance)<1e-8)return
-  const yawStep=-distance*tan(pose.steer*spec.steering)/spec.wheelbase*(lock&&!bike?1.32:1)
+  if(abs(distance)<1e-8&&!moving.active.length){skid=0;return}
+  const rotation=-distance*tan(pose.steer*spec.steering)/spec.wheelbase*(lock&&!bike?1.32:1)
+  // A surge of power can outrun the steering rack. Saturate lateral
+  // acceleration even during that transient, without snapping the wheels.
+  const maxYaw=lateral*h/max(1,magnitude)
+  const yawStep=loose?clamp(rotation,-2.53*h,2.53*h):touring&&!lock?clamp(rotation,-maxYaw,maxYaw):rotation
+  skid=clamp((skid-(loose?yawStep:0))*exp(-h*(loose?2.45:9)),-.71,.71)
   const yaw=pose.yaw+yawStep
   const s=sin(yaw),c=cos(yaw)
-  const forward=pose.yaw+yawStep*.5
-  const drift=yawStep*axle*(lock?.397:.915)
-  const dx=distance*sin(forward)+drift*cos(forward),dz=distance*cos(forward)-drift*sin(forward)
+  const forward=pose.yaw+yawStep*.5+skid
+  const sweep=yawStep*axle*(lock?.397:.915)
+  const dx=distance*sin(forward)+sweep*cos(forward),dz=distance*cos(forward)-sweep*sin(forward)
   let x=pose.x+dx,z=pose.z+dz
-  const previousPitch=roadPitch,previousRoll=roadRoll
+  const previousPitch=roadPitch,previousRoll=roadRoll,previousTwist=twist
   let hit=false,accepted=true
   // Resolve shallow contacts tangentially. If the rotated outline cannot
   // turn in the available space, keep the old pose so reverse stays usable.
   for(let n=0;n<4;n++){
    const penetration=collision(x,z,s,c,pose.y)
    if(penetration<=0)break
-   if(n===0&&penetration>.26){
+   const dynamic=obstacle?.part.automobile&&obstacle.id<0
+   if(n===0&&penetration>.26&&!dynamic){
     // A solid restored around a parked car is already intersecting.
     // Permit only a movement that makes the previous overlap smaller.
     const original=collision(pose.x,pose.z,sin(pose.yaw),cos(pose.yaw),pose.y)
@@ -258,20 +310,30 @@ export function vehiclePhysics(ground: Ground, spec: VehicleSpec, turbo=false,sm
    const inward=max(0,-(dx*nx+dz*nz))
    if(n===0){
     const normal=clamp(inward/max(.00001,abs(distance)),0,1)
-    const closing=abs(speed)*normal
+    let closing=abs(speed)*normal
+    if(obstacle?.part.automobile){
+     const other=dynamic?moving.active.find(p=>p===obstacle):undefined
+     if(other)closing+=nx*other.vx+nz*other.vz
+     else{
+      const p=velocity?.(obstacle.id)
+      if(p)closing+=p.speed*(nx*sin(p.yaw)+nz*cos(p.yaw))
+     }
+     closing=max(0,closing)
+    }
     const through=crash(pose,closing,obstacle)
     note(closing,obstacle)
-    pose.speed*=max(through,1-normal*normal-.045)
+    if(closing>0)pose.speed*=max(through,1-normal*normal-.045)
+    if(closing>2)nitro=0
     hit=true
     if(through>0)continue
    }
-   if(n===3||penetration>.26){accepted=false;break}
+   if(n===3||penetration>(dynamic?1.39:.26)){accepted=false;break}
    x+=nx*(penetration+.00012)
    z+=nz*(penetration+.00012)
   }
   const altitude=accepted&&!edge(x,z,s,c)?terrain(x,z,pose.y,s,c):NaN
   if(!Number.isFinite(altitude)){
-   roadPitch=previousPitch;roadRoll=previousRoll
+   roadPitch=previousPitch;roadRoll=previousRoll;twist=previousTwist
    if(!hit)note(abs(speed))
    pose.speed=0
    return
@@ -288,19 +350,62 @@ export function vehiclePhysics(ground: Ground, spec: VehicleSpec, turbo=false,sm
   impact=impactSpeed=0;target=undefined
   if(!(dt>0)||!Number.isFinite(dt))return
   dt=min(dt,.1)
+  cushion=racing?undefined:cushionNear(pose.x,pose.z)
+  // Vega's terrain shader already displaces vertices (including bodywork).
+  // Apply its slope to gravity and the camera, never twice to the chassis.
+  const rise=ground.extension?.relativeRise
+  if(rise){
+   const {x,z,yaw}=pose,s=sin(yaw),c=cos(yaw)
+   grade=atan2(rise(x-s*axle,z-c*axle)-rise(x+s*axle,z+c*axle),2*axle)
+   crossGrade=atan2(rise(x+c*track,z-s*track)-rise(x-c*track,z+s*track),2*track)
+  }else grade=crossGrade=0
+  if(stalled){pose.speed=throttle=0;handbrake=true}
   delay=max(0,delay-dt)
   if((pose.damage??0)>=1)handbrake=true
   steering=clamp(steering,-1,1)
   throttle=clamp(throttle,-1,1)
-  const braking=handbrake||pose.speed*throttle<-.01
+  const braking=handbrake||pose.speed*throttle<-.01||(shiftTime>0&&throttle*shiftDirection>0)
   pose.lights=(pose.lights&5)|(braking?2:0)|(handbrake?8:0)
   const count=Math.ceil(dt*max(90,(abs(pose.speed)+1)/.157))
   const h=dt/count
   for(let j=0;j<count;j++)move(pose,h,throttle,steering,handbrake)
   if(abs(pose.speed)<.005){pitchLoad*=exp(-dt*12);rollLoad*=exp(-dt*14)}
-  pitch+=(roadPitch+pitchLoad-pitch)*(1-exp(-dt*16))
-  roll+=(roadRoll+rollLoad-roll)*(1-exp(-dt*15))
+  if(touring){
+   // Integrate a damped spring with short substeps. Pitch is positive
+   // under braking and roll compresses the outside wheel in a bend.
+   for(let j=0;j<count;j++){
+    pitchRate+=h*((roadPitch+pitchLoad-pitch)*325-25*pitchRate)
+    rollRate+=h*((roadRoll+rollLoad-roll)*267-22*rollRate)
+    pitch+=h*pitchRate
+    roll+=h*rollRate
+   }
+   // Reconstruct the four contact heights, including diagonal articulation
+   // when a single tyre passes over a raised strip or a dropped kerb.
+   const cp=cos(pitch),up=max(.7,cp*cos(roll))
+   const nose=axle*(sin(pitch)-tan(roadPitch))
+   const side=track*(tan(roadRoll)-cp*sin(roll))
+   for(let i=0;i<4;i++){
+    const a=i>1?1:-1,b=i%2?1:-1
+    travel[i]=clamp((a*nose+b*side+a*b*twist+spec.radius*(1-up))/up,-.079,.096)
+   }
+  }else{
+   pitch+=(roadPitch+pitchLoad-pitch)*(1-exp(-dt*16))
+   roll+=(roadRoll+rollLoad-roll)*(1-exp(-dt*15))
+  }
  }
  return {step,free(x:number,z:number,yaw:number,y:number){return collision(x,z,sin(yaw),cos(yaw),y)===0&&Number.isFinite(terrain(x,z,y,sin(yaw),cos(yaw)))},get spin(){return spin},get pitch(){return pitch},get roll(){return roll},
+  get suspension():readonly number[]|undefined{return touring?travel:undefined},
+  setRacing(active:boolean){racing=active},
+  traffic:moving.update,
+  velocities(read:(id:number)=>VehiclePose|undefined){velocity=read},
+  setStalled(active:boolean){stalled=active;if(active)nitro=0},
+  triggerNitro(pose:VehiclePose){
+   if(!touring||stalled||wear>=1||nitro>1e-8||pose.speed<0||pose.speed>=100/3.6||(pose.damage??0)>=1)return false
+   nitro=3;return true
+  },
+  setWear(value:number){wear=clamp(value,0,1)},
+  get rearSpin(){return spin+slipSpin},get grade(){return grade},get crossGrade(){return crossGrade},
+  get stalled(){return stalled},get nitro(){return nitro<1e-8?0:nitro},get drift(){return drift},
+  get tyres(){return wear},get burning(){return wear>=.74&&wear<1&&drift>.22},get burnout(){return burnout},
   strike,get impactSpeed(){return impactSpeed},get impact(){return impact},get target(){return target}}
 }

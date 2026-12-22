@@ -1,0 +1,42 @@
+.shade{position:absolute;inset:0;display:grid;place-items:center;pointer-events:auto;background:linear-gradient(115deg,#061619df,#0b252970);z-index:16;padding:clamp(10px,2.4cqh,32px) max(var(--safe-l),12px) max(var(--safe-b),10px) max(var(--safe-r),12px);min-height:0;grid-template-rows:minmax(0,1fr)}
+.shade .pack{width:min(815px,100%);max-height:100%;overflow:auto;overscroll-behavior:contain;touch-action:pan-y;scrollbar-color:#57867f transparent;background:#0d282e;color:var(--paper);border:1px solid #97ffde34;box-shadow:0 20px 70px #00161961;border-radius:22px;padding:clamp(16px,3cqw,38px);text-align:left;outline:none}
+.pack header,.pack nav,.pack aside,.pack .types{display:flex;align-items:center;gap:10px}
+.pack header h2{flex:1;font-size:clamp(32px,5cqw,54px);letter-spacing:-.06em;line-height:1}
+.pack header strong{font-size:20px;margin-right:10px;font-variant-numeric:tabular-nums;color:var(--sun)}
+.pack nav{margin:22px 0 15px;border-bottom:1px solid #fff2;padding-bottom:14px;gap:6px}
+.shade .pack button{border-radius:11px;padding:10px 14px;background:#1b3c41;color:#f8f2e3;transition:background .16s;touch-action:manipulation}
+.shade .pack button:hover{background:#34565a}
+.shade .pack button:disabled{cursor:default}
+.shade .pack button[aria-pressed=true],.shade .pack .main{background:var(--sun);color:#08242a;opacity:1}
+.pack h3{margin:15px 0 10px;font:700 11px/1.2 var(--font-geist-mono,monospace);text-transform:uppercase;letter-spacing:.07em;color:#94e6d9}
+.columns{display:grid;grid-template-columns:1.04fr 1fr;gap:30px}
+.slots,.options{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.pack .slots button,.pack .slots i{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:6px;min-height:67px;padding:5px;font:600 11px/1.08 system-ui;text-align:center;border-radius:9px}
+.slots i{background:#0b2228;color:#69918f;border:1px solid #9af9f320}
+.pack .slots button[data-rare=true]{box-shadow:inset 0 0 0 2px var(--sun)}
+.options{grid-template-columns:repeat(2,minmax(0,1fr))}
+.pack .options button{justify-content:flex-start;padding:7px;font-size:13px;text-align:left}
+.pack aside,.pack .types{flex-direction:column;align-items:stretch}
+.pack aside strong{font-size:22px;letter-spacing:-.035em}
+.pack .types button,.pack .option{justify-content:space-between;text-align:left}
+.pack .types span{font-weight:500;opacity:.87}
+.pack .option small{display:block;font-size:12px;line-height:1.3;font-weight:450;margin-top:3px}
+.option b{white-space:nowrap;font-size:12px}
+.pack .columns p{font-size:14px;color:#c3d7d4;margin:0 0 5px}
+.pack footer{position:sticky;bottom:-1px;margin-top:18px;padding:10px 0 0;background:#0d282e;font-size:13px;color:var(--sun)}
+@container (max-height:530px){
+ .shade .pack{padding:12px 20px}
+ .pack header h2{font-size:29px}
+ .pack nav{margin:4px 0;padding-bottom:5px}
+ .pack nav button,.pack .types button,.pack .option{font-size:12px;padding:6px 9px;min-height:35px}
+ .pack .slots button,.pack .slots i{min-height:45px;font-size:10px;gap:2px}
+ .pack h3{margin:6px 0}
+ .pack aside,.pack .types{gap:5px}
+ .pack footer{position:static;margin-top:4px}
+}
+@container (max-width:640px){
+ .columns{grid-template-columns:1fr;gap:12px}
+ .pack nav button{font-size:12px;padding:5px 8px}
+ .pack nav{gap:4px}
+ .pack .options button{font-size:12px}
+}

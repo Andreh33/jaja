@@ -140,6 +140,11 @@ for(const mobile of [false,true]){
   assert.equal(draws.length,mobile?3:4);
   assert.equal(mirror.value,1);
   assert.deepEqual([target.width,target.height],mobile?[384,256]:[768,512]);
+  graphics('ultra',true);
+  render(2.003);
+  assert.deepEqual([target.width,target.height],mobile?[576,384]:[1152,768]);
+  graphics('ultra',false);
+  assert.deepEqual([target.width,target.height],mobile?[384,256]:[768,512]);
   assert.equal(material.uniforms.tDiffuse.value,target.texture);
  });
 }
@@ -199,4 +204,12 @@ test('desktop performance glass skips captures and frees the previous framebuffe
  shop.update(renderer,scene,camera,1.04,true);
  assert.equal(draws.length,2);
  assert.equal(shop.material.uniforms.street.value,target.texture);
+ shop.update(renderer,scene,camera,1.041,true,true);
+ assert.equal(target.width,1216);
+ assert.equal(draws.length,3);
+ shop.update(renderer,scene,camera,1.042,true,true);
+ assert.equal(draws.length,3);
+ shop.update(renderer,scene,camera,1.043,true);
+ assert.equal(target.width,760);
+ assert.equal(draws.length,4);
 });

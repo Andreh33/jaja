@@ -11,7 +11,8 @@ import { bodyAt, type Ground } from '../ground';
 import { wardrobe } from '../paseantes/wardrobe';
 import { motion } from '../paseantes/motion';
 import { contact } from '../paseantes/contact';
-import { traffic } from '../paseantes/traffic';
+import { traffic, launchSpeed } from '../paseantes/traffic';
+import type { Crossings, WallHit } from '../paseantes/crossings';
 import type { Person, Detail } from '../paseantes/rig';
 import { valleyReady } from './data';
 import { avoidCars, stroll, walksNear, type Stroll } from './promenade';
@@ -257,6 +258,7 @@ export function neighbours(scene: T.Scene, ground: Ground, mobile: boolean, soun
   let visits: (ReturnType<typeof shoppingTrip>|undefined)[]=[];
   const routes = new Map<number, Stroll>();
   const cars = traffic(ground);
+  let crossing: Crossings | undefined;
   const bags = shoppingBags(root, capacity+customers.length);
   let centerX = Infinity, centerZ = Infinity;
   for (let i = 0; i < capacity+customers.length; i++) {
@@ -309,16 +311,19 @@ export function neighbours(scene: T.Scene, ground: Ground, mobile: boolean, soun
     }
     return figures[p.id].rig;
   }
-  function launch(p:Person,v:T.Vector3,at:T.Vector3,local=true){
+  function launch(p:Person,v:T.Vector3,at:T.Vector3,local=true,wall?:WallHit){
     if(grasp.person===p)grasp.clear();
     if(local)propel(v);
     v.clampLength(0,39.9);
     returning[p.id]=1;
     pose(p);
-    figures[p.id].launch(v,at);
+    figures[p.id].launch(v,at,wall);
     const {x,y,z}=p.body;
     if(local&&notify)notify({id:256+p.id,x,y,z,yaw:atan2(sin(p.yaw),cos(p.yaw)),vx:v.x,vy:v.y,vz:v.z,dx:at.x-x,dy:at.y-y,dz:at.z-z});
     if(sound?.enabled&&at.distanceToSquared(viewer)<400)sound.emit('vault',at,.57,.86);
+  }
+  function carStrike(p:Person,v:T.Vector3,at:T.Vector3,speed:number){
+    if(!grasp.carries(p))launch(p,v,at,true,speed>launchSpeed?crossing?.wall:undefined);
   }
   const interaction=hits(ground,active,pose,launch);
   function remoteHit(h:CrowdHit){
@@ -399,10 +404,10 @@ export function neighbours(scene: T.Scene, ground: Ground, mobile: boolean, soun
     const dt = min(0.12, max(0.001, (epochMs - last) * 0.001));
     const seconds = epochMs * 0.001;
     last = epochMs;
-    cars.sample(dt);
+    cars.sample(dt,crossing?.ambient);
     grasp.update(camera,dt);
     grasp.mirror(peers,dt);
-    cars.collide(dt,seconds,active,launch,authority);
+    cars.collide(dt,seconds,active,carStrike,authority);
     active.length=falling.length=0;
     // Float32 shadow cache times need a small local epoch, not Unix time.
     shadow.begin(dt, seconds % 4096);
@@ -567,6 +572,7 @@ export function neighbours(scene: T.Scene, ground: Ground, mobile: boolean, soun
     shadow.dispose();
   }
   return { update, dispose, grasp, reset, remoteHit, ...interaction,
+   road(service:Crossings){crossing=service;},
    onHit(fn:typeof notify,owns:typeof authority){notify=fn;authority=owns;}
   };
 }

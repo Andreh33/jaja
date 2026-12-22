@@ -9,6 +9,8 @@ import type {Avatar} from './controls'
 
 /** First-person rig. Actual joints are rendered by the main scene, but occupy
  * the last opaque pass so a wall within arm's reach cannot clip the glove. */
+import {inertia} from './figures/inertia'
+
 export function gauntlets(camera:T.PerspectiveCamera,avatar:Avatar,mobile:boolean,lumen?:T.Texture){
  const paint=glazes[avatar.color].color;
  const w=workshop(mobile);
@@ -41,6 +43,7 @@ export function gauntlets(camera:T.PerspectiveCamera,avatar:Avatar,mobile:boolea
  const local=new T.Vector3(),desired=new T.Vector3(),inv=new T.Quaternion(),rate=new T.Vector3()
  const previous=new T.Quaternion().copy(camera.quaternion)
  let shift=0,rise=0
+ const followThrough=inertia()
  const tint=new T.Color(paint),aqua=new T.Color('#86ffdb')
  return {
   update(dt:number,time:number,visible:boolean,load:number,shot:number,repair:number,carry:boolean,wave:number,flying:boolean,swimming:boolean,speed:number,air:boolean,inspect=false,stride?:Gait,climb=-1,wet=0,controller?:CraneInput){
@@ -49,7 +52,7 @@ export function gauntlets(camera:T.PerspectiveCamera,avatar:Avatar,mobile:boolea
    cast.root.position.copy(camera.position)
    cast.root.quaternion.copy(camera.quaternion)
    if(!visible){
-    crane.reset()
+    crane.reset();followThrough.reset()
     raised=examine=reading=pressing=returning=held=greet=walk=balance=submerged=0
     lift=flight=recoil=shift=rise=0
     rate.setScalar(0)
@@ -67,6 +70,7 @@ export function gauntlets(camera:T.PerspectiveCamera,avatar:Avatar,mobile:boolea
    if(check.x*check.x+check.z*check.z>.0001){
     north=Math.atan2(check.x,-check.z)
    }
+   const kinetic=followThrough.step(dt,speed,north)
    const active=max(shot>0?.94:0,carry?1:0,load>=0?.58+.42*load:0)
    const studying=!controller&&inspect&&!flying&&!swimming&&!air&&wave<=0&&repair<=0&&active===0&&speed<.375
    // A linear time coordinate avoids the first-frame snap of an
@@ -153,14 +157,14 @@ export function gauntlets(camera:T.PerspectiveCamera,avatar:Avatar,mobile:boolea
     const y=-((i?1.063:1.162)-a)-(i?0:portrait?.032:.047)+walk*(i?.039:.102)+running*.061+paddle*.193+signal*(portrait?.257:.351)+.167*flight+max(blast,mend)*.072
     const stepIn=walk*.036+flight*-.086+act*.196
     arm.position.set(
-     s*fieldX*((portrait?.689:.734)-stepIn-tuck+salute*.118-running*.004+idle*.009)+rate.x*size*.53-.004*shift*size,
-     fieldY*(y-.66*(1-raised)+catchY)+bob+rate.y*size*.64,
-     -depth+size*(-.021*running-.085*pulse-.081*blast+.037*recoil-.05*mend-.069*flight+.118*paddle+.034*(1-act)-free*(.017*pump+.023*brace)))
+     s*fieldX*((portrait?.689:.734)-stepIn-tuck+salute*.118-running*.004+idle*.009)+rate.x*size*.53-.004*shift*size+.011*kinetic.bank*free,
+     fieldY*(y-.66*(1-raised)+catchY)+bob+rate.y*size*.64-.013*kinetic.lag*free,
+     -depth+size*(.018*free*kinetic.pitch-.021*running-.085*pulse-.081*blast+.037*recoil-.05*mend-.069*flight+.118*paddle+.034*(1-act)-free*(.017*pump+.023*brace)))
     arm.scale.setScalar(size)
     const aim=.083+.041*idle+ .329*pulse+.094*step+.111*paddle
     arm.rotation.set(-.913+.368*signal+.082*pulse-.198*flight+.062*running-.096*paddle,
      s*(aim-.111*flight)+balance*.055,s*(.469-.142*pulse-.188*signal+.246*salute+.102*step),'YXZ')
-    hand.rotation.set(.179-.218*flight-.021*pulse+.26*signal+.087*paddle+.041*idle+.142*recoil+free*(.07*pump-.144*brace+.112*impact),
+    hand.rotation.set(.179+.085*free*kinetic.lag-.218*flight-.021*pulse+.26*signal+.087*paddle+.041*idle+.142*recoil+free*(.07*pump-.144*brace+.112*impact),
      s*(-.149-.164*act+.186*signal+.112*step-.104*flight),
      s*(.091*running+.289*salute-.059*idle+.119*pulse+.079*signal),'ZXY')
     if(submerged>.0001){

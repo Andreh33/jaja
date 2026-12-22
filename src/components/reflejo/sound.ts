@@ -1,5 +1,6 @@
 import type {Cabin} from './carriage-audio';
 import {sesion} from './sesion';
+import {carRadio} from './vehicles/radio';
 import {defaultMix,type Mix} from './mix';
 import {soundscape,type Point,type MotorNote} from './soundscape';
 import {fracture,type Cue} from './foley';
@@ -21,6 +22,7 @@ export function instrument(ground:Ground){
  let orchestra:ReturnType<typeof soundscape>|undefined,master:GainNode;
  let values=defaultMix,paused=false;
  let music:ReturnType<typeof sesion>|undefined;
+ let radio:ReturnType<typeof carRadio>|undefined;
  let lastDrive=0,driving=false,onboard=false;
  function levels(){
   if(!context||!orchestra)return;
@@ -116,6 +118,10 @@ export function instrument(ground:Ground){
  }
  return {
   set,hit,balcony,stopBalcony,
+  radio(channel:number){
+   if(channel<0||paused||!context||!active||muted){radio?.tune(-1);return}
+   (radio??=carRadio(context,bus)).tune(channel);
+  },
   dance(level:number){
    if(!context||!active||muted||paused||!level){music?.(0);return}
    return (music??=sesion(context,bus))(level);
@@ -171,6 +177,6 @@ export function instrument(ground:Ground){
   },
   note(index:number,pan:number){const notes=[-12,-10,-8,-5,-3,0,2,4,7];hit('bell',pan,.93,2**(notes[index]/12))},
   hush(hidden:boolean){muted=hidden;levels()},
-  dispose(){stopBalcony();orchestra?.dispose();orchestra=undefined;soles.clear();if(context)void context.close().catch(()=>{});context=undefined}
+  dispose(){radio?.dispose();stopBalcony();orchestra?.dispose();orchestra=undefined;soles.clear();if(context)void context.close().catch(()=>{});context=undefined}
  };
 }

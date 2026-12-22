@@ -1,12 +1,15 @@
 import * as T from 'three';
-import { paint, calipers, neon, type Tuning } from './catalog';
+import { paint, calipers, glowColors, glowIndex, layers, maxLayers, rimColors, vinylColor, widths, type Tuning } from './catalog';
 import { wear } from '../abrasion';
 
 const optics = `
 varying vec4 vTrimPanel;
 uniform vec3 colour,finish,lightTone,padTone,contrast;
 uniform vec4 specPanel;
-uniform vec2 drive;
+uniform vec4 wraps[${maxLayers}];
+uniform vec2 cuts[${maxLayers}];
+uniform vec3 alloy,underLight;
+uniform vec3 drive;
 #ifdef CUSTOMER_PROBE
  uniform samplerCube streetReflection;
 #endif
@@ -21,17 +24,31 @@ const panel = `
   float incidence=clamp(dot(normal,vCarRay),0.,1.);
   // Pigment deepens on the grazing edge of curved wings. Diffuse paint,
   // metallic base and clear varnish react to the same changing light.
-  float groundTint=mix(.43,1.,smoothstep(.085,.619,vTrimPanel.y));
+  float groundTint=mix(.33,1.,smoothstep(.074,.686,vTrimPanel.y));
   float bloom=1.-incidence;
-  diffuseColor.rgb=colour*groundTint*(.83-.32*bloom*bloom);
-  roughnessFactor=.284;
-  metalnessFactor=.486;
+  diffuseColor.rgb=colour*groundTint*(.91-.39*bloom*bloom);
+  roughnessFactor=.318;
+  metalnessFactor=.446;
+  #ifdef CUSTOMER_FINE
+   // Body-local flakes only on resolved paint. Fade them out before a
+   // pixel covers multiple flakes, leaving a continuous clearcoat above.
+   float resolved=1.-smoothstep(.0012,.0045,length(fwidth(vTrimPanel.xyz)));
+   if(resolved>.0){
+    vec3 grain=fract(floor(vTrimPanel.xyz*361.)*.1031);
+    grain+=dot(grain,grain.yzx+33.33);
+    float flake=(fract((grain.x+grain.y)*grain.z)-.5)*resolved;
+    diffuseColor.rgb*=1.+.117*flake;
+    roughnessFactor-=.136*flake;
+   }
+  #endif
   clearDepth=.96;
  }
  else if(face==2.){diffuseColor.rgb=finish;roughnessFactor=.201;metalnessFactor=.529;clearDepth=.611;}
  else if(face==4.){
   diffuseColor.rgb=lightTone;
-  totalEmissiveRadiance+=lightTone*(.29+drive.x*2.85);
+  float cellPhase=(abs(vTrimPanel.x)+vTrimPanel.y*.42)*51.;
+  float diffuser=smoothstep(.327,.489,abs(fract(cellPhase)-.5))*(1.-smoothstep(.22,.67,fwidth(cellPhase)));
+  totalEmissiveRadiance+=lightTone*(.321+drive.x*2.85)*(1.-.33*diffuser);
   roughnessFactor=.143;
  }
  else if(face==5.){
@@ -76,8 +93,9 @@ const panel = `
  }
  else if(face==16.){diffuseColor.rgb=vec3(.034,.04,.055);roughnessFactor=.293;metalnessFactor=.513;clearDepth=.376;}
  else if(face==17.){
-  diffuseColor.rgb=lightTone*.168;
-  totalEmissiveRadiance+=lightTone*(.062+drive.x*.594);
+  float aiming=smoothstep(.45,.99,dot(normal,vCarRay));
+  diffuseColor.rgb=mix(vec3(.021,.055,.107),lightTone*.171,aiming);
+  totalEmissiveRadiance+=lightTone*(.052+drive.x*(.371+aiming*1.336));
   roughnessFactor=.102;metalnessFactor=.622;clearDepth=.96;
  }
  else if(face==18.){
@@ -91,9 +109,26 @@ const panel = `
   metalnessFactor=.433;
  }
  else if(face==19.){
-  diffuseColor.rgb=vec3(.071,.002,.003);
-  totalEmissiveRadiance+=vec3(.341,.004,.002)*(.036+drive.y*.43+.15*drive.x);
+  vec2 cells=vTrimPanel.xy*vec2(118.,142.);
+  float prism=(1.-smoothstep(.27,.49,length(fract(cells)-.5)))*(1.-smoothstep(.21,.62,fwidth(cells.x)));
+  diffuseColor.rgb=vec3(.101,.002,.003)*(1.+prism*.92);
+  totalEmissiveRadiance+=vec3(.341,.004,.002)*(.036+drive.y*.53+.15*drive.x)*(1.+prism*.64);
   roughnessFactor=.151;metalnessFactor=.286;clearDepth=.695;
+ }
+ else if(face==20.){
+  float t=vTrimPanel.x*132.;
+  float prism=abs(fract(t)-.5)*(1.-smoothstep(.14,.55,fwidth(t)));
+  diffuseColor.rgb=vec3(.341,.353,.349)*(1.-prism);
+  totalEmissiveRadiance+=vec3(.984,.966,.902)*(3.1-prism)*drive.z;
+  roughnessFactor=.153;metalnessFactor=.544;clearDepth=.947;
+ }
+ else if(face==23.){
+  diffuseColor.rgb=alloy;
+  roughnessFactor=.237;metalnessFactor=.698;clearDepth=.863;
+ }
+ else if(face==24.){
+  diffuseColor.rgb=vec3(.012,.014,.017);
+  totalEmissiveRadiance+=underLight*3.1;
  }
  vec3 loc=vTrimPanel.xyz;
  if(face==3.){
@@ -110,33 +145,72 @@ const panel = `
   diffuseColor.rgb=vec3(.029,.031,.034)*(1.+stripe*.526*mask);
   metalnessFactor=.378;roughnessFactor=.297;clearDepth=.78;
  }
- if(body&&specPanel.x>.5){
-  float x=abs(loc.x),z=loc.z;
-  float pattern=specPanel.x;
-  float d=100.;
-  if(pattern==1.)d=min(x-.153,abs(x-.192)-.012);
-  else if(pattern==2.)d=abs(x-.145)-.091;
-  else if(pattern==3.)d=min(abs(loc.x-.281)-.097,abs(loc.x-.139)-.013);
-  else {
-   float chamfer=abs(loc.x-.181*z);
-   d=min(abs(chamfer-.152)-.046,abs(chamfer-.231)-.013);
-   if(x>.713)d=min(d,abs(loc.y+.115*z-.477)-.086);
+ // Paint-space masks remain registered across the opening door, bonnet
+ // and roof. Composite bottom to top without decals or z-fighting.
+ if(body&&specPanel.x>.5&&loc.y>.301){
+  for(int n=0;n<${maxLayers};n++){
+   if(float(n)>=specPanel.x)break;
+   float pattern=wraps[n].w;
+   float z=loc.z;
+   float shift=cuts[n].x,scaleVinyl=cuts[n].y;
+   float u=(loc.x-shift)/scaleVinyl;
+   float x=abs(u);
+   float sideDist=.708-abs(loc.x);
+   float d=100.,inkMask=1.;
+   if(pattern==1.)d=min(x-.153,abs(x-.192)-.012);
+   else if(pattern==2.)d=abs(x-.145)-.091;
+   else if(pattern==3.)d=min(abs(u-.281)-.097,abs(u-.139)-.013);
+   else if(pattern==4.){
+    float chamfer=abs(u-.181*z);
+    d=min(abs(chamfer-.152)-.046,abs(chamfer-.231)-.013);
+    if(sideDist<-.005)d=min(d,abs((loc.y+.115*z-.477-shift*.45)/scaleVinyl)-.086);
+   }
+   else if(pattern==5.||pattern==9.){
+    bool flank=pattern==9.;
+    vec2 grid=flank?vec2(z,(loc.y-.51-shift*.39)/scaleVinyl):vec2(u,z);
+    d=flank?max(sideDist,abs(grid.y)-.132):abs(grid.x)-.27;
+    grid*=flank?11.36:7.407;
+    vec2 aa=clamp(fwidth(grid),.0001,1.);
+    vec2 squares=clamp((abs(fract(grid*.5)-.5)-.25)*4./aa,-1.,1.);
+    inkMask=.5+.5*squares.x*squares.y*(1.-smoothstep(.42,.98,max(aa.x,aa.y)));
+   }
+   else if(pattern==6.){
+    float v=z+.61*x-1.315;
+    d=max(x-.647,min(abs(v)-.076,abs(v+.149)-.018));
+   }
+   else if(pattern==7.){
+    float h=(loc.y-.44+.051*z-shift*.34)/scaleVinyl;
+    d=max(sideDist,min(abs(h)-.066,abs(h-.107)-.014));
+   }
+   else if(pattern==8.){
+    float cut=(z+.72*loc.y-.125-1.92*shift)/scaleVinyl;
+    d=max(sideDist,min(abs(cut)-.103,min(abs(cut-.182)-.032,abs(cut+.215)-.063)));
+   }
+   else {
+    vec2 badge=vec2(z-.037-1.91*shift,loc.y-.612)/scaleVinyl;
+    float r=length(badge);
+    float slash=abs(abs(badge.x-.438*badge.y)-.041)-.019;
+    d=max(sideDist,min(abs(r-.211)-.009,max(r-.184,-slash)));
+   }
+   float k=(1.-smoothstep(-.0014,.002+fwidth(d),d))*inkMask;
+   diffuseColor.rgb=mix(diffuseColor.rgb,wraps[n].rgb,k);
+   metalnessFactor=mix(metalnessFactor,.15,k);
+   roughnessFactor=mix(roughnessFactor,.369,k);
   }
-  float k=1.-smoothstep(-.0014,.002+fwidth(d),d);
-  if(loc.y>.301)diffuseColor.rgb=mix(diffuseColor.rgb,contrast,k);
  }
  `;
 const polish = `
  #include <lights_physical_fragment>
  #if defined(USE_CLEARCOAT)
  material.clearcoat=clearDepth;
- material.clearcoatRoughness=.078+geometryRoughness;
+ material.clearcoatRoughness=.096+geometryRoughness;
  #endif
 `;
 const reflection = `
  vec3 rayCar=inverseTransformDirection(reflect(-vCarRay,normal),viewMatrix);
  float rimCar=1.-clamp(dot(normal,vCarRay),0.,1.);
- float fresnelCar=.052+.948*pow(rimCar,4.81);
+ float fresnelCar=.047+.953*pow(rimCar,4.81);
+ float skyCar=1.;
  vec3 imageCar=vec3(.14,.211,.31)*smoothstep(-.032,.22,rayCar.y);
  #ifdef CUSTOMER_PROBE
  #ifdef CUSTOMER_BAY
@@ -150,25 +224,47 @@ const reflection = `
  float ceiling=1.-smoothstep(.004,.031+edgeCar,abs(direction.x-.593*rayCar.y));
  imageCar+=vec3(.462,.628,.855)*box+vec3(1.861,1.779,1.603)*rail+vec3(1.921,2.047,2.177)*ceiling;
  #else
- imageCar=textureCube(streetReflection,rayCar).rgb*(2.14-drive.x*.88);
+ // The lane capture is stored in sRGB at 1/3.14 exposure. Match the sky
+ // light instead of fading the reflections when headlights switch on.
+ #if NUM_HEMI_LIGHTS > 0
+ skyCar=clamp(dot(hemisphereLights[0].skyColor,vec3(.314,.866,.167)),.158,1.085);
+ #endif
+ imageCar=textureCube(streetReflection,rayCar,roughnessFactor*1.51).rgb*3.14;
  #endif
  #endif
  float silkCar=1.-smoothstep(.003,.051+fwidth(rayCar.y),abs(rayCar.y-.198));
  float horizon=1.-smoothstep(.021,.11,abs(rayCar.y+.077));
- totalEmissiveRadiance+=(imageCar*(.042+.231*fresnelCar)+silkCar*vec3(.028,.049,.072)+horizon*vec3(.033,.035,.038))*clearDepth;
+ totalEmissiveRadiance+=(imageCar*(.036+.251*fresnelCar)+silkCar*vec3(.024,.043,.062)+horizon*vec3(.031,.035,.039))*clearDepth*skyCar;
 `;
 const glassFragment =
   `
  #include <normal_fragment_begin>
  vec3 vCarRay=normalize(vViewPosition);
- float clearDepth=gl_FrontFacing?.985:.153;
+ float clearDepth=gl_FrontFacing?1.19:.108;
+ roughnessFactor=.103;
  ` +
   reflection +
   `
 
- diffuseColor.a=gl_FrontFacing?min(.95,diffuseColor.a+fresnelCar*.633):min(.213,diffuseColor.a*.391);
- roughnessFactor=.124;
- metalnessFactor=.24;
+ vec2 panelUV=vTrimPanel.xy;
+ vec2 edgeDist=min(panelUV,1.-panelUV);
+ float seam=min(edgeDist.x*2.,edgeDist.y);
+ float gasket=1.-smoothstep(.022,.034+min(.045,fwidth(seam)),seam);
+ float alphaCar=diffuseColor.a;
+ if(vTrimPanel.w>21.5){
+  float band=smoothstep(.761,.975,panelUV.y);
+  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.008,.047,.061),band*.858);
+  alphaCar=mix(alphaCar*.798,.762,band);
+ }else if(vTrimPanel.w>20.5){
+  float t=panelUV.y*12.;
+  float aa=fwidth(t);
+  float wire=(1.-smoothstep(.008,.021+.43*aa,abs(fract(t)-.5)))*(1.-smoothstep(.143,.476,aa));
+  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.204,.091,.044),wire*.597);
+  alphaCar=mix(alphaCar,.836,wire*.759);
+ }
+ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.009,.011,.014),gasket);
+ diffuseColor.a=mix(gl_FrontFacing?min(.959,alphaCar+fresnelCar*.659):min(.213,alphaCar*.354),.953,gasket);
+ metalnessFactor=.184;
 `;
 const glassPaint = [0x1e3540, 0x1a232a, 0x214664, 0x6b4432, 0x0b121a];
 const windowDepth = [0.401, 0.579, 0.493, 0.509, 0.791];
@@ -189,17 +285,21 @@ export function finish(probe?: T.CubeTexture, mobile = false) {
   const colour = new T.Color(),
     film = new T.Color(),
     under = new T.Color(),
+    alloy = new T.Color(),
+    wraps = Array.from({ length: maxLayers }, () => new T.Vector4()),
+    cuts = Array.from({ length: maxLayers }, () => new T.Vector2()),
     pad = new T.Color(),
     lamp = new T.Color(),
     contrast = new T.Color();
-  const drive = new T.Vector2(),
+  const drive = new T.Vector3(),
     spec = new T.Vector4();
   const damage = { value: 0 };
   for (const mat of [surface, glass]) {
     const pane = mat === glass;
     mat.customProgramCacheKey = () =>
-      'vega-paint-8-' + Number(pane) + '-' + Number(!!probe) + '-' + Number(!!probe?.isRenderTargetTexture);
+      'vega-paint-10-' + Number(pane) + '-' + Number(mobile) + '-' + Number(!!probe) + '-' + Number(!!probe?.isRenderTargetTexture);
     mat.onBeforeCompile = (s) => {
+      if (!mobile && !pane) s.defines = { ...s.defines, CUSTOMER_FINE: 1 };
       if (probe) {
         s.defines = { ...s.defines, CUSTOMER_PROBE: 1 };
         if (probe.isRenderTargetTexture) s.defines.CUSTOMER_BAY = 1;
@@ -211,6 +311,10 @@ export function finish(probe?: T.CubeTexture, mobile = false) {
         lightTone: { value: lamp },
         padTone: { value: pad },
         specPanel: { value: spec },
+        alloy: { value: alloy },
+        wraps: { value: wraps },
+        cuts: { value: cuts },
+        underLight: { value: under },
         contrast: { value: contrast },
         drive: { value: drive },
       });
@@ -218,13 +322,13 @@ export function finish(probe?: T.CubeTexture, mobile = false) {
         'attribute float detail;varying vec4 vTrimPanel;\n' +
         s.vertexShader.replace(
           '#include <begin_vertex>',
-          '#include <begin_vertex>\n vTrimPanel=vec4(position,detail);',
+          '#include <begin_vertex>\n vTrimPanel=vec4(' + (pane ? 'uv,position.y' : 'position') + ',detail);',
         );
       s.fragmentShader =
         optics +
         s.fragmentShader.replace(
           '#include <normal_fragment_begin>',
-          pane ? glassFragment : panel + reflection + '\nif(face==13.)totalEmissiveRadiance+=imageCar*.632;',
+          pane ? glassFragment : panel + reflection + '\nif(face==13.)totalEmissiveRadiance+=imageCar*(.518*skyCar);',
         );
       if (!pane) s.fragmentShader = s.fragmentShader.replace('#include <lights_physical_fragment>', polish);
     };
@@ -238,8 +342,16 @@ export function finish(probe?: T.CubeTexture, mobile = false) {
     glass.color.setHex(glassPaint[t.glass]);
     glass.opacity = windowDepth[t.glass];
     contrast.setHex(t.paint === 3 || t.paint === 4 ? 0x191c21 : 0xf2eee6);
-    spec.set(t.stripe, t.roof, t.trim, t.bonnet);
-    under.setHex(neon[t.neon]);
+    const decals = layers(t);
+    spec.set(decals.length, t.roof, t.trim, t.bonnet);
+    for (let i = 0; i < decals.length; i++) {
+      const { color, pattern, width, offset } = decals[i];
+      alloy.setHex(vinylColor(t, color));
+      wraps[i].set(alloy.r, alloy.g, alloy.b, pattern);
+      cuts[i].set((offset - 4) * 0.115, widths[width] / 100);
+    }
+    alloy.setHex(t.rim ? rimColors[t.rim] : [0xaeb4bb, 0xab8856, 0x343a44, 0xaeb4bb, 0x343a44][t.wheels]);
+    under.setHex(glowColors[glowIndex(t)]);
   }
   return { surface, glass, tune, drive, damage, under };
 }

@@ -34,7 +34,7 @@ function acquire(key: string, create: () => T.BufferGeometry[]) {
 }
 
 export function customCar(model: number, mobile: boolean, probe?: T.CubeTexture) {
-  const id = Number.isInteger(model) && model >= 0 && model < 5 ? model : 0;
+  const id = Number.isInteger(model) && model >= 0 && model < models.length ? model : 0;
   const root = new T.Group(),
     body = new T.Group(),
     hinge = new T.Group(),
@@ -48,7 +48,7 @@ export function customCar(model: number, mobile: boolean, probe?: T.CubeTexture)
     const { c, glass, door: panel, pane } = coach(l, mobile);
     const basic = new Casting();
     const driver = saloon(c, l, mobile, basic);
-    return [bake(c), bake(glass), bake(panel), bake(pane), driver, distant(l), brake(), bake(basic)];
+    return [bake(c), glass.geometry(), bake(panel), pane.geometry(), driver, distant(l), brake(), bake(basic)];
   });
   const [hull, glass, inner, doorGlass, driver, lowBody, caliper, basic] = shellPack.parts;
   let cabin: ReturnType<typeof cockpit> | undefined;
@@ -109,13 +109,17 @@ export function customCar(model: number, mobile: boolean, probe?: T.CubeTexture)
     float tire=min(abs(q.y-footprint.z),abs(q.y-footprint.w));
     vec2 edge=vec2(abs(q.x)-axle,tire)*vec2(7.5,6.1);
     float grey=1.-(1.-cover*.77)*(1.-exp(-dot(edge,edge))*.89);
-    float rim=exp(-pow(abs(shape-.583)*2.65,2.))*min(1.,length(tint));
-    gl_FragColor=vec4(vec3(.012,.009,.009)+tint*rim*2.7,max(grey,rim*.79));
+    vec2 gap=max(abs(q)-footprint.xy*vec2(.91,.854),vec2(0.));
+    float strip=exp(-dot(gap,gap)*11.8);
+    float rim=strip*(1.-smoothstep(.877,1.,max(p.x,p.y)))*min(1.,length(tint));
+    float obstruction=1.-.91*exp(-dot(edge,edge)*.52);
+    gl_FragColor=vec4(vec3(.012,.009,.009)+tint*rim*2.17*obstruction,max(grey,rim*.845));
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
    }`,
   });
   const shadow = new T.Mesh(new T.PlaneGeometry(W * 2.97, L * 2.536), halo);
+  shadow.name = 'Sombra y neón';
   shadow.rotation.x = -Math.PI * 0.5;
   shadow.position.y = 0.035;
   shadow.renderOrder = -2;
@@ -130,20 +134,30 @@ export function customCar(model: number, mobile: boolean, probe?: T.CubeTexture)
     scale = new T.Vector3(R / 0.337, R / 0.337, R / 0.337);
   let steering = 0,
     angle = 0,
+    rearAngle = 0,
     low = false;
-  function wheels() {
-    const steer = Math.tan(-T.MathUtils.clamp(steering, -1, 1) * 0.551);
+  const travel = [0, 0, 0, 0], differential = [0, 0, 0, 0];
+  function wheels(step = 0) {
+    const steer = Math.tan(-T.MathUtils.clamp(steering, -1, 1) * 0.552);
     for (let n = 0; n < 4; n++) {
       const side = n % 2 ? 1 : -1,
         x = (track * 0.5 + offset) * side,
         front = n > 1;
-      const yaw = front ? Math.atan2(steer * wb, wb - x * steer) : 0;
+      // Ackermann steering gives each hub a different turning radius. Use
+      // the distance increment so returning to straight never snaps a rim.
+      const ratio = 1 - x * steer / wb;
+      const yaw = front ? Math.atan2(steer, ratio) : 0;
+      const path = front ? Math.sqrt(ratio * ratio + steer * steer) : ratio;
+      differential[n] = (differential[n] + step * (path - 1)) % (2 * Math.PI);
+      const spin = (front ? angle : rearAngle) + differential[n];
+      const lean = camber + travel[n] * 0.19;
+      const shoulder = Math.abs(Math.sin(lean)) * 0.077 * scale.x - R * (1 - Math.cos(lean));
       for (const m of [tyres, pads]) {
         at.makeRotationFromEuler(
-          rotation.set(m === tyres ? angle * side : 0, yaw, (side < 0 ? Math.PI : 0) + camber * side, 'YZX'),
+          rotation.set(m === tyres ? spin * side : 0, yaw, (side < 0 ? Math.PI : 0) + lean * side, 'YZX'),
         );
         at.scale(scale);
-        at.setPosition(x, R, front ? F : J);
+        at.setPosition(x, R + travel[n] + shoulder, front ? F : J);
         m.setMatrixAt(n, at);
       }
     }
@@ -157,8 +171,16 @@ export function customCar(model: number, mobile: boolean, probe?: T.CubeTexture)
     old = next;
     material.tune(t);
     body.position.y = rideHeight(next);
-    camber = [0, 0.019, 0.043, 0.098, 0][t.stance];
-    offset = [0, 0.005, 0.009, 0.01, 0.004][t.stance] + [0, 0.009, 0.015, 0.022, 0.042][t.kit];
+    const height = body.position.y * 1000;
+    // Interpolate alignment between the five factory presets. The contact
+    // patch remains at road height while the springs compress.
+    const fit = (sport: number, track: number, low: number, rally: number) =>
+      height >= 0 ? (rally * height) / 71 :
+      height > -21 ? (-sport * height) / 21 :
+      height > -39 ? sport + (track - sport) * (-height - 21) / 18 :
+      track + (low - track) * (-height - 39) / 8;
+    camber = fit(0.019, 0.043, 0.098, 0);
+    offset = fit(0.005, 0.009, 0.01, 0.004) + [0, 0.009, 0.015, 0.022, 0.042][t.kit];
     if (t.wheels !== rims) {
       rims = t.wheels;
       if (wheelPack) wheelPack.release();
@@ -209,8 +231,10 @@ export function customCar(model: number, mobile: boolean, probe?: T.CubeTexture)
     speed = 0,
     inside = false,
     rpm = 0,
+    rearSpin = spin,
+    suspension?: readonly number[],
   ) {
-    material.drive.set(lights & 1, lights & 10 ? 1 : 0);
+    material.drive.set(lights & 1, lights & 10 ? 1 : 0, speed < -0.12 ? 1 : 0);
     material.damage.value = T.MathUtils.clamp(damage, 0, 1);
     hinge.rotation.y = -1.047 * T.MathUtils.clamp(open, 0, 1);
     const level = distance > (mobile ? 26 : 43) + (low ? -3 : 3) && open < 0.03;
@@ -233,10 +257,22 @@ export function customCar(model: number, mobile: boolean, probe?: T.CubeTexture)
     pads.visible = !low && distance < 37;
     shadow.visible = distance < 79;
     shell.castShadow = distance < (mobile ? 37 : 61);
-    if (!low && (angle !== spin || steering !== steer)) {
+    let shifted = false;
+    for (let i = 0; i < 4; i++) {
+      const y = suspension?.[i] ?? 0;
+      if (travel[i] !== y) { travel[i] = y; shifted = true; }
+    }
+    if (shifted) {
+      const pitch = (travel[0] + travel[1] - travel[2] - travel[3]) / (2 * wb);
+      const roll = (travel[1] + travel[3] - travel[0] - travel[2]) / (2 * track);
+      shadow.rotation.set(pitch - Math.PI * 0.5, 0, roll, 'ZXY');
+    }
+    if (!low && (shifted || angle !== spin || rearAngle !== rearSpin || steering !== steer)) {
+      const step = (spin - angle) % (2 * Math.PI);
       angle = spin;
+      rearAngle = rearSpin;
       steering = steer;
-      wheels();
+      wheels(step > Math.PI ? step - 2 * Math.PI : step < -Math.PI ? step + 2 * Math.PI : step);
     }
   }
   function dispose() {

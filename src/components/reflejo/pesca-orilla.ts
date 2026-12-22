@@ -77,7 +77,7 @@ export function landing(){
 
 // Only run on release. The fly must touch down on a continuous stretch
 // of water leading back to shore. Clamp lateral aim before clipping range.
-export function castAt(b:Bank,s:Shore,yaw:number,power:number){
+export function castAt(b:Bank,s:Shore,yaw:number,power:number,range=1){
  const offset=atan2(sin(yaw-s.yaw),cos(yaw-s.yaw));
  const aim=s.yaw+min(.635,max(-.635,offset));
  for(const a of [aim,s.yaw]){
@@ -86,7 +86,7 @@ export function castAt(b:Bank,s:Shore,yaw:number,power:number){
   let lip=s.gap+.18;
   while(lip<s.gap+3.1&&!wet(lip))lip+=.375;
   if(lip>=s.gap+3.1)continue;
-  const goal=lip+4.49+power*(s.lake?16.84:8.51);
+  const goal=lip+4.49+power*range*(s.lake?16.84:8.51);
   let far=lip;
   while(far<goal){
    const next=min(goal,far+.78);

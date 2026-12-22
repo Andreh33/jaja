@@ -1,3 +1,4 @@
+import { huntPlaces } from '../hunt/reserves';
 import { sueloPuebla } from './puebla-suelo';
 import {salaWorld,salaYaw} from './bazar-entrada';
 import { sueloMontijo } from './montijo-suelo';
@@ -159,6 +160,11 @@ export function plazaPaving(data: Valley) {
   };
 }
 
+export const riverStops={
+  canoe:{ id: 'vega-local-canoa-guadiana', zone: towns[1], name: 'Canoas del Guadiana', x: 3808.26, z: 4507.92, yaw: -2.6642, hint: 'Orilla del Guadiana · Remo y natación' },
+  fishing:{ id: 'vega-local-pesca-guadiana', zone: towns[1], name: 'Pesca en el Guadiana', x: 3803.64, z: 4508.58, yaw: -2.6642, hint: 'Orilla del río · Caña y sedal' },
+} satisfies Record<string, Place>;
+
 export function addresses(data: Valley) {
   const result: Place[] = data.plazas.slice(0, 2).map(({ arrival: [x, z, yaw] }, i) => ({
     id: 'vega-plaza-' + i,
@@ -221,9 +227,10 @@ export function addresses(data: Valley) {
     });
   }
   result.push(
-    { id: 'vega-local-canoa-guadiana', zone: towns[1], name: 'Canoas del Guadiana', x: 3808.26, z: 4507.92, yaw: -2.6642, hint: 'Orilla del Guadiana · Remo y natación' },
+    ...huntPlaces,
+    riverStops.canoe,
     { id: 'vega-local-discoteca-montijo', zone: towns[0], name: 'Discoteca de Montijo', ...salaWorld(0,3.8), yaw:salaYaw, hint: 'Concepción Arenal · Pista y barra' },
-    { id: 'vega-local-pesca-guadiana', zone: towns[1], name: 'Pesca en el Guadiana', x: 3803.64, z: 4508.58, yaw: -2.6642, hint: 'Orilla del río · Caña y sedal' },
+    riverStops.fishing,
     { id: 'vega-local-pesca-canchales', zone: towns[0], name: 'Embalse de los Canchales', x: 11174.47, z: -7315.89, yaw: -.6998, hint: 'Pesca desde la orilla del embalse' },
     { id: 'vega-local-patos-montijo', zone: towns[0], name: 'Parque de los Patos', x: 3589.9, z: -1214.7, yaw: -.025, hint: 'Estanque del parque municipal de Montijo' },
     { id: 'vega-local-patos-puebla', zone: towns[1], name: 'Parque de los Patos', x: 2929.4, z: 1305.4, yaw: .03, hint: 'Estanque del parque municipal de Puebla' },

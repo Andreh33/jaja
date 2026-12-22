@@ -6,6 +6,7 @@ import { compactPose, validPose } from './network/movement';
 import type { Avatar, Pose, VehiclePose } from './network/types';
 import { figurines, glazes } from './figures/catalog';
 import { powers } from './powers/catalog';
+import { models } from './vehicles/custom/catalog';
 
 export type Parking = {
   recent?: number[];
@@ -66,7 +67,7 @@ function valid(b: Bookmark) {
     new Set(f.cars.map((c) => c.id)).size === f.cars.length &&
     (f.recent === undefined ||
       (Array.isArray(f.recent) &&
-        f.recent.length <= 5 &&
+        f.recent.length <= models.length &&
         f.recent.every((id) => f.cars.some((v) => v.id === id)))) &&
     (f.active === null || f.cars.some((c) => c.id === f.active))
   );

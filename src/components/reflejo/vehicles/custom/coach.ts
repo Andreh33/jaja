@@ -1,5 +1,7 @@
+import { BufferAttribute } from 'three';
 import {
   Casting,
+  bake,
   type Vec,
   type Layout,
   ink,
@@ -14,6 +16,9 @@ import {
   seat,
   led,
   window,
+  windshield,
+  backlight,
+  underglow,
   points,
   sides,
   mix,
@@ -22,11 +27,26 @@ import {
   PI,
 } from './layout';
 
+// Casting batches each panel in row order. Preserve its native coordinates
+// for ceramic edges, the sun band and heater wires on the curved backlight.
+// The two bytes replace the glazing's unused three-byte vertex colour.
+class Glazing extends Casting {
+  private readonly uv: number[] = [];
+  override panel(cols: number, rows: number, at: (u: number, v: number) => Vec, color: string, flip = false) {
+    super.panel(cols, rows, at, color, flip);
+    for (let j = 0; j <= rows; j++)
+      for (let i = 0; i <= cols; i++) this.uv.push(Math.round(255 * i / cols), Math.round(255 * j / rows));
+  }
+  geometry() {
+    return bake(this).deleteAttribute('color').setAttribute('uv', new BufferAttribute(new Uint8Array(this.uv), 2, true));
+  }
+}
+
 export function coach(l: Layout, mobile: boolean) {
   const c = new Casting(),
-    glass = new Casting(),
+    glass = new Glazing(),
     door = new Casting(),
-    pane = new Casting();
+    pane = new Glazing();
   const {
     id,
     F,
@@ -242,7 +262,7 @@ export function coach(l: Layout, mobile: boolean) {
     // The same cowl surface defines the window gasket, wipers and bonnet.
     const z = s > 0 ? B : A;
     const screen = (u: number, v: number, pad = 0) => l.screen(s, u, v, pad);
-    glass.panel(count, 7, (u, v) => screen(2 * u - 1, v), window, s < 0);
+    glass.panel(count, 7, (u, v) => screen(2 * u - 1, v), s < 0 ? backlight : windshield, s < 0);
     if (s < 0) {
       const cover = screen(0, 0);
       // The privacy shelf screens the rear wheel arches from the backlight.
@@ -409,6 +429,36 @@ export function coach(l: Layout, mobile: boolean) {
       const Z = J - 0.481 + 0.064 * j;
       c.panel(mobile ? 6 : 11, 1, (u, v) => top(Z + v * 0.039, (u - 0.5) * 0.972, 0.013 + 0.006 * v), enamel);
     }
+  }
+  if (id === 6) {
+    // Load rails follow the roof crown and meet it at three rubber feet.
+    // Separate quarter glass and tall D-pillar lamps distinguish the estate.
+    for (const s of sides) {
+      const rail = (u:number, lift:number):Vec => {
+        const z=mix(C+0.094,D-0.123,u);
+        const p=head(z,s*(windowW(z)-0.086));
+        p[1]+=lift;
+        return p;
+      };
+      c.line(points(12,u=>rail(u,0.048)),0.019,steel,12);
+      for (const u of [0,0.51,1]) c.line([rail(u,-0.009),rail(u,0.047)],0.03,rubber,1);
+      c.panel(2,7,(u,v)=>canopy(s,0.211+u*0.024,v,0.007),ink,s>0);
+      c.line(points(9,v=>l.screen(-1,s*0.992,0.023+v*0.59,0.023)),0.027,reflector,9);
+    }
+  }
+  if (id === 5) {
+    // Split the stepped rub strip at the front door's actual hinge.
+    for (const s of sides) {
+      for (const [a,b] of [[J+arch+0.04,doorA-0.017],[doorA+0.017,doorB-0.017]]) {
+        const target=s===1&&a>doorA?door:c;
+        target.panel(7,2,(u,v)=>wall(mix(a,b,u),0.411+v*0.062,s,0.012),rubber,s>0);
+      }
+    }
+  }
+  // Recessed strips mounted under the sills, clear of the wheel arches.
+  for (const side of sides) {
+    const z0 = J + arch + 0.035, z1 = F - arch - 0.035;
+    c.block([side * (l.W - 0.091), bottom - 0.007, (z0 + z1) * 0.5], [0.028, 0.018, z1 - z0], underglow, 0);
   }
   return { c, glass, door, pane };
 }

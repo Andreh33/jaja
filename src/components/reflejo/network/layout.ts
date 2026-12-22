@@ -1,5 +1,6 @@
 import { edition } from '../vega/edition';
 import { stationOriginals } from '../metro-tags';
+import { trafficSize } from '../vehicles/traffic-physics';
 import { MAX_PARTS } from './wire';
 
 type LayoutPart = {
@@ -56,6 +57,21 @@ export function layoutKey(pieces: readonly { id: number; part: LayoutPart }[]) {
   return layoutKeys(pieces).solo;
 }
 
+// Before the seven-car range, the same traffic IDs cycled over five hulls.
+// Recreate only that known change when checking an old solo checkpoint.
+// Room peers must still agree on the live colliders.
+function originalCars(pieces: readonly { id: number; part: LayoutPart }[]) {
+  return pieces.map(entry => {
+    const { id, part } = entry;
+    const slot = part.traffic;
+    if (slot === undefined || slot < 10 || part.automobile !== 'occasion') return entry;
+    const size = trafficSize(slot);
+    if (part.w !== size.w || part.h !== size.h || part.d !== size.d) return entry;
+    const priorSize = trafficSize(5 + (slot - 5) % 5);
+    return { id, part: { ...part, ...priorSize, y: part.y - size.y + priorSize.y } };
+  });
+}
+
 export function registerLayout(pieces: readonly { id: number; part: LayoutPart }[], beforeMotorcycles?: readonly LayoutPart[]) {
   if (pieces.length > MAX_PARTS) {
     current = shared = 'oversize';
@@ -67,6 +83,12 @@ export function registerLayout(pieces: readonly { id: number; part: LayoutPart }
   prior=appended>0 && previous.slice(appended).every((o,i)=>o.part.traffic===21+i)?layoutKey(previous.slice(0,appended)):'';
   const keys = layoutKeys(pieces);
   stationSaves.clear();
+  const sevenCars = pieces.some(o => o.part.traffic === 10);
+  if (sevenCars) {
+    stationSaves.add(layoutKey(originalCars(pieces)));
+    if (beforeMotorcycles) stationSaves.add(layoutKey(originalCars(previous)));
+    if (prior) stationSaves.add(layoutKey(originalCars(previous.slice(0, appended))));
+  }
   if(beforeMotorcycles)stationSaves.add(layoutKey(previous));
   // The station now has tunnel mouths, but its original piece IDs, saved
   // breakages and vehicle slots are unchanged. Only migrate that exact layout.
@@ -74,6 +96,11 @@ export function registerLayout(pieces: readonly { id: number; part: LayoutPart }
     const former=previous.map(o=>({id:o.id,part:stationOriginals.get(o.part)??o.part}));
     stationSaves.add(layoutKey(former));
     if(prior)stationSaves.add(layoutKey(former.slice(0,appended)));
+    if (sevenCars) {
+      const old = originalCars(former);
+      stationSaves.add(layoutKey(old));
+      if (prior) stationSaves.add(layoutKey(old.slice(0, appended)));
+    }
   }
   current = keys.solo;
   shared = keys.room;

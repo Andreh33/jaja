@@ -1,6 +1,8 @@
 import {shopLink} from './vega/data';
+import Exam from './vehicles/Exam';
 import {powers} from './powers/catalog';
-import {Zap} from 'lucide-react';
+import InventoryPanel from './InventoryPanel';
+import {Zap,Backpack} from 'lucide-react';
 import type {CSSProperties,RefObject} from 'react';
 import {useCallback,useState} from 'react';
 import { Images, ArrowLeft, ArrowUpRight, Camera, Check, ChevronLeft, ChevronRight, Copy, Map as Paper, Minus, MoveHorizontal, Plus, RotateCcw, Scan, Sparkle, CarFront } from 'lucide-react';
@@ -24,6 +26,8 @@ export default function Boutique({current,api,back,map,notify}:{current:Exhibit;
  const [copied,mark]=useState(false);
  const [busy,working]=useState(false);
  const [album,setAlbum]=useState(false);
+ const [pack,setPack]=useState(false);
+ const [exam,setExam]=useState(false);
  const dismiss=useCallback(()=>setAlbum(false),[setAlbum]);
  if(!shop||!ed)return null;
  const n=shops.indexOf(shop);
@@ -56,7 +60,9 @@ export default function Boutique({current,api,back,map,notify}:{current:Exhibit;
   finally{working(false)}
  }
  return <section aria-label={shop.name} className={css.boutique} style={{'--accent':ed.accent,'--house':ed.ink} as CSSProperties} data-ready={ready} data-seat={car&&detail} data-album={album}>
+  {pack&&api.current&&<InventoryPanel inventory={api.current.inventory} close={()=>setPack(false)}/>}
   {album&&<ContactSheet id={id} close={dismiss}/>}
+  {exam&&id==='autoescuela-agora'&&<Exam pass={answers=>api.current?.exam(answers)} leave={()=>setExam(false)}/>}
   <header>
    <button onClick={back} className={css.stepOut} aria-label="Volver a la calle"><ArrowLeft/><span>Volver a la calle</span></button>
    <div className={css.storeIdentity}>
@@ -64,6 +70,7 @@ export default function Boutique({current,api,back,map,notify}:{current:Exhibit;
     <div><h2>{shop.name}</h2><p>{current.branch?.hint??shop.location}</p></div>
    </div>
    <div className={css.tools}>
+    <button disabled={!ready} onClick={()=>setPack(true)} aria-label="Mochila y venta de pescado" title="Vender pescado"><Backpack/></button>
     <button aria-label="Copiar enlace al local" title="Copiar enlace al local" onClick={copy}>{copied?<Check/>:<Copy/>}</button>
     <button aria-label="Guardar foto" title="Guardar foto" disabled={!ready||busy} onClick={snap}><Camera/></button>
     <button onClick={map} aria-label="Mapa de locales" title="Mapa de locales"><Paper/></button>
@@ -82,7 +89,8 @@ export default function Boutique({current,api,back,map,notify}:{current:Exhibit;
    {powers[id]&&<button className={css.equip} title={powers[id].hint} onClick={()=>api.current?.interact('equip')}>
      <Zap fill="currentColor"/><span><small>Poder del local</small>{powers[id].equip}</span>
    </button>}
-   {id==='autos-rs-montijo'&&<button className={css.toCourt} onClick={()=>api.current?.workshop()}><CarFront/>Taller de tuning<ArrowUpRight size={16}/></button>}
+   {id==='autos-rs-montijo'&&<button className={css.toCourt} onClick={()=>api.current?.workshop()}><CarFront/>Comprar y tunear<ArrowUpRight size={16}/></button>}
+   {id==='autoescuela-agora'&&<button className={css.toCourt} onClick={()=>setExam(true)}><CarFront/>{api.current?.licensed()?'Carnet obtenido · Practicar':'Examen de conducir'}<ArrowUpRight size={16}/></button>}
    {id==='zonasport'&&<button className={css.toCourt} onClick={()=>api.current?.interact('court')}><span/>Tenis con amigos<ArrowUpRight size={16}/></button>}
    <div className={css.interact}>
     <div className={css.gesture}><MoveHorizontal size={17}/> Arrastra para mirar</div>

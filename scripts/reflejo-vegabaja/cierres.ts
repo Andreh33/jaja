@@ -29,9 +29,19 @@ const town = foundations(data, ground)
 const level = streetPaving(data)
 const { min, max, abs, sin, cos, hypot, round, ceil, floor } = Math
 const blocks = Object.values(data.tiles)
-const inside = (x: number, z: number) => x > 1550 && x < 5650 && z > -2110 && z < 2030
-const buildings = blocks.flatMap(t => t[0]).filter(p => inside(p[6][0]*.01, p[6][1]*.01))
-const roads = blocks.flatMap(t => t[1]).filter(l => inside(l[0]*.01,l[1]*.01))
+// A large plot at the edge of town can have its first vertex outside the
+// working rectangle and its actual entrance well inside the last street.
+const overlaps=(l:number,r:number,t:number,b:number) =>
+  r>155000 && l<565000 && b> -211000 && t<203000
+const buildings = blocks.flatMap(t => t[0]).filter(row => {
+  const p=row[6]
+  let l=Infinity,r=-Infinity,t=Infinity,b=-Infinity
+  for(let i=0;i<p.length;i+=2){
+    l=min(l,p[i]);r=max(r,p[i]);t=min(t,p[i+1]);b=max(b,p[i+1])
+  }
+  return overlaps(l,r,t,b)
+})
+const roads = blocks.flatMap(t => t[1]).filter(([x,z,u,v])=>overlaps(min(x,u),max(x,u),min(z,v),max(z,v)))
 
 // All barriers are tested in the local frame of the obstacle, even if it
 // belongs to a different sector. Test the entire route swept by turning buses.
@@ -192,6 +202,8 @@ const sites=buildings.flatMap(row=>row[8].flatMap(([face,place])=>{
 type End=Point & {row:Shell,t:number,q:number}
 const fronts=new Map<number,typeof sites>()
 const workshopFronts = new Set<number>()
+const shoulders:Run[]=[]
+const returns:{s:Street,type:number,a:Point,turn:Point,sign:number,span:number,along:number,q:number}[]=[]
 for(const f of sites){
   const key=floor(f.x/55)*4096+floor(f.z/55)
   const list=fronts.get(key)
@@ -223,16 +235,24 @@ for(const [id,{s}] of streets.entries())for(const side of [-1,1]){
     if(!b || a.row===b.row)continue
     const centre=(a.t+b.t)*.5, width=hypot(b.x-a.x,b.z-a.z)
     const industrial=a.row[1]===1 || b.row[1]===1 || works(s)
-    if(centre<0 || centre>=s.length || width<5.4 || width>(industrial?54:31))continue
+    if(centre<0 || centre>=s.length || width<4.64 || width>(industrial?54:31))continue
+    const type=industrial ? 3 : width>12 ? 2 : 1
+    const dx=(b.x-a.x)/width,dz=(b.z-a.z)/width
+    // A gate, footpath or ramp through the centre of a plot need not rule
+    // out both boundary walls. Test these individually after the main pass.
+    const wing=min(industrial?9:5.6,(width-(industrial?7.4:width<7.2?2.12:4.24))*.5)
+    if(wing>=1.24){
+      shoulders.push({s,type,a,b:{x:a.x+dx*wing,z:a.z+dz*wing}},
+        {s,type,a:b,b:{x:b.x-dx*wing,z:b.z-dz*wing}})
+    }
+    if(width<5.4)continue
     const gap=industrial ? 6.64 : width<7.2 ? 1.86 : 3.84
     const run=(width-gap)*.5
     if(run<1.64)continue
-    const dx=(b.x-a.x)/width,dz=(b.z-a.z)/width
     const left={x:a.x+dx*run,z:a.z+dz*run}, right={x:b.x-dx*run,z:b.z-dz*run}
     // Keep an open approach to the plot between adjacent buildings. Require
     // both shoulders to be empty and both ends to meet real building corners.
     if(!walk(a,b,.25,.32,.32))continue
-    const type=industrial ? 3 : width>12 ? 2 : 1
     add(s,type,a,left)
     add(s,type,right,b)
   }
@@ -240,13 +260,18 @@ for(const [id,{s}] of streets.entries())for(const side of [-1,1]){
   // follow the line perpendicular to the street. Leave a full driveway on
   // the inside, limiting each front run to the unobstructed apron.
   for(const [sign,corners] of [[1,heads],[-1,tails]] as const)for(const a of corners){
-    if(a.t<0 || a.t>=s.length || a.q<4.88)continue
+    if(a.t<0 || a.t>=s.length || a.q<3.66)continue
     const industrial=a.row[1]===1 || works(s)
     const end=(sign===1?tails:heads).find(p=>p.row===a.row && sign*(p.t-a.t)>0)
     if(!end)continue
     const opening=industrial?7.4:4.15
     const span=min(15,(abs(end.t-a.t)-opening)*.5)
-    if(span<1.72)continue
+    if(span<1.34)continue
+    if(a.q>=(industrial?4.38:3.66)){
+      const offset=side*(s.r+(industrial?2.79:2.16))
+      returns.push({s,type:industrial?3:2,a,turn:at(s,a.t,offset),sign,span:min(span,6.6),along:a.t,q:offset})
+    }
+    if(a.q<4.88 || span<1.72)continue
     const q=side*(s.r+(industrial ? 2.92 : 2.36))
     const turn=at(s,a.t,q)
     if(!walk(a,turn,.27,.39))continue
@@ -316,6 +341,94 @@ for (const [id,{s,zebra}] of streets.entries()) {
         if(!industrial)break
       }
       from=t+.2
+    }
+  }
+}
+// Preserve the original uninterrupted runs first. Add only short, attached
+// wings and recessed returns; no detached wall is inferred from a long gap.
+// Bound the extra detail per streamed tile, including the denser metalwork.
+const owner=new Map(blocks.flatMap(([,lanes],i)=>lanes.map(l=>[l,i] as const)))
+const used=new Uint16Array(blocks.length)
+function room(s:Street,cost:number){
+  const tile=owner.get(s.row)!
+  if(used[tile]+cost>1620)return false
+  used[tile]+=cost
+  return true
+}
+for(const {s,type,a,b} of shoulders){
+  const len=hypot(b.x-a.x,b.z-a.z)
+  for(let d=len;d>=1.24;d-=.33){
+    const tip={x:a.x+(b.x-a.x)*d/len,z:a.z+(b.z-a.z)*d/len}
+    if(!walk(a,tip,.29,.39))continue
+    if(room(s,ceil(75+d*(type===1?14:44))))add(s,type,a,tip)
+    break
+  }
+}
+for(const {s,type,a,turn,sign,span,along,q} of returns){
+  if(!walk(a,turn,.29,.39))continue
+  for(let width=span;width>=1.34;width-=.29){
+    const tip=at(s,along+sign*width,q)
+    if(!walk(turn,tip,.29))continue
+    if(room(s,ceil(150+(width+hypot(a.x-turn.x,a.z-turn.z))*44))){
+      add(s,type,a,turn)
+      add(s,type,turn,tip)
+    }
+    break
+  }
+}
+
+// Two bollards on the sign side of a crossing or outside an open junction.
+// Check the entire walkable strip, not just the two sockets. The bollards
+// sit 1.86 m apart and the signed crossing has a separate clear approach.
+function pair(s:Street,side:number,start:number,dir:number){
+  const end=start+dir*1.86
+  if(min(start,end)<.69 || max(start,end)>s.length-.69)return
+  const p=at(s,start,side*(s.r+.48)), q=at(s,end,side*(s.r+.48))
+  for(let i=0;i<=6;i++){
+    const t=start+dir*1.86*i/6
+    if(!walk(at(s,t,side*(s.r+.48)),at(s,t,side*(s.r+2.06)),.29))return
+  }
+  if(!room(s,264))return
+  add(s,0,p,p)
+  add(s,0,q,q)
+}
+for(const {s,zebra} of streets){
+  if(s.i<0 || s.w<4.9 || s.length<12)continue
+  const civic=/Plaza|Avenida|Ronda|Paseo|Bulevar|Colegio|Escuela|Parque|Iglesia|Mercado|Estación|Cajal|Amigo/.test(data.names[s.i])
+  if(zebra>=0)for(const side of [-1,1]){
+    pair(s,side,zebra+1.21-side*3.48,-side)
+  }
+  if(!civic && !works(s) && s.k!==1)continue
+  const layout=kerbLayout(s.row,data)
+  if(!layout)continue
+  for(const dir of [1,-1]){
+    const start=dir===1 ? 0 : s.length
+    const end=at(s,start,0)
+    const corner=layout.nearRoads.some(r=>r.k<=1 && abs(s.dx*r.dz-s.dz*r.dx)>.54 &&
+      min(hypot(r.x-end.x,r.z-end.z),hypot(r.mx*2-r.x-end.x,r.mz*2-r.z-end.z))<1.4)
+    if(!corner)continue
+    for (const side of [-1,1])pair(s,side,start+dir*6.14,dir)
+  }
+}
+
+// In front of a long industrial or civic setback use a short guardrail to
+// protect the pedestrian side, leaving both ends open for pavement access.
+for(const [id,{s}] of streets.entries()){
+  if(s.w<5.15 || s.length<19 || s.i<0)continue
+  for(const side of [-1,1]){
+    const industrial=works(s)||workshopFronts.has(2*id+(side>0?1:0))
+    if(!industrial && s.k!==1 && !/Avenida|Paseo|Parque|Ronda|Colegio|Escuela|Iglesia|Carretera/.test(data.names[s.i]))continue
+    const q=side*(s.r+.48)
+    let start=3.1
+    for(let t=start;t<s.length-2.85;t+=.21){
+      const usable=t<s.length-3.1 && walk(at(s,t,q),at(s,t,side*(s.r+2.3)),.3)
+      if(usable && t-start<(industrial?12:7))continue
+      const end=t-.21
+      if(end-start>=4.2 && walk(at(s,start,q),at(s,end,q),.3)){
+        if(room(s,ceil(105+20*(end-start))))add(s,4,at(s,start,q),at(s,end,q))
+        break
+      }
+      start=t+.21
     }
   }
 }

@@ -5,7 +5,7 @@ import type { VehiclePose } from '../network/types';
 import type { Matrix4 } from 'three';
 
 type Blocks = Pick<ReturnType<typeof structures>, 'update' | 'signals'>;
-type State = VehiclePose & {pitch:number; roll:number; spin:number; driven:boolean; door:number};
+type State = VehiclePose & {pitch:number; roll:number; spin:number; rearSpin?:number; driven:boolean; door:number};
 
 /** One source of truth for the mechanical pose. A parked car, a remote driver
  * and the local cockpit all use this exact route to the renderer and world.
@@ -32,7 +32,7 @@ export function motorpool(ground: Ground, blocks: Blocks) {
     blocks.update(piece,piece.dead ? undefined : piece.matrix);
   }
 
-  function apply(pose:VehiclePose,pitch:number,roll:number,spin:number,driven:boolean,door:number){
+  function apply(pose:VehiclePose,pitch:number,roll:number,spin:number,driven:boolean,door:number,rearSpin=spin,suspension?:readonly number[]){
     const {id,x,y,z,yaw,steer,lights,speed}=pose;
     const damage=Math.max(ground.pieces[id]?.handDamage??0,pose.damage??0);
     const last=previous.get(id);
@@ -41,8 +41,9 @@ export function motorpool(ground: Ground, blocks: Blocks) {
     // Network snapshots include previously driven, parked vehicles. Leave
     // their instance buffers and spatial cells untouched at rest.
     if(last.x!==x||last.y!==y||last.z!==z||last.yaw!==yaw||last.steer!==steer||
-       last.pitch!==pitch||last.roll!==roll||last.spin!==spin) {
-      rig.pose(pose,pitch,roll,spin,place);
+       last.pitch!==pitch||last.roll!==roll||last.spin!==spin||(last.rearSpin??0)!==rearSpin) {
+      rig.pose(pose,pitch,roll,spin,place,rearSpin,suspension);
+      last.rearSpin=rearSpin;
       last.x=x;last.y=y;last.z=z;last.yaw=yaw;last.steer=steer;
       last.pitch=pitch;last.roll=roll;last.spin=spin;
     }

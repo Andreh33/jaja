@@ -5,6 +5,7 @@ import {
   steel,
   ink,
   chrome,
+  spokeFinish,
   trim,
   disc,
   tyre,
@@ -53,7 +54,7 @@ export function wheel(kind: number, mobile: boolean) {
   c.pipe([0.018, 0, 0], 0.182, 0.018, rotor, [0, 0, Q], n);
   c.pipe([0.046, 0, 0], 0.084, 0.035, enamel, [0, 0, Q], mobile ? 11 : 23);
   const count = [5, 5, 9, 14, 6][kind];
-  const colour = [chrome, '#ab8856', enamel, chrome, enamel][kind];
+  const colour = spokeFinish;
   // Thin machined faces and darker side walls are part of the same indexed
   // wheel. The series and forged options split from a common stem at the hub.
   const branched = kind === 1 || kind === 0;

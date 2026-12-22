@@ -56,7 +56,10 @@ function anklePosition(f:Foot,scale:number,roll:number){
  f.joint.set(f.sole.x+sin(f.bearing)*z,f.sole.y+y,f.sole.z+cos(f.bearing)*z);
 }
 
+import {inertia} from '../figures/inertia';
+
 export function gait(ground:Ground,person:Person){
+ const kinetics=inertia();
  const feet=[new Foot(-1),new Foot(1)];
  const seed=(.39+person.id*.381966)%1;
  let phase=seed,ready=false,pace=0,run=0,speed=0,quiet=0;
@@ -185,7 +188,9 @@ export function gait(ground:Ground,person:Person){
    pose.reach(hip,f.joint,pole);
    pose.absolute(hip+2,f.pitch,f.bearing,0);
   }
-  gestures(pose,person,time,phase,pace,run,glance,talk);
+  if(snap)kinetics.reset();
+  const response=kinetics.step(dt,speed,yaw);
+  gestures(pose,person,time,phase,pace,run,glance,talk,response.pitch,response.bank);
   lastX=x;lastY=y;lastZ=z;lastYaw=yaw;lastDistance=distance;
   lastDetail=detail;revision=ground.revision;ready=true;
   return step;

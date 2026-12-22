@@ -35,13 +35,23 @@ export function surface(part:Part):readonly [number,number,number,number]{
  return [i,metres[i],relief[i],influence] as const;
 }
 
-export function atlas(limit=8192,manager?:T.LoadingManager){
+export function atlas(limit=8192,manager?:T.LoadingManager):{
+ albedo:{value:T.Texture};normalSheet:{value:T.Texture};active:{value:number};heightActive:{value:number};
+ detail?:(anisotropy:number)=>void;dispose:()=>void;
+}{
  const blank=new T.DataTexture(new Uint8Array([220,220,220,255]),1,1);
  const neutral=new T.DataTexture(new Uint8Array([128,128,159,255]),1,1);
  blank.needsUpdate=neutral.needsUpdate=true;
  const albedo={value:blank as T.Texture},normalSheet={value:neutral as T.Texture};
  const active={value:0},heightActive={value:0};
- let stopped=false;
+ let stopped=false,anisotropy=0;
+ function detail(n:number){
+  anisotropy=Math.min(n,16);
+  for(const [texture,base] of [[albedo.value,4],[normalSheet.value,2]] as const){
+   const next=anisotropy||base;
+   if(texture.anisotropy!==next){texture.anisotropy=next;texture.needsUpdate=true}
+  }
+ }
  const touch=navigator.maxTouchPoints>0;
  const device=navigator as Navigator&{deviceMemory?:number;connection?:{saveData?:boolean}};
  const loader=new T.TextureLoader(manager);
@@ -52,7 +62,7 @@ export function atlas(limit=8192,manager?:T.LoadingManager){
  function stream(kind:'materiales'|'relieve',k:number,target:{value:T.Texture},weight:{value:number},retry=false){
   loader.load('/district/reflejo/'+kind+'-'+k+'k.webp',texture=>{
    if(stopped){texture.dispose();return}
-   texture.flipY=false;texture.colorSpace=T.NoColorSpace;texture.anisotropy=kind==='relieve'?2:4;
+   texture.flipY=false;texture.colorSpace=T.NoColorSpace;texture.anisotropy=anisotropy||(kind==='relieve'?2:4);
    texture.minFilter=T.LinearMipmapLinearFilter;texture.magFilter=T.LinearFilter;
    texture.needsUpdate=true;
    const before=target.value;target.value=texture;
@@ -72,7 +82,7 @@ export function atlas(limit=8192,manager?:T.LoadingManager){
  }
  stream('materiales',size,albedo,active);
  stream('relieve',size/2,normalSheet,heightActive);
- return {albedo,active,normalSheet,heightActive,dispose(){
+ return {albedo,active,normalSheet,heightActive,detail,dispose(){
   stopped=true;
   for(const timer of retries)clearTimeout(timer);
   retries.clear();

@@ -148,6 +148,7 @@ export function rush(scene: T.Scene, ground: Ground, data: Valley, mobile: boole
         z,
         id: commuterBase + u.trip.id,
         bus: u.trip.bus,
+        speed: u.p.speed*u.pace,
         w: u.w * 2,
         d: u.d * 2,
         h: u.trip.bus ? 3.164 : 1.532,

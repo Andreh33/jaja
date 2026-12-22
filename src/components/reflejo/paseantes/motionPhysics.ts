@@ -6,6 +6,7 @@ import {waterAt} from '../geography';
 import {sea,type Ground,type Piece} from '../ground';
 import {rest} from './rig';
 import {bound,type Pose} from './motionPose';
+import type {WallHit} from './crossings';
 
 const {min,max,sqrt,sin,cos}=Math;
 const radii=[
@@ -66,6 +67,8 @@ const timestep=1/120;
 export class Particles {
  private readonly mass=radii.map((_,i)=>new Mass(i));
  private readonly nearby:Piece[]=[];
+ private wall?:WallHit;
+ private collision?:{point:Vector3;piece:Piece;closing:number};
  private scale=1;
  private remainder=0;
  readonly point=this.mass.map(m=>m.p);
@@ -78,7 +81,9 @@ export class Particles {
  low=0;
  constructor(private ground:Ground){}
 
- throw(pose:Pose,incoming:Vector3,point:Vector3,id:number,again:boolean){
+ throw(pose:Pose,incoming:Vector3,point:Vector3,id:number,again:boolean,wall?:WallHit){
+  this.wall=wall;
+  this.collision=undefined;
   this.scale=pose.scale;
   this.age=this.quiet=this.remainder=this.impact=0;
   this.swimming=this.grounded=false;
@@ -182,6 +187,15 @@ export class Particles {
     pos.y=bottom-r;
     node.n.set(0,-1,0);
    }else{
+    // Measure the normal speed before the constraint removes momentum.
+    // Only the pelvis, sternum or torso can carry enough energy to break
+    // masonry. A hand brushing a wall should not open a hole.
+    if(this.wall&&!this.collision&&(node.index===0||node.index===1||node.index===20)){
+     const closing=-node.v.x*contact.x-node.v.z*contact.z;
+     if(closing>7){
+      this.collision={point:new Vector3(pos.x-r*contact.x,pos.y,pos.z-r*contact.z),piece:o,closing};
+     }
+    }
     pos.x+=contact.x*contact.depth;
     pos.z+=contact.z*contact.depth;
     node.n.set(contact.x,0,contact.z);
@@ -257,6 +271,13 @@ export class Particles {
     passes=Math.ceil(1+max(0,sqrt(rate)*timestep/this.scale-1));
    }
    for(let i=0;i<passes;i++)this.integrate(timestep/passes);
+   // A break can replace every hull in the current block. Never edit
+   // Ground halfway through the contact and constraint passes above.
+   if(this.wall&&this.collision){
+    const {point,piece,closing}=this.collision;
+    this.wall(point,piece,closing);
+    this.wall=this.collision=undefined;
+   }
    this.remainder-=timestep;
   }
   return (this.quiet>.447&&this.age>1.057)||(this.grounded&&this.age>3.61)||this.age>6.04;

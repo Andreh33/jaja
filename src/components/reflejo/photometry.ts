@@ -128,6 +128,7 @@ uniform float strength;
 uniform float gain;
 uniform float night;
 uniform float printLight;
+uniform float localDetail;
 vec2 transmission(float guide){
  vec2 texel=1./size;
  vec2 base=floor(uv0*size-.5);
@@ -146,6 +147,32 @@ vec2 transmission(float guide){
 }
 void main(){
  vec3 colour=texture2D(hdr,uv0).rgb;
+ // A bounded local contrast pass preserves texture grain without bright
+ // fringes around silhouettes or emissive headlights.
+ if(localDetail>0.){
+  vec3 a=texture2D(hdr,uv0+vec2(pixel.x,0.)).rgb;
+  vec3 b=texture2D(hdr,uv0-vec2(pixel.x,0.)).rgb;
+  vec3 c=texture2D(hdr,uv0+vec2(0.,pixel.y)).rgb;
+  vec3 d=texture2D(hdr,uv0-vec2(0.,pixel.y)).rgb;
+  vec3 avg=(a+b+c+d)*.25;
+  vec3 spread=max(max(a,b),max(c,d))-min(min(a,b),min(c,d));
+  vec3 weight=1.-smoothstep(vec3(.09),vec3(.62),spread/(.15+avg));
+  vec3 delta=clamp(colour-avg,-.22*colour,.22*colour);
+  // Use the same four samples to smooth stair steps on diagonal edges.
+  // Blend along the edge, leaving flat regions and straight trim sharp.
+  const vec3 luma=vec3(.2126,.7152,.0722);
+  vec2 slope=vec2(dot(a-b,luma),dot(c-d,luma));
+  float magnitude=length(slope);
+  float diagonal=abs(slope.x*slope.y)/max(.00001,magnitude*magnitude);
+  float edge=diagonal*smoothstep(.22,.74,magnitude/(.12+dot(avg,luma)));
+  if(edge>.025){
+   vec2 along=vec2(-slope.y,slope.x)*(.83/magnitude)*pixel;
+   vec3 pair=(textureLod(hdr,uv0+along,0.).rgb+textureLod(hdr,uv0-along,0.).rgb)*.5;
+   vec3 bound=.42*(.12+colour);
+   colour+=edge*clamp(pair-colour,-bound,bound);
+  }
+  colour+=weight*delta*localDetail;
+ }
  float luminance=dot(colour,vec3(.2126,.7152,.0722));
  float fog=0.;
  if(taps>0){
@@ -183,7 +210,7 @@ export type Develop=(scene:T.Scene,camera:T.PerspectiveCamera,interior?:boolean,
 
 // The colour attachment and geometry always match the drawing buffer.
 // Avoid a second full multisample colour/depth pair on dense touch screens.
-export function lightBudget(compact:boolean,full:boolean,x:number,y:number,samples:number,effects:GraphicsLevel='ultra'){
+export function lightBudget(compact:boolean,full:boolean,x:number,y:number,samples:number,effects:GraphicsLevel='ultra',detail=false){
  // Shrinking a previously used target releases its attachments. At this
  // level it stays unbound, so even the placeholder costs no GPU memory.
  if(effects==='performance')return {aa:0,w:2,h:2};
@@ -195,9 +222,9 @@ export function lightBudget(compact:boolean,full:boolean,x:number,y:number,sampl
  const limit=balanced
   ?compact?(full?224000:136000):(full?748000:392000)
   :compact?(full?428000:256000):1730000;
- const ratio=Math.min(scale,Math.sqrt(limit/area));
+ const ratio=Math.min(scale,Math.sqrt(limit*(detail&&!balanced?1.42:1)/area));
  return {
-  aa:balanced||area>(compact?493000:3780000)?0:samples,
+  aa:detail||balanced||area>(compact?493000:3780000)?0:samples,
   w:Math.max(2,Math.round(x*ratio)),h:Math.max(2,Math.round(y*ratio))
  };
 }
@@ -206,8 +233,9 @@ export function photometry(renderer:T.WebGLRenderer,mobile:boolean){
  const gl=renderer.getContext() as WebGL2RenderingContext;
  const memory=(navigator as Navigator&{deviceMemory?:number}).deviceMemory??8;
  const direct:Develop=(scene,camera)=>renderer.render(scene,camera);
- let effects:GraphicsLevel='ultra',verify=true;
- function graphics(level:GraphicsLevel){
+ let effects:GraphicsLevel='ultra',verify=true,detail=false;
+ function graphics(level:GraphicsLevel,high=false){
+  detail=high;
   if(level!==effects)verify=true;
   effects=level;
  }
@@ -233,7 +261,7 @@ export function photometry(renderer:T.WebGLRenderer,mobile:boolean){
   pixel:{value:new T.Vector2()},size:{value:new T.Vector2()},
   directSun:{value:null as T.DepthTexture|null},eyeToSun:{value:new T.Matrix4()},sunVector:{value:new T.Vector3()},
   aerial:{value:0},taps:{value:0},steps:{value:0},
-  strength:{value:1.28},gain:{value:1},night:{value:0},printLight:{value:0}
+  localDetail:{value:0},strength:{value:1.28},gain:{value:1},night:{value:0},printLight:{value:0}
  };
  const props={uniforms,vertexShader,depthTest:false,depthWrite:false,blending:T.NoBlending};
  const defines:Record<string,number>=compact?{HANDHELD:1}:{};
@@ -255,7 +283,7 @@ export function photometry(renderer:T.WebGLRenderer,mobile:boolean){
   renderer.getDrawingBufferSize(size);
   const x=Math.max(2,size.x),y=Math.max(2,size.y);
   const level=guideUsable?effects:'performance';
-  const {aa,w,h}=lightBudget(compact,full,x,y,samples,level);
+  const {aa,w,h}=lightBudget(compact,full,x,y,samples,level,detail);
   const resized=x!==source.width||y!==source.height;
   if(resized||aa!==source.samples||w!==occlusion.width||h!==occlusion.height)verify=true;
   if(source.samples!==aa){
@@ -272,6 +300,7 @@ export function photometry(renderer:T.WebGLRenderer,mobile:boolean){
   uniforms.clipping.value.set(near*far/(far-near),far/(far-near));
   uniforms.night.value=night;
   uniforms.gain.value=gain;
+  uniforms.localDetail.value=detail?.43:0;
   uniforms.printLight.value=interior?1:0;
   uniforms.strength.value=interior?1.31:1.39;
   // Keep the scene in linear HDR on every live profile. Switching all
@@ -279,8 +308,8 @@ export function photometry(renderer:T.WebGLRenderer,mobile:boolean){
   // and lose night grading and showroom exposure. Performance has one
   // colour fetch per pixel, no depth lookups, guide pass or MSAA resolve.
   const balanced=level==='balanced';
-  uniforms.taps.value=level==='performance'?0:balanced?(compact?6:10):(compact?8:17);
-  uniforms.steps.value=level==='performance'?0:balanced?(compact?4:12):(compact?7:23);
+  uniforms.taps.value=level==='performance'?0:balanced?(compact?6:10):detail?(compact?11:22):(compact?8:17);
+  uniforms.steps.value=level==='performance'?0:balanced?(compact?4:12):detail?(compact?11:28):(compact?7:23);
   uniforms.directSun.value=null;
   uniforms.aerial.value=0;
   try{

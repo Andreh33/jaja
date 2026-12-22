@@ -10,6 +10,7 @@ export const commuterBase = 64;
 export type Target = {
   id: number;
   bus: boolean;
+  speed?: number;
   x: number;
   y: number;
   z: number;

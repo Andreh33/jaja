@@ -12,7 +12,8 @@ import {landing} from './landing';
 import {motion} from './motion';
 import type {Detail,Person} from './rig';
 import {routes} from './routes';
-import {traffic} from './traffic';
+import {traffic,launchSpeed} from './traffic';
+import type {Crossings,WallHit} from './crossings';
 import {wardrobe} from './wardrobe';
 
 // World-space launch state, with the contact relative to the feet so a
@@ -27,6 +28,7 @@ export function paseantes(scene:T.Scene,ground:Ground,compact:boolean,sound:Retu
  root.name='Paseantes';root.visible=false;
  scene.add(root);
  const road=traffic(ground);
+ let crossing:Crossings|undefined;
  const paths=routes(ground,road.cars),people=paths.people;
  const figures=people.map(person=>motion(ground,person));
  const sun=compact?scene.children.find((o):o is T.DirectionalLight=>o instanceof T.DirectionalLight&&o.castShadow):undefined;
@@ -50,11 +52,11 @@ export function paseantes(scene:T.Scene,ground:Ground,compact:boolean,sound:Retu
  let ownsCar:((id:number)=>boolean)|undefined;
  const received=new Map<number,{time:number;hit:CrowdHit}>();
  const impulse=new T.Vector3(),contactPoint=new T.Vector3();
- function launch(person:Person,velocity:T.Vector3,point:T.Vector3,local=true){
+ function launch(person:Person,velocity:T.Vector3,point:T.Vector3,local=true,wall?:WallHit){
   if(grasp.person===person)grasp.clear();
   if(local)propel(velocity);
   pose(person);
-  figures[person.id].launch(velocity,point);
+  figures[person.id].launch(velocity,point,wall);
   if(local&&notify){
    const {id,body:{x,y,z},yaw}=person;
    notify({id,x,y,z,yaw:Math.atan2(Math.sin(yaw),Math.cos(yaw)),
@@ -89,8 +91,9 @@ export function paseantes(scene:T.Scene,ground:Ground,compact:boolean,sound:Retu
   paths.startle(contactPoint,Math.min(11,3+impulse.length()*.54));
   return true;
  }
- function carStrike(person:Person,velocity:T.Vector3,point:T.Vector3){
-  launch(person,velocity,point);
+ function carStrike(person:Person,velocity:T.Vector3,point:T.Vector3,speed:number){
+  if(grasp.carries(person))return;
+  launch(person,velocity,point,true,speed>launchSpeed?crossing?.wall:undefined);
   paths.startle(point,Math.min(11,3+velocity.length()*.54));
  }
  const grasp=grip(ground,people,launch);
@@ -174,6 +177,7 @@ export function paseantes(scene:T.Scene,ground:Ground,compact:boolean,sound:Retu
  }
  return {
   update,party:paths.party,remoteHit,
+  road(service:Crossings){crossing=service},
   grasp,
   onHit(callback?:(hit:CrowdHit)=>void,authority?:(carId:number)=>boolean){
    if(disposed)return;

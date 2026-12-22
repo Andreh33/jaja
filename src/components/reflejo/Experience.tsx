@@ -1,4 +1,9 @@
 'use client';
+import {DriveHud} from './vehicles/DriveHud';
+import NightPanel from './vehicles/NightPanel';
+import InventoryPanel from './InventoryPanel';
+import {huntPlaces} from './hunt/reserves';
+import {Backpack,Fish,Rabbit,GraduationCap,Flag} from 'lucide-react';
 import Garage from './vehicles/custom/Garage';
 import Flight from './Flight';
 import Title from './Title';
@@ -25,7 +30,7 @@ import { canResumeRoom, inviteFromHash, createRoom,joinRoom,resumeRoom,type Worl
 import { Salon,type Choice } from './Salon';
 import Postcard from './Postcard';
 import Atlas from './Atlas';
-import {getValley,addresses,localKey,towns,townKeys} from './vega/data';
+import {getValley,addresses,localKey,towns,townKeys,riverStops} from './vega/data';
 import Boutique, { Logo } from './Boutique';
 import type { Exhibit } from './controls';
 import Touch from './Touch';
@@ -68,6 +73,7 @@ export default function Experience(){
  const [bookmark,saved]=useState(0);
  const [current,store]=useState<Exhibit|null>(null);
  const [destination,setDestination]=useState<Place|null>(null);
+ const [inventory,setInventory]=useState<Engine['inventory']>();
  const [view,setView]=useState<View>('cover');
  const [player,setPlayer]=useState<Avatar>(initial);
  const [live,setLive]=useState(false);
@@ -77,8 +83,10 @@ export default function Experience(){
  const [levels,setLevels]=useState(defaultMix);
  const graphicsButton=useRef<HTMLButtonElement>(null);
  const [graphicsOpen,setGraphicsOpen]=useState(false);
+ const [racesOpen,setRacesOpen]=useState(false);
  const [graphicsSaved,setGraphicsSaved]=useState(true);
  const [graphics,setGraphics]=useState<GraphicsSettings>({profile:'auto'});
+ const [resolution,setResolution]=useState('');
  const [quality,setQuality]=useState<GraphicsValues>();
  function changeGraphics(settings:GraphicsSettings){
   api.current?.setGraphics(settings);
@@ -128,6 +136,7 @@ export default function Experience(){
   status.current=window.setTimeout(()=>setEvent(''),2550);
  },[]);
  function panel(next:View){
+  setRacesOpen(false);
   setGraphicsOpen(false);
   if(next==='garage'||next==='fitting'||next==='boutique'){clearTimeout(status.current);setEvent('')}
   mode.current=next;
@@ -151,7 +160,7 @@ export default function Experience(){
   const hash=()=>{setInvite(inviteFromHash(location.hash));setResume(canResumeRoom())};
   const fullScreen=()=>setFull(Boolean(document.fullscreenElement));
   function key(e:KeyboardEvent){
-   if(root.current?.querySelector('dialog[open],[data-graphics]'))return;
+   if(root.current?.querySelector('dialog[open],[data-graphics],[data-night-race],[data-exam],[data-inventory]'))return;
    if(e.key==='Escape'&&!waiting.current&&mode.current!=='play'&&mode.current!=='cover'&&!document.pointerLockElement){
     if(mode.current==='pause'||mode.current==='garage'||mode.current==='boutique'){panel('play');e.stopImmediatePropagation()}
     else panel(entered.current?'pause':'cover');
@@ -181,7 +190,7 @@ export default function Experience(){
     await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
     if(dead)return;
     api.current=open(surface,avatar,project,{
-     preferences,graphics(values){if(!dead)setQuality(values)},
+     preferences,graphics(values,pixels){if(!dead){setQuality(values);setResolution(pixels)}},
      paint(f){if(mode.current==='play'||mode.current==='map'||mode.current==='pause'||mode.current==='social'||mode.current==='boutique'||mode.current==='cover'&&f.place.project)setFrame(f)},store,editCar,saved,
      weather(dark,wet){night.current=dark;setDark(dark);setRain(wet)},
      panel,notify,wardrobe(next){setPlayer(next);try{localStorage.setItem(keeper,JSON.stringify(next))}catch{}},switchLight:changeLight,fail:setError,
@@ -230,6 +239,7 @@ export default function Experience(){
       setReady(true);
      }
     });
+    setInventory(api.current.inventory);
     const args=new URL(location.href).searchParams;
     if(args.get('luz')==='noche')changeLight();
     if(args.get('lluvia')==='1'){api.current.rain(true);setRain(true)}
@@ -386,12 +396,12 @@ export default function Experience(){
   <span>Úsalo si tienes el giro bloqueado.</span>
   {exit}
  </section>}
- <div className={css.viewport}><div inert={rotate} className={css.game} data-view={view} data-war={!!war} data-ready={readyToPlay} data-touch={touch} data-left={southpaw}>
+ <div className={css.viewport}><div inert={rotate} className={css.game} data-view={view} data-war={!!war} data-driving={!!frame?.driving||!!frame?.road?.pursuit||!!frame?.road?.arrest||!!frame?.hunt||!!frame?.landing} data-ready={readyToPlay} data-touch={touch} data-left={southpaw}>
  <canvas ref={canvas} tabIndex={-1} aria-label="Vista en tres dimensiones del Distrito Latech" className={css.scene}/>
  {error?<section className={css.failure} role="alert"><Mark/><h1>Reflejo</h1><p>{error}</p><button className={css.gold} onClick={()=>location.reload()}>Volver a intentar</button>{exit}</section>:
  <>
  {!ready&&<Flight {...progress}/>}
- {graphicsOpen&&quality&&<GraphicsPanel settings={graphics} values={quality} saved={graphicsSaved} change={changeGraphics} close={closeGraphics}/>}
+ {graphicsOpen&&quality&&<GraphicsPanel resolution={resolution} settings={graphics} values={quality} saved={graphicsSaved} change={changeGraphics} close={closeGraphics}/>}
  {view==='cover'&&!graphicsOpen&&<section className={art.cover} data-live={live||!!destination} data-stage={ready?'open':'loading'}>
   <div className={art.artwork} aria-hidden="true" />
   <div className={art.shade} aria-hidden="true"/>
@@ -417,17 +427,31 @@ export default function Experience(){
     {!destination&&<button disabled={!ready} className={art.live} aria-pressed={live} onClick={()=>setLive(!live)}><i/>{live?'Ver portada':'Vista 3D'}</button>}
   </footer>
  </section>}
+ {view==='pack'&&inventory&&<InventoryPanel inventory={inventory} close={go}/>}
  {view==='play'&&<>
+  {frame?.road&&!war&&(frame.driving||frame.road.pursuit||frame.road.arrest>0)&&<DriveHud road={frame.road} car={frame.driving} command={action=>api.current?.driving(action)}/>}
+  {frame?.hunt&&<div className={css.pastime}>
+   <small>{frame.hunt.wait?'Salida en '+frame.hunt.wait+' s':frame.hunt.edge?'Vuelve al coto · '+frame.hunt.edge+' s':frame.hunt.seconds<=0?'Recuento':frame.hunt.seconds+' s · '+frame.hunt.score+' capturas'}</small>
+   <strong>{frame.hunt.reload?'Recargando…':'Paralela · '+frame.hunt.ammo+'/2'}</strong>
+   <span>{frame.hunt.players>1?(frame.hunt.winning?'En cabeza':'Líder J'+(frame.hunt.leader.seat+1)+' · '+frame.hunt.leader.count)+' · Premio '+frame.hunt.total+' piezas':touch?'Agáchate para acercarte':'Clic · Disparar　R · Recargar'}</span>
+   <button className={css.fieldButton} onClick={()=>api.current?.action('lower')}>{!touch&&'Ctrl · '}{frame.hunt.low?'Levantarte':'Agacharte'}</button>
+  </div>}
+  {frame?.landing&&<div className={css.catchCard}>
+    <small>{frame.landing.legendary?'Legendario · ×100':'Captura'} · {frame.landing.price.toLocaleString('es-ES')} €</small>
+    <strong>{frame.landing.name} · {frame.landing.cm} cm · {frame.landing.kg.toLocaleString('es-ES')} kg</strong>
+    <div><button onClick={()=>api.current?.resolveFish(false)}>{!touch&&'R · '}Soltar</button><button onClick={()=>api.current?.resolveFish(true)}>{!touch&&'X · '}Guardar</button></div>
+  </div>}
   {!war?.dead&&<div className={css.hud}>
    <div className={css.navigator}>
    <button className={css.location} aria-label="Abrir mapa" onClick={()=>panel('map')}>
     {!war&&frame?.place.project?<Logo id={frame.place.project}/>:<Paper/>}<span><small style={frame?.place.railTime?{letterSpacing:'.03em',fontVariantNumeric:'tabular-nums'}:undefined}>{frame?.place.railTime??frame?.place.zone??'Distrito'}</small><strong>{frame?.place.name??'Reflejo'}</strong></span>
    </button>
-   {frame?.station&&<button className={css.contextButton} title={frame.station} aria-label={frame.station} onClick={()=>api.current?.action('lever')}>{frame.station.includes('tren')?<><TicketIcon/><span>{frame.station}</span>{!touch&&<kbd>E</kbd>}</>:frame.activity||/^(Jugar |Sentarse |Pescar|Pedir |Robar |Coger canoa)/.test(frame.station)?<><span>{frame.station}</span>{!touch&&<kbd>E</kbd>}</>:frame.station==='Conducir'?<><CarFront/>Conducir</>:frame.station==='Bajar'?<><DoorOpen/>Bajar</>:frame.station.includes('billete')||frame.station.includes('Regresar')?<TicketIcon/>:frame.station==='Entrar'||frame.station==='Salir'?<><DoorOpen/><span className={css.doorLabel}>{frame.station}</span></>:frame.crane?<Unplug/>:frame.station==='Operar grúa'?<Magnet/>:<Hand/>}</button>}
+   {frame?.station&&!frame.landing&&<button className={css.contextButton} title={frame.station} aria-label={frame.station} onClick={()=>api.current?.action('lever')}>{frame.station.includes('tren')?<><TicketIcon/><span>{frame.station}</span>{!touch&&<kbd>E</kbd>}</>:frame.activity||/^(Aceptar caza|Salir de caza|Jugar |Sentarse |Pescar|Pedir |Robar |Coger canoa)/.test(frame.station)?<><span>{frame.station}</span>{!touch&&<kbd>E</kbd>}</>:frame.station==='Conducir'?<><CarFront/>Conducir</>:frame.station==='Bajar'?<><DoorOpen/>Bajar</>:frame.station.includes('billete')||frame.station.includes('Regresar')?<TicketIcon/>:frame.station==='Entrar'||frame.station==='Salir'?<><DoorOpen/><span className={css.doorLabel}>{frame.station}</span></>:frame.crane?<Unplug/>:frame.station==='Operar grúa'?<Magnet/>:<Hand/>}</button>}
    {frame?.workshop&&<button className={css.contextButton+' '+css.workshop} aria-label={frame.workshop} title={frame.workshop+' · Y'} onClick={()=>api.current?.workshop()}><Wrench/><span>{frame.workshop}</span>{!touch&&<kbd>Y</kbd>}</button>}
    </div>
    <div className={css.tools}>
     {inRoom&&<button aria-label="Ver sala" onClick={()=>panel('social')}><UsersRound/>{members.filter(p=>p.online).length}</button>}
+    {!war&&<button aria-label="Abrir mochila" title="Mochila · Tab" onClick={()=>panel('pack')}><Backpack/></button>}
     <button aria-label="Pausa" onClick={()=>panel('pause')}><Pause fill="currentColor"/></button>
    </div>
   </div>}
@@ -447,7 +471,8 @@ export default function Experience(){
     <span>{frame.crane.height.toFixed(1).replace('.',',')} m</span>
    </div>
   </div>}
-  {frame?.activity&&<div className={css.pastime}>
+  {frame?.activity&&!frame.landing&&<div className={css.pastime}>
+   {frame.boat&&!frame.angling&&<button className={css.fieldButton} onClick={()=>api.current?.boatFish()}>{!touch&&'F · '}Pescar en canoa</button>}
    <small>{frame.activity.title}</small><strong>{frame.activity.score}</strong>
    <span>{!touch&&<kbd>Clic / X</kbd>} {frame.activity.hint}</span>
    {frame.activity.meter!==undefined&&<div className={css.gauge} data-throw={frame.activity.button==='Tirar'}><i style={{width:(100*frame.activity.meter)+'%'}}/></div>}
@@ -475,21 +500,30 @@ export default function Experience(){
     {!touch&&<span>W S · Gas y reversa　A D · Giro　Espacio · Freno　V · Cámara　F · Luces　Q · Claxon　E · Salir</span>}
   </div>}
   <div aria-hidden hidden={!!frame?.driving||!!war||frame?.inspecting||!!frame?.crane} className={css.reticle} data-hold={frame?.carrying}><svg viewBox="0 0 40 40"><circle r="16" cx="20" cy="20" pathLength={100} strokeDasharray={Math.max(0,frame?.charge??0)*100+' 100'} /></svg></div>
-  {touch&&!rotate&&!war?.dead&&<Touch activity={frame?.activity?.button} tennis={!!frame?.court} driving={frame?.driving} war={war} posture={posture} key={landscape.forced?'side':'native'} api={api} crane={frame?.crane} holding={frame?.carrying??false} flight={!!((frame?.pose.action??0)&128)} tip={hint&&!event}/>}
+  {touch&&!rotate&&!war?.dead&&!frame?.landing&&<Touch activity={frame?.hunt?'Disparar':frame?.activity?.button} tennis={!!frame?.court} driving={frame?.driving} war={war} posture={posture} key={landscape.forced?'side':'native'} api={api} crane={frame?.crane} holding={frame?.carrying??false} flight={!!((frame?.pose.action??0)&128)} tip={hint&&!event}/>}
   {frame?.crane&&!touch&&!event&&<div className={css.guide}>
    <span><kbd>A D</kbd> Girar</span><span><kbd>W S</kbd> Cable</span>
    <span><kbd>F</kbd> {frame.crane.hold?'Soltar':'Imán'}</span>
    {frame.crane.hold&&<span><kbd>Clic</kbd> Lanzar</span>}
    <span><kbd>Espacio</kbd> Salir</span>
   </div>}
-  {hint&&!frame?.court&&!frame?.activity&&!frame?.hero&&!perk&&!war&&!frame?.driving&&!frame?.crane&&!touch&&<div className={css.guide}><span><kbd>WASD</kbd> Moverte</span><span><kbd>Clic</kbd> Pulso</span><span><kbd>R</kbd> Reparar</span><span><kbd>M</kbd> Mapa</span><span><kbd>G</kbd> Volar</span><span><kbd>Esc</kbd> Menú</span></div>}
+  {hint&&!frame?.hunt&&!frame?.court&&!frame?.activity&&!frame?.hero&&!perk&&!war&&!frame?.driving&&!frame?.crane&&!touch&&<div className={css.guide}><span><kbd>WASD</kbd> Moverte</span><span><kbd>Clic</kbd> Pulso</span><span><kbd>R</kbd> Reparar</span><span><kbd>M</kbd> Mapa</span><span><kbd>G</kbd> Volar</span><span><kbd>Esc</kbd> Menú</span></div>}
  </>}
- {view==='pause'&&!graphicsOpen&&<section className={css.sheet}>
+ {view==='pause'&&racesOpen&&frame?.road&&<NightPanel road={frame.road} car={frame.road.car?frame.driving?.name:undefined}
+   close={()=>setRacesOpen(false)} dealer={()=>api.current?.shop('autos-rs-montijo')}
+   launch={async choice=>{
+    if(!api.current)return 'El juego aún está cargando.';
+    const reason=await api.current.nightEvent(choice);
+    if(!reason)go();
+    return reason;
+   }}/>}
+ {view==='pause'&&!graphicsOpen&&!(racesOpen&&frame?.road)&&<section className={css.sheet}>
   <div className={css.pane}>
    <header>{exit}{tools}</header>
    <div className={css.middle}>
     <h2>{war?'Guerra':inRoom?'Tu sala':'Pausa'}</h2>
     <p>{frame?.place.name} · {frame?.lost||0} piezas por reparar</p>
+    {!war&&frame?.road&&<p>{frame.road.balance.toLocaleString('es-ES')} € · {frame.road.licensed?'Con carnet':'Sin carnet'} · {frame.road.wins} victorias</p>}
     <button className={css.gold} onClick={go}>Continuar <Play size={18}/></button>
     {sharing}
     {host&&<button disabled={busy} className={css.light} onClick={()=>void combat(!war)}><Crosshair/>{busy?'Preparando…':war?'Volver al modo libre':inRoom?'Guerra con amigos':'Guerra'}</button>}
@@ -498,11 +532,23 @@ export default function Experience(){
     {perk&&ability&&<button className={css.light} onClick={()=>{go();api.current?.action('unequip')}}>Quitar poder · {ability.action}</button>}
     <div className={css.commands}>
      <button ref={graphicsButton} disabled={!quality} onClick={()=>setGraphicsOpen(true)}><SlidersHorizontal/>Gráficos</button>
+     {!war&&frame?.road&&<button onClick={()=>setRacesOpen(true)}><Flag/>Noches de carreras</button>}
      {landscape.forced&&<button onClick={landscape.reset}><RotateCw/>Giro automático</button>}
      <button onClick={()=>panel('map')}><Paper/>Mapa</button>{(!war||inRoom)&&<button onClick={()=>panel('social')}><UsersRound/>{inRoom?'Mi sala':'Invitar'}</button>}{!war&&<>
+     <button onClick={()=>panel('pack')}><Backpack/>Mochila</button>
      <button onClick={()=>panel('fitting')}><Orbit/>Avatar</button><button onClick={()=>panel('postcard')}><Camera/>Foto</button>
      <button onClick={()=>panel('help')}><Keyboard/>Controles</button><button onClick={()=>{go();api.current?.action('focus')}}><ArrowUp/>Cámara</button></>}
     </div>
+    {!war&&!frame?.road?.pursuit&&!frame?.road?.arrest&&<section className={css.bookmark} aria-label="Viaje rápido">
+     <p>Viaje rápido</p>
+     <div className={css.commands}>
+      <button onClick={()=>api.current?.shop('autoescuela-agora')}><GraduationCap/>Ágora · Carnet</button>
+      <button onClick={()=>api.current?.shop('autos-rs-montijo')}><CarFront/>Autos RS</button>
+      {huntPlaces.map((p,i)=><button key={p.id} onClick={()=>{api.current?.move(p);go()}}><Rabbit/>Coto · {i?'Puebla':'Montijo'}</button>)}
+      <button onClick={()=>{api.current?.move(riverStops.fishing);go()}}><Fish/>Pesca de orilla</button>
+      <button onClick={()=>{api.current?.move(riverStops.canoe);go()}}><Fish/>Canoas</button>
+     </div>
+    </section>}
     {!war&&!inRoom&&<section aria-label="Partida local" className={css.bookmark}>
      <p>{date?'En este navegador · '+date:'Partida en este navegador'}</p>
      <div className={css.commands}>
@@ -543,7 +589,7 @@ export default function Experience(){
  <dl className={css.instructions}>{keys.map(([label,action])=><div key={label}><dt>{label}</dt><dd>{action}</dd></div>)}</dl>
  <button className={css.gold} onClick={resume}>Entendido <Check/></button>
  </div></section>}
- {view==='garage'&&custom&&<Garage key={custom.model} model={custom.model} style={custom.style} choose={custom.id===null?m=>api.current?.chooseCar(m):undefined} preview={style=>api.current?.preview(style)} turn={(dx,zoom)=>api.current?.turnCar(dx,zoom)} cancel={go} save={style=>api.current?.finishCar(style)}/>}
+ {view==='garage'&&custom&&<Garage balance={custom.balance} owned={custom.owned} key={custom.model} model={custom.model} style={custom.style} choose={custom.id===null?m=>api.current?.chooseCar(m):undefined} preview={style=>api.current?.preview(style)} turn={(dx,zoom)=>api.current?.turnCar(dx,zoom)} cancel={go} save={style=>api.current?.finishCar(style)}/>}
  {view==='boutique'&&current&&<Boutique key={current.id} current={current} api={api} back={go} map={()=>panel('map')} notify={notify}/>}
  {view==='map'&&frame&&<Atlas shop={id=>{if(war){const place=places.find(p=>p.project===id);if(place)api.current?.move(place);go()}else api.current?.shop(id)}} places={places} frame={frame} go={p=>{api.current?.move(p);go()}} back={resume}/>}
  {view==='social'&&<Salon host={host} fighting={!!war} start={startWar} stop={stopWar} meet={meet} room={connected} players={members} invite={!!invite} recover={canResume} busy={busy} message={network} close={inRoom?go:resume} enter={enter} leave={leave} solo={solo} notify={notify}/>}

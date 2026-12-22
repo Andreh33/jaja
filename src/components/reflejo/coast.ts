@@ -22,15 +22,16 @@ export function sunShadows(sun:T.DirectionalLight,lightDir:T.Vector3,mobile:bool
  const up=new T.Vector3().crossVectors(lightDir,right);
  const anchor=new T.Vector3(),gaze=new T.Vector3();
  const footprint={anchor:sun.target.position,right,up,half,fine:true};
- let last=-Infinity,interval=0,unit=0,current:GraphicsLevel|undefined;
- function graphics(level:GraphicsLevel,world:GraphicsLevel='balanced'){
+ let highResolution=false,last=-Infinity,interval=0,unit=0,current:GraphicsLevel|undefined;
+ function graphics(level:GraphicsLevel,world:GraphicsLevel='balanced',detail=false){
   // The mobile visibility pass also reads this footprint. Its draw distance
   // belongs to the world setting, independently of shadow resolution.
   footprint.fine=world!=='performance';
-  if(level===current)return;
+  if(level===current&&highResolution===detail)return;
+  highResolution=detail;
   current=level;
   const ultra=level==='ultra',fast=level==='performance';
-  const high=mobile?1152:3072;
+  const high=detail?(mobile?2048:4096):mobile?1152:3072;
   const size=Math.min(maxTextureSize,ultra?high:fast?(mobile?768:1280):(mobile?1024:2048));
   interval=mobile?(ultra?1/20:fast?1/11:1/15):ultra?0:fast?1/15:1/30;
   unit=2*half/size;
@@ -69,8 +70,11 @@ export function waterReflections(water:Reflector,mobile:boolean,seconds:T.IUnifo
  const mirror=(water.material as T.ShaderMaterial).uniforms.mirrored;
  const gaze=new T.Vector3(),eye=new T.Vector3(),aim=new T.Vector3();
  let last=-Infinity,interval=0,current:GraphicsLevel|undefined;
- function graphics(level:GraphicsLevel){
-  if(current===level)return;
+ let enhanced=false;
+ function graphics(level:GraphicsLevel,detail=false){
+  const high=level==='ultra'&&detail;
+  if(current===level&&enhanced===high)return;
+  enhanced=high;
   current=level;
   last=-Infinity;
   mirror.value=0;
@@ -79,7 +83,7 @@ export function waterReflections(water:Reflector,mobile:boolean,seconds:T.IUnifo
    target.setSize(1,1);
    return;
   }
-  const width=(level==='ultra'?768:576)*(mobile?.5:1);
+  const width=(enhanced?1152:level==='ultra'?768:576)*(mobile?.5:1);
   target.setSize(width,width*2/3);
   interval=mobile?(level==='ultra'?.081:.1):level==='ultra'?0:1/30;
  }
@@ -267,9 +271,9 @@ export function coast(scene:T.Scene,renderer:T.WebGLRenderer,mobile:boolean){
  const wetFog=new T.Color();
  return {
   splash,atlas:background.atlas,waterLens:(cam:T.Camera)=>water.getReflectionCamera(cam),
-  graphics(shadowLevel:GraphicsLevel,reflectionLevel:GraphicsLevel,world?:GraphicsLevel){
-   shadows.graphics(shadowLevel,world);
-   reflections(reflectionLevel);
+  graphics(shadowLevel:GraphicsLevel,reflectionLevel:GraphicsLevel,world?:GraphicsLevel,detail=false){
+   shadows.graphics(shadowLevel,world,detail);
+   reflections(reflectionLevel,detail);
   },
   update(dt:number,time:number,cam:T.Camera,focus:T.Vector3,night:boolean,wet:number,transition?:number){
    seconds.value=time;clouds.value=wet;

@@ -17,7 +17,7 @@ import {
   sin,
   cos,
 } from './layout';
-import { dimensions, neon, type Tuning } from './catalog';
+import { dimensions, glowColors, glowIndex, layers, type Tuning } from './catalog';
 const { abs, exp, min, max } = Math;
 const matte = '#24303a',
   slate = '#19222d',
@@ -240,7 +240,7 @@ const hallFS = `
 
   vec2 trail=max(abs(q)-chassis.xy*vec2(.96,.877),vec2(.0));
   float spill=exp(-dot(trail,trail)*3.15)*(1.-.86*body);
-  vec3 colour=(base+neonTone*.146*spill)*occlusion+reflection*clip*(.038+.152*fresnel+.102*glide)*(.29+.71*occlusion);
+  vec3 colour=(base+neonTone*.428*spill)*occlusion+reflection*clip*(.038+.152*fresnel+.102*glide)*(.29+.71*occlusion);
   float daylight=smoothstep(-5.41,-1.7,p.y);
   float corners=1.-smoothstep(3.21,6.8,abs(p.x))*.685;
   colour*=corners*(.533+.467*daylight);
@@ -385,7 +385,7 @@ function showroom(mobile: boolean, probe: T.CubeTexture) {
   }
   function show(model: number, t: Tuning) {
     close();
-    id = Number.isInteger(model) && model >= 0 && model < 5 ? model : 0;
+    id = Number.isInteger(model) && model >= 0 && model < dimensions.length ? model : 0;
     const l = layout(id);
     span.set(l.W, l.L, l.track * 0.5, l.R);
     axis.set(l.F, l.J);
@@ -410,25 +410,35 @@ function showroom(mobile: boolean, probe: T.CubeTexture) {
     const previous = style;
     style = { ...t };
     car.tune(t);
-    tint.setHex(neon[t.neon]);
+    tint.setHex(glowColors[glowIndex(t)]);
     dirty = true;
     if (!previous) return;
-    const changes = (Object.keys(t) as (keyof Tuning)[]).filter((k) => t[k] !== previous[k]);
+    const changes = (Object.keys({ ...t, ...previous }) as (keyof Tuning)[]).filter((k) => t[k] !== previous[k]);
+    const next = layers(t), last = layers(previous);
+    const pattern = next.find((layer, i) => layer.pattern !== last[i]?.pattern)?.pattern;
+    // Reframe a new motif once. Colour and size changes respect the
+    // angle the player chose for evaluating overlaps between layers.
+    if (pattern) {
+      const desired = (sin(turnTo) < 0 ? -1 : 1) * (pattern >= 7 ? 1.476 : 0.492);
+      turnTo += Math.atan2(sin(desired - turnTo), cos(desired - turnTo));
+      lookTo = pattern >= 7 ? -0.052 : 0.36;
+      focused = true;
+      return;
+    }
     if (changes.length !== 1) return;
     const zone = changes[0];
     if (
       zone === 'paint' ||
       zone === 'trim' ||
-      zone === 'neon' ||
+      zone === 'vinyl' ||
       zone === 'stripe' ||
-      zone === 'stance' ||
       zone === 'glass'
     )
       return;
     const rear = ['rear', 'spoiler', 'diffuser', 'exhaust'].includes(zone);
     const nose = ['front', 'bonnet', 'lights', 'grille'].includes(zone);
     const roof = zone === 'roof';
-    const wheel = zone === 'wheels' || zone === 'calipers';
+    const wheel = ['wheels', 'calipers', 'rim', 'stance', 'heightMm', 'neon', 'glow'].includes(zone);
     const desired = rear ? 2.611 : nose ? 0.538 : roof ? 0.912 : wheel ? 1.304 : 1.393;
     const side = sin(turnTo) < 0 ? -1 : 1;
     const delta = desired * side - turnTo;

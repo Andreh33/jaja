@@ -61,6 +61,7 @@ export function steer(w:Walker,others:Walker[],observer:{x:number;y:number;z:num
   if(!car.active||Math.abs(car.y-p.y)>2)continue;
   const rx=car.x-p.x,rz=car.z-p.z;
   if(rx*rx+rz*rz>400)continue;
+  if(car.vx*car.vx+car.vz*car.vz>5.5**2&&rx*Math.sin(person.yaw)+rz*Math.cos(person.yaw)>0)continue;
   const vx=car.vx-speed*fx,vz=car.vz-speed*fz;
   const eta=clamp(-(rx*vx+rz*vz)/Math.max(.001,vx*vx+vz*vz),0,1.14);
   const x=rx+eta*vx,z=rz+eta*vz;

@@ -222,7 +222,7 @@ export function shopGlass(ground:Ground,compact:boolean,wet:{value:number},dusk:
  const inverse=new T.Matrix4();
  const shell=new T.Group();
  let then=-10,revision=-1,intensity=0;
- function update(renderer:T.WebGLRenderer,scene:T.Scene,camera:T.PerspectiveCamera,seconds:number,quality:boolean){
+ function update(renderer:T.WebGLRenderer,scene:T.Scene,camera:T.PerspectiveCamera,seconds:number,quality:boolean,detail=false){
   time.value=seconds;
   // Keep the glass, sky highlights and rain but skip a second camera and
   // the search through every facade while the low-cost mode is selected.
@@ -261,7 +261,10 @@ export function shopGlass(ground:Ground,compact:boolean,wet:{value:number},dusk:
   const planeChanged=Math.abs(old.w-height)>.163||old.x*normal.x+old.z*normal.z<.999;
   const cameraMoved=lastPoint.distanceToSquared(camera.position)>.0001||lastAim.dot(facing)<.999842;
   const gap=cameraMoved||ground.revision!==revision?.034:.081;
-  if(planeChanged||seconds<then||seconds-then>gap){
+  const reflection=view.getRenderTarget();
+  const width=detail?1216:760;
+  if(planeChanged||seconds<then||seconds-then>gap||reflection.width!==width){
+   if(reflection.width!==width)reflection.setSize(width,Math.round(width*471/760));
    view.position.copy(point);
    view.quaternion.setFromUnitVectors(plus,normal);
    view.updateMatrixWorld(true);

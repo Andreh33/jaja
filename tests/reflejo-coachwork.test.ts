@@ -13,7 +13,7 @@ function joint(a: Vec, b: Vec) {
   );
 }
 
-test('wings meet the bonnet, bumper and curved glazing on all five frames', () => {
+test('wings meet the bonnet, bumper and curved glazing on all seven frames', () => {
   for (const id of models.keys()) {
     const l = layout(id);
     for (const end of sides) {

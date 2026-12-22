@@ -25,7 +25,7 @@ function phone(pose:Pose,call:number,read:number){
  pose.rotation[8].slerp(palm,amount);
 }
 
-export function gestures(pose:Pose,person:Person,time:number,phase:number,walk:number,run:number,look:number,talk:number){
+export function gestures(pose:Pose,person:Person,time:number,phase:number,walk:number,run:number,look:number,talk:number,acceleration=0,corner=0){
  const id=person.id,style=id%8;
  const ovation=(person.applause??0)*(1-.56*run);
  const clock=time+id*1.867;
@@ -42,16 +42,16 @@ export function gestures(pose:Pose,person:Person,time:number,phase:number,walk:n
  const free=device?(1-ovation)*(1-run)*(1-ease(talk*1.65)):0;
  const call=free*pulse(agenda,0,8.47,.66,.72);
  const read=free*pulse(agenda,9.45,16.98,.61,.64);
- const tilt=-.031*walk-.243*run+.012*breath-.036*speaking;
+ const tilt=-.109*acceleration-.031*walk-.243*run+.012*breath-.036*speaking;
  const swing=cos(beat)*walk;
  // Pelvis and shoulder line counter-rotate. The head cancels most of that
  // turn to keep a stable gaze on the path or the other person's face.
  const twist=-.107*swing+.184*glance+.063*sin(clock*2.39)*speaking;
  pose.attach(1);
- pose.absolute(1,tilt,bearing+twist,-.031*sin(beat)*walk-.009*breath+.028*speaking);
+ pose.absolute(1,tilt,bearing+twist+.086*corner,.15*corner-.031*sin(beat)*walk-.009*breath+.028*speaking);
  pose.attach(2);
  pose.absolute(2,-.019+.013*breath+.017*cos(beat*2)*walk+nod-.366*read+(person.admire??0)*ovation,
-  bearing+bound(glance,-.895,.895)*(1-read*.69)-.197*read-.031*swing,
+  bearing+bound(glance+.19*corner,-.895,.895)*(1-read*.69)-.197*read-.031*swing,
   .044*speaking*sin(clock*3.79)-.097*call+.021*still*cos(clock*1.721));
  for(let arm=3;arm<=6;arm+=3){
   const side=arm===3?-1:1;
@@ -61,7 +61,7 @@ export function gestures(pose:Pose,person:Person,time:number,phase:number,walk:n
   const lift=still*pulse(clock%13.83,6.12,8.761,.42,.48)*(1-talk);
   const resting=arm===3?lift:0;
   const extension=explain*(.54+.15*cos(clock*4.755));
-  const abduction=.089+.013*sin(clock*.826)+.215*explain+.169*resting+.036*run;
+  const abduction=.089+.083*Math.abs(corner)+.043*Math.abs(acceleration)+.013*sin(clock*.826)+.215*explain+.169*resting+.036*run;
   const pitch=drive-.111-.296*run+.018*sin(clock*1.112)+extension-.197*resting;
   pose.local(arm,pitch,side*.074,side*abduction);
   const elbow=.193+.127*walk+1.006*run+explain*(.88+.187*emphasis)+.911*resting;

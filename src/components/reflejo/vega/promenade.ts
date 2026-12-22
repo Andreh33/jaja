@@ -187,6 +187,7 @@ export function avoidCars(p: Point, cars: readonly Car[], yaw: number, pace: num
     if (!car.active || abs(car.y) > 2) continue;
     const x = p.x - car.x, z = p.z - car.z;
     if (x*x + z*z > 42*42) continue;
+    if (car.vx*car.vx + car.vz*car.vz > 5.5**2 && x*sin(yaw)+z*cos(yaw)<0) continue;
     const a = sin(car.yaw), b = cos(car.yaw);
     const vx = car.vx + sin(yaw) * pace, vz = car.vz + cos(yaw) * pace;
     const t = max(0, min(.82, (x * vx + z * vz) / (vx * vx + vz * vz || 1)));

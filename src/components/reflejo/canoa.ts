@@ -75,6 +75,7 @@ export function canoas(scene:T.Scene,ground:Ground,mobile:boolean,sound?:Pick<Re
   let hands:ReturnType<typeof rowing>|undefined;
   let boat:typeof boats[number]|undefined,body:Body|undefined;
   let speed=0,turn=0,press=false,stroke=0,effort=0,angle=0;
+  let angling=false;
   function near(b:Body){
     if(b.y>1.1||b.y<-.95||b.z<2200)return;
     return boats.find(a=>hypot(a.x-b.x,a.z-b.z)<2.78&&clear(a.x,a.z,a.yaw));
@@ -153,6 +154,8 @@ export function canoas(scene:T.Scene,ground:Ground,mobile:boolean,sound?:Pick<Re
       root.visible=true;
       root.position.set(a.x,.047+.011*sin(1.7*time),a.z);
       root.rotation.set(.008*cos(time),a.yaw,.017*sin(1.3*time)+(on?.022*cos(stroke)*effort:0),'YXZ');
+      oar.visible=!on||!angling;
+      if(on&&angling)continue;
       if(on){
         const player=avatar?.()??standard;
         if(!hands||hands.color!==player.color||hands.kind!==player.kind){
@@ -170,6 +173,11 @@ export function canoas(scene:T.Scene,ground:Ground,mobile:boolean,sound?:Pick<Re
       hint:mobile?'Mantén para remar · Gira con el joystick':'Remar · W/S avanzar o retroceder · A/D girar',button:'Remar'};
   }
   return {cue,start,step,stop,update,status,pulse(down:boolean){press=down},
+    fishing(active:boolean){
+      if(angling===active)return;
+      angling=active;
+      if(angling){hands?.detach();press=false}
+    },
     get active(){return !!boat},get eye(){return 1.046+.016*sin(angle)+.013*effort*cos(stroke*2)},
     dispose(){hands?.dispose();for(const a of boats)if(a.view)recycle(a.view.root);boat=body=undefined}};
 }

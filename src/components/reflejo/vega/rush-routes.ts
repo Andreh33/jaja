@@ -197,6 +197,10 @@ function overpassRoute() {
   return circuit(links, true, false);
 }
 
+// Other traffic actors may follow an existing circuit once the streamed
+// timetable is ready. Never rebuild all junctions in a render callback.
+const published = new WeakMap<Valley,Map<number,Trip[]>>();
+export const scheduledRoutes = (data: Valley) => published.get(data);
 export function* scheduleBatches(data: Valley) {
   const map = new Map<number, Trip[]>();
   let id = 0;
@@ -231,6 +235,7 @@ export function* scheduleBatches(data: Valley) {
   // Append so existing multiplayer vehicle IDs do not change.
   const bridge = overpassRoute();
   if (bridge) register(bridge);
+  published.set(data,map);
   return map;
 }
 

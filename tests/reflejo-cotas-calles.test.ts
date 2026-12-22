@@ -14,6 +14,37 @@ const file = readFileSync('public/district/reflejo/vega/terreno-v1.bin');
 const terrain = () => Promise.resolve(new Response(Uint8Array.from(file)));
 const town = () => JSON.parse(readFileSync('public/district/reflejo/vega/valle.json','utf8')) as Valley;
 
+test('La bajada desde Campo de la Iglesia y la cuesta de Pintor Velázquez mantienen su pendiente a pie y entre ejes', async t=>{
+  t.mock.method(globalThis,'fetch',terrain);
+  const source=await loadTerrain(), window=heightWindow();
+  for (const [route,minDrop,maxDrop] of [
+    [[[3434.08,-832.4],[3442.4,-805.96],[3450.73,-779.52],[3451.93,-773.67]],4.15,4.7],
+    [[[2205,1275],[2205,1251]],.58,.74],
+  ] as const) {
+    const [x,z]=route[0];
+    window.fill(source,x,z);
+    const start=window.sample(x,z);
+    let height=start, previous=0;
+    for (let i=1;i<route.length;i++) {
+      const [a,b]=route[i-1],[u,v]=route[i];
+      const length=Math.hypot(u-a,v-b), steps=Math.ceil(length/.25);
+      const dx=(u-a)/length,dz=(v-b)/length;
+      for (let j=1;j<=steps;j++) {
+        const px=a+(u-a)*j/steps,pz=b+(v-b)*j/steps;
+        const y=window.sample(px,pz);
+        assert.ok(y<height && height-y<.025,'salto o inversión al caminar');
+        const grade=(window.sample(px-1.3*dx,pz-1.3*dz)-window.sample(px+1.3*dx,pz+1.3*dz))/2.6;
+        assert.ok(grade>0 && grade<.095);
+        if (previous) assert.ok(Math.abs(grade-previous)<.008,'cambio brusco entre ejes');
+        previous=grade;
+        height=y;
+      }
+    }
+    assert.ok(start-height>minDrop && start-height<maxDrop);
+  }
+  window.texture.dispose();
+});
+
 test('Street height is local, independent of streamed sectors and follows lowered kerbs', () => {
   const data = town();
   const lane: Lane = [100000,20000,104000,20000,600,0,0,0,0];

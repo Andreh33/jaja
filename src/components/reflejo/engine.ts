@@ -6,6 +6,9 @@ import {metro} from './metro';
 import {commuters} from './commuters';
 import {roadTraffic} from './traffic';
 import {trafficParts} from './traffic/route';
+import {hunting} from './hunt/game';
+import {inventory} from './inventory';
+import type {Fish} from './pesca-reglas';
 import {pesca} from './pesca';
 import {canoas} from './canoa';
 import {discoteca} from './vega/discoteca';
@@ -54,7 +57,11 @@ import type {Showcase} from './salons';
 import type {Exhibit,ExhibitCommand} from './controls';
 import type {CarEdit} from './controls';
 import {foreman,distanceToShop} from './vehicles/custom/foreman';
-import {models,type Tuning} from './vehicles/custom/catalog';
+import {models,order,type Tuning} from './vehicles/custom/catalog';
+import {account} from './vehicles/account';
+import {driving,driveKeys} from './vehicles/driving';
+import {qualifies} from './vehicles/licence';
+import {crossings} from './paseantes/crossings';
 import {checkpoint,readBookmark} from './checkpoint';
 import {getValley,valleyReady} from './vega/data';
 import {compatibleSave} from './network/layout';
@@ -67,7 +74,7 @@ import { photometry } from './photometry';
 import { coast } from './coast';
 import { structures } from './materials';
 import { commands, menus, type Action, type Hooks, type Engine, type View, type Avatar, type Player, type Pose, type RoomClient } from './controls';
-import { graphicsController } from './graphics';
+import { graphicsController,renderRatio,keepGraphics } from './graphics';
 
 type Visitor={
  weapon?:ReturnType<typeof ally>;
@@ -105,11 +112,12 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   gallery?.dispose();gallery=undefined;
  }
  function shop(id:string){
+  if(road.wanted||road.detained){hooks.notify('No puedes entrar durante la persecución');return}
   const point=directory.doors.find(d=>d.point.project===id)?.point;
   if(!point)return;
   leaveShop();
   const version=request;
-  if(view==='map'||view==='boutique'||view==='cover'){move(point);stamp=0;ui(performance.now())}
+  if(view==='map'||view==='boutique'||view==='cover'||view==='pause'){move(point);stamp=0;ui(performance.now())}
   const branch=valley.facing(body,yaw);
   exhibit={id,branch:branch?.project===id?branch:undefined,active:false,detail:false,ready:false};
   hooks.store(exhibit);
@@ -190,8 +198,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  const here=new T.Vector3(),target=new T.Vector3(),direction=new T.Vector3();
  const framePos=new T.Vector3(),cleanDir=new T.Vector3();
  const remote=new Map<string,Visitor>();
- const driver=cruise({
-  ride,scene,ambient:valley,workshop:{crash(point,radius,energy,piece){
+ function crash(point:T.Vector3,radius:number,energy:number,piece:import('./ground').Piece){
    if(piece.id>=0)return workshopView.crash(point,radius,energy,piece);
    const broken=valley.crash(piece.part,point,radius,energy);
    if(!broken.length)return 0;
@@ -200,7 +207,11 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    sparks.burst(point,piece.part.color,'break',energy);
    sound.emit(piece.part.surface==='steel'?'alloy':'fracture',point,.76,.98);
    return broken.length;
-  }},
+ }
+ const roadHits=crossings(ground,body,crash,()=>valley.ambient());
+ crowd.road(roadHits);visitors.road(roadHits);
+ const driver=cruise({
+  ride,scene,ambient:valley,workshop:{crash},
   body,ground,blocks,sound,room:()=>room,notify:hooks.notify,
   active:()=>!disposed&&view==='play'&&!pastime()&&!war&&!preparing&&!flying&&!carsAbove.riding()&&!gantry.current&&!fare.travelling,
   changed(angle,elevation){
@@ -210,6 +221,8 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    Object.assign(sole,boots());journey.snap();
   }
  });
+ const wallet=account();
+ const road=driving({ambient:()=>valley.ambient(),withdraw:id=>valley.withdrawAmbient(id),focus:(x,z)=>valley.focus(x,z),scene,ground,mobile,body,driver,wallet,sound,notify:hooks.notify,probe:blocks.probe});
  const gunButtons=buttons(combat);
  const travel=controlsClock(),mouse=lockedMouse(),arrows=lookKeys(),aim=viewSampler();
  const lifetime=new AbortController();
@@ -225,19 +238,37 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  const sport=pistas(scene,ground,mobile,sound);
  const club=discoteca(scene,ground,mobile,sound,valley.clubOpen);
  const patio=terrazas(scene,ground,mobile,sound,club.ready);
- const fishing=pesca(scene,ground,mobile,sound);
+ const hunt=hunting({scene,camera,ground,mobile,body,wallet,sound,room:()=>room,notify:hooks.notify});
+ let landing:Fish|undefined;
  const canoe=canoas(scene,ground,mobile,sound,()=>player,camera);
- const activities=[canoe,sport,patio,fishing];
+ const fishing=pesca(scene,ground,mobile,sound,{
+  gear:()=>wallet.gear,boat:()=>canoe.active?canoe.eye:undefined,
+  catch(fish){landing=fish;stamp=0},
+ });
+ function resolveFish(keep:boolean){
+  if(!landing||view!=='play')return;
+  if(keep&&!wallet.catchFish(landing)){hooks.notify('Mochila llena · Libera un hueco o suelta el pez');return}
+  landing=undefined;stamp=0;fishing.resolve(keep);
+  hooks.notify(keep?'Pez guardado en la mochila':'Devuelto al agua');
+ }
+ function boatFish(){
+  if(view!=='play'||!canoe.active||fishing.active)return;
+  const facing=fishing.start(body,yaw);
+  if(facing){cancel();third=false;aim.clear();yaw=facing.yaw;pitch=facing.pitch;stamp=0}
+  else hooks.notify('Acércate a aguas abiertas para lanzar la caña');
+ }
+ const activities=[fishing,canoe,sport,patio];
  const pastime=()=>activities.find(g=>g.active);
  function offer(){
   if(!body.grounded||war||preparing||courtSide||passenger.active||driver.driving||flying||gantry.current||carsAbove.riding()||fare.travelling||duel.heldBy||duel.holding||duel.thrown||workshopView.carrying||heldCivilian())return;
   if(body.swimming)return canoe.cue(body)?canoe:undefined;
-  return activities.find(g=>g.cue(body));
+  return canoe.cue(body)?canoe:activities.find(g=>g.cue(body));
  }
  let sitting=0;
  const chair=new T.Vector3();
  function leaveActivity(){
-  pastime()?.stop();sitting=0;stamp=0;
+  for(const g of activities)if(g.active)g.stop();
+  hunt.stop();landing=undefined;sitting=0;stamp=0;
  }
  const court=tennis(scene,event=>room?.play(event));
  const athletes=new Map<number,typeof local>();
@@ -270,9 +301,10 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   const hits=room.turns();
   if(war||preparing)return;
   if(hits)for(const {event,from,seat:n} of hits){
+   if(event.kind==='hunt'){hunt.receive(n,event);continue}
    if('to' in event){
     if(event.to!==room.playerId)continue;
-    if(passenger.active||driver.driving||carsAbove.riding()||gantry.current||fare.travelling||courtSide||pastime()||view!=='play'){
+    if(passenger.active||driver.driving||carsAbove.riding()||gantry.current||fare.travelling||courtSide||pastime()||hunt.active||view!=='play'){
      if(event.kind==='grab')room.play({...event,kind:'drop',to:from});
      continue;
     }
@@ -377,7 +409,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  let started=false,disposed=false,fault=false,warmFrame=0;
  let nearest=start,range=0;
  const graphics=graphicsController(mobile,hooks.preferences??{profile:'auto'});
- let cap=1,scale=0;
+ let cap=1,scale=0,pixelTarget=0;
  const gl=renderer.getContext();
  const bufferSide=Math.min(renderer.capabilities.maxTextureSize,gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) as number);
  const viewport=gl.getParameter(gl.MAX_VIEWPORT_DIMS) as Int32Array;
@@ -529,12 +561,15 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   const w=Math.max(1,canvas.clientWidth),h=Math.max(1,canvas.clientHeight);
   // Only the scene buffer scales. The HUD, menus and map stay at native DPI.
   cap=window.devicePixelRatio||1;
-  scale=graphics.current().scale;
-  const dpi=Math.min(cap*scale/100,bufferSide/w,bufferSide/h,viewport[0]/w,viewport[1]/h);
+  const values=graphics.current();
+  scale=values.scale;pixelTarget=values.target??0;
+  const dpi=renderRatio(w,h,cap,values,bufferSide,viewport);
   renderer.setDrawingBufferSize(w,h,dpi);
+  hooks.graphics?.(values,canvas.width+' × '+canvas.height);
   camera.aspect=w/h;camera.updateProjectionMatrix();stamp=0;
  }
  function move(place:Place,atServe=false){
+  road.reset();roadHits.reset();
   leaveActivity();
   passenger.reset();
   if(!atServe)exitCourt();
@@ -574,7 +609,12 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  function council(){
   return body.x>350&&!driver.driving&&!duel.heldBy&&!duel.holding&&!duel.thrown&&(!flying||body.y<0)?valley.access(body,yaw):undefined;
  }
+ function atSign(){
+  return !war&&!preparing&&!courtSide&&!flying&&!body.swimming&&!driver.driving&&!passenger.active&&!gantry.current&&!fare.travelling&&!carsAbove.riding()&&!duel.heldBy&&!duel.holding&&!duel.thrown&&!heldCivilian()&&!workshopView.carrying&&!road.wanted&&!road.detained&&hunt.spot()>=0;
+ }
  function cue(){
+  if(hunt.active)return 'Salir de caza';
+  if(!pastime()&&atSign())return 'Aceptar caza';
   const active=pastime();
   if(active)return active.cue(body)??'Salir';
   if(passenger.active)return passenger.cue(body);
@@ -616,7 +656,25 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   travel.reset();journey.snap();stamp=0;
  }
  function act(name:Action,down=true){
-  if(view!=='play')return;
+  if(view!=='play'||road.detained)return;
+  if(hunt.active){
+   if(!down)return;
+   if(name==='lever'){hunt.stop();cancel()}
+   if(name==='pulse')hunt.fire();
+   if(name==='lower'||name==='grab')hunt.lower();
+   if(name==='repair')hunt.load();
+   stamp=0;return;
+  }
+  if(name==='lever'&&down&&!pastime()&&atSign()){
+   cancel();third=false;inspect=0;roadHits.reset();hunt.join(seat);stamp=0;return;
+  }
+  if(landing){
+   if(down&&name==='pulse')resolveFish(true);
+   if(down&&name==='repair')resolveFish(false);
+   return;
+  }
+  if(canoe.active&&name==='grab'&&down){boatFish();return}
+  if(fishing.active&&canoe.active&&name==='lever'&&down){fishing.stop();cancel();stamp=0;return}
   if(passenger.active){
    if(name==='lever'&&down&&passenger.use(body,seat)){
     cancel();journey.snap();stamp=0;
@@ -676,7 +734,11 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   }
   if(name==='unequip'&&down){undress();return}
   if(name==='power'){if(down)activate();return}
-  if(driver.driving){driver.control(name,down);stamp=0;return}
+  if(driver.driving){
+   driver.control(name,down);
+   if(name==='grab'&&down&&!war)road.lamp();
+   stamp=0;return;
+  }
   if(fare.travelling)return;
   if(name==='lever'&&down&&!flying&&!gantry.current&&!carsAbove.riding()&&driver.enter(venue()?yaw:undefined))return;
   if(name==='lever'&&down&&!flying&&fare.use(body)){
@@ -796,46 +858,37 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  let bay:ReturnType<typeof import('./vehicles/custom/studio').studio>|undefined;
  let edit:CarEdit|undefined,openingBay=false,greeted=false;
  function workshopHint(){
-  if(passenger.active||war||preparing||courtSide||pastime()||gantry.current||fare.travelling||carsAbove.riding()||flying||duel.heldBy||duel.holding||duel.thrown)return;
+  if(hunt.active||passenger.active||war||preparing||courtSide||pastime()||gantry.current||fare.travelling||carsAbove.riding()||flying||duel.heldBy||duel.holding||duel.thrown)return;
   if(driver.driving&&driver.model<0)return;
   if(distanceToShop(body)<(driver.driving?20:10.4))return 'Taller' as const;
-  if(driver.driving)return 'Ir al taller' as const;
  }
  function chooseCar(model:number){
   if(!bay||!models[model]||!Number.isInteger(model)||driver.driving&&driver.model!==model)return;
-  const style=driver.style(model);
+  const style=wallet.style(model)??driver.style(model);
   bay.show(model,style);
-  edit={model,style,id:driver.drivingId??null};
+  edit={model,style,id:driver.drivingId??null,balance:wallet.balance,owned:wallet.owns(model)};
   hooks.editCar?.(edit);
  }
  async function openGarage(){
   if(openingBay||disposed||war||preparing)return;
   const invitation=view==='boutique'&&exhibit.id==='autos-rs-montijo';
-  const hint=invitation?'Taller':view==='play'?workshopHint():undefined;
-  if(!hint){hooks.notify('Busca al mecánico de Autos RS con un coche de tráfico');return}
+  if(!invitation){
+   if(view!=='play'||!workshopHint()){hooks.notify('Entra en Autos RS para comprar o tunear');return}
+   if(driver.speed>1){hooks.notify('Frena junto al mecánico de Autos RS');return}
+   shop('autos-rs-montijo');return;
+  }
+  if(!exhibit.ready)return;
+  if(driver.driving&&(!driver.carOnly||(!wallet.owns(driver.model,driver.drivingId)&&(wallet.owns(driver.model)||!room)))){hooks.notify('Baja del coche y entra a pie para comprar el tuyo');return}
   if(room&&!driver.driving){hooks.notify('En sala, trae un coche de tráfico al taller');return}
   const owner=driver.drivingId;
   const originalView=view;
   openingBay=true;
   try{
-   if(hint==='Ir al taller'){
-    hooks.notify('Destino · Autos RS en Montijo');
-    await getValley();
-    if(disposed||view!==originalView||driver.drivingId!==owner||war||!driver.driving)return;
-    valley.focus(3046.92,-702.12);
-    if(!driver.deliver(seat)){
-     valley.focus(body.x,body.z,body.y);
-     hooks.notify('Acceso ocupado · Vuelve a intentarlo en unos segundos');
-     return;
-    }
-    journey.snap();room?.sendPose(pose());stamp=0;
-    return;
-   }
    if(driver.speed>1){hooks.notify('Frena junto al mecánico para entrar');return}
    const [{studio}]=await Promise.all([import('./vehicles/custom/studio'),driver.driving?null:getValley()]);
-   if(disposed||view!==originalView||driver.drivingId!==owner||war||driver.speed>1||(!invitation&&workshopHint()!=='Taller'))return;
+   if(disposed||view!==originalView||driver.drivingId!==owner||war||driver.speed>1||exhibit.id!=='autos-rs-montijo')return;
    bay??=studio(mobile,blocks.probe);
-   chooseCar(driver.selected);
+   chooseCar(driver.driving||wallet.owns(driver.selected)?driver.selected:order[0]);
    if(edit)hooks.panel('garage');
   }catch(e){console.error(e);hooks.notify('No se pudo abrir el taller. Vuelve a intentarlo.')}
   finally{openingBay=false}
@@ -876,12 +929,15 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  function finishCar(style:Tuning){
   if(!edit||view!=='garage')return;
   const request=edit;
-  if(request.id===null&&body.x<350)valley.focus(3046.92,-702.12);
-  if(!driver.tune(request.model,style,request.id)){
+  if(request.id!==null&&!wallet.owns(request.model,request.id)&&(!room||wallet.owns(request.model))){hooks.notify('Solo puedes modificar tus coches');return}
+  if(!wallet.canBuy(request.model)){hooks.notify('Saldo insuficiente · Gana carreras para comprarlo');return}
+  if(request.id===null)valley.focus(3046.92,-702.12);
+  if(!driver.tune(request.model,style,request.id,wallet.ownedId(request.model))){
    valley.focus(body.x,body.z,body.y);hooks.panel('play');
    hooks.notify('No hay vehículo disponible. Vuelve con otro coche.');
    return;
   }
+  wallet.buy(request.model,style,driver.drivingId!);
   hooks.panel('play');
   sound.hit('restore',0,.6);journey.snap();stamp=0;
   hooks.notify(room?'Preparación compartida con tu sala':save()?'Coche y partida guardados en este dispositivo':'Coche listo · El navegador no ha guardado la partida');
@@ -905,6 +961,11 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   }
  }
  window.addEventListener('keydown',e=>{
+  if(view==='boutique'&&document.querySelector('[data-exam],[data-inventory]'))return;
+  if(view==='play'&&hunt.active&&e.code==='ControlLeft'){e.preventDefault();if(!e.repeat)act('lower');return}
+  if(view==='play'&&driver.driving&&driveKeys[e.code]){
+   e.preventDefault();if(!e.repeat)road.command(driveKeys[e.code]);stamp=0;return;
+  }
   const input=battleKeys.down(e,!!war&&!war.dead&&view==='play');
   if(input==='native')return;
   if(input!=='game'){
@@ -1033,6 +1094,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  canvas.addEventListener('pointercancel',e=>{if(e.pointerType==='mouse'){gunButtons.reset();war?.cancel();pastime()?.pulse(false)}charge=-1;pointer=null},{signal});
 
  function walk(dt:number,lag:number){
+  if(road.detained){body.vx=body.vz=0;return}
   const correction=Math.min(dt*.43,bridgeLag);
   bridgeLag-=correction;
   ground.tide(body,opening,dt+correction);
@@ -1048,11 +1110,12 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   }
   if(room&&!war&&duel.step(dt)){leaveActivity();jump=coyote=0;flying=false;boost=0;return}
   if(canoe.active){jump=coyote=0;yaw+=canoe.step(dt,input.forward,input.side);return}
-  if(patio.active||fishing.active){body.vx=body.vz=0;jump=coyote=0;ground.advance(body,dt);return}
+  if(patio.active||landing){body.vx=body.vz=0;jump=coyote=0;ground.advance(body,dt);return}
+  if(roadHits.step(dt)){jump=coyote=0;return}
   const forward=input.forward,strafe=input.side;
   const magnitude=Math.hypot(forward,strafe);
   const requested=targetSpeed(magnitude,input.analogue,running||input.sprint,flying,body.swimming);
-  const max=war?posture.speed(requested):requested*(body.swimming||flying?1:momentum(perk));
+  const max=war?posture.speed(requested):hunt.crouched?Math.min(requested,1.58):requested*(body.swimming||flying?1:momentum(perk));
   const k=max/Math.max(.0001,magnitude);
   const response=1-Math.exp(-dt*(body.grounded?(max===0?28:16):flying?6:5));
   const heading=yaw-input.waitingYaw;
@@ -1115,6 +1178,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   if(driver.pilot(local,dt,elapsed))return;
   const motion=passenger.active?passengerPerformance(pitch,elapsed):localPerformance(body,yaw,pitch,action,elapsed,bank,stance.level,ground,stance.x,stance.z);
   if(war)motion.posture=posture.posture;
+  else if(hunt.crouched)motion.posture='crouching';
   motion.wet=drizzle.exposure(stance.x,stance.level,stance.z);
   trails.swim(sole,stance.x,stance.y,stance.z,elapsed,coastLine.splash);
   if(local.animate(dt,motion)){
@@ -1123,7 +1187,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    footstep(stance.x,stance.level,stance.z,yaw,gait.contact,gait.travel===undefined?gait.pace*(.53+.66*gait.run):.37+.65*gait.travel,true,volume);
   }
   local.root.position.set(stance.x,stance.level,stance.z);
-  local.root.rotation.y=yaw;
+  roadHits.pose(local.root,yaw);
   local.root.visible=true;
  }
  function visit(dt:number,now:number){
@@ -1184,7 +1248,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   const stroke=local.gait().stroke;
   const surfacing=stroke===undefined?0:Math.cos((stroke-.47)*Math.PI*2)*.018;
   const waterline=body.swimming?(ground.waterLevel(body.x,body.z)??sea)+.16:-Infinity;
-  const line=Math.max(waterline,stance.eye+posture.eyes-buoyancy+surfacing);
+  const line=Math.max(waterline,stance.eye+posture.eyes-hunt.drop-buoyancy+surfacing);
   here.set(stance.x,line,stance.z);
   const portrait=canvas.clientWidth<=700&&camera.aspect<=1;
   camera.fov=portrait?79:68;
@@ -1260,6 +1324,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
     camera.lookAt(target.copy(camera.position).add(cleanDir));
    }
   }
+  if(view==='play'&&!canoe.active)roadHits.camera(camera,third);
   camera.getWorldDirection(direction);
   const spot=patio.placement;
   if(spot)chair.set(spot.x,spot.y,spot.z);
@@ -1311,18 +1376,20 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   const workshop=workshopHint();
   if(workshop==='Taller'&&!greeted&&view==='play'){
    greeted=true;
-   hooks.notify(room&&!driver.driving?'Autos RS · Ven al volante de un coche de tráfico':(touch?'Toca Taller':'Y · Taller')+' · Soy el mecánico de Autos RS');
+   hooks.notify((touch?'Toca Taller':'Y · Taller')+' · Entra en Autos RS para comprar y tunear');
   }else if(distanceToShop(body)>23)greeted=false;
   const playingNow=pastime();
-  hooks.paint({workshop,activity:canoe.active?canoe.status():fishing.active?fishing.status():playingNow?{...playingNow.status(),button:playingNow===sport?'Tirar':'Beber'}:undefined,court:courtSide?court.status():undefined,hero:room&&!courtSide&&!war&&!driver.driving&&(duel.heldBy||duel.holding||duel.energy<1)?{energy:duel.energy,holding:!!duel.holding,held:!!duel.heldBy}:undefined,perk:!war&&!driver.driving&&!gantry.current&&(perk||mayor)?{id:perk,time:timer,mayor}:undefined,driving:driver.panel(),leader:room?.squad().host,war:war?.panel(),signals:people.length?markers(people,camera):undefined,relief,pose:pose(),place:nearest,range,people,charge,bridge:opening,station:cue(),ticket:fare.ticket(body),crane:gantry.panel(),inspecting:inspect>0,carrying:workshopView.carrying||!!duel.holding||!!heldCivilian(),lost:ground.broken.size+valley.damage.size});
+  hooks.paint({workshop,road:road.panel(),hunt:hunt.panel(),landing,boat:canoe.active,angling:fishing.active,activity:fishing.active?fishing.status():canoe.active?canoe.status():playingNow?{...playingNow.status(),button:playingNow===sport?'Tirar':'Beber'}:undefined,court:courtSide?court.status():undefined,hero:room&&!courtSide&&!war&&!driver.driving&&(duel.heldBy||duel.holding||duel.energy<1)?{energy:duel.energy,holding:!!duel.holding,held:!!duel.heldBy}:undefined,perk:!hunt.active&&!war&&!driver.driving&&!gantry.current&&(perk||mayor)?{id:perk,time:timer,mayor}:undefined,driving:driver.panel(),leader:room?.squad().host,war:war?.panel(),signals:people.length?markers(people,camera):undefined,relief,pose:pose(),place:nearest,range,people,charge,bridge:opening,station:cue(),ticket:fare.ticket(body),crane:gantry.panel(),inspecting:inspect>0,carrying:workshopView.carrying||!!duel.holding||!!heldCivilian(),lost:ground.broken.size+valley.damage.size});
  }
  function applyGraphics(){
   const values=graphics.current();
-  coastLine.graphics(values.shadows,values.reflections,values.world);
-  film.graphics(values.effects);
+  const detail=!!values.target;
+  coastLine.graphics(values.shadows,values.reflections,values.world,detail);
+  blocks.atlasSet.detail?.(detail&&values.world==='ultra'?renderer.capabilities.getMaxAnisotropy():0);
+  film.graphics(values.effects,detail&&values.effects==='ultra');
   valley.graphics(values.world);
-  if(scale!==values.scale)resize();
-  hooks.graphics?.(values);
+  if(scale!==values.scale||pixelTarget!==(values.target??0))resize();
+  else hooks.graphics?.(values,canvas.width+' × '+canvas.height);
  }
  function tick(now:number){
   if(disposed||fault)return;
@@ -1352,10 +1419,15 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   const epoch=room?.serverTime()??Date.now();
   ride.advance(epoch,body,people,playing);
   driver.network(now,dt);
+  if(roadHits.sample(dt,playing&&!flying&&!driver.driving&&!passenger.active&&!carsAbove.riding()&&!gantry.current&&!fare.travelling&&!pastime()&&!hunt.active&&!war&&!duel.heldBy&&!duel.thrown&&!duel.holding&&!ground.mounting(body))){
+   jump=coyote=0;sound.emit('impact',undefined,.81,.82);
+  }
+  road.update(dt,playing,epoch);
   trains.update(epoch,body,!!valleyReady()&&!war&&!flying&&!driver.driving&&!fare.travelling&&!carsAbove.riding()&&!gantry.current&&!duel.heldBy&&!duel.thrown&&playing,seat);
   if(passenger.entered)trainView();
   if(passenger.active)yaw=between(yaw+passenger.turn);
   receiveGame();
+  hunt.update(dt,playing,elapsed);
   journey.tick(interval>0?Math.min(interval,maxCatchUp):dt,playing||!!room,walk);
   if(passenger.active)journey.snap();
   else if(playing&&!flying&&!driver.driving&&!carsAbove.riding()&&!gantry.current)passenger.guard(body);
@@ -1395,11 +1467,12 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   if(!local.root.visible)sail.root.visible=false;
   if(room)room.sendPose(pose(),now);
   inspect=flying||body.swimming||!body.grounded||charge>=0||gesture>0||restore>0||Math.hypot(body.vx,body.vz)>=.375?0:Math.max(0,inspect-dt);
-  hands.update(dt,elapsed,playing&&!war&&!driver.driving&&!pastime()&&!local.root.visible,charge,flash,restore,workshopView.carrying||!!duel.holding||!!heldCivilian(),gesture,flying,body.swimming,Math.hypot(body.vx,body.vz),!body.grounded,inspect>0,local.gait(),ground.ascent(body),drizzle.exposure(stance.x,stance.level,stance.z),gantry.hands);
+  hands.update(dt,elapsed,playing&&!war&&!driver.driving&&!pastime()&&!hunt.active&&!local.root.visible,charge,flash,restore,workshopView.carrying||!!duel.holding||!!heldCivilian(),gesture,flying,body.swimming,Math.hypot(body.vx,body.vz),!body.grounded,inspect>0,local.gait(),ground.ascent(body),drizzle.exposure(stance.x,stance.level,stance.z),gantry.hands);
   visit(dt,now);
   athletes.clear();
   for(const person of remote.values())athletes.set(person.seat,person.model);
   court.update(dt,elapsed,seat,local,athletes);
+  canoe.fishing(fishing.active);
   for(const game of activities)game.update(playing?dt:0,elapsed,body,yaw,pitch);
   club.update(playing?dt:0,body,people);
   if(war){
@@ -1434,7 +1507,10 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   valley.update(body.x,body.z,elapsed,body.y,epoch,people,passenger.active,!!war);
   visitors.update(epoch,camera,people);
   blocks.prepare(camera);
-  if(started||warmFrame>0)blocks.reflect(renderer,scene,camera,elapsed,graphics.current().reflections!=='performance');
+  if(started||warmFrame>0){
+   const reflections=graphics.current().reflections;
+   blocks.reflect(renderer,scene,camera,elapsed,reflections!=='performance',!!pixelTarget&&reflections==='ultra');
+  }
   const priming=!started&&warmFrame===0;
   if(priming)blocks.prime(renderer);
   const weather=priming?drizzle.prime(renderer):undefined;
@@ -1458,11 +1534,33 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  const observer=new ResizeObserver(resize);observer.observe(canvas);
  canvas.addEventListener('webglcontextlost',event=>{
   event.preventDefault();fault=true;cancel();
+  if(pixelTarget)keepGraphics({profile:'auto'});
   hooks.fail('Se ha interrumpido la imagen 3D. Vuelve a abrir el distrito para continuar.');
  },{signal});
  frame=requestAnimationFrame(tick);
  return {
   view:changeView,shop,interact,workshop:openGarage,chooseCar,save,load,finishCar,
+  inventory:inventory(wallet,()=>view==='boutique'&&exhibit.ready),
+  boatFish,resolveFish,
+  driving(name){if(view==='play'){road.command(name);stamp=0}},
+  async nightEvent(choice){
+   if(view!=='pause'||war||preparing)return 'La prueba no está disponible en este modo.';
+   const id=driver.drivingId;
+   if(!valleyReady()){
+    try{await getValley()}catch{return 'No se ha podido cargar el recorrido. Vuelve a intentarlo.'}
+   }
+   if(disposed||view!=='pause'||driver.drivingId!==id||war)return 'Vuelve a elegir la prueba.';
+   if(room&&!night)return 'Activa la noche en tu sala para empezar.';
+   const reason=road.launch(choice);
+   if(reason)return reason;
+   night=true;blocks.sunset.value=1;hooks.weather?.(night,rain);
+   journey.snap();roadHits.reset();stamp=0;boom=-1;
+  },
+  licensed(){return wallet.licensed},
+  exam(answers){
+   if(view!=='boutique'||exhibit.id!=='autoescuela-agora'||!exhibit.ready||!qualifies(answers))return;
+   wallet.pass();sound.hit('restore',0,.64);stamp=0;
+  },
   preview(style){bay?.tune(style)},turnCar(dx,zoom){bay?.turn(dx,zoom)},
   avatar(value){setCharacter(value,seat);room?.sendAvatar(value)},
   night(value){night=value;room?.change({kind:'sky',sky:{night}})},
@@ -1479,6 +1577,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    move(place);stamp=0;
   },
   move(place){
+   if(road.wanted||road.detained){hooks.notify('No puedes viajar durante la persecución');return}
    fare.reset();passenger.reset();
    if(room&&seat>0&&place.id.startsWith('vega-')){
     valley.focus(place.x,place.z,place.y);
@@ -1488,7 +1587,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   },mode,combat,cancel,pose,
   meet,connect(value,id,spawn){
    if(value&&carsAbove.riding())carsAbove.leave(body);
-   if(room!==value){leaveActivity();exitCourt();court.clear();duel.clear();gadgets.clear();driver.reset()}
+   if(room!==value){hunt.clear();road.reset();leaveActivity();exitCourt();court.clear();duel.clear();gadgets.clear();driver.reset()}
    if(room!==value&&war)finishBattle();
    attemptAt=0;room=value;setCharacter(player,id);
    if(!value){people=[];gantry.leave(true);return}
@@ -1538,7 +1637,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   },
   dispose(){
    lockMovement(false);
-   disposed=true;driver.release();leaveShop();cancelAnimationFrame(frame);observer.disconnect();lifetime.abort();
+   disposed=true;hunt.dispose();road.dispose();driver.release();leaveShop();cancelAnimationFrame(frame);observer.disconnect();lifetime.abort();
    if(document.pointerLockElement===canvas)document.exitPointerLock();
    forecourt.dispose();bay?.dispose();visitors.dispose();valley.dispose();driver.dispose();ride.dispose();commutersView.dispose();trains.dispose();
    for(const game of activities)game.dispose();

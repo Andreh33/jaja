@@ -4,6 +4,7 @@ import {rest,type Detail,type Person,type Rig} from './rig';
 import {Pose} from './motionPose';
 import {falling} from './motionFall';
 import {gait} from './motionGait';
+import type {WallHit} from './crossings';
 
 export function motion(ground:Ground,person:Person){
  const rig:Rig=rest.map(()=>new Matrix4());
@@ -24,10 +25,10 @@ export function motion(ground:Ground,person:Person){
    else result.step=walk.advance(pose,dt,time,detail);
    pose.write(rig);
   },
-  launch(velocity:Vector3,point:Vector3){
+  launch(velocity:Vector3,point:Vector3,wall?:WallHit){
    fall??=falling(ground,person);
    result.step=result.thump=0;
-   fall.launch(pose,velocity,point);
+   fall.launch(pose,velocity,point,wall);
   },
   repel(dx:number,dz:number){
    if(person.stunned)fall?.repel(dx,dz);

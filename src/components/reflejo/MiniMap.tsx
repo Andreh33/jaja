@@ -181,6 +181,20 @@ function draw(c: Context, layer: ReturnType<typeof atlas>, frame: Frame, places:
   }
   c.textAlign = 'center'
   c.textBaseline = 'middle'
+  const gate = frame.road?.gate
+  if (gate) {
+    const dx = (gate.x - x) * scale, dz = (gate.z - z) * scale
+    const k = Math.min(1, 60 / Math.max(1, Math.hypot(dx, dz)))
+    c.save()
+    c.translate(k * (q * dx - s * dz), k * (s * dx + q * dz))
+    c.rotate(Math.PI / 4)
+    c.fillStyle = gate.final ? '#ffca53' : '#89ffed'
+    c.strokeStyle = '#0a2432'
+    c.lineWidth = 2
+    c.fillRect(-6, -6, 12, 12)
+    c.strokeRect(-6, -6, 12, 12)
+    c.restore()
+  }
   for (const p of frame.people) {
     if (!p.online) continue
     const dx = (p.pose.x - x) * scale,
@@ -267,6 +281,7 @@ export default function MiniMap({ frame, places, open }: Props) {
       title="Abrir mapa"
       data-ticket={pass === 'pocket' || pass === 'return' || undefined}
       data-crane={!!frame.crane || undefined}
+      data-motor={!!frame.driving || !!frame.road?.pursuit || undefined}
       data-war={!!frame.war || undefined}
     >
       <canvas ref={canvas} width={320} height={320} aria-hidden="true" />
