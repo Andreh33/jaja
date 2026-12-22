@@ -1,5 +1,5 @@
 import manifest from '../../../public/district/reflejo/voces/index.json';
-import {voiceLines, type VoiceCue, type VoiceLine} from './voice-lines';
+import {sharedLines,voiceLines, type VoiceCue, type VoiceLine} from './voice-lines';
 import type {PreviewTake} from './voice-preview';
 
 type Clip = {line:string; voice:string; file:string; bytes?:Uint8Array<ArrayBuffer>};
@@ -13,12 +13,20 @@ export function voiceBank(random = Math.random) {
   let clips = library;
   let cast = [...new Set(clips.map(c=>c.voice))];
   const last = new Map<VoiceCue,string>(), take = new Map<string,string>();
+  const speakers = new Map<string,{person:number;voice:string}>();
   const cache = new Map<string,Promise<AudioBuffer|undefined>>();
   let loading = new AbortController();
   const pick = <T>(items:T[])=>items[Math.floor(random()*items.length)];
   function select(cue:VoiceCue, person:number, exact?:string, other?:string):Choice {
     const pool = voiceLines.filter(line=>line.cue===cue && (!exact || line.id===exact));
-    let available = clips.filter(clip=>pool.some(line=>line.id===clip.line));
+    let available = clips.filter(clip=>byId.get(clip.line)?.cue===cue && (!exact||clip.line===exact));
+    // A recorded exchange takes priority over an isolated question.
+    if(cue==='question'&&!exact){
+      const answers=clips.filter(c=>byId.get(c.line)?.cue==='answer');
+      const pairs=available.filter(c=>answers.some(a=>a.line==='L'+c.line.slice(1)));
+      const duets=pairs.filter(c=>answers.some(a=>a.line==='L'+c.line.slice(1)&&a.voice!==c.voice));
+      if(pairs.length)available=duets.length?duets:pairs;
+    }
     const distinct = available.filter(c=>c.voice!==other);
     if(distinct.length)available=distinct;
     // Keep an actor across events for the same pedestrian when their takes exist.
@@ -29,10 +37,24 @@ export function voiceBank(random = Math.random) {
     const options = recorded.length ? recorded : pool;
     const line = pick(options.length>1 ? options.filter(l=>l.id!==last.get(cue)) : options);
     last.set(cue,line.id);
-    const variants = available.filter(c=>c.line===line.id);
+    let variants = available.filter(c=>c.line===line.id);
     if(!variants.length)return {line};
-    const clip = pick(variants.length>1 ? variants.filter(c=>c.file!==take.get(line.id)) : variants);
-    take.set(line.id,clip.file);
+    if(sharedLines.has(line.id)){
+      const previous=speakers.get(line.id);
+      if(previous){
+        const same=person===previous.person;
+        const choices=clips.filter(c=>c.line===line.id&&(c.voice===previous.voice)===same);
+        if(choices.length&&(same||variants.every(c=>c.voice===previous.voice)))variants=choices;
+      }
+    }
+    // Give each friend the same chance, regardless of how many takes they kept.
+    const voices=[...new Set(variants.map(c=>c.voice))];
+    const voice=voices.length===1?voices[0]:pick(voices);
+    const tracks=variants.filter(c=>c.voice===voice);
+    const key=line.id+'-'+voice;
+    const clip=pick(tracks.length>1?tracks.filter(c=>c.file!==take.get(key)):tracks);
+    speakers.set(line.id,{person,voice});
+    take.set(key,clip.file);
     return {line,clip};
   }
   function load(ctx:AudioContext, clip:Clip) {
@@ -61,7 +83,7 @@ export function voiceBank(random = Math.random) {
   }
   function reset() {
     loading.abort();loading=new AbortController();
-    cache.clear();last.clear();take.clear();
+    cache.clear();last.clear();take.clear();speakers.clear();
   }
   return {
     select,load,reset,

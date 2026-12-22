@@ -4,7 +4,7 @@ import {Vector3} from 'three';
 import {Ground,bodyAt} from '../src/components/reflejo/ground';
 import type {Person} from '../src/components/reflejo/paseantes/rig';
 import {traffic} from '../src/components/reflejo/paseantes/traffic';
-import {voiceLines,scenes} from '../src/components/reflejo/voice-lines';
+import {voiceLines,scenes,newLines,sharedLines} from '../src/components/reflejo/voice-lines';
 import {voiceBank,voiceChannel} from '../src/components/reflejo/voice-bank';
 import {streetVoices} from '../src/components/reflejo/street-voices';
 
@@ -21,12 +21,35 @@ function street(people=[who()],world=new Ground([]),roll=0) {
 }
 
 test('El guion tiene códigos únicos para todas las escenas y diálogos emparejados',()=>{
+  assert.ok(newLines.size>=54 && sharedLines.size>=32);
+  for(const id of [...sharedLines,...newLines])assert.ok(text(id));
   assert.equal(voiceLines.length,new Set(voiceLines.map(l=>l.id)).size);
   assert.deepEqual(new Set(voiceLines.map(l=>l.cue)),new Set(Object.keys(scenes)));
   for(const row of voiceLines){
     assert.match(row.id,/^[A-Z]\d\d$/);
     if(row.cue==='question')assert.ok(text('L'+row.id.slice(1)));
   }
+});
+
+test('Una misma frase admite varios amigos y rota las tomas de cada uno por separado',()=>{
+  const bank=voiceBank(()=>0);
+  bank.preview([take('G06','rosa'),take('G06','rosa',2),take('G06','juan')]);
+  const hello=(person:number)=>bank.select('hello',person).clip!;
+  const first=hello(0);
+  assert.equal(first.voice,'rosa');
+  assert.equal(hello(2).voice,'juan');
+  assert.equal(hello(2).voice,'juan');
+  const next=hello(0);
+  assert.equal(next.voice,'rosa');
+  assert.notEqual(next.file,first.file);
+});
+
+test('Los diálogos priorizan una pareja completa con intérpretes distintos',()=>{
+  const bank=voiceBank(()=>0);
+  bank.preview([take('K01'),take('K05','ana'),take('L05','ana'),take('K10','luis'),take('L10','luis'),take('L10','ana')]);
+  const q=bank.select('question',0);
+  assert.equal(q.line.id,'K10');
+  assert.equal(bank.select('answer',2,'L10',q.clip?.voice).clip?.voice,'ana');
 });
 
 test('El peligro corta la charla y el golpe anula el comentario de esquiva',()=>{

@@ -1,10 +1,19 @@
 'use client';
 
-import { useRef, useState } from 'react';
-import { ArrowUpRight, AudioLines, Check, ChevronDown, ChevronLeft, ChevronRight, Download, Mic, Play, Square, Trash2 } from 'lucide-react';
-import { voiceLines } from '@/components/reflejo/voice-lines';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowUpRight, AudioLines, Check, ChevronDown, ChevronLeft, ChevronRight, Download, Mic, Play, Square, Trash2, UserRoundPlus } from 'lucide-react';
+import { newLines, sharedLines, voiceLines } from '@/components/reflejo/voice-lines';
 import { useRecorder } from './useRecorder';
 import css from './Booth.module.css';
+
+const scripts = {
+  Todas: voiceLines,
+  'Varias voces': voiceLines.filter(line => sharedLines.has(line.id)),
+  Diálogos: voiceLines.filter(line => line.cue === 'question' || line.cue === 'answer'),
+  Nuevas: voiceLines.filter(line => newLines.has(line.id)),
+};
+type Filter = keyof typeof scripts;
+const filters = (Object.keys(scripts) as Filter[]).filter(key => scripts[key].length);
 
 function Tape({ label, moving }: { label: string; moving: boolean }) {
   return <svg className={css.tape} viewBox="0 0 202 132" aria-hidden="true" data-moving={moving}>
@@ -34,32 +43,55 @@ function Tape({ label, moving }: { label: string; moving: boolean }) {
 export default function Booth() {
   const recorder = useRecorder();
   const { takes, playing, phase, elapsed, error } = recorder;
-  const [alias, setAlias] = useState('');
+  const [alias, setAlias] = useState<string>();
+  const [filter, setFilter] = useState<Filter>('Todas');
   const [index, setIndex] = useState(0);
   const script = useRef<HTMLDivElement>(null);
-  const line = voiceLines[index];
-  const nickname = alias || 'anonimo';
+  const nameInput = useRef<HTMLInputElement>(null);
+  const lines = scripts[filter];
+  const line = lines[index];
+  const nickname = alias ?? 'anonimo';
   const valid = /^[a-z][a-z0-9_]{0,23}$/.test(nickname);
   const busy = phase !== 'ready';
   const recording = phase === 'recording';
   const waiting = phase === 'request';
-  const finished = new Set(takes.map(take => take.line));
+  const voices = new Map<string, number>();
+  for (const { alias } of takes) voices.set(alias, (voices.get(alias) ?? 0) + 1);
+  const names = [...voices.keys()].sort();
+  const finished = new Set(takes.filter(take => take.alias === nickname).map(take => take.line));
+  const count = lines.filter(l => finished.has(l.id)).length;
   const present = takes.filter(t => t.line === line.id);
   const others = takes.filter(t => t.line !== line.id);
+  const partner = line.cue === 'question' || line.cue === 'answer'
+    ? scripts.Diálogos.find(l => l.cue !== line.cue && l.id.slice(1) === line.id.slice(1))
+    : undefined;
+  const reply = partner && (takes.find(t => t.line === partner.id && t.alias !== nickname)
+    ?? takes.find(t => t.line === partner.id));
 
-  function choose(i: number) {
+  function changeVoice(name: string) {
     recorder.stopPreview();
     recorder.clearError();
+    setAlias(name);
+    if (!name) nameInput.current?.focus();
+  }
+
+  function choose(i: number, next: Filter = filter) {
+    recorder.stopPreview();
+    recorder.clearError();
+    setFilter(next);
     setIndex(i);
+  }
+
+  useEffect(() => {
     const list = script.current;
-    const row = list?.children[i];
+    const row = list?.children[index];
     if (list && row) {
       const rowBox = row.getBoundingClientRect();
       const bounds = list.getBoundingClientRect();
       if (rowBox.top < bounds.top || rowBox.bottom > bounds.bottom)
         list.scrollTop += rowBox.top - bounds.top - (bounds.height - rowBox.height) / 2;
     }
-  }
+  }, [index, filter]);
 
   function renderTake(take: typeof takes[number]) {
     const active = playing === take.name;
@@ -82,31 +114,52 @@ export default function Booth() {
       <div className={css.hero}>
         <div>
           <h1>Cabina de voces</h1>
-          <p>Elige una frase y pon voz a los vecinos de Montijo y Puebla.</p>
+          <p>Pasad el móvil y poned voz a los vecinos de Montijo y Puebla.</p>
         </div>
         <Tape label={line.id} moving={recording || !!playing}/>
+      </div>
+      <div className={css.filters} role="group" aria-label="Filtrar el guion">
+        {filters.map(key => <button key={key} disabled={busy} aria-pressed={key === filter}
+          onClick={() => choose(Math.max(0, scripts[key].indexOf(line)), key)}>{key}</button>)}
       </div>
       <div className={css.layout}>
         <div className={css.console}>
           <div className={css.options}>
-            <label>Tu alias
-              <input placeholder="anonimo" value={alias} maxLength={24} autoCapitalize="off" autoComplete="off" spellCheck={false}
-                aria-invalid={!valid} disabled={busy} onChange={e => setAlias(e.target.value.toLowerCase())}/>
+            <label>Tu apodo
+              <input ref={nameInput} placeholder={alias === undefined ? 'anonimo' : 'tu_apodo'} value={alias ?? ''} maxLength={24}
+                autoCapitalize="off" autoComplete="off" spellCheck={false} aria-invalid={!!nickname && !valid}
+                disabled={busy} onChange={e => changeVoice(e.target.value.toLowerCase())}/>
             </label>
             <label className={css.choose}>Frase
               <select aria-label="Elegir frase" value={index} disabled={busy} onChange={e => choose(Number(e.target.value))}>
-                {voiceLines.map((l,i) => <option key={l.id} value={i}>{finished.has(l.id) ? '✓ ' : ''}{l.id} · {l.text}</option>)}
+                {lines.map((l,i) => <option key={l.id} value={i}>{finished.has(l.id) ? '✓ ' : ''}{l.id} · {l.text}</option>)}
               </select>
               <ChevronDown size={16}/>
             </label>
-            <span>Usad un apodo distinto por persona. Se verá si publicáis las voces.</span>
+            <span>{!nickname ? 'Escribe otro apodo o elige una voz del grupo.' : 'Usad un apodo distinto por persona. Se verá si publicáis las voces.'}
+              {names.length > 0 && valid && <small className={css.progress} aria-live="polite">{count} de {lines.length} grabadas</small>}
+            </span>
           </div>
-          {!valid && <p className={css.error} role="alert">Empieza con una letra. Usa letras de la a a la z, números o guion bajo.</p>}
+          {!!nickname && !valid && <p className={css.error} role="alert">Empieza con una letra. Usa letras de la a a la z, números o guion bajo.</p>}
+          {names.length > 0 && <div className={css.voices} role="group" aria-label="Cambiar de voz">
+            <button disabled={busy} onClick={() => changeVoice('')}><UserRoundPlus size={16}/>Otra voz</button>
+            {names.map(name => <button key={name} disabled={busy} onClick={() => changeVoice(name)} aria-pressed={nickname === name}>
+              {name}{present.some(t => t.alias === name) && <Check size={15} aria-label={'Ya grabó ' + line.id}/>}
+            </button>)}
+          </div>}
           <section aria-label="Grabadora" className={css.deck}>
-            <div className={css.scene}><b>{line.id}</b><span>{line.scene}</span><small>{index+1} / {voiceLines.length}</small></div>
+            <div className={css.scene}><b>{line.id}</b><span>{line.scene}</span><small>{index+1} / {lines.length}</small></div>
             <div className={css.copy} data-long={line.text.length > 18} key={line.id} aria-live="polite">
               <h2>{line.text}</h2>
               <p>{line.direction}</p>
+              {partner && <div className={css.dialogue}>
+                <button disabled={busy} onClick={() => choose(scripts.Diálogos.indexOf(partner), 'Diálogos')}>
+                  {line.cue === 'question' ? 'Ir a la respuesta' : 'Volver a la pregunta'} · {partner.id}
+                </button>
+                {reply && <button disabled={busy} onClick={() => recorder.listen(reply)}>
+                  {playing === reply.name ? <><Square size={13}/>Parar</> : <><Play size={14}/>Escuchar a {reply.alias}</>}
+                </button>}
+              </div>}
             </div>
             <div className={css.ruler}>
               <div><i style={{width: recording ? elapsed / 7 * 100 + '%' : '0%'}}/></div>
@@ -119,30 +172,38 @@ export default function Booth() {
                 else void recorder.record(line.id, nickname);
               }} disabled={!valid || phase === 'saving' || phase === 'packing'}>
                 {recording || waiting ? <Square size={17} fill="currentColor"/> : <Mic size={20}/>}
-                {recording ? 'Parar' : waiting ? 'Cancelar' : phase === 'saving' ? 'Guardando…' : present.length ? 'Otra toma' : 'Grabar'}
+                {recording ? 'Parar' : waiting ? 'Cancelar' : phase === 'saving' ? 'Guardando…' : finished.has(line.id) ? 'Otra toma' : 'Grabar'}
               </button>
-              <button onClick={() => choose(index+1)} aria-label="Frase siguiente" disabled={busy || index === voiceLines.length - 1}><ChevronRight/></button>
+              <button onClick={() => choose(index+1)} aria-label="Frase siguiente" disabled={busy || index === lines.length - 1}><ChevronRight/></button>
             </div>
           </section>
-          <p className={css.hint} role="status">{waiting ? 'Permite el acceso al micrófono para empezar.' : recording ? 'Grabando… Pulsa Parar al terminar.' : 'Graba en un sitio tranquilo. Si vas a gritar, aleja un poco el micro.'}</p>
+          <p className={css.hint} role="status">{waiting ? 'Permite el acceso al micrófono para empezar.' : recording ? 'Grabando… Pulsa Parar al terminar.'
+            : sharedLines.has(line.id) ? 'Podéis grabar esta frase por turnos. Pulsad «Otra voz» al pasar el móvil.'
+            : 'Graba en un sitio tranquilo. Si vas a gritar, aleja un poco el micro.'}</p>
           {error && <p className={css.error} role="alert">{error}</p>}
           <section className={css.takes}>
             <div>
               <h2>Tomas <span aria-live="polite">{takes.length}</span></h2>
-              <button disabled={busy || !takes.length} onClick={recorder.download}><Download size={17}/>{phase==='packing'?'Preparando…':'Descargar ZIP'}</button>
+              <button disabled={busy || !takes.length} onClick={() => recorder.download()}><Download size={17}/>{phase==='packing'?'Preparando…':'Descargar ZIP'}</button>
             </div>
+            {names.length > 1 && <details className={css.downloads}>
+              <summary>Descargar por apodo · {names.length} voces</summary>
+              {names.map(name => <button key={name} disabled={busy} onClick={() => recorder.download(name)}>
+                <Download size={15}/>{name} · {voices.get(name)} {voices.get(name) === 1 ? 'toma' : 'tomas'}
+              </button>)}
+            </details>}
             {present.length>0 && <ul>{present.map(renderTake)}</ul>}
             {others.length>0 && <details>
               <summary>Otras frases · {others.length} {others.length===1?'toma':'tomas'}</summary>
               <ul>{others.map(renderTake)}</ul>
             </details>}
-            <p>Los audios se quedan en esta pestaña. Descarga el ZIP antes de cerrar o recargar. Comparte solo voces con permiso para usarlas en el juego.</p>
+            <p>Los audios se quedan en esta pestaña. Descarga el ZIP antes de cerrar o recargar. Incluye todas las voces y frases, incluso con un filtro activo. Comparte solo voces con permiso para usarlas en el juego.</p>
           </section>
         </div>
         <aside className={css.script}>
-          <div><h2>Guion</h2><span>{finished.size} de {voiceLines.length} grabadas</span></div>
+          <div><h2>Guion</h2><span aria-live="polite">{valid && <>{nickname} · {count} de {lines.length} grabadas</>}</span></div>
           <div className={css.rows} ref={script}>
-            {voiceLines.map((l, i) => <button key={l.id} disabled={busy} aria-current={index===i} onClick={() => choose(i)}>
+            {lines.map((l, i) => <button key={l.id} disabled={busy} aria-current={index===i} onClick={() => choose(i)}>
               <b>{l.id}</b><span>{l.text}</span>{finished.has(l.id) && <Check size={16} aria-label="Grabada"/>}
             </button>)}
           </div>

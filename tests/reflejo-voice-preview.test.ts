@@ -41,8 +41,9 @@ test('Only STORE archives are accepted and corrupt or empty selections show a Sp
 });
 
 test('Phone memory limits apply both to the selection and to individual archive entries', async () => {
-  const names = Array.from({ length: 121 }, (_, i) => `B01-ana-${i + 1}.webm`);
-  await assert.rejects(readVoicePreview([booth(names)]), /120 tomas/);
+  const names = Array.from({ length: 401 }, (_, i) => `B01-ana-${i + 1}.webm`);
+  assert.equal((await readVoicePreview([booth(names.slice(1))])).length,400);
+  await assert.rejects(readVoicePreview([booth(names)]), /400 tomas/);
   const huge = new Uint8Array(2 * 1024 * 1024 + 1);
   const tooBig = new File([huge], 'A01.mp3');
   await assert.rejects(readVoicePreview([tooBig]), /2 MB/);

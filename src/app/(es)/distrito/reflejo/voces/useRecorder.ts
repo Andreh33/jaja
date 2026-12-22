@@ -111,7 +111,9 @@ export function useRecorder() {
     if (phase !== 'ready' || session.current) return;
     stopPreview();
     setError('');
-    const fallback = `También puedes usar la grabadora del móvil y llamar al archivo ${line}-${alias}-1, sin cambiar la extensión.`;
+    const number = 1 + takes.reduce((n, t) =>
+      t.line === line && t.alias === alias ? Math.max(n, t.number) : n, 0);
+    const fallback = `También puedes usar la grabadora del móvil y llamar al archivo ${line}-${alias}-${number}, sin cambiar la extensión.`;
     const format = typeof MediaRecorder !== 'undefined' && formats.find(([mime]) => MediaRecorder.isTypeSupported?.(mime));
     if (!navigator.mediaDevices?.getUserMedia || !format) {
       setError('Este navegador no permite grabar aquí. ' + fallback);
@@ -146,12 +148,8 @@ export function useRecorder() {
         session.current = null;
         release(current);
         const audio = new Blob(parts, { type: rec.mimeType || format[0] });
-        setTakes(previous => {
-          const number = 1 + previous.reduce((n, t) =>
-            t.line === line && t.alias === alias ? Math.max(n, t.number) : n, 0);
-          const name = `${line}-${alias}-${number}.${format[1]}`;
-          return [{ line, alias, number, name, audio }, ...previous];
-        });
+        const name = `${line}-${alias}-${number}.${format[1]}`;
+        setTakes(previous => [{ line, alias, number, name, audio }, ...previous]);
         setPhase('ready');
       };
       rec.start();
@@ -168,16 +166,18 @@ export function useRecorder() {
     }
   }
 
-  async function download() {
-    if (!takes.length || phase !== 'ready') return;
+  async function download(voice?: string) {
+    const selected = voice ? takes.filter(t => t.alias === voice) : takes;
+    if (!selected.length || phase !== 'ready') return;
+    stopPreview();
     setPhase('packing');
     setError('');
     try {
       const { zipSync } = await import('fflate');
       const files: Record<string, Uint8Array> = {};
-      for (const take of takes) files[take.name] = new Uint8Array(await take.audio.arrayBuffer());
+      for (const take of selected) files[take.name] = new Uint8Array(await take.audio.arrayBuffer());
       const zip = zipSync(files, { level: 0 });
-      const alias = takes.every(t => t.alias === takes[0].alias) ? takes[0].alias : 'grupo';
+      const alias = selected.every(t => t.alias === selected[0].alias) ? selected[0].alias : 'grupo';
       save(new Blob([new Uint8Array(zip)], { type: 'application/zip' }), 'reflejo-' + alias + '.zip');
     } catch {
       setError('No se pudo preparar el ZIP. Puedes descargar cada toma por separado.');

@@ -3,7 +3,8 @@ import { voiceLines } from './voice-lines';
 export type PreviewTake = { line: string; voice: string; file: string; bytes: Uint8Array<ArrayBuffer> };
 
 const knownLines = new Set(voiceLines.map(line => line.id));
-const maxCount = 120, maxTake = 2 * 1024 * 1024, maxTotal = 20 * 1024 * 1024;
+const maxCount = 400, maxTake = 2 * 1024 * 1024, maxTotal = 20 * 1024 * 1024;
+const limit = `El límite es de ${maxCount} tomas y 20 MB en total.`;
 const namePattern = /^([a-z]\d{2})(?:-([a-z][a-z0-9_]{0,23})(?:-([1-9]\d{0,3}))?)?\.(?:webm|weba|ogg|opus|m4a|mp4|wav|mp3|aac)$/i;
 
 class PreviewError extends Error {}
@@ -12,7 +13,7 @@ class PreviewError extends Error {}
 export async function readVoicePreview(files: readonly File[]): Promise<PreviewTake[]> {
   if (!files.length) throw new PreviewError('Elige un ZIP de la cabina o una grabación.');
   if (files.length > maxCount || files.reduce((total, file) => total + file.size, 0) > maxTotal) {
-    throw new PreviewError('Prueba con menos archivos. El límite es de 120 tomas y 20 MB en total.');
+    throw new PreviewError('Prueba con menos archivos. ' + limit);
   }
   const takes: PreviewTake[] = [];
   const keys = new Set<string>();
@@ -29,7 +30,7 @@ export async function readVoicePreview(files: readonly File[]): Promise<PreviewT
     }
     keys.add(key);
     total += size;
-    if (keys.size > maxCount || total > maxTotal) throw new PreviewError('El límite es de 120 tomas y 20 MB en total.');
+    if (keys.size > maxCount || total > maxTotal) throw new PreviewError(limit);
     return { line, voice, file, size };
   }
   try {
