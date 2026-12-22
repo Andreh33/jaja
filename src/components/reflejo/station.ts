@@ -412,7 +412,7 @@ function frameSide(bay:Frame,index:number){
  mould.box(0,.923,.091,2.14,.101,.034,plum);
  mould.box(0,1.045,.097,2.141,.053,.041,orange);
  mould.box(0,1.623,.079,2.141,.241,.084,ivory);
- mould.box(0,1.105,-.099,2.135,.811,.066,p.oak);
+ mould.box(0,1.105,-.099,2.135,.811,.066,ivory);
  const glass=bay.box(0,2.193,0,1.923,1.29,.043,p.sea);
  const trim=bay.trimOn(glass,'medium');
  for(const a of sides){
@@ -422,17 +422,14 @@ function frameSide(bay:Frame,index:number){
   trim.box(a*.86,2.2,.06,.02,.946,.031,p.lead);
  }
  trim.box(0,2.789,.073,2.14,.216,.062,ivory);
- trim.box(0,2.2,.041,2.136,.94,.021,['glass','#233844']);
+ // The physical pane already provides tinted glass. Keep a single layer
+ // so that the countryside remains legible from a seat.
  bay.box(0,2.923,0,2.14,.234,.14,ivory,enamel);
- const couch=bay.box(0,.942,-.44,1.933,.247,.569,p.russet,{shape:'subwayBench'});
+ // Preserve the serialized support, hull, surface and piece number. The
+ // moulded seat pairs in fenfe-salon sit on this continuous plinth.
+ const couch=bay.box(0,.942,-.44,1.933,.247,.569,[p.russet[0],'#26364c'],{shape:'subwayBench'});
  const upholstery=bay.trimOn(couch,'near');
- upholstery.box(0,1.25,-.218,1.932,.565,.146,p.russet,{rx:-.155,shape:'subwayBench'});
- for(const a of sides){
-  upholstery.box(a*.664,.743,-.417,.093,.438,.335,p.iron);
-  upholstery.pole(a*.945,1.719,-.756,.038,2.386,p.nickel);
-  upholstery.box(a*.945,1.171,-.533,.052,.059,.501,p.nickel);
- }
- for(let i=-3;i<=3;i++)upholstery.box(i*.245,1.312,-.292,.01,.358,.021,p.bronzeDark,{rx:-.155});
+ for(const a of sides)upholstery.box(a*.664,.743,-.417,.093,.438,.335,p.iron);
 }
 
 function cabShell(g:Frame) {
@@ -468,7 +465,7 @@ function cabShell(g:Frame) {
 function coach(f:Frame,cab:boolean,tail:boolean){
  const floor=f.box(0,.444,0,17.249,.284,3.028,p.steel,{shape:'carApron'});
  const edge=f.trimOn(floor);
- edge.box(0,.59,0,17.132,.039,2.613,p.timber,{map:'roble'});
+ edge.box(0,.59,0,17.132,.039,2.613,p.putty,{map:'granito'});
  for(const s of sides){
   for(const i of [-1,1]){
    const x=s*5.2+i*.669;

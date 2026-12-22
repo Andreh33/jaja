@@ -6,6 +6,8 @@ import { parked, parkedSolids, type Parked } from './eurospar-parking';
 import { bark, zinc, lens } from './avenidas-acabados';
 import { plazaBreeze } from './montijo-breeze';
 import { kiosk, pumps, forecourtX, station } from './romana-estacion';
+import { corner } from './romana-esquina';
+import { junction, vergePlanting, vergeSolids } from './romana-isletas';
 import { lights, poles, paintShader, pavingAndLights } from './romana-calzada';
 
 // Origin on the axis of the park gate, +X along the fence to the east.
@@ -39,6 +41,7 @@ export function romanaSolids():Part[]{
   for(const [x,z,angle,kind] of poles)parts.push(fixture(gate,x,z,.091,.091,kind==='round'?1.511:2.473,angle));
   for(const [x,z,h] of palms)parts.push(fixture(gate,x,z,.719,.719,h));
   parts.push(fixture(gate,center[0],center[1],.209,.209,12.69));
+  parts.push(...vergeSolids(gate));
   return parts;
 }
 
@@ -73,12 +76,29 @@ function plant(g:T.Group, f:Yard, canopy:T.Texture,mobile:boolean){
     }
   }
   f.place();
+  // Reuse the palm atlas, depth pass and wind clock for the low hedge and
+  // broadleaf tree clusters, with fewer sprays on the small clipped bushes.
+  for(const [x,y,z,w,h,d,yaw,color] of vergePlanting(f)){
+    const count=y<1?(mobile?12:26):(mobile?22:47);
+    for(let i=0;i<count;i++){
+      const a=i*2.399+yaw, u=(i+.5)/count;
+      const r=Math.sqrt(u*(1-u))*.736;
+      leaves.place(x+w*r*Math.cos(a),z+d*r*Math.sin(a),a-Math.PI*.5);
+      const half=w*(.109+.04*Math.cos(i));
+      const b=y+h*((u-.5)*.568-.138),rise=h*(.137+.186*u);
+      const tip=d*(.253-.114*u);
+      leaves.quad([-half,b,0],[half,b,0],[half,b+rise,tip],[-half,b+rise,tip],color,0,.53+.44*u);
+      uv.push(.006,.506,.494,.506,.494,.994,.006,.994);
+      const strength=h*.018;
+      flex.push(.002,.002,strength,strength);
+    }
+  }
   const geometry=leaves.finish();
   geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
   geometry.setAttribute('flex',new T.Float32BufferAttribute(flex,1));
   const mat=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,map:canopy,alphaTest:.32});
   const phase={value:new T.Vector2()},tree=new T.Mesh(geometry,mat);
-  tree.name='Palmeras del surtidor';
+  tree.name='Palmeras, arboleda y setos de la glorieta';
   tree.customDepthMaterial=plazaBreeze(mat,phase);
   tree.castShadow=tree.receiveShadow=true;
   g.add(tree);
@@ -95,8 +115,8 @@ function circle(f:Yard) {
     f.quad(p(a,.331,11.114),p(b,.331,11.114),p(b,.042,11.183),p(a,.042,11.183),0x973b34);
   }
   f.rod([0,.299,0],[0,12.675,0],.133,0xaaaba7,zinc,.061,10);
-  for(let i=0;i<3;i++){
-    f.place(center[0],center[1],i*2*Math.PI/3);
+  for(let i=0;i<4;i++){
+    f.place(center[0],center[1],i*Math.PI/2+.427);
     f.rod([0,12.641,0],[.967,12.974,0],.053,0xb7b7b0,zinc);
     f.rod([.801,12.924,0],[1.534,13.153,0],.134,0x909497,zinc,.097);
     f.rod([.872,12.817,0],[1.46,13.056,0],.073,0xece8d6,lens);
@@ -116,6 +136,7 @@ export function romana(mobile:boolean,canopy:T.Texture):T.Group[] {
   station(g,f,mobile);
   circle(f);
   for(const car of cars)parked(f,car,mobile);
+  junction(f,mobile);
   const phase=plant(g,f,canopy,mobile);
   bake(g,f,[],canopy,mobile);
   const tick=g.userData.tick;
@@ -127,5 +148,5 @@ export function romana(mobile:boolean,canopy:T.Texture):T.Group[] {
     previous.call(mat,shader,renderer);
     shader.fragmentShader=shader.fragmentShader.replace('#include <lights_physical_fragment>',paintShader);
   };
-  return [g,k];
+  return [g,k,...corner(gate,mobile,canopy)];
 }

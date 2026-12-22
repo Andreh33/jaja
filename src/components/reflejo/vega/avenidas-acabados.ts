@@ -1,3 +1,4 @@
+import { gradeLot, roadInk, roadWear } from '../road-wear';
 import * as T from 'three';
 import { crown } from '../orchard';
 import type { Yard } from './puebla';
@@ -28,6 +29,7 @@ const finish = `
   int layer=int(streetCoat+.5);
   vec2 ground=streetPoint.xz;
   float fine=1.-smoothstep(8.,39.,length(vViewPosition));
+  if(layer==${roadInk})diffuseColor.rgb=trafficPaint(diffuseColor.rgb,streetPoint.xz);
   if(layer==1){
     metalnessFactor=.48;
     roughnessFactor=.356;
@@ -76,17 +78,18 @@ export function furnish(
   const phase = { value: new T.Vector2() };
   const mat = new T.MeshStandardMaterial({ vertexColors: true, roughness: .861, side: T.DoubleSide });
   mat.userData.vegaPaving = true;
-  mat.customProgramCacheKey = () => 'vega-avenidas-1';
+  mat.customProgramCacheKey = () => 'vega-avenidas-2';
   mat.onBeforeCompile = (s) => {
     s.uniforms.avenueTime = phase;
     s.vertexShader = surface + '\nattribute float coat;\n' + s.vertexShader.replace(
       '#include <begin_vertex>',
       '#include <begin_vertex>\n streetPoint=position;streetCoat=coat;',
     );
-    s.fragmentShader = surface + pattern + s.fragmentShader.replace(
+    s.fragmentShader = surface + pattern + roadWear + s.fragmentShader.replace(
       '#include <lights_physical_fragment>', finish + '\n#include <lights_physical_fragment>',
     );
   };
+  gradeLot(yard, root.position.x, root.position.z, root.rotation.y);
   const furniture = new T.Mesh(yard.finish(), mat);
   furniture.name = 'Alcorques y mobiliario';
   furniture.castShadow = furniture.receiveShadow = true;

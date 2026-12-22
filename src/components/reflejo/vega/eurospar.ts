@@ -1,3 +1,4 @@
+import { paintBar } from '../road-wear';
 import type * as T from 'three';
 import type { Valley } from './data';
 import type { Part } from '../city';
@@ -117,15 +118,15 @@ function carts(f: Yard, mobile: boolean) {
 }
 
 function lot(f: Yard, mobile: boolean) {
-  f.box(6,.015,9.25,74,.062,18.5,0x918b82,macadam);
+  f.ground([-31,0,43,0,43,18.5,-31,18.5],.046,0x918b82,macadam);
   f.box(0,.056,.592,58.47,.062,1.186,0xd1c7b4,stone);
   for(let i=0;i<=19;i++){
     const u=rack+(i-11.5)*2.831;
     if(u>29.22)continue;
-    f.box(u,.051,14.091,.102,.008,5.368,white);
+    paintBar(f,u,.055,14.091,.102,5.368,white);
   }
-  f.box(2.137,.052,11.413,51.984,.009,.094,white);
-  for(let i=0;i<5;i++)f.box(39.423,.051,2.668+i*2.634,5.348,.007,.102,white);
+  paintBar(f,2.137,.0565,11.413,51.984,.094,white);
+  for(let i=0;i<5;i++)paintBar(f,39.423,.0545,2.668+i*2.634,5.348,.102,white);
   for(const z of [1.32,3.642,5.964,8.286]) {
     f.rod([29.143,.046,z],[29.143,.856,z],.066,navy,zinc,.051);
     f.rod([29.143,.854,z],[29.143,.912,z],.074,trim,zinc,.056);

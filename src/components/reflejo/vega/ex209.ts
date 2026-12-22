@@ -11,9 +11,11 @@ const {sin,cos,PI,atan2,hypot}=Math;
 const tau=2*PI,iron=0x464c47,steel=0x919896,white=0xf5ecd9,red=0xb44035;
 type Pair=[number,number];
 const rails:Pair[][]=[
- [[-59.22,-5.27],[-50.71,-5.92],[-47.62,-6.14]],
+ // The incoming road is 8.6 metres wide up to the fork. Set both
+ // returns behind that full-width apron before following the two kerbs.
+ [[-61.9,-7.88],[-57.317,-7.655],[-54.329,-5.684],[-50.71,-5.92],[-47.62,-6.14]],
  [[-44.45,-6.42],[-35.24,-7.12],[-28.4,-7.64],[-23.34,-8.01],[-20.6,-8.81],[-18.95,-10.16],[-16.85,-13.93],[-14.3,-19.42]],
- [[-60.56,-.814],[-51.36,1.52],[-41.31,4.114]],
+ [[-62.114,1.735],[-57.211,1.992],[-54.629,.942],[-51.36,1.52],[-41.31,4.114]],
  [[-37.3,5.13],[-28.28,7.445],[-23.05,8.781],[-20.15,9.538],[-18.41,10.529],[-17.42,11.67],[-16.61,14.61],[-16.28,19.86]],
  [[-16.04,23.494],[-15.46,31.33],[-14.76,41.08]],
 ];
@@ -61,7 +63,7 @@ function railing(f:Yard,mobile:boolean){
   const length=f.face(...line[k-1],...line[k]);
   // The concrete footing is on the outer side of each lane. Straight
   // sections break at the clinic gate and at pedestrian crossings.
-  const back=line[0][1]<0&&line[0][0]>-60?-1:1;
+  const back=line[0][1]<0?-1:1;
   f.box(0,.065,0,length,.131,.179,0xafa896,macadam);
   f.box(0,1.016,0,length+.018,.034,.038,iron,zinc);
   f.box(0,.175,0,length,.021,.029,iron,zinc);

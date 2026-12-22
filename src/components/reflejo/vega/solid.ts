@@ -1,9 +1,14 @@
 import {molinoLevel,molinoFixtures} from './molino-bridge';
 import { railFixtures } from './rail-stops';
+import { carmenSolids } from './carmen-amigo';
 import { murosMontijo } from './montijo-suelo';
 import { plazaLift, murosPuebla } from './puebla-suelo';
-import { streetPaving } from './aceras';
+import { railFixtures as roadsideFixtures, streetPaving } from './aceras';
 import { bridgeSolids } from './cauces';
+import { cabrillasLevel, cabrillasSlab, cabrillasAbutments } from './cabrillas-lecho';
+import { pozoLevel } from './pozoquebrao';
+import { colonPaving, colonSolids } from './colon-plano';
+import { bazarSolids, aisleFixtures } from './bazar-entrada';
 import { linderosSolids } from './linderos';
 import { montijoSolids } from './montijo';
 import { pueblaSolids } from './puebla-calle';
@@ -47,6 +52,8 @@ export function foundations(data: Valley, ground: Ground) {
   const [mx, mz] = data.plazas[0].at,
     [px, pz] = data.plazas[1].at;
   const square = plazaPaving(data);
+  masonry.push(cabrillasSlab(),...cabrillasAbutments());
+  masonry.push({x:2733.475,z:475.85,y:-1.16,w:.26,h:2.38,d:4.21,surface:'stone',color:'#161813',fixed:true});
   const street = streetPaving(data);
   masonry.push(...murosMontijo(mx, mz), ...murosPuebla(px, pz));
   for (const plaza of [...data.plazas, marketPlot, plazaBarbano]) {
@@ -61,10 +68,12 @@ export function foundations(data: Valley, ground: Ground) {
   for (const [x, z, r, h] of rotondas)
     masonry.push({ ...wall(x, z, 2 * r, 2 * r, h, 0), shape: 'cylinder' });
   masonry.push(...bridgeSolids(), ...railFixtures(), ...molinoFixtures());
+  masonry.push(...colonSolids(),...bazarSolids());
   masonry.push(...montijoSolids(), ...linderosSolids(), ...parquesSolids(), ...almendroSolids(), ...madronoSolids(), ...romanaSolids());
   masonry.push(...ex209Solids(), ...colegiosSolids());
   masonry.push(...mercoguadianaSolids(), ...gasolineraSolids(), ...saludSolids(), ...eurosparSolids());
   for (const part of pueblaSolids([px, pz])) masonry.push({ ...part, y: part.y + plazaLift });
+  masonry.push(...carmenSolids(data));
   const shops = portals(data);
   const clear = ground.fixtures(masonry);
   const loaded = new Map<number, () => void>();
@@ -103,6 +112,12 @@ export function foundations(data: Valley, ground: Ground) {
     }
   }
   function paving(x: number, z: number) {
+    const crossing = cabrillasLevel(x,z,0);
+    if(crossing !== undefined)return crossing;
+    const cycle = pozoLevel(x,z);
+    if(cycle !== undefined)return cycle;
+    const crossingTable=colonPaving(x,z);
+    if(crossingTable!==undefined)return crossingTable;
     if(z > -1326.19 && z < -1281.75 && Math.abs(x-3446.2)<4.5) return 0;
     const plaza = square(x, z);
     if (plaza > floorY) return plaza;
@@ -131,9 +146,12 @@ export function foundations(data: Valley, ground: Ground) {
   }
   function add(id: number, shells: Shell[]) {
     const cleanup: (() => void)[] = [];
+    const rails = roadsideFixtures(data.tiles[id][1], data);
+    if (rails.length) cleanup.push(ground.fixtures(rails));
     for (const row of shells) {
       if (row[1] === 5 || stationShells.has(row[4]) || forecourtShells.has(row[4])) continue;
       const pieces: Part[] = landmarks.has(row[4]) ? civicFixtures(row[4]) : [];
+      if (row[4]===7148 || row[4]===7150)pieces.push(...aisleFixtures(row));
       let minX = Infinity,
         maxX = -Infinity,
         minZ = Infinity,
@@ -250,7 +268,7 @@ export function foundations(data: Valley, ground: Ground) {
         for (let j = cz - 2; j <= cz + 2; j++) {
           const id = sector(i, j),
             shells = data.tiles[id]?.[0];
-          if (!shells?.length) continue;
+          if (!shells || (!shells.length && !data.tiles[id][1].length)) continue;
           keep.add(id);
           if (!loaded.has(id)) add(id, shells);
         }
@@ -263,6 +281,7 @@ export function foundations(data: Valley, ground: Ground) {
   ground.extension = {
     paving,
     blocked(x, z, y) {
+      if(y < 0 && cabrillasLevel(x,z,y) !== undefined)return false;
       if (insideHall(x, z, y)) return false;
       return covering(x, z, true) > y + 0.006;
     },
@@ -309,6 +328,8 @@ export function foundations(data: Valley, ground: Ground) {
       return nearest;
     },
     roof(x, z, y) {
+      const crossing = cabrillasLevel(x,z,y);
+      if(crossing !== undefined)return crossing;
       const overpass=molinoLevel(x,z,y);
       if(overpass!==undefined)return overpass;
       if (insideHall(x, z, y)) return civicLevel;

@@ -433,7 +433,8 @@ export function neighbours(scene: T.Scene, ground: Ground, mobile: boolean, soun
       if (path) {
         stroll(path, seconds - waited[id], person);
         const deck=Math.abs(path.dz)>.65?molinoLevel(body.x,body.z):undefined;
-        body.y=deck??max(body.y,ground.extension?.paving?.(body.x,body.z)??0);
+        const level=ground.extension?.paving?.(body.x,body.z)??0;
+        body.y=deck??(path.key.startsWith('market/') && level>0 ? level : max(body.y,level));
       } else if(visit){
         const {shop}=visit;
         if(Math.abs(viewer.x-shop.x)>far+11||Math.abs(viewer.z-shop.z)>far+11){

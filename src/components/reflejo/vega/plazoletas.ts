@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { roadWear } from '../road-wear'
 
 type Pair = [number,number]
 type Triple = [number,number,number]
@@ -41,6 +42,7 @@ class Batch {
     mesh.receiveShadow=true
     group.add(mesh)
     this.pos.length=this.rgb.length=this.uv.length=this.faces.length=0
+    return g
   }
 }
 
@@ -368,9 +370,18 @@ export function plazoletas(mobile:boolean,foliage:T.Texture):T.Group[] {
       col(x,.187,z,h*.046,h*.446,bark)
       tuft(x,h*.58,z,r*.773,h*.419,true,blue)
     }
+    // Reserve one byte per vertex only for plazas with road paint.
+    // These markings sit directly above the surveyed street surface.
+    const marks:number[]=[]
+    function stripe(x:number,y:number,z:number,w:number,d:number,tint:number) {
+      marks.push(body.pos.length/3)
+      body.quad(xyz(x-w/2,y,z-d/2),xyz(x-w/2,y,z+d/2),xyz(x+w/2,y,z+d/2),xyz(x+w/2,y,z-d/2),tint)
+    }
     function crossing(x:number,z:number,a:number,width:number,n:number){
       local(x,z,a,()=>{
-        for(let i=0;i<n;i++)block(0,.053,(i-(n-1)/2)*.819,width,.006,.374,0xdfdcd1)
+        // The last stripe on Juan Carlos I straddles the surveyed road edge.
+        if(id===2 && x>21)block(0,.001,0,width+.184,.03,n*.819,0x555559)
+        for(let i=0;i<n;i++)stripe(0,.034,(i-(n-1)/2)*.819,width,.374,0xdfdcd1)
       })
     }
     function cervantes() {
@@ -426,12 +437,14 @@ export function plazoletas(mobile:boolean,foliage:T.Texture):T.Group[] {
       for(const [x,z,a,count] of [[-8.166,1.546,-.194,5],[8.266,-8.694,-.766,5],[-14.93,-13.763,.728,3]])local(x,z,a,()=>{
         for(let j=0;j<=count;j++) {
           const u=(j-count/2)*2.354
-          block(u,.058,0,.089,.009,1.672,cream)
-          block(u,.058,-.817,.357,.009,.052,cream)
+          // A parking apron beside the north-east kerb meets the narrower lane.
+          if(x>0)block(u,.002,0,2.354,.03,2.088,0x555559)
+          stripe(u,.034,0,.089,1.672,cream)
+          stripe(u,.035,-.817,.357,.052,cream)
         }
       })
-      crossing(-.631,-13.865,-.792,2.658,6)
-      crossing(31.011,18.028,-.765,2.961,10)
+      crossing(-.112,-14.24,-.798,2.658,4)
+      crossing(30.46,18.66,-.707,2.961,6)
     }
     function parasolBay(x:number,z:number) {
       // Timber frame above the two sets of seats visible in the orthophoto.
@@ -487,7 +500,7 @@ export function plazoletas(mobile:boolean,foliage:T.Texture):T.Group[] {
       }
       for(const [x,z,a] of [[-14.359,-6.771,1.671],[14.701,-8.563,-1.467],[4.982,-11.412,.104],[3.234,9.428,pi+.096],[-12.82,7.387,1.672]])bench(x,z,a)
       bin(-13.121,-5.53);bin(13.266,-8.204)
-      for(const [x,z,a] of [[-15.807,-14.659,.103],[12.861,-17.207,.103],[-13.06,16.543,.103],[15.595,13.859,.103],[-20.431,10.809,pi/2+.103],[21.391,-10.024,pi/2+.103]]){
+      for(const [x,z,a] of [[-15.807,-14.659,.103],[12.861,-17.207,.103],[-13.06,16.543,.103],[15.595,13.859,.103],[-20.431,10.809,pi/2+.103],[21.28,-10.024,pi/2+.103]]){
         crossing(x,z,a,3.018,6)
       }
     }
@@ -498,7 +511,20 @@ export function plazoletas(mobile:boolean,foliage:T.Texture):T.Group[] {
     const luminous=new T.MeshStandardMaterial({...common,emissive:0xffb371,emissiveIntensity:0})
     const pavingMaterial=new T.MeshStandardMaterial({...common,roughness:.807})
     pavingMaterial.userData.vegaPaving=true
-    body.attach(group,pavingMaterial,'Pavimento y mobiliario',true)
+    const paving=body.attach(group,pavingMaterial,'Pavimento y mobiliario',true)
+    if(marks.length) {
+      const flags=new Uint8Array(paving.getAttribute('position').count)
+      for(const index of marks)flags.fill(1,index,index+4)
+      paving.setAttribute('paintMask',new T.BufferAttribute(flags,1))
+      pavingMaterial.customProgramCacheKey=()=>'plazoletas-paint-1'
+      pavingMaterial.onBeforeCompile=shader=>{
+        const link='varying vec3 plazaInk;\n'
+        shader.vertexShader=link+'attribute float paintMask;\n'+shader.vertexShader.replace(
+          '#include <begin_vertex>', '#include <begin_vertex>\nplazaInk=vec3(position.xz,paintMask);')
+        shader.fragmentShader=link+roadWear+shader.fragmentShader.replace(
+          '#include <color_fragment>', '#include <color_fragment>\nif(plazaInk.z>.5)diffuseColor.rgb=trafficPaint(diffuseColor.rgb,plazaInk.xy);')
+      }
+    }
     leaves.attach(group,new T.MeshLambertMaterial({...common,map:foliage,alphaTest:.313}),'Arbolado',true)
     lamps.attach(group,luminous,'Faroles',false)
     group.userData.tick=(elapsed:number,dusk:number)=>{

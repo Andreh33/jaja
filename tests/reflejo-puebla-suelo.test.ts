@@ -4,6 +4,8 @@ import test from 'node:test';
 import { DoubleSide, Mesh, MeshBasicMaterial, Raycaster } from 'three';
 import { Ground, bodyAt } from '../src/components/reflejo/ground';
 import { Yard } from '../src/components/reflejo/vega/puebla';
+import { parkingPuebla, streetEdge } from '../src/components/reflejo/vega/puebla-calle';
+import { roadInk } from '../src/components/reflejo/road-wear';
 import {
   townHall,
   churchDoor,
@@ -30,6 +32,36 @@ const entrances = [
   const s = Math.sin(angle),
     c = Math.cos(angle);
   return { s, c, run, point: (depth: number) => [a + c * u - s * depth, b + s * u + c * depth] as const };
+});
+test('La pintura de Puebla se apoya en el asfalto y deja libres las escaleras', () => {
+  for (const mobile of [false, true]) {
+    const yard = new Yard();
+    plazaPaving(yard, mobile);
+    parkingPuebla(yard);
+    yard.lift = plazaLevel - .07;
+    streetEdge(yard, mobile);
+    const surface = new Mesh(yard.finish(), new MeshBasicMaterial({side:DoubleSide}));
+    const ray = new Raycaster();
+    ray.ray.direction.set(0,-1,0);
+    const height = (x:number,z:number) => {
+      ray.ray.origin.set(x,1.8,z);
+      return ray.intersectObject(surface).map(h=>h.point.y);
+    };
+    const ink = yard.material.flatMap((k,i)=>k===roadInk?[i]:[]);
+    assert.ok(ink.length>=64);
+    for (const i of ink) {
+      const [x,y,z] = yard.pos.slice(i*3,i*3+3);
+      assert.ok(y<.032 && height(x,z).some(base=>base>.02&&y-base>.002&&y-base<.009));
+    }
+    for (const {point,run} of entrances) {
+      for (let d=.06;d<run;d+=.14) {
+        const [x,z]=point(d);
+        assert.ok(Math.abs(height(x,z)[0]-sueloPuebla(x,z))<.0001);
+      }
+    }
+    surface.material.dispose();
+    surface.geometry.dispose();
+  }
 });
 test('Puebla has four accessible corners and a guarded, step-free ramp', () => {
   const ground = new Ground([]);

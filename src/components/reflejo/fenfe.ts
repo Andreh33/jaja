@@ -5,6 +5,7 @@ import { sculpt } from './city/geometry';
 import { trainDoors, trainSet } from './station';
 import { subwayCar } from './metro-tags';
 import { cabLights } from './fenfe-lights';
+import {salon} from './fenfe-salon';
 
 // Camera sockets relative to the centre of one coach. Y is eye height
 // above the track bed. +Z looks towards the two Montijo platforms.
@@ -18,7 +19,7 @@ export const fenfeSeats = [
 
 // The surface service uses the same local coach sockets as Central but no
 // physical IDs. Group instances by material, shape and door travel.
-export function fenfeTrain() {
+export function fenfeTrain(near = true) {
   const root = new T.Group();
   root.name = 'fenfe · Media Distancia';
   const plan = new Frame({ parts: [], places: [] });
@@ -83,17 +84,24 @@ export function fenfeTrain() {
     if (leaf) wings.push([batch, leaf]);
   }
   const lamps = sides.map((side) => cabLights(root, side));
-  function update(open: number, heading: number) {
+  let cabin: ReturnType<typeof salon> | undefined;
+  function update(open: number, heading: number, localX=0,localZ=0) {
     const k = 1 - T.MathUtils.clamp(open, 0, 1);
     for (const [batch, delta] of wings) batch.position.x = delta * k;
     for (const lamp of lamps) lamp.update(heading);
+    if(Math.abs(localZ)<13 && Math.abs(localX)<32){
+      if(!cabin){cabin=salon();root.add(cabin.root)}
+      cabin.root.visible=true;
+      cabin.update(localX,localZ);
+    }else if(cabin)cabin.root.visible=false;
   }
-  update(0, 1);
+  update(0, 1, 0, near?0:Infinity);
   return {
     root,
     update,
     dispose() {
       root.removeFromParent();
+      cabin?.dispose();
       for (const b of batches) b.dispose();
       for (const g of shapes.values()) g.dispose();
       for (const mat of [paint, tint, glass, glow]) mat.dispose();

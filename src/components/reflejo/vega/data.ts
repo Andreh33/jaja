@@ -8,6 +8,7 @@ import { supplement } from './supplement';
 import { loadTerrain } from './altimetry';
 import { loadRivers } from './cauces';
 import site from './mercado.json';
+import { marketFloor } from './mercadona-suelo';
 import type { Place } from '../city';
 import { edition } from './edition';
 export type Shell = [
@@ -146,11 +147,13 @@ export const onMarket = (x: number, z: number) =>
 export function plazaPaving(data: Valley) {
   const [mx, mz] = data.plazas[0].at,
     [px, pz] = data.plazas[1].at,
-    [bx, bz] = plazaBarbano.at;
+    [bx, bz] = plazaBarbano.at,
+    [ax, az] = marketPlot.at;
   return (x: number, z: number) => {
     if (Math.abs(x - px) < 60 && Math.abs(z - pz) < 65) return sueloPuebla(x - px, z - pz);
     if (Math.abs(x - mx) < 70 && Math.abs(z - mz) < 70) return sueloMontijo(x - mx, z - mz);
     if (Math.abs(x - bx) < 42 && Math.abs(z - bz) < 36) return sueloBarbano(x - bx, z - bz);
+    if (Math.abs(x - ax) < 72 && Math.abs(z - az) < 49) return marketFloor(x - ax, z - az);
     return 0;
   };
 }
@@ -217,6 +220,8 @@ export function addresses(data: Valley) {
     });
   }
   result.push(
+    { id: 'vega-local-pesca-guadiana', zone: towns[1], name: 'Pesca en el Guadiana', x: 3803.64, z: 4508.58, yaw: -2.6642, hint: 'Orilla del río · Caña y sedal' },
+    { id: 'vega-local-pesca-canchales', zone: towns[0], name: 'Embalse de los Canchales', x: 11174.47, z: -7315.89, yaw: -.6998, hint: 'Pesca desde la orilla del embalse' },
     { id: 'vega-local-patos-montijo', zone: towns[0], name: 'Parque de los Patos', x: 3589.9, z: -1214.7, yaw: -.025, hint: 'Estanque del parque municipal de Montijo' },
     { id: 'vega-local-patos-puebla', zone: towns[1], name: 'Parque de los Patos', x: 2929.4, z: 1305.4, yaw: .03, hint: 'Estanque del parque municipal de Puebla' },
     { id: 'vega-local-canastas', zone: towns[1], name: 'Pistas de Madroño', x: 3256.58, z: 609.07, yaw: 1.346, hint: 'Baloncesto · Series de cinco tiros' },

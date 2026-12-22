@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { roadInk, roadWear } from '../road-wear';
 import { Yard } from './puebla';
 import { almendro } from './almendro';
 
@@ -94,9 +95,9 @@ function roadbed(f: Yard, site: Circle, id: number, mobile: boolean) {
     if (split) continue;
     const tone = id === 10 ? (i % 2 ? 0xb44234 : 0xe7ded2) : i % 2 ? granite : cream;
     if (id === 5 || id === 6 || id === 12 || id === 8 || id === 13 || id === 14) {
-      band(a, b, r + 0.288, 0.045, r + 0.403, 0.045, cream);
+      band(a, b, r + 0.288, 0.045, r + 0.403, 0.045, cream, roadInk);
       if (i % 2 === 0 && outer - r > 8.34)
-        band(a, b, (outer + r) * 0.5, 0.046, (outer + r) * 0.5 + 0.105, 0.046, 0xd7d4cb);
+        band(a, b, (outer + r) * 0.5, 0.046, (outer + r) * 0.5 + 0.105, 0.046, 0xd7d4cb, roadInk);
     }
     band(a, b, r, 0.04, r - 0.056, top - 0.036, id === 5 && i % 2 ? ink : tone);
     band(a, b, r - 0.056, top - 0.036, r - 0.092, top, tone);
@@ -594,7 +595,7 @@ function garden(f: Yard, leaves: Yard, uv: number[], id: number, mobile: boolean
 function surface() {
   const mat = new T.MeshStandardMaterial({ roughness: 0.791, side: T.DoubleSide, vertexColors: true });
   mat.userData.vegaPaving = true;
-  mat.customProgramCacheKey = () => 'vega-circles-1';
+  mat.customProgramCacheKey = () => 'vega-circles-2';
   mat.onBeforeCompile = (s) => {
     const varying = 'varying vec4 vIsland;\n';
     s.vertexShader =
@@ -606,6 +607,7 @@ function surface() {
       );
     s.fragmentShader =
       varying +
+      roadWear +
       `
 float islandSeed(vec2 q){
  vec3 v=fract(q.xyx*vec3(.11331,.13456,.12154));
@@ -629,6 +631,7 @@ float islandGrain(vec2 q){
  float grains=islandGrain(p*13.19)-.5;
  float mist=(islandSeed(floor(p*87.3))-.5)*(1.-smoothstep(.007,.062,length(fwidth(p))));
  diffuseColor.rgb*=1.+broad*.086+grains*.12+.19*mist;
+ if(face==${roadInk})diffuseColor.rgb=trafficPaint(diffuseColor.rgb,vIsland.xz);
  if(face==1) {
   float r=length(p);
   float tread=sin(r*2.85+.22*broad)+.37*sin(r*6.86);

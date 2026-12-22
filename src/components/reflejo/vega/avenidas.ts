@@ -2,7 +2,7 @@ import * as T from 'three';
 import type { Valley } from './data';
 import { Yard } from './puebla';
 import { bark, furnish, stone, tile, zinc, type Spray } from './avenidas-acabados';
-import { arriate, banco, standard } from './avenidas-mobiliario';
+import { arriate, banco } from './avenidas-mobiliario';
 
 const { cos, sin, PI } = Math;
 type Point = [number, number, number];
@@ -26,7 +26,7 @@ function well(f: Yard, mobile: boolean) {
   f.ring(0, .156, 0, .578, .021, 0x686460, zinc, segments);
 }
 
-function tree(f: Yard, heads: Spray[], x: number, z: number, pruned: boolean, mobile: boolean) {
+export function tree(f: Yard, heads: Spray[], x: number, z: number, pruned: boolean, mobile: boolean) {
   f.place(x, z);
   well(f, mobile);
   const a = x * 2.621 + z * .815, beat = sin(a);
@@ -78,7 +78,8 @@ function carmen(f: Yard, heads: Spray[], mobile: boolean) {
   // Carmen Amigo 62. The carriageways lie at local z=13.18, 26.92 and
   // 40.4 m. Stop before Zurbarán and the crossover between the two lanes.
   const red = 0xb36a54, cream = 0xcebea4;
-  for (const [a, b] of [[-71, -3.18], [3.18, 73]]) {
+  for (const [start, end] of [[-71, -3.18], [3.18, 73]]) for (let a = start; a < end; a += 2.5) {
+    const b = Math.min(end, a + 2.5);
     panel(f, a, b, .264, .553, cream);
     panel(f, a, b, .553, 5.357, red, tile);
     panel(f, a, b, 5.357, 5.563, cream);
@@ -91,20 +92,9 @@ function carmen(f: Yard, heads: Spray[], mobile: boolean) {
     const x = s * 3.07;
     f.quad([x - .061, .087, .264], [x - .061, .087, 9.951], [x + .061, .087, 9.951], [x + .061, .087, .264], 0x847565);
   }
-  for (const [a, b, z] of [[-71, 76, 20.05], [-71, 41, 33.52]]) {
-    panel(f, a, b, z - 1.416, z - 1.223, cream);
-    panel(f, a, b, z - 1.223, z + 1.223, 0xb76954, tile);
-    panel(f, a, b, z + 1.223, z + 1.416, cream);
-  }
-  for (let i = -2; i <= 3; i++) {
-    const x = 2.474 + i * 26.686;
-    standard(f, x, 20.052 + .001 * x, mobile);
-  }
   for (const x of [-64.1, -50.5, -37.32, -23.88, -8.49, 8.66, 15.87, 29.62, 42.92, 56.14, 69.72])
     tree(f, heads, x, 7.901 - .001 * x, false, mobile);
   for (const s of [-1, 1]) tree(f, heads, s * 4.867, 6.949, false, mobile);
-  for (const x of [-4.02, 16.21, 42.91, 69.5]) tree(f, heads, x, 20.055 + .001 * x, false, mobile);
-  for (const x of [-61.52, -34.2, -17.12, 17.92, 44.38]) tree(f, heads, x, 33.34 + .007 * x, false, mobile);
 }
 
 function colon(f: Yard, heads: Spray[], mobile: boolean) {
@@ -119,24 +109,10 @@ function colon(f: Yard, heads: Spray[], mobile: boolean) {
   panel(f, -82.75, -61, 20.71, 25.72, 0xc6b79f);
   panel(f, -82.75, -61, 25.72, 26.03, 0x9e7660, tile);
   panel(f, -82.75, -61, 26.03, 31.32, 0xcabda9);
-  for (const x of [-80.26, -63.24]) tree(f, heads, x, 22.265, true, mobile);
-  for (const x of [-76.38, -66.92]) {
-    arriate(f, heads, x, 23.166);
-    banco(f, x, 22.327, true, mobile);
-  }
   for (const s of [-1, 1]) {
-    tree(f, heads, s * 7.688, 8.243, true, mobile);
     arriate(f, heads, s * 5.161, 10.367);
     banco(f, s * 5.161, 9.547, true, mobile);
-    tree(f, heads, s * 8.46, 21.499, true, mobile);
-    arriate(f, heads, s * 11.174, 22.693);
-    banco(f, s * 11.174, 21.87, true, mobile);
   }
-  for (const [x, z] of [[14.18, 10.79], [49.731, 10.53], [-50.12, 10.65],
-  [-64.62, 10.641], [-16.453, 21.634], [-48.57, 21.927], [-37.47, 22.58]])
-    tree(f, heads, x, z, true, mobile);
-  for (const [x, z] of [[-45.631, 21.72], [-46.947, 9.35], [29.147, 9.121], [48.341, 9.267]])
-    banco(f, x, z, true, mobile);
 }
 
 export function avenidas(data: Valley, mobile: boolean, canopy: T.Texture): T.Group[] {

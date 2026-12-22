@@ -1,8 +1,10 @@
+import { gradeLot, roadInk, roadWear } from '../road-wear';
 import * as T from 'three'
 import type {Textures} from './geometry'
 import { Yard, letters } from './puebla'
 import { crown } from '../orchard'
 import site from './mercado.json'
+import { aprons } from './mercadona-suelo'
 
 // West-facing elevation, across the car park from the Montijo–Puebla road.
 // The road and plot are located in UTM 29N. This is a recreation of the new store.
@@ -23,7 +25,7 @@ type Text = ReturnType<typeof letters>
 function skins(night: T.IUniform<number>,paving?:Textures['paving']) {
   const mat = new T.MeshStandardMaterial({ roughness: 0.72, side: T.DoubleSide, vertexColors: true })
   mat.userData.vegaPaving = true
-  mat.customProgramCacheKey = () => 'montijo-mercado-3-'+Number(!!paving)
+  mat.customProgramCacheKey = () => 'montijo-mercado-4-'+Number(!!paving)
   mat.onBeforeCompile = (s) => {
     const head = 'varying vec3 mPos; varying float mSkin; uniform float mNight;\n'
     s.uniforms.mNight = night
@@ -35,6 +37,7 @@ function skins(night: T.IUniform<number>,paving?:Textures['paving']) {
     s.fragmentShader =
       (paving?'#define MARKET_PAVING\nuniform sampler2D mTar,mSlab,mTarN,mSlabN; uniform float mScans;\n':'')+
       head +
+      roadWear +
       `
  float mSeam(vec2 uv, float k) {
    vec2 r=abs(fract(uv+.5)-.5);
@@ -51,6 +54,7 @@ function skins(night: T.IUniform<number>,paving?:Textures['paving']) {
  vec3 mNorm=inverseTransformDirection(normal,viewMatrix);
  vec2 mPlane=abs(mNorm.y)>.75?mPos.xz:vec2(mNorm.x*mPos.z-mNorm.z*mPos.x,mPos.y);
  int m=int(mSkin+.5);
+ if(m==${roadInk})diffuseColor.rgb=trafficPaint(diffuseColor.rgb,mPos.xz);
  if(m==1){
  vec3 eye=inverseTransformDirection(normalize(vViewPosition),viewMatrix);
  vec3 ray=reflect(-eye,mNorm);
@@ -363,16 +367,7 @@ function supermarket(f: Yard, sign: Text, mobile: boolean) {
 // Canopy columns follow the paired parking rows, with lighting on the central pedestrian route.
 function carpark(f: Yard, sign: Text, mobile: boolean) {
   f.place()
-  f.ground([-59, 15, -52, -31, -42, -42, -33, -48, 61, -43, 58, 47, -65, 39], 0.062, 0x93917f, asphalt)
-  f.ground([-56.9, -28, -56.45, -36, -33, -45, 60, -42, 57, 45, -62, 39, -60, 2], 0.067, 0x595b5d, asphalt)
-  f.ground(
-    [-62, -3, -56, -3, -55, 4, -66, 4, -67, 32, -65, 32, -65, 36, -71, 36, -70, 24, -65, 24],
-    0.068,
-    0x616362,
-    asphalt,
-  )
-  f.ground([-65, 24, -55, 24, -55, 32, -69, 32], 0.069, 0x616362, asphalt)
-  f.ground([-3, 38, 5, 39, 5, 48, -3, 47], 0.071, 0x616362, asphalt)
+  for (const [path, y, color] of aprons) f.ground(path, y, color, asphalt)
   f.box(10.98, 0.058, 0, 6.53, 0.1, 78.9, 0xcac8bb, clad)
   f.box(7.788, 0.064, 0, 0.117, 0.127, 78.932, 0xb1b1a9)
   f.box(-60.5, 3.414, 13, 0.866, 6.828, 2.117, green)
@@ -392,7 +387,7 @@ function carpark(f: Yard, sign: Text, mobile: boolean) {
   for (let x = -59; x < 9; x += 1.17) {
     if ([-40.1, -23.7, -7.3].some((u) => Math.abs(u - x) < 0.59)) continue
     if (x > 7.72) continue
-    f.ground([x - 0.31, -1.69, x + 0.31, -1.69, x + 0.31, 1.69, x - 0.31, 1.69], 0.083, white)
+    f.ground([x - 0.31, -1.69, x + 0.31, -1.69, x + 0.31, 1.69, x - 0.31, 1.69], 0.083, white, roadInk)
   }
   const rows = [-53.91, -42.7, -37.5, -26.3, -21.1, -9.9, -4.7]
   for (const [j, x] of rows.entries())
@@ -403,7 +398,7 @@ function carpark(f: Yard, sign: Text, mobile: boolean) {
         f.ground(
           [x - 2.45, z - 0.047, x + 2.45, z - 0.047, x + 2.45, z + 0.047, x - 2.45, z + 0.047],
           0.086,
-          white,
+          white, roadInk,
         )
         if (i === n) continue
         const mid = z + 1.21 * s
@@ -431,7 +426,7 @@ function carpark(f: Yard, sign: Text, mobile: boolean) {
               mid + 0.233,
             ],
             0.091,
-            white,
+            white, roadInk,
           )
           const u = x - 2.257
           f.box(u, 0.856, mid, 0.336, 1.577, 0.573, white)
@@ -514,6 +509,8 @@ function carpark(f: Yard, sign: Text, mobile: boolean) {
 // Sheet-metal rings with a crown across the roof and the bonnet. The mould
 // is shared by every space. Roof height, rake, paint, glazing and wheels
 // vary per vehicle. Lighting is evaluated on the smooth stamped normals.
+const axleHeight = .384, tyreRadius = .314
+export const wheelBase = axleHeight - tyreRadius
 export function hatch(mobile:boolean){
   const g=new Yard(), tyre=3, trim=4, blackwall=0x1b1d21
   type Pt=[number,number,number]
@@ -584,11 +581,11 @@ export function hatch(mobile:boolean){
   const sidesWheel=mobile?12:17
   for(const s of sides){
     for(const c of [-1.326,1.304]){
-      const rings=[[.693,.314],[.899,.314],[.939,.29],[.942,.208],[.929,.197]]
+      const rings=[[.693,tyreRadius],[.899,tyreRadius],[.939,.29],[.942,.208],[.929,.197]]
       for(const [j,[z,r]] of rings.entries()){
         for(let i=0;i<sidesWheel;i++){
-          const a=tau*i/sidesWheel,x=Math.cos(a),y=Math.sin(a)
-          vertex([c+x*r,.384+y*r,s*z],[x,y,s*[0,.23,1.37,5,20][j]],blackwall,tyre)
+          const a=tau*i/sidesWheel-Math.PI/2,x=Math.cos(a),y=Math.sin(a)
+          vertex([c+x*r,axleHeight+y*r,s*z],[x,y,s*[0,.23,1.37,5,20][j]],blackwall,tyre)
         }
         if(j)connect(sidesWheel)
       }
@@ -781,13 +778,14 @@ function parked(f: Yard, root: T.Group, mobile: boolean,night:T.IUniform<number>
       z = site.center[1] - n
     m.makeRotationY((i % 3 === 0 ? Math.PI : 0) + f.random() * 0.045 - 0.023)
     m.scale(v.set(0.94 + f.random() * 0.087, 0.957 + f.random() * 0.091, 0.961 + f.random() * 0.055))
-    m.setPosition(x, 0, z)
+    const charging = Math.abs(x+4.7)<1 && Math.abs(z)<9.24
+    const level = charging ? .083 : .071
+    m.setPosition(x, level-wheelBase*v.y, z)
     cars.setMatrixAt(i, m)
     cars.setColorAt(i, c.setHex(paint[Math.floor(f.random() * paint.length)]))
     f.ground(
       [x-2.27,z-.741,x-1.71,z-1.04,x+1.71,z-1.04,x+2.27,z-.741,x+2.27,z+.741,x+1.71,z+1.04,x-1.71,z+1.04,x-2.27,z+.741],
-      Math.abs(x+4.7)<1&&Math.abs(z)<9.24?.083:.071,
-      Math.abs(x+4.7)<1&&Math.abs(z)<9.24?green:0x595b5d,7,
+      level, charging ? green : 0x595b5d, 7,
     )
   }
   cars.castShadow = cars.receiveShadow = true
@@ -804,6 +802,7 @@ export function mercadona(mobile: boolean, foliage: T.Texture,textures?:Textures
   supermarket(f, sign, mobile)
   fascia(f, root)
   carpark(f, sign, mobile)
+  gradeLot(f, site.center[0] - 703200, 4308633 - site.center[1])
   const cars = parked(f, root, mobile,night)
   const trees = site.solids.filter((v) => v[2] === 0.16)
   const material = new T.MeshStandardMaterial({

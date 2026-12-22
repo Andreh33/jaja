@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { Batch } from './geometry';
+import { bindFields } from './parcelas';
 const steel = 0x385253;
 export function pass(material: T.Material) {
   const b = new Batch();
@@ -74,6 +75,7 @@ export function pass(material: T.Material) {
   grid(horizon,20,streets);
   grid(1000,coarse,horizon);
   const land = plain.build(material);
+  const fields = bindFields(land);
   land.castShadow = false;
   land.name='Terreno · Vegas Bajas';
   ground.add(land);
@@ -117,6 +119,7 @@ export function pass(material: T.Material) {
     ground,
     update(x:number,z:number){
       land.position.set(Math.round(x/coarse)*coarse,0,Math.round(z/coarse)*coarse);
+      fields();
     },
     dispose() {
       ground.removeFromParent();

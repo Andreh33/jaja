@@ -1,6 +1,7 @@
 import { Ray, Vector3 } from 'three';
 import { edge, inside, type Shell } from './data';
 import { soffitDepth } from './hogar-pisos';
+import { casaPozoquebrao } from './casa-pozoquebrao';
 
 // End gables (vertical), then two pairs of sloping triangles. Even on
 // askew plots the shared diagonal is part of the shape, not an approximation.
@@ -24,7 +25,7 @@ function convex(p: number[]) {
  * Height surveys can update the same shell in place, keeping its damage IDs. */
 export function roofPoints(row: Shell): readonly Vector3[] | undefined {
   const [height, kind, , , id, rings, xy] = row;
-  if (kind >= 4 || rings.length !== 1 || xy.length !== 8 || id % 5 === 0) return;
+  if (kind >= 4 || rings.length !== 1 || xy.length !== 8 || id % 5 === 0 || casaPozoquebrao(id)) return;
   const previous = cache.get(row);
   if (previous?.height === height) return previous.points;
   if (!convex(xy)) {

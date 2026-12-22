@@ -163,14 +163,16 @@ export function regional(
           continue;
         }
         if (!unit.train) {
-          unit.train = fenfeTrain();
+          unit.train = fenfeTrain(false);
           root.add(unit.train.root);
         }
         const train = unit.train;
         train.root.visible = true;
         train.root.position.set(pose.x, pose.y, pose.z);
         train.root.rotation.y = pose.yaw - Math.PI * 0.5;
-        train.update(status.open, status.heading);
+        const c = Math.cos(train.root.rotation.y), s = Math.sin(train.root.rotation.y);
+        const dx = x - pose.x, dz = z - pose.z;
+        train.update(status.open, status.heading, dx*c-dz*s, dx*s+dz*c);
         const open = status.open > 0.05;
         if (dist < 98 && !unit.nearby) sound?.emit('train', pose, 0.74, 0.87);
         if (dist < 54 && unit.nearby && open !== unit.prevDoors)

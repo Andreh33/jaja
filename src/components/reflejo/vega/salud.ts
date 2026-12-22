@@ -1,3 +1,4 @@
+import { paintBar } from '../road-wear';
 import type * as T from 'three';
 import type { Valley } from './data';
 import type { Part } from '../city';
@@ -124,11 +125,11 @@ function perimeter(f: Yard, mobile: boolean, shrubs: Spray[]) {
   f.ground([-19.98,15.8,-18.4,16,-14.77,20.122,-9.116,22.6,4,22.6,4,23.587,-9.416,23.833,-15.443,21.476],.051,0x738144);
   for(const [x,z,u,v] of fence){
     const w=f.face(x,z,u,v),n=Math.ceil(w/3.039),span=w/n;
-    f.box(0,.372,0,w,.744,.212,wall,brick);
-    f.box(0,.757,0,w,.063,.251,0xaba498);
-    f.box(0,2.193,0,w,.052,.059,frame,zinc);
     for(let i=0;i<n;i++){
-      const left=-w*.5+i*span;
+      const left=-w*.5+i*span, mid=left+span*.5;
+      f.box(mid,.372,0,span,.744,.212,wall,brick);
+      f.box(mid,.757,0,span,.063,.251,0xaba498);
+      f.box(mid,2.193,0,span,.052,.059,frame,zinc);
       f.box(left,1.505,0,.108,1.603,.107,panel,zinc);
       const bars=Math.ceil(span/(mobile?.131:.092));
       for(let j=1;j<bars;j++){
@@ -158,7 +159,7 @@ function perimeter(f: Yard, mobile: boolean, shrubs: Spray[]) {
   for(const [x,z,h] of poles)pole(f,x,z,h,false);
   for(const [x,z] of [[-11.12,18.55],[-8.7,19.617],[-7.45,19.778],[1.16,19.563],[16.817,20.668]])
     shrubs.push([x,.739,z,2.04,1.364,1.023,x,0xc3ca8d]);
-  for(let i=0;i<6;i++)f.box(13.594,.05,4.778+i*2.884,5.192,.007,.084,0xd1cdc3);
+  for(let i=0;i<6;i++)paintBar(f,13.594,.0535,4.778+i*2.884,5.192,.084,0xd1cdc3);
   for(const car of cars)parked(f,car,mobile);
 }
 

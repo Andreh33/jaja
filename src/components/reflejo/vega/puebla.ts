@@ -1,11 +1,12 @@
 import * as T from 'three';
+import { roadInk, roadWear } from '../road-wear';
 import { crown } from '../orchard';
 import { plazaBreeze } from './montijo-breeze';
 import { pueblaPalms } from './montijo-palms';
 import { churchDoor, fountainSides, plazaLift, plazaPaving, thresholdSteps, townHall } from './puebla-suelo';
 import { beds, flowerRing, magnolia, palmStem } from './puebla-jardines';
 import { bench, fountainFence, gardenFence, rail } from './puebla-hierro';
-import { extraSeats, streetEdge } from './puebla-calle';
+import { extraSeats, parkingPuebla, streetEdge } from './puebla-calle';
 
 type XY = readonly [number, number];
 type Point = [number, number, number];
@@ -63,6 +64,7 @@ vec3 plane=inverseTransformDirection(normal,viewMatrix);
 vec3 axes=abs(plane);
 vec2 face=axes.y>.72 ? vSite.xz : vec2(dot(vSite.xz,normalize(vec2(plane.z,-plane.x)+.0001)),vSite.y);
 int k=int(vFinish+.5);
+if(k==${roadInk})diffuseColor.rgb=trafficPaint(diffuseColor.rgb,vSite.xz);
 if(k==1||k==3||k==6||k==7||k==2){
  float wash=chip(face*1.52)*.078+chip(face*5.87)*.06+chip(face*20.)*.086;
  float splash=1.-smoothstep(.03,.93+wash*1.66,vSite.y);
@@ -1159,7 +1161,7 @@ function lamp(f: Yard, x: number, z: number) {
 // Keep the post inside the existing bed so the crossing remains open.
 function taxi(f: Yard, sign: Labels) {
   f.place(15.23, 7.83, -1.45);
-  f.rod([0, 0.222, 0], [0, 2.781, 0], 0.033, 0x868985, bronze, 0.031, 7);
+  f.rod([0, 0.061, 0], [0, 2.781, 0], 0.033, 0x868985, bronze, 0.031, 7);
   for (const y of [2.242, 2.658]) {
     f.box(0, y, -0.002, 0.274, 0.043, 0.086, zinc, bronze);
     f.box(0, y, -0.046, 0.084, 0.037, 0.021, granite, bronze);
@@ -1173,6 +1175,7 @@ function taxi(f: Yard, sign: Labels) {
 
 function square(f: Yard, mobile: boolean, sign: Labels) {
   plazaPaving(f, mobile);
+  parkingPuebla(f);
   f.lift = plazaLift;
   fountain(f, mobile);
   garden(f, -13.86, -18.54, 10.48, -15.73, mobile);
@@ -1329,7 +1332,7 @@ export function puebla(mobile: boolean, texture?: T.Texture): T.Group {
   plantings(f, root, mobile, texture, clock);
   const mat = new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: 0.833 });
   mat.userData.vegaPaving = true;
-  mat.customProgramCacheKey = () => 'puebla-4';
+  mat.customProgramCacheKey = () => 'puebla-5';
   mat.onBeforeCompile = (s) => {
     s.uniforms.uPuebla = clock;
     s.vertexShader =
@@ -1353,6 +1356,7 @@ export function puebla(mobile: boolean, texture?: T.Texture): T.Group {
       );
     s.fragmentShader =
       shader +
+      roadWear +
       grain +
       s.fragmentShader.replace(
         '#include <normal_fragment_begin>',

@@ -1,3 +1,4 @@
+import { roadStripe } from '../road-wear';
 import {drainage, fissure, kerb, radius, seasonal, utilityCover} from './weathering';
 import { Frame, p, sides, type Paint } from './kit';
 import { compass, square } from './square';
@@ -72,7 +73,7 @@ function lane(f:Frame,start:number,end:number,w:number,vertical:boolean){
   }
   for(const i of sides){
     const strip=road.at(half*i,0,mid);
-    strip.pave(-i*.396,(lower-upper)*.5,.084,Math.max(.291,span-.52),p.dressed,top+.003).map='losa';
+    roadStripe(strip.pave(-i*.396,(lower-upper)*.5,.084,Math.max(.291,span-.52),p.dressed,top+.003)).map='losa';
     strip.pave(-i*.135,(lower-upper)*.5,.227,span-.054,p.slate,.052).map='granito';
     const walkway=!vertical&&Math.abs(f.z-35)<.01&&i===-1?1.479:1.99;
     strip.pave(i*(walkway*.5+.092),(lower-upper)*.5,walkway,span,p.paving,.044).map='plaza';
@@ -102,7 +103,7 @@ function zebra(f:Frame,w:number,signal:boolean){
     crossing.pave(x,0,.431,2.137,p.terracotta,.095).map='losa';
     for(const i of sides)crossing.box(x,.104,i*.536,.423,.017,1.042,p.clay,{shape:'tactile',map:'losa',detail:'near'});
     fissure(crossing,s*w*.362,paint+.002,.433,-.618*s,1.403,['slate','#292a29']);
-    if(signal)crossing.pave(s*w*.235,s*1.612,w*.326,.238,p.dressed,.053).map='losa';
+    if(signal)roadStripe(crossing.pave(s*w*.235,s*1.612,w*.326,.238,p.dressed,.053)).map='losa';
   }
 }
 

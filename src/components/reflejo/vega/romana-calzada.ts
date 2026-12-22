@@ -1,3 +1,4 @@
+import { paintBar, roadInk } from '../road-wear';
 import type { Yard } from './puebla';
 import { lens, zinc, stone, tile } from './avenidas-acabados';
 import { macadam } from './mercoguadiana-kit';
@@ -6,7 +7,7 @@ type Point=[number,number,number];
 const { PI,cos,sin }=Math;
 const ivory=0xe1dfd5, cream=0xc4b49e, grey=0x9b9f9e, red=0xbc372a, blue=0x1856b3;
 const sides=[-1,1];
-const worn=25, meadow=26;
+const meadow=26;
 const paving=0xaf9e85;
 
 export const lights=[
@@ -128,47 +129,33 @@ export function pavingAndLights(f:Yard,mobile:boolean){
     const dir=z<-34?-1:1;
     for(let i=0;i<count;i++){
       const v=z+dir*i*.952;
-      f.box(.042,v < -21.126 ? .096 : .051,v,4.676,.005,.481,ivory,worn);
+      // One stripe traverses both carriageway levels. Follow the break
+      // at -21.126 instead of leaving its south edge hanging in the air.
+      const a=v-.2405,b=v+.2405,seam=-21.126;
+      if(a<seam)paintBar(f,.042,.0985,(a+Math.min(b,seam))/2,4.676,Math.min(b,seam)-a,ivory);
+      if(b>seam)paintBar(f,.042,.0535,(b+Math.max(a,seam))/2,4.676,b-Math.max(a,seam),ivory);
     }
-    if(dir<0) f.box(3.144,.096,z-4.284,.216,.005,9.221,ivory,worn);
+    if(dir<0) paintBar(f,3.144,.0985,z-4.284,.216,9.221,ivory);
     else {
-      f.box(-3.144,.096,-26.643,.216,.005,11.035,ivory,worn);
-      f.box(-3.144,.051,-18.111,.216,.005,6.03,ivory,worn);
+      paintBar(f,-3.144,.0985,-26.643,.216,11.034,ivory);
+      paintBar(f,-3.144,.0535,-18.111,.216,6.03,ivory);
     }
   }
   for(const x of [-22.163,-16.783,-11.403]){
-    f.box(x,.052,-17.269,.087,.009,.838,ivory,worn);
-    f.box(x,.052,-19.158,.087,.009,.723,ivory,worn);
-    f.box(x,.052,-19.691,1.119,.009,.076,ivory,worn);
+    paintBar(f,x,.0565,-17.269,.087,.838,ivory);
+    paintBar(f,x,.0565,-19.158,.087,.723,ivory);
+    paintBar(f,x,.0565,-19.691,1.119,.076,ivory);
   }
-  // Triangular entry splitter and diagonal exclusion hatching.
-  const tip=[-26.13,-41.971,-22.124,-40.259,-26.069,-39.486];
-  f.prism(tip,.046,.171,ivory,stone);
-  f.ground([-25.886,-41.654,-22.754,-40.287,-25.846,-39.701],.18,0x82925b,meadow);
-  for(const s of sides){
-    f.place(-24.68,s>0?-39.691:-41.365,s>0?-.19:.399);
-    f.box(0,.122,0,1.131,.115,.095,red);
-  }
-  for(let i=0;i<5;i++){
-    const x=-21.85+1.361*i;
-    f.place(x,-40.284,.512);
-    f.box(0,.096,0,.186,.004,2.576-.325*i,ivory,worn);
-  }
-  f.place();
   for(const [x,z,h,angle] of lights)light(f,x,z,h,angle,mobile);
   for(const p of poles)signal(f,p);
   f.place();
 }
 
 export const paintShader=`
-  if(layer==25){
+  if(layer==${roadInk}){
     vec2 g=streetPoint.xz;
-    float granule=kiln(floor(g*57.));
-    float crack=kiln(floor(g*11.+granule*.38));
-    float fade=smoothstep(.22,.62,.65*crack+.35*granule);
     float track=smoothstep(.2,1.48,abs(abs(g.y+34.2)-5.8));
-    float detail=1.-smoothstep(.06,.68,fwidth(g.x*9.));
-    diffuseColor.rgb=mix(vec3(.172,.168,.157),diffuseColor.rgb,(.24+.74*mix(.65,fade,detail))*(.64+.35*track));
+    diffuseColor.rgb*=.72+.28*track;
   } else if(layer==26){
     vec2 g=streetPoint.xz;
     float tufts=kiln(floor(g*14.));

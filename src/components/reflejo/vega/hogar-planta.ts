@@ -1,4 +1,5 @@
 import { entry } from './access';
+import { bazarOpening } from './bazar-entrada';
 import { edge, inside, segments } from './data';
 import type { Plan } from './fracture';
 
@@ -163,7 +164,17 @@ export function storeys(plan: Plan): Storeys {
   }
   segments(row, (i, j) => {
     walls.push({ a: p(i), b: p(j) });
-    if (i < row[5][0]) faces.push(edge(row, i, j));
+    if (i < row[5][0]) {
+      const f=edge(row,i,j);
+      faces.push(f);
+      const gap=bazarOpening(row[4],i);
+      if(gap){
+        // Keep the new public aisle and vehicular entrance clear of the
+        // automatic dividers, tables and goods racks along the perimeter.
+        const [l,r]=gap;
+        reserve.push(rect({...f,c:cos(f.yaw),s:sin(f.yaw)},(r+l)/2,-6.483,r-l+1.052,13.114));
+      }
+    }
   });
   faces.sort((a, b) => b.w - a.w);
   const stair = (result.stair = stairs(plan, levels, rise, faces, walls, foyer));

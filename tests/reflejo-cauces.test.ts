@@ -72,6 +72,20 @@ test('Water geometry streams on demand and disposes across long jumps, including
       assert.equal(visit(0,0),0);
       assert.ok(visit(3065,388)>2500);
       assert.ok(scene.getObjectByName('Puente del arroyo de las Cabrillas'));
+      scene.updateMatrixWorld(true);
+      const down=(x:number,z:number)=>new T.Raycaster(new T.Vector3(x,4,z),new T.Vector3(0,-1,0));
+      const bed=(x:number,z:number)=>down(x,z).intersectObject(scene).filter(hit=>
+        hit.object instanceof T.Mesh && hit.object.geometry.hasAttribute('channel'));
+      for(const [x,z] of [[3065,388.69],[3052,391.0268],[3079,388.0122],[2734.8,475.035]]){
+        const waterHits=bed(x,z);
+        assert.ok(waterHits.length>0 && waterHits.every(hit=>hit.point.y<(x<2800?-2:-3)));
+      }
+      assert.equal(bed(2694.9,491.3).length,0);
+      const deck=scene.getObjectByName('Calle Cabrilla · paso y carril bici')!;
+      const ribbon=down(3061.92,387.91).intersectObject(deck).map(hit=>hit.point.y);
+      assert.equal(ribbon.filter(y=>y>.13).length,1);
+      assert.ok(ribbon.some(y=>y<-.34));
+      assert.ok(down(2933.94,422.99).intersectObject(deck)[0].point.y>.16);
       assert.ok(visit(6172,3040)>50);
       assert.equal(scene.getObjectByName('Puente del arroyo de las Cabrillas'),undefined);
       assert.ok(visit(shore[0]*.1,shore[1]*.1)>500);

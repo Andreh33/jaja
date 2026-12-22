@@ -5,6 +5,7 @@ import {tunnelLevel as service} from './geography';
 import {lines,subwayCar,timetable,visitMs,dwell,run,turnback} from './metro-tags';
 import {boreFixtures,railLights} from './railway';
 import {railJourney} from './rail-journey';
+import {salon} from './fenfe-salon';
 import type {Scene} from 'three';
 
 const smooth=(t:number)=>t*t*(3-2*t);
@@ -36,10 +37,11 @@ export function metro(ground:Ground,blocks:Pick<ReturnType<typeof structures>,'u
  });
  const source={x:0,y:service+1.85,z:0};
  const passenger=railJourney(departure);
+ let cabin:ReturnType<typeof salon>|undefined;
  let below=false;
  return {
   passenger,
-  dispose(){remove();lamps?.dispose()},
+  dispose(){remove();cabin?.dispose();lamps?.dispose()},
   update(epochMs:number,body:Body,allow=true,seat=0){
    if(!Number.isFinite(epochMs))return;
    passenger.update(epochMs,body,allow,seat,tracks);
@@ -47,6 +49,7 @@ export function metro(ground:Ground,blocks:Pick<ReturnType<typeof structures>,'u
    below=body.y<=-.11;
    if(lamps){
     lamps.root.visible=below;
+    if(cabin)cabin.root.visible=false;
     if(below)lamps.boards(epochMs);
    }
    for(const train of tracks){
@@ -55,6 +58,14 @@ export function metro(ground:Ground,blocks:Pick<ReturnType<typeof structures>,'u
     const {x,open,stage,heading}=departure(epochMs,index);
     if(below)lamps?.update(index,x,heading,stage,body);
     const distance=Math.abs(body.z-line.z);
+    if(below&&lamps&&stage!==4&&body.y<service+4.8&&distance<8&&Math.abs(body.x-x)<32){
+     if(!cabin){cabin=salon();lamps.root.add(cabin.root)}
+     cabin.update(body.x-x,body.z-line.z);
+     cabin.root.position.x+=x;
+     cabin.root.position.y=service;
+     cabin.root.position.z=line.z;
+     cabin.root.visible=true;
+    }
     const shift=x-train.x;
     const closing=open<train.open;
     // The underground shell completely occludes the platform above ground.

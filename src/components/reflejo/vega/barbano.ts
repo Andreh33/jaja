@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { roadWear } from '../road-wear';
 import type { Plaza } from './data';
 import type { Place } from '../city';
 import { civic, parishFurniture } from './barbano-civic';
@@ -104,7 +105,7 @@ function finish() {
   const dark = { value: 0 };
   const mat = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.83, side: T.DoubleSide });
   mat.userData.vegaPaving = true;
-  mat.customProgramCacheKey = () => 'barbano-2';
+  mat.customProgramCacheKey = () => 'barbano-3';
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.squareDark = dark;
     const header = 'varying vec3 squareSite;varying float squareCoat;\n';
@@ -116,7 +117,7 @@ function finish() {
         '#include <begin_vertex>\n squareSite=position; squareCoat=coat;',
       );
     shader.fragmentShader =
-      header +
+      roadWear + header +
       'uniform float squareDark;\n' +
       shader.fragmentShader.replace(
         '#include <color_fragment>',
@@ -152,7 +153,8 @@ function finish() {
      float joins=min(min(length(q-vec2(-16.27,12.51)),length(q-vec2(-15.24,-7.89))),
              min(length(q-vec2(7.05,12.89)),length(q-vec2(25.1,-9.22))));
      diffuseColor.rgb=mix(vec3(.091,.091,.100),diffuseColor.rgb,smoothstep(3.21,6.83,joins));
-     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.714,.685,.602),paint*(.91-.17*ruts+.026*weather+.14*(chip-.5)*fade));
+     vec3 stencil=trafficPaint(vec3(.77,.74,.663),q);
+     diffuseColor.rgb=mix(diffuseColor.rgb,stencil,paint*(.94-.12*ruts+.022*weather+.074*(chip-.5)*fade));
      vec2 raster=fract(q*vec2(7.7,8.3));
      vec2 noise=floor(q*vec2(7.7,8.3));
      float sand=fract(sin(dot(noise,vec2(5.589,86.21)))*3917.1);

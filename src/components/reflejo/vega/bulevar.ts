@@ -4,7 +4,7 @@ import { field, sector, onMarket, type Shell, type Valley } from './data'
 import { enGlorieta } from './glorietas'
 
 const bounds = new WeakMap<Shell, number[]>()
-function nearPlot(row: Shell, x: number, z: number, r: number) {
+export function nearPlot(row: Shell, x: number, z: number, r: number) {
   const xy = row[6]
   let box = bounds.get(row)
   if (!box) {
@@ -156,6 +156,7 @@ export function plantBoulevard(
   const { x, z, dx, dz, r, length, row } = s,
     near = [s, ...nearby]
   const name = data.names[s.i] ?? ''
+  if (name.includes('Carmen Amigo') && s.mx > 2000) return
   const reserved = /Colón|Carmen Amigo|Ronda del Valle/.test(name)
   const hash = (Math.imul(row[0] ^ row[3], 723717) ^ Math.imul(row[1] ^ row[2], 139073)) >>> 0
   if (name.includes('Colón') && s.mz > -105 && s.mz < 80 && length > 13)

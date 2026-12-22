@@ -1,3 +1,4 @@
+import { paintBar, roadInk, roadWear } from '../road-wear';
 import * as T from 'three';
 import { crown } from '../orchard';
 import { Yard, letters } from './puebla';
@@ -38,7 +39,7 @@ function temple(f: Yard, x = 0, z = 0, a = 0) {
 function stonework(clock: T.IUniform<T.Vector2>) {
   const mat = new T.MeshStandardMaterial({ side: T.DoubleSide, vertexColors: true, roughness: 0.83 });
   mat.userData.vegaPaving = true;
-  mat.customProgramCacheKey = () => 'vega-piedra-pedro-1';
+  mat.customProgramCacheKey = () => 'vega-piedra-pedro-2';
   mat.onBeforeCompile = (s) => {
     const header = 'varying vec3 site; varying float coating; uniform vec2 pedroClock;\n';
     s.uniforms.pedroClock = clock;
@@ -50,7 +51,7 @@ function stonework(clock: T.IUniform<T.Vector2>) {
         '#include <begin_vertex>\n site=position;coating=coat;\n',
       );
     s.fragmentShader =
-      header +
+      header + roadWear +
       `
    float seed(vec2 x){
     vec3 b=fract(x.xyx*vec3(.1188,.1294,.1132));
@@ -76,6 +77,7 @@ function stonework(clock: T.IUniform<T.Vector2>) {
    bool upper=abs(norm.y)>.82;
    vec2 wall=upper?site.xz:vec2(dot(site.xz,normalize(vec2(norm.z,-norm.x)+.0001)),site.y);
    int stone=int(coating+.5);
+   if(stone==${roadInk})diffuseColor.rgb=trafficPaint(diffuseColor.rgb,site.xz);
    float erosion=chips(wall*1.65);
    float grain=chips(wall*34.);
    float pit=chips(wall*9.61);
@@ -945,13 +947,13 @@ function plaza(f: Yard, sign: Labels, mobile: boolean) {
     slab,
   );
   for (const [x, z, a, w] of [
-    [-17.72, 53.927, -0.813, 6.62],
-    [-46.523, 11.876, 0.095, 6.248],
-    [41.723, 12.601, 0.799, 5.372],
-    [9.059, 35.34, 0.957, 5.973],
+    [-15.06,50.71,.55,4.522],
+    [-50.19, 11.42, .12, 5.248],
+    [43.58, 14.99, .907, 5.372],
+    [12.16, 39.34, .908, 5.243],
   ]) {
     f.place(x, z, a);
-    for (let i = -w * 0.5 + 0.29; i < w * 0.5; i += 0.836) f.box(i, 0.045, 0, 0.416, 0.006, 3.409, 0xeee7db);
+    for (let i = -w * 0.5 + 0.29; i < w * 0.5; i += 0.836) paintBar(f, i, 0.035, 0, 0.416, 3.409, 0xeee7db);
   }
   f.place();
   park(f);

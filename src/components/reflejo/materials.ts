@@ -1,3 +1,4 @@
+import { isRoadStripe, roadWear } from './road-wear';
 import {subwayCar} from './metro-tags';
 import { civicSeal } from './city/town/seal';
 import {avenue} from './avenue';
@@ -71,7 +72,7 @@ varying float vAltitude;
 
 function paint(noise:T.Texture,wet:{value:number},lumen:T.Texture,sunset:{value:number},sheet:ReturnType<typeof atlas>,spill:ReturnType<typeof radiance>,beacon:ReturnType<typeof lighthouseBeam>){
  const material=new T.MeshStandardMaterial({roughness:1,metalness:0});
- material.customProgramCacheKey=()=> 'glaze-01';
+ material.customProgramCacheKey=()=> 'glaze-02';
  material.onBeforeCompile=shader=>{
  shader.uniforms.finishNormal=sheet.normalSheet;shader.uniforms.heightActive=sheet.heightActive;
  shader.uniforms.finishSheet=sheet.albedo;shader.uniforms.mapped=sheet.active;
@@ -96,6 +97,7 @@ function paint(noise:T.Texture,wet:{value:number},lumen:T.Texture,sunset:{value:
  );
  shader.fragmentShader= 'uniform sampler2D uNoise; uniform float uWet;uniform sampler2D uLumen;uniform float uDusk;\n' +vary+ `
 ${pigment}
+${roadWear}
 ${penumbra}
 uniform highp sampler3D irradianceField;
 uniform vec3 fieldBias;
@@ -179,7 +181,7 @@ vec3 microNormal(vec3 P, vec3 N, float z){
 
  float shade=1.+(.085*haze+.176*largeScale+.116*grain.y);
 
- float polish=(1.-smoothstep(.0,.018,edge))*vBlock*visibility;
+ float polish=(1.-smoothstep(.0,.018,edge))*max(vBlock,0.)*visibility;
  float interior=(1.-smoothstep(-2.,-.05,vAltitude))*step(vStreet.z,-72.)*step(-152.,vStreet.z)*step(abs(vStreet.x),77.);
  float nearBase=(1.-smoothstep(.06,.68,vAltitude))*(1.-interior);
  float weather=clamp((.31+grain.b*.08+haze*.24)*nearBase,0.,.51);
@@ -188,6 +190,7 @@ vec3 microNormal(vec3 P, vec3 N, float z){
  vec3 modulate=grainColour(materialIndex,raw,distortion,weight)*shade;
  diffuseColor.rgb*=mix(vec3(1.),modulate,vMapKind.w)*(1.-absorb);
  diffuseColor.rgb+=polish*vec3(.039,.032,.024);
+ if(vBlock<-.5 && alongY) diffuseColor.rgb=trafficPaint(diffuseColor.rgb,vStreet.xz);
  if(recipe==9.)diffuseColor.rgb*=.79+.41*vSpace.y/vSize.y;
  float closeClip=1.-smoothstep(8.,34.,distanceToLens);
  float surfaceHeight=(distortion*(materialIndex==2.?-.66:.53)+grain.r*.05)*vMapKind.z*weight*(.27+.73*closeClip);
@@ -411,7 +414,7 @@ export function structures(scene:T.Scene,ground:Ground,textureLimit=8192,manager
   if(!trim.has(owner))trim.set(owner,[]);
   trim.get(owner)!.push(address);
  }
- info.setXYZW(i,...surface(part));if(part.map==='esmalte')fin.setXYZW(i,.219,.405,13,0);else fin.setXYZW(i,...finish[part.surface]);corners.setX(i,shape==='box'&&part.map!=='calzada'?1:0);
+ info.setXYZW(i,...surface(part));if(part.map==='esmalte')fin.setXYZW(i,.219,.405,13,0);else fin.setXYZW(i,...finish[part.surface]);corners.setX(i,isRoadStripe(part)?-1:shape==='box'&&part.map!=='calzada'?1:0);
  batch.setColorAt(i,new T.Color(shrub?'#ffffff':part.color));
  batch.setMatrixAt(i,part.decal&&part.d<.005?blank:matrix);
  selection.add(address,part,id>=0);

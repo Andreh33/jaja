@@ -27,6 +27,12 @@ export default function PrivacidadPage() {
           </h1>
           <PDFViewer src="/documentos/Privacidad.pdf" title="Política de privacidad" />
 
+          <section id="reflejo" className="mt-12 scroll-mt-24 rounded-2xl glass p-6 md:p-10" aria-labelledby="reflejo-title">
+            <h2 id="reflejo-title" className="font-display text-2xl font-semibold md:text-3xl">Visitas y actividad en Reflejo</h2>
+            <p className="mt-5 text-sm leading-relaxed text-white/75 md:text-base">Para contar visitas y partidas, el juego asigna un identificador aleatorio a cada apertura. El panel de administración muestra el país aproximado, el tipo de dispositivo, el modo, el estado del juego y las horas de entrada y última conexión. Este registro se depura a los siete días de inactividad. No guarda la IP, rutas de movimiento ni invitaciones. Puedes desactivar esta medición mediante la señal de privacidad global o Do Not Track de tu navegador.</p>
+            <p className="mt-4 text-sm leading-relaxed text-white/75 md:text-base">Si marcas la opción de compartir en la portada o en pausa, el administrador también verá tu nombre de cuenta si has iniciado sesión y tu ciudad aproximada si el servidor la facilita. No pedimos GPS. Puedes desmarcar la opción en cualquier momento. Estos datos dejan de mostrarse al desconectar o tras 90 segundos sin señal y se eliminan en la siguiente limpieza.</p>
+          </section>
+
           <section className="mt-12 rounded-2xl glass p-6 md:p-10" aria-labelledby="consultas-title">
             <h2 id="consultas-title" className="font-display text-2xl font-semibold md:text-3xl">Consultas de proyectos por WhatsApp</h2>
             <p className="mt-5 text-sm leading-relaxed text-white/75 md:text-base">El formulario de proyectos prepara el mensaje en tu navegador. Al pulsar «Continuar por WhatsApp», el nombre, el negocio que hayas indicado y tu idea se incluyen en el enlace que abre WhatsApp. Podrás revisar el texto y decidir si lo envías a Latech. El formulario no envía esos campos a nuestra base de datos.</p>

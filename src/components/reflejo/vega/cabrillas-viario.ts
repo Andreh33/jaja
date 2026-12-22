@@ -1,3 +1,5 @@
+import { stopStencil } from '../road-wear';
+import type { Part } from '../city';
 import type { Yard } from './puebla';
 
 type Point = [number, number, number];
@@ -16,24 +18,18 @@ function plate(f:Yard,h:number,z:number,r:number,n:number,tint:number) {
 
 // Letter strokes are shared by the retroreflective face and the stencil
 // painted on the approach. Local x is the baseline; no font atlas needed.
-const glyphs = [
-  [[4,6],[1,6],[0,5],[0,4],[1,3],[3,3],[4,2],[4,1],[3,0],[0,0]],
-  [[0,6],[4,6],[2,6],[2,0]],
-  [[0,1],[0,5],[1,6],[3,6],[4,5],[4,1],[3,0],[1,0],[0,1]],
-  [[0,0],[0,6],[3,6],[4,5],[4,4],[3,3],[0,3]],
-];
-function letters(f:Yard, road:boolean) {
-  for(const [j,glyph] of glyphs.entries())for(let i=1;i<glyph.length;i++) {
+function letters(f:Yard, road:boolean, height=.099) {
+  for(const [j,glyph] of stopStencil.entries())for(let i=1;i<glyph.length;i++) {
     const [x,y]=glyph[i-1],[u,v]=glyph[i], a=Math.atan2(v-y,u-x);
     const pos=(k:number,t:number):Point=>{
       const dx=6*j+x+(u-x)*k-sin(a)*t-11,dy=y+(v-y)*k+cos(a)*t-3;
-      return road?[-5.592+.164*dy,.099,1.746+.112*dx]:[dx*.024,2.54+.024*dy,.074];
+      return road?[-5.592+.164*dy,height,1.746+.112*dx]:[dx*.024,2.54+.024*dy,.074];
     };
-    f.quad(pos(-.046,-.46),pos(1.046,-.46),pos(1.046,.46),pos(-.046,.46),white);
+    f.quad(pos(-.046,-.46),pos(1.046,-.46),pos(1.046,.46),pos(-.046,.46),white,road?6:0);
   }
 }
 
-function sign(f:Yard,x:number,z:number,yaw:number,stop=false) {
+export function sign(f:Yard,x:number,z:number,yaw:number,stop=false) {
   f.place(x,z,yaw);
   f.rod([0,.081,0],[0,2.827,0],.048,steel,0,.041,7);
   for(const h of [2.364,2.711])f.box(0,h,.024,.431,.031,.048,0x848786);
@@ -114,41 +110,125 @@ export function cycleWarning(f:Yard,x:number,z:number,yaw:number,mobile:boolean)
   f.place();
 }
 
+// Branch from the park, viewed eastwards over the western bank. The
+// shoulder turns towards Cabrilla just before reaching the footbridge.
+const roadHead=-.224;
+const mouthX=3058.21,mouthZ=381.90;
+const apron=(a:number,b:number):[number,number]=>[
+  mouthX+cos(roadHead)*a-sin(roadHead)*b,mouthZ+sin(roadHead)*a+cos(roadHead)*b,
+];
+const post=apron(-.38,3.546);
+const guard:[[number,number],...[number,number][]]=[
+  [3039.88,390.994],[3041.58,389.936],[3047.97,387.824],
+  apron(-5.4,3.41),apron(-1.658,3.41),apron(-.68,3.54),
+];
+// The raised pavement and kerb in the underlying street mesh reach 83 mm.
+// Share one cross section between the branch and its junction: the old two
+// independently splayed quads left a wedge of tiles below the right lane.
+const tar=.094, stripe=tar+.011;
+const align=(x:number,z:number)=>({
+  u:(x-mouthX)*cos(roadHead)+(z-mouthZ)*sin(roadHead),
+  v:(z-mouthZ)*cos(roadHead)-(x-mouthX)*sin(roadHead),
+});
+const profile=guard.map(([x,z])=>align(x,z)).concat({u:6.36,v:3.16});
+function crossSection(i:number,t:number) {
+  const a=profile[i-1],b=profile[i];
+  const u=a.u+(b.u-a.u)*t, right=a.v+(b.v-a.v)*t;
+  const left=right-6.78+Math.max(0,(u+.68)/7.04)*.23;
+  const y=tar-.058*Math.max(0,1-(u-profile[0].u)/1.8,(u-2.7)/3.66);
+  return {u,right,left,y};
+}
+export function branchHeight(x:number,z:number){
+  if(x<3037 || x>3066 || z<376 || z>392)return;
+  const {u,v}=align(x,z);
+  for(let i=1;i<profile.length;i++){
+    const a=profile[i-1].u,b=profile[i].u;
+    if(u<a || u>b)continue;
+    const row=crossSection(i,(u-a)/(b-a));
+    if(v>=row.left && v<=row.right)return row.y;
+  }
+}
+export function cabrillasStops():Part[]{
+  const parts:Part[]=[];
+  for(let i=1;i<guard.length;i++){
+    const [x,z]=guard[i-1],[u,v]=guard[i];
+    parts.push({x:(x+u)*.5,z:(z+v)*.5,y:.421,h:.842,w:Math.hypot(u-x,v-z)+.046,
+      d:.206,ry:-Math.atan2(v-z,u-x),surface:'steel',fixed:true,color:'#9da5a2'});
+  }
+  parts.push({x:post[0],z:post[1],y:1.415,h:2.83,w:.112,d:.112,shape:'cylinder',surface:'steel',fixed:true,color:'#abb1ad'});
+  return parts;
+}
+function parkApproach(f:Yard){
+  f.place(mouthX,mouthZ,roadHead);
+  for(let i=1;i<profile.length;i++){
+    const n=Math.ceil((profile[i].u-profile[i-1].u)/1.2);
+    for(let k=0;k<n;k++){
+      const a=crossSection(i,k/n),b=crossSection(i,(k+1)/n);
+      const at=(row:typeof a,j:number):Point=>[row.u,row.y,row.left+(row.right-row.left)*j/6];
+      for(let j=0;j<6;j++)f.quad(at(a,j),at(a,j+1),at(b,j+1),at(b,j),0x6a6862,7);
+      for(const j of [0,6]){
+        const [x,y,z]=at(a,j),[p,q,r]=at(b,j);
+        f.quad([x,y,z],[p,q,r],[p,-.014,r],[x,-.014,z],0x544e47,7);
+      }
+    }
+  }
+  f.place();
+  for(let i=1;i<guard.length;i++){
+    const a=guard[i-1],b=guard[i];
+    const w=f.face(...a,...b),n=Math.ceil(w/2.06);
+    f.box(0,.084,.013,w,.127,.211,0xb7ae9c,1);
+    const profile=[-.064,-.096,-.029,-.021,-.088,-.109,-.066];
+    for(let k=1;k<profile.length;k++){
+      const at=(s:number,j:number):Point=>[s*w*.5,.476+.052*j,profile[j]];
+      f.quad(at(-1,k-1),at(1,k-1),at(1,k),at(-1,k),k<2||k===4?0x757e7e:0xaeb4ad,9);
+    }
+    for(let j=0;j<n;j++){
+      const x=w*((j+.49)/n-.5);
+      f.box(x,.467,.039,.096,.691,.113,steel,9);
+      f.rod([x,.631,-.016],[x,.631,-.063],.024,0x535f64,9,.021,7);
+    }
+    f.place();
+  }
+  f.place(mouthX,mouthZ,roadHead);
+  paving(f,-.804,1.591,.228,3.169,stripe,white,6);
+  paving(f,-.12,3.117,1.416,.119,stripe,white,6);
+  f.place(...apron(3.043,-.063),roadHead);
+  letters(f,true,stripe);
+  sign(f,...post,roadHead+PI/2,true);
+}
+
 function bridgeWalk(f:Yard,mobile:boolean){
   f.place(3065.75,388.16,spin);
   // The footway sits on the outboard side of the original cycle railing.
-  f.box(-5.641,.044,0,2.053,.137,10.48,0xb7afa4,5);
-  f.box(-6.631,.114,0,.18,.226,10.54,0xb6b0a7,1);
-  for(let i=-5;i<=5;i+=2){
-    f.box(-6.631,.664,i,.064,.949,.072,0xe5e6db);
-    f.box(-6.631,.254,i,.139,.058,.14,steel);
-    f.box(-7.073,.414,i,.127,.829,.064,steel);
+  f.box(-5.641,.037,2.018,2.053,.132,13.964,0xb7afa4,5);
+  f.box(-6.756,.114,4.387,.223,.226,8.872,0xb6b0a7,1);
+  for(let i=.044;i<8.88;i+=1.739){
+    f.box(-6.756,.664,i,.064,.949,.072,0xe5e6db);
+    f.box(-6.756,.254,i,.139,.058,.14,steel);
   }
   for(const y of [.387,.643,.884,1.128])
-    f.rod([-6.631,y,-5.1],[-6.631,y,5.1],y>1?.044:.022,0xf4f3e8);
-  for(let i=0;i<6;i++) {
-    const a=-6.93-.084*(i%2),b=-6.93-.084*((i+1)%2);
-    const h=.483+i*.062;
-    f.quad([a,h,-5.26],[a,h,5.26],[b,h+.062,5.26],[b,h+.062,-5.26],i%2?0xa9aba8:0x848786);
-  }
+    f.rod([-6.756,y,.044],[-6.756,y,8.74],y>1?.044:.022,0xf4f3e8);
+  f.place(3065.75-2.1*sin(spin),388.16+2.1*cos(spin),spin);
   for(let i=-2;i<=2;i++)f.box(-6.665+i*.099,.508,8.448,.084,.071,1.926,0xa23d2b);
   for(const z of [7.749,9.147]){
     f.box(-6.665,.289,z,.382,.406,.078,0x443f3a);
     f.box(-6.897,.69,z,.069,.826,.07,0x443f3a);
   }
   for(let i=0;i<3;i++)f.box(-6.897,.764+i*.133,8.448,.068,.107,1.926,0xad4832);
-  f.rod([-6.68,.126,9.948],[-6.68,.887,9.948],.205,0x495048,0,.231,10);
-  f.rod([-6.68,.888,9.948],[-6.68,.894,9.948],.198,0x201c17,0,.198,10);
+  f.rod([-7.338,.065,9.948],[-7.338,.887,9.948],.205,0x495048,0,.231,10);
+  f.rod([-7.338,.888,9.948],[-7.338,.894,9.948],.198,0x201c17,0,.198,10);
   // On the northern approach the bike path crosses the angled side road.
+  f.place(3065.75,388.16,spin);
   for(const s of [-1,1]) for(let i=0;i<10;i++){
     const z=-17.22+i*.806;
-    paving(f,-6.315+.177*(z+15)+s*.717,z,.308,.426,.119,white,6);
+    paving(f,-6.315+.177*(z+15)+s*.717,z,.308,.426,.144,white,6);
   }
   const x=-7.567,z=-8.555;
   cycleWarning(f,3065.75+cos(spin)*x-sin(spin)*z,388.16+sin(spin)*x+cos(spin)*z,spin+PI,mobile);
 }
 
 export function approach(f:Yard,mobile:boolean) {
+  parkApproach(f);
   bridgeWalk(f,mobile);
   // Cabrilla, +Z towards Puebla. The bridge remains the datum for both
   // pedestrian crossings. Leave the eastern gate and pedestrian entry flush.
@@ -156,7 +236,7 @@ export function approach(f:Yard,mobile:boolean) {
   for(const [a,b,x,w] of [[5.28,46.6,4.52,3.26],[5.28,16.98,-4.22,2.58],[30.9,46.6,-4.32,2.72]])
     paving(f,x,(a+b)/2,w,b-a,.091,white,5);
   for(const [a,b] of [[5.35,12.58],[17.74,46.6]]){
-    paving(f,.02,(a+b)/2,.092,b-a,.035,0xece7da);
+    paving(f,.02,(a+b)/2,.092,b-a,.035,0xece7da,6);
     for(const sign of [-1,1]) {
       if(sign===-1&&a>16)continue;
       paving(f,sign*2.995,(a+b)/2,.187,b-a,.096,0xcac1b2);

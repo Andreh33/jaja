@@ -1,3 +1,4 @@
+import { paintBar } from '../road-wear';
 import * as T from 'three';
 import type { Valley } from './data';
 import type { Part } from '../city';
@@ -95,7 +96,7 @@ function forecourt(f:Yard,mobile:boolean) {
       const z=1.863*s;
       f.rod([x-.38,.592,z],[x+.38,.592,z],.046,0xdfb146,zinc);
       for(const d of [-1,1])f.rod([x+d*.354,.214,z],[x+d*.354,.604,z],.043,0xe5ae42,zinc);
-      for(let i=-1;i<=1;i++)f.box(x+2.982*s,.094,i*2.18,.076,.008,1.206,white);
+      for(let i=-1;i<=1;i++)paintBar(f,x+2.982*s,.098,i*2.18,.076,1.206,white);
     }
   }
 }
@@ -157,10 +158,15 @@ export function gasolinera(data:Valley,mobile:boolean,canopy:T.Texture):T.Group[
     for(const box of parts){
       if(fences.includes(site)){
         const w=box[3], n=Math.ceil(w/2.1);
-        f.box(0,.214,0,w,.423,.204,bone,stone);
-        if(site===fences[1])f.box(0,.968,0,w,1.128,.058,white);
-        for(let i=0;i<=n;i++)f.box(w*(i/n-.5),1.069,0,.056,1.521,.057,silver,zinc);
-        for(let i=0;i<=5;i++)f.box(0,.462+i*.254,0,w,.018,.021,steelGrey,zinc);
+        // The curb, mesh and panels all follow each pair of posts.
+        for(let i=0;i<=n;i++){
+          const left=w*(i/n-.5),mid=left+w/(2*n);
+          f.box(left,1.069,0,.056,1.521,.057,silver,zinc);
+          if(i===n)continue;
+          f.box(mid,.214,0,w/n,.423,.204,bone,stone);
+          if(site===fences[1])f.box(mid,.968,0,w/n,1.128,.058,white);
+          for(let j=0;j<=5;j++)f.panel(mid,.462+j*.254,0,w/n,.018,steelGrey,zinc);
+        }
         const count=Math.ceil(w/(mobile?.258:.154));
         for(let i=1;i<count;i++)f.panel(w*(i/count-.5),1.051,.015,.008,1.23,silver,zinc);
       }else f.box(...box);
@@ -173,7 +179,7 @@ export function gasolinera(data:Valley,mobile:boolean,canopy:T.Texture):T.Group[
   }
   f.place();
   f.quad([-56.24,.095,17.74],[-48.6,.095,18.57],[-49.192,.095,5.18],[-57.58,.095,4.28],0xaca89c,tile);
-  for(let x=-56.581;x<-49.223;x+=1.054)f.box(x,.103,12.41,.481,.012,2.381,white);
+  for(let x=-56.581;x<-49.223;x+=1.054)paintBar(f,x,.109,12.41,.481,2.381,white);
   approachCycle(f,mobile);
   furnish(root,f,[],canopy,mobile);
   return [root];

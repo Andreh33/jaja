@@ -1,4 +1,5 @@
 import type { Part } from '../city';
+import { roadInk } from '../road-wear';
 import type { Batch } from './geometry';
 
 // Surveyed street centre, north to south. The profile and railings are
@@ -151,7 +152,7 @@ export function molinoBridge(b: Batch, detailed: boolean) {
       b.ids.push(k, k + 1, k + 2, k, k + 2, k + 3);
     };
     face(-3.06, 0, 3.06, 0, 0x565552, 3);
-    if (i % 3 === 0) face(-0.062, 0.012, 0.062, 0.012, paint);
+    if (i % 3 === 0) face(-0.062, 0.012, 0.062, 0.012, paint, roadInk);
     if (gap(z)) {
       face(4.29, -0.46, -4.29, -0.46, 0x746e64, 14);
       for (let j = -3; j <= 3; j++) {
@@ -170,7 +171,7 @@ export function molinoBridge(b: Batch, detailed: boolean) {
       wall(4.295, 0.041, 0.09, 0xe5ded1);
       wall(3.045, 0, 0.12, 0xbeb9ad, 14);
       face(s * 3.045, 0.12, s * 4.29, 0.12, 0xbcb5aa, 7);
-      face(s * 2.813, 0.012, s * 2.932, 0.012, paint);
+      face(s * 2.813, 0.012, s * 2.932, 0.012, paint, roadInk);
       face(s * 3.053, 0.13, s * 3.19, 0.13, 0xe2ddd1, 14);
       if (i === 1 || i === grid.length - 1) continue;
       const mesh = screen(z),

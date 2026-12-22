@@ -2,6 +2,7 @@ import type { Rect } from './revestimiento'
 import { cafes } from './hosteleria'
 import { civicLogo } from '../city/town/seal'
 import { esquinaPuente } from './puente'
+import { casaPozoquebrao, fachadaPozo } from './casa-pozoquebrao'
 import { roomFor, thresholdOffset } from './access'
 import * as T from 'three'
 import {comercios} from './comercios'
@@ -994,6 +995,7 @@ function collection(weather:Weather,mobile:boolean,skyline?:Skyline,masks?:Maski
  * as a whole unit so a crowded frontage never gets a partial balustrade.
  * Assembly is independent of sector order and random state in the game. */
 function masonry(f:Front,mobile:boolean){
+ if(casaPozoquebrao(f.shellId))return fachadaPozo(f,mobile)
  if(f.shellId===16744&&(f.edgeId===8||f.edgeId===9))return esquinaPuente(f,mobile)
  const {w,h,town,kind}=f
  const rng=randomFor(f.seed),small=randomFor(f.seed+42427)

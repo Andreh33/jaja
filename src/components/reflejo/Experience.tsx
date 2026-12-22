@@ -3,6 +3,7 @@ import Garage from './vehicles/custom/Garage';
 import Flight from './Flight';
 import Title from './Title';
 import art from './Title.module.css';
+import {usePresence} from './presence';
 import {readBookmark} from './checkpoint';
 import type {CarEdit} from './controls';
 import {Wrench,Save,FolderOpen} from 'lucide-react';
@@ -342,6 +343,12 @@ export default function Experience(){
  const exit=<a onClick={landscape.release} className={css.exit} href={link}><ArrowLeft size={17}/> Distrito Latech</a>;
  const go=()=>panel('play');
  const war=frame?.war;
+ const [share,setShare]=useState(false);
+ usePresence(view,inRoom,!!war,share,!!error);
+ const sharing=<div className={css.sharing}>
+  <label><input type="checkbox" checked={share} onChange={event=>setShare(event.target.checked)}/> Mostrar mi nombre de cuenta y ciudad aproximada al administrador</label>
+  <a href="/privacidad#reflejo" target="_blank" rel="noopener noreferrer">Datos de la visita</a>
+ </div>;
  const posture=war?combatPosture(frame!.pose.action):'standing';
  const perk=frame?.perk;
  const ability=perk?.id?powers[perk.id]:undefined;
@@ -379,6 +386,7 @@ export default function Experience(){
     {!invite&&!canResume&&<button disabled={!ready||busy} className={art.aux} onClick={()=>panel('social')}><UsersRound/>Jugar con amigos</button>}
     {!invite&&<button disabled={!ready||busy} className={art.aux} aria-label="Guerra" onClick={()=>void combat(true)}><Crosshair/>{busy?'Cargando…':'Guerra'}</button>}
    </div>
+   {sharing}
   </div>
   <footer className={art.bottom}>
     {!invite&&!!bookmark&&<button disabled={!ready||busy} title={date} onClick={()=>void recover()}><FolderOpen/> Cargar partida</button>}
@@ -393,7 +401,7 @@ export default function Experience(){
    <button className={css.location} aria-label="Abrir mapa" onClick={()=>panel('map')}>
     {!war&&frame?.place.project?<Logo id={frame.place.project}/>:<Paper/>}<span><small style={frame?.place.railTime?{letterSpacing:'.03em',fontVariantNumeric:'tabular-nums'}:undefined}>{frame?.place.railTime??frame?.place.zone??'Distrito'}</small><strong>{frame?.place.name??'Reflejo'}</strong></span>
    </button>
-   {frame?.station&&<button className={css.contextButton} title={frame.station} aria-label={frame.station} onClick={()=>api.current?.action('lever')}>{frame.station.includes('tren')?<><TicketIcon/><span>{frame.station}</span>{!touch&&<kbd>E</kbd>}</>:frame.activity||/^(Jugar |Sentarse |Pescar )/.test(frame.station)?<><span>{frame.station}</span>{!touch&&<kbd>E</kbd>}</>:frame.station==='Conducir'?<><CarFront/>Conducir</>:frame.station==='Bajar'?<><DoorOpen/>Bajar</>:frame.station.includes('billete')||frame.station.includes('Regresar')?<TicketIcon/>:frame.station==='Entrar'||frame.station==='Salir'?<><DoorOpen/><span className={css.doorLabel}>{frame.station}</span></>:frame.crane?<Unplug/>:frame.station==='Operar grúa'?<Magnet/>:<Hand/>}</button>}
+   {frame?.station&&<button className={css.contextButton} title={frame.station} aria-label={frame.station} onClick={()=>api.current?.action('lever')}>{frame.station.includes('tren')?<><TicketIcon/><span>{frame.station}</span>{!touch&&<kbd>E</kbd>}</>:frame.activity||/^(Jugar |Sentarse |Pescar)/.test(frame.station)?<><span>{frame.station}</span>{!touch&&<kbd>E</kbd>}</>:frame.station==='Conducir'?<><CarFront/>Conducir</>:frame.station==='Bajar'?<><DoorOpen/>Bajar</>:frame.station.includes('billete')||frame.station.includes('Regresar')?<TicketIcon/>:frame.station==='Entrar'||frame.station==='Salir'?<><DoorOpen/><span className={css.doorLabel}>{frame.station}</span></>:frame.crane?<Unplug/>:frame.station==='Operar grúa'?<Magnet/>:<Hand/>}</button>}
    {frame?.workshop&&<button className={css.contextButton+' '+css.workshop} aria-label={frame.workshop} title={frame.workshop+' · Y'} onClick={()=>api.current?.workshop()}><Wrench/><span>{frame.workshop}</span>{!touch&&<kbd>Y</kbd>}</button>}
    </div>
    <div className={css.tools}>
@@ -461,6 +469,7 @@ export default function Experience(){
     <h2>{war?'Guerra':inRoom?'Tu sala':'Pausa'}</h2>
     <p>{frame?.place.name} · {frame?.lost||0} piezas por reparar</p>
     <button className={css.gold} onClick={go}>Continuar <Play size={18}/></button>
+    {sharing}
     {host&&<button disabled={busy} className={css.light} onClick={()=>void combat(!war)}><Crosshair/>{busy?'Preparando…':war?'Volver al modo libre':inRoom?'Guerra con amigos':'Guerra'}</button>}
     {inRoom&&war&&<p>La partida sigue en curso. Compartís la vida y las bajas.</p>}
     {war&&<p>{touch?'Dispara y arrastra para girar. Pulsa Mira para acercar la vista.':'Clic para disparar, botón derecho para apuntar, 1–4 para cambiar de arma, R para recargar, G para granada, Q para misil y T para reparar.'} Empiezas con la M4. En Mapa, filtra por Armas y pisa los aros dorados de las tiendas. Cada cinco bajas ganas un misil. Recuperas vida a cubierto.</p>}

@@ -5,16 +5,13 @@ import {assembly} from '../pistas-formas';
 import type {Valley} from './data';
 import {level,paseo,wildlife} from './parques-vida';
 import {fuente} from './parques-fuente';
+import {surface} from './parques-relieve';
 import {centers,paths,trees,grass,ponds,lamps,benches,border,span,type Batch,type Pair} from './parques-plano';
 
 export {parquesSolids} from './parques-plano';
 const {PI,sin,cos}=Math;
 const tau=2*PI,green=0x345245,oak=0x99512e,ivory=0xffefcf;
 
-function polygon(points:Pair[]){
- const path=new T.Shape(points.map(([x,z])=>new T.Vector2(x,-z)));
- return new T.ShapeGeometry(path).rotateX(-PI/2);
-}
 function pool(i:number,wake:T.Vector2[],clock:T.IUniform<T.Vector2>){
  const mat=new T.MeshStandardMaterial({color:i===0?0x32695d:0x253d2f,roughness:.224,metalness:.19});
  mat.onBeforeCompile=shader=>{
@@ -54,7 +51,7 @@ function pool(i:number,wake:T.Vector2[],clock:T.IUniform<T.Vector2>){
     normal=normalize(normal+vec3(wave.x+ripple,wave.y-ripple,wave.y)*.055);
    `);
  };
- const mesh=new T.Mesh(polygon(ponds[i]),mat);
+ const mesh=new T.Mesh(surface(ponds[i],centers[i],2.5),mat);
  mesh.name='Agua · ondas concéntricas';mesh.position.y=level;mesh.receiveShadow=true;
  return mesh;
 }
@@ -115,7 +112,7 @@ function planting(i:number,f:Batch,group:T.Group,canopy:T.Texture,mobile:boolean
 function playground(i:number,f:Batch){
  const [x,z]=i===0?[35,21]:[4,-26];
  const zinc=0x79878a,yellow=0xf5b942,red=0xc65136,blue=0x227e8c;
- f.box(x,.058,z,26,.046,11.91,0xcca86f);
+ span(f,[x-13,z],[x+13,z],.058,.046,11.91,0xcca86f,centers[i]);
  for(const d of [-1,1]){
   for(const s of [-1,1]){
    f.bar([x-6.65+d*2.49,.084,z+s*1.184],[x-6.65+d*2.49,2.916,z],.081,d>0?blue:red);
@@ -169,10 +166,10 @@ export function parques(_data:Valley,mobile:boolean,canopy:T.Texture):T.Group[]{
   const group=new T.Group(),clock={value:new T.Vector2()},f=assembly();
   group.name=i===0?'Parque Municipal de Montijo':'Parque de los Patos · Puebla';
   group.position.set(x,0,z);
-  f.put(polygon(grass[i]),0,.047,0,0x77994c);
+  f.put(surface(grass[i],centers[i]),0,.047,0,0x77994c);
   for(const [j,line] of paths[i].entries())for(let k=1;k<line.length;k++){
    const y=.058+.001*j;
-   span(f,line[k-1],line[k],y,.009,j===0?4.05:2.564,0xd3b989);
+   span(f,line[k-1],line[k],y,.009,j===0?4.05:2.564,0xd3b989,centers[i]);
    f.bar([line[k][0],y-.008,line[k][1]],[line[k][0],y+.005,line[k][1]],1.37,0xd3b989,11);
   }
   const [u,v]=i===0?[-20,-13.097]:[-13.55,2.17];

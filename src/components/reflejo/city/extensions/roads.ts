@@ -1,3 +1,4 @@
+import { roadStripe } from '../../road-wear';
 import { yards } from './backlots';
 import { Frame, Q, p, sides, ground, type Paint } from '../kit';
 import { drainage, seasonal, wetjoint, radius, utilityCover } from '../weathering';
@@ -45,7 +46,7 @@ function verge(f:Frame,s:number,d:number,lo:boolean,hi:boolean,walk:number){
   edge.pave(.143*s,0,.286,length,granite,.126).map='losa';
   if(walk>.1)edge.pave((.257+walk*.5)*s,0,walk,length,granite,.109).map='plaza';
   edge.pave(-.112*s,0,.219,length,grey,.088).map='granito';
-  edge.pave(-.407*s,0,.083,length,white,.091).map='losa';
+  roadStripe(edge.pave(-.407*s,0,.083,length,white,.091)).map='losa';
   const n=Math.max(1,Math.ceil(length/8.1)),step=length/n;
   for(let i=0;i<n;i++) {
     const z=(i+.5-n*.5)*step;
@@ -82,7 +83,7 @@ function crossing(f:Frame,w:number,signal=false){
     for(let i=1;i<=4;i++)m.box(i*.736*s,height+.011,0,.437,.006,2.367,white,{map:'losa',shape:'wornPaint',ry:i%2?Math.PI:0});
     m.pave((w*.5+.609)*s,0,.779,2.517,p.dust,.127).map='granito';
     m.box((w*.5+.572)*s,.134,0,.429,.017,2.472,p.terracotta,{shape:'tactile',map:'losa'});
-    if(signal)m.pave(.248*w*s,-1.764*s,w*.332,.187,white,.096).map='losa';
+    if(signal)roadStripe(m.pave(.248*w*s,-1.764*s,w*.332,.187,white,.096)).map='losa';
   }
 }
 
@@ -104,7 +105,7 @@ function island(f:Frame,big:boolean,globe:boolean){
     const half=2*mid*Math.tan(2*Q/n);
     if(i%2===0)road.box(mid*s,.094,mid*c,half*.911,.008,.102,white,{ry:a,map:'losa',shape:'wornPaint'});
     const r=inner+.248;
-    road.box(r*s,.094,r*c,2*r*Math.tan(2*Q/n),.009,.122,white,{ry:a,map:'losa'});
+    roadStripe(road.box(r*s,.094,r*c,2*r*Math.tan(2*Q/n),.009,.122,white,{ry:a,map:'losa'}));
   }
   const plinth=f.pole(0,.152,0,2*inner,.187,granite,{shape:'disc',map:'losa'});
   const trim=f.trimOn(plinth,'medium');
@@ -243,7 +244,7 @@ function curve(f:Frame,sign:number,r:number,width:number){
     for(const dir of sides){
       const offset=dir*width*.5;
       const paint=offset-dir*.407;
-      strip.box(s*paint,crown+.003,sign*c*paint,chord(r+paint)-.021,.006,.079,white,{ry:yaw,map:'losa'});
+      roadStripe(strip.box(s*paint,crown+.003,sign*c*paint,chord(r+paint)-.021,.006,.079,white,{ry:yaw,map:'losa'}));
       const lip=offset+dir*.138;
       strip.box(s*lip,.079,sign*c*lip,.271,.116,chord(r+lip),creme,{ry:yaw+Q,map:'losa',shape:'kerb'});
       const walk=offset+dir*.786;

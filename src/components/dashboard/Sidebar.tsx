@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { signOut } from 'next-auth/react';
-import { Home, Building2, FolderOpen, User, Lock, CreditCard, LogOut, ArrowLeft, Shield, Users, FileText, Inbox, Briefcase, GraduationCap } from 'lucide-react';
+import { Home, Building2, FolderOpen, User, Lock, CreditCard, LogOut, ArrowLeft, Shield, Users, FileText, Inbox, Briefcase, GraduationCap, Gamepad2, Menu } from 'lucide-react';
 import Logo from '../layout/Logo';
 import { cn } from '@/lib/utils';
 
@@ -22,6 +22,7 @@ const ADMIN_ITEMS = [
   { href: '/admin/posts', label: 'Posts', icon: FileText },
   { href: '/admin/mensajes', label: 'Mensajes', icon: Inbox },
   { href: '/admin/mandos', label: 'Mandos QR', icon: Users },
+  { href: '/admin/reflejo', label: 'Reflejo · Jugadores', icon: Gamepad2 },
   { href: '/admin/trabajo', label: 'Trabajo', icon: Briefcase },
   { href: '/admin/notas', label: 'Notas exámenes', icon: GraduationCap },
 ];
@@ -31,6 +32,25 @@ export default function Sidebar({ admin = false, userName = '' }: { admin?: bool
   const items = admin ? ADMIN_ITEMS : CLIENT_ITEMS;
 
   return (
+    <>
+    {admin && (
+      <div className="fixed bottom-4 right-4 z-40 md:hidden">
+        <button type="button" aria-label="Abrir menú de administración" popoverTarget="admin-navigation"
+          className="flex size-11 items-center justify-center rounded-full border border-white/20 bg-slate-900 text-white shadow-lg">
+          <Menu size={19} aria-hidden="true" />
+        </button>
+        <nav id="admin-navigation" aria-label="Administración" popover="auto"
+          className="fixed inset-auto bottom-16 right-4 m-0 max-h-[75dvh] w-60 overflow-y-auto rounded-xl border border-white/15 bg-slate-950 p-2 text-white shadow-2xl md:hidden">
+          {ADMIN_ITEMS.map(({ href, label, icon: Icon }) => (
+            <Link key={href} href={href} aria-current={pathname === href ? 'page' : undefined}
+              onClick={(event) => event.currentTarget.closest('nav')?.hidePopover?.()}
+              className="flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm text-slate-200 aria-[current=page]:bg-sky-400/15">
+              <Icon size={16} aria-hidden="true" />{label}
+            </Link>
+          ))}
+        </nav>
+      </div>
+    )}
     <aside className="hidden h-screen w-60 shrink-0 flex-col border-r md:flex" style={{ borderColor: 'var(--border-subtle)', background: 'rgba(3,9,20,0.6)', backdropFilter: 'blur(20px)', position: 'sticky', top: 0 }}>
       <div className="flex h-20 items-center px-6">
         <Link href="/" aria-label="Latech inicio">
@@ -56,7 +76,7 @@ export default function Sidebar({ admin = false, userName = '' }: { admin?: bool
         </div>
       </div>
 
-      <nav className="flex-1 px-3 py-4">
+      <nav className="flex-1 overflow-y-auto px-3 py-4">
         {items.map((it) => {
           const Icon = it.icon;
           const active = pathname === it.href || (it.href !== '/dashboard' && it.href !== '/admin' && pathname?.startsWith(it.href));
@@ -89,5 +109,6 @@ export default function Sidebar({ admin = false, userName = '' }: { admin?: bool
         </button>
       </div>
     </aside>
+    </>
   );
 }

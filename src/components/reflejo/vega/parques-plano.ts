@@ -1,6 +1,7 @@
 import * as T from 'three';
 import type {Part} from '../city';
 import {assembly} from '../pistas-formas';
+import {sections} from './parques-relieve';
 
 // UTM 29N. Pond outlines and walks adapted from OpenStreetMap contributors
 // (ODbL): ways 654308465, 654307773, 653967293 and 653967283.
@@ -72,21 +73,34 @@ const fence:Pair[][]=[
  [[-27.8,39],[-40,39]],[[-40,39],[-52.3,-33.5]],
 ];
 const brick=0xab5338,red=0x913626,white=0xf5ebd6,stone=0xc6ba9d;
-export function span(f:Batch,a:Pair,b:Pair,y:number,h:number,d:number,tint:number){
+export function span(f:Batch,a:Pair,b:Pair,y:number,h:number,d:number,tint:number,origin?:Pair){
  const u=b[0]-a[0],v=b[1]-a[1];
- f.put(new T.BoxGeometry(hypot(u,v),h,d).rotateY(atan2(-v,u)),(a[0]+b[0])/2,y,(a[1]+b[1])/2,tint);
+ const length=hypot(u,v),cuts=origin?sections(origin,a,b):[0,1];
+ const n=cuts.length-1;
+ const geo=new T.BoxGeometry(length,h,d,n,1,Math.ceil(d/2.5));
+ if(n>1){
+  const p=geo.attributes.position;
+  for(let i=0;i<p.count;i++){
+   const j=Math.round(n*(p.getX(i)/length+.5));
+   p.setX(i,(cuts[j]-.5)*length);
+  }
+ }
+ f.put(geo.rotateY(atan2(-v,u)),(a[0]+b[0])/2,y,(a[1]+b[1])/2,tint);
 }
 type Fixture=(a:Pair,b:Pair,d:number,h:number)=>void;
 export function border(i:number,solid?:Fixture,f?:Batch,mobile=false){
  const ring=ponds[i];
+ const strip=(a:Pair,b:Pair,y:number,h:number,d:number,tint:number)=>{
+  if(f)span(f,a,b,y,h,d,tint,centers[i]);
+ };
  for(let j=0;j<ring.length;j++){
   const a=ring[j],b=ring[(j+1)%ring.length];
   solid?.(a,b,.192,1.047);
   if(!f)continue;
   const iron=i===0?0x385d53:0xf7f6ec;
-  span(f,a,b,.155,.31,.217,stone);span(f,a,b,.331,.064,.276,white);
-  span(f,a,b,1.018,.049,.048,iron);
-  span(f,a,b,.574,.035,.038,iron);
+  strip(a,b,.155,.31,.217,stone);strip(a,b,.331,.064,.276,white);
+  strip(a,b,1.018,.049,.048,iron);
+  strip(a,b,.574,.035,.038,iron);
   const n=Math.ceil(hypot(b[0]-a[0],b[1]-a[1])/.69);
   for(let k=0;k<n;k++){
    const x=a[0]+(b[0]-a[0])*k/n,z=a[1]+(b[1]-a[1])*k/n;
@@ -104,11 +118,11 @@ export function border(i:number,solid?:Fixture,f?:Batch,mobile=false){
   if(!f)continue;
   const dx=b[0]-a[0],dz=b[1]-a[1],length=hypot(dx,dz);
   const front=a[1]<-30&&b[1]<-30;
-  span(f,a,b,.281,.562,.235,white);
-  span(f,a,b,.568,.063,.297,brick);
-  span(f,a,b,.647,.054,.054,red);
-  span(f,a,b,1.819,.051,.056,red);
-  for(let j=1;j<5;j++)span(f,a,b,.647+j*.233,.016,.026,red);
+  strip(a,b,.281,.562,.235,white);
+  strip(a,b,.568,.063,.297,brick);
+  strip(a,b,.647,.054,.054,red);
+  strip(a,b,1.819,.051,.056,red);
+  for(let j=1;j<5;j++)strip(a,b,.647+j*.233,.016,.026,red);
   const count=Math.ceil(length/3.148);
   const bars=Math.ceil(length/(mobile&&!front?.422:front?.132:.229));
   for(let k=0;k<bars;k++){
@@ -134,9 +148,9 @@ export function border(i:number,solid?:Fixture,f?:Batch,mobile=false){
  for(const [a,b] of [[1.155,7.38],[10.67,30.763]]){
   solid?.(point(a,5.13),point(b,5.13),9.78,4.091);
   if(!f)continue;
-  span(f,point(a,5.13),point(b,5.13),2.055,4.073,9.78,white);
-  span(f,point(a-.01,5.13),point(b+.01,5.13),.427,.831,9.844,0x964737);
-  span(f,point(a-.089,5.13),point(b+.089,5.13),4.13,.124,10.063,stone);
+  strip(point(a,5.13),point(b,5.13),2.055,4.073,9.78,white);
+  strip(point(a-.01,5.13),point(b+.01,5.13),.427,.831,9.844,0x964737);
+  strip(point(a-.089,5.13),point(b+.089,5.13),4.13,.124,10.063,stone);
   for(let k=a+1.904;k<b-1;k+=3.214){
    span(f,point(k-.763,.175),point(k+.763,.175),2,.998,.129,0x405253);
    span(f,point(k-.866,.145),point(k+.866,.145),1.473,.094,.212,stone);
@@ -148,7 +162,7 @@ export function border(i:number,solid?:Fixture,f?:Batch,mobile=false){
  }
  solid?.(point(7.38,4.05),point(10.67,4.05),.19,3.81);
  if(f){
-  span(f,point(7.22,5),point(10.84,5),3.915,.331,10,white);
+  strip(point(7.22,5),point(10.84,5),3.915,.331,10,white);
   span(f,point(7.38,4.05),point(10.67,4.05),1.915,3.81,.16,0x47433a);
   for(let k=0;k<18;k++){
    const [x,z]=point(7.5+.177*k,3.952);

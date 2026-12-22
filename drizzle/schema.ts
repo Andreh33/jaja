@@ -495,6 +495,21 @@ export const demoRooms = sqliteTable('demo_rooms', {
   seen: integer('seen', { mode: 'boolean' }).notNull(),
 });
 
+/** One temporary presence record per page opening. No invitations or player credentials. */
+export const reflejoVisits = sqliteTable('reflejo_visits', {
+  id: text('id').primaryKey().notNull(),
+  seq: integer('seq').notNull(),
+  started: integer('started').notNull(),
+  seen: integer('seen').notNull(),
+  played: integer('played').notNull(),
+  status: text('status').notNull(),
+  mode: text('mode').notNull(),
+  device: text('device').notNull(),
+  country: text('country'),
+  city: text('city'),
+  name: text('name'),
+}, t => [index('reflejo_visits_seen').on(t.seen)]);
+
 /** Private game sessions. All timestamps are in milliseconds. See scripts/sql/reflejo.sql. */
 export const reflejoRooms = sqliteTable('reflejo_rooms', {
   id: text('id').primaryKey(),

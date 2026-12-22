@@ -5,6 +5,10 @@ type ValleyAudio = TrafficSound & Pick<ReturnType<typeof instrument>, 'emit'>;
 import { contours } from './contours';
 import { dwellings } from './dwellings';
 import { avenidas } from './avenidas';
+import { carmenAmigo, carmenSections } from './carmen-amigo';
+import { avenidaColon } from './colon';
+import { bazar } from './bazar';
+import { bazarFront } from './bazar-entrada';
 import { rush } from './rush';
 import type { Player } from '../network/types';
 import { roomFor, portals, containsShop } from './access';
@@ -111,7 +115,8 @@ function district(
   root.add(port.ground);
   scene.add(root);
   const streets: T.Group[] = [];
-  const fitted = new Set([almagroId, 18548, 18547, 18543, 4061, 4062, 17684, 17685]);
+  const carmen = [...carmenSections];
+  const fitted = new Set([almagroId, 18548, 18547, 18543, 4061, 4062, 17684, 17685, 17321, 17322]);
   const avenue = [
     { z: 416, build: mercoguadiana }, { z: 327, build: gasolinera },
     { z: 276, build: eurospar }, { z: 151, build: salud },
@@ -119,6 +124,8 @@ function district(
   const streetBuilders = [
     () => plazoletas(mobile, textures.canopy),
     () => avenidas(data, mobile, textures.canopy),
+    () => avenidaColon(mobile, textures.canopy),
+    () => bazar(data,mobile,textures.canopy),
     () => linderos(data, mobile, textures.canopy),
     () => parques(data, mobile, textures.canopy),
     () => [madrono(mobile, textures.canopy)],
@@ -239,6 +246,7 @@ function district(
         if (show) entry.group.userData.tick?.(elapsed, textures.sunset.value);
       }
     }
+    const streetCount = streets.length;
     if (!ringsLoaded && x > 1170) {
       install(glorietas(mobile, textures.canopy));
       ringsLoaded = true;
@@ -257,10 +265,17 @@ function district(
         if (mobile) break;
       }
     }
+    // Respect the same one-build-per-frame budget near the Puebla roundabout.
+    if (carmen.length && (!mobile || streets.length === streetCount) &&
+        x > 1630 && x < 3170 && Math.abs(z - 1260) < far + 110) {
+      carmen.sort((a,b) => Math.abs(x-b) - Math.abs(x-a));
+      if (Math.abs(x - carmen[carmen.length-1]) < far + 50)
+        install(carmenAmigo(data, carmen.pop()!, mobile, textures.canopy));
+    }
     for (const g of streets) {
       if (g.userData.familias) g.userData.familias.visible = !combat;
       const shell = g.userData.shellId;
-      g.visible = Math.hypot(g.position.x - x, g.position.z - z) < far &&
+      g.visible = Math.hypot(g.position.x - x, g.position.z - z) < (g.userData.carmenRange ?? far) &&
         (shell === undefined || !masks.has(shell));
       if (g.visible) g.userData.tick?.(elapsed, textures.sunset.value);
     }
@@ -331,7 +346,8 @@ function district(
         houses.mount(id);
       }
       if (dist < near && !patch.detail) {
-        const fronts = frontage(block[0], data).filter((f) => !fitted.has(f.shellId ?? -1));
+        const fronts = frontage(block[0], data).filter((f) =>
+          !fitted.has(f.shellId ?? -1) && !bazarFront(f.shellId,f.edgeId));
         patch.detail = fronts.length
           ? facades(fronts, mobile, textures, rain?.skyline, masks)
           : new T.Group();

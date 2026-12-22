@@ -1,6 +1,6 @@
 import * as T from 'three';
 import type { Part, Place } from '../city';
-import { hatch, varnish } from './mercadona';
+import { hatch, varnish, wheelBase } from './mercadona';
 import { Yard } from './puebla';
 import { stops } from './rail-corridor';
 
@@ -749,7 +749,7 @@ export function railStops(mobile: boolean, sunset: T.IUniform<number>) {
       const m = new T.Matrix4(),
         colour = new T.Color();
       for (const [i, { x, z, tint }] of forecourt.entries()) {
-        m.makeRotationY(((i === 3 ? -1 : 1) * PI) / 2 + 0.026 * sin(i * 31)).setPosition(x, 0.142, z);
+        m.makeRotationY(((i === 3 ? -1 : 1) * PI) / 2 + 0.026 * sin(i * 31)).setPosition(x, .148 - wheelBase, z);
         cars.setMatrixAt(i, m);
         cars.setColorAt(i, colour.setHex(tint));
       }

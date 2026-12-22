@@ -1,6 +1,7 @@
 import type { Front } from './facades';
 import { inside, edge, segments, type Valley, type Shell } from './data';
 import type { Part } from '../city';
+import { bazarOpening } from './bazar-entrada';
 
 // Door offset from the retail fascia (not always the whole cadastral edge),
 // inside width and depth. The warehouse at the corner has two shop signs.
@@ -149,7 +150,7 @@ export function portals(data: Valley) {
   sites.set(data, shops);
   return shops;
 }
-export const opening = (row: Shell, i: number) => cuts.get(row)?.get(i);
+export const opening = (row: Shell, i: number) => bazarOpening(row[4],i) ?? cuts.get(row)?.get(i);
 export function walls(
   row: Shell,
   i: number,

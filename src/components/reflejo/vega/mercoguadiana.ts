@@ -133,15 +133,19 @@ function elevator(f: Yard, w: number, h: number) {
 function railing(f: Yard, length: number, gate: boolean, mobile: boolean) {
   const count = Math.max(1, Math.round(length / 3.86));
   const span = length / count;
-  if (!gate) {
-    f.box(0, .211, 0, length, .422, .213, 0xeee9db);
-    f.box(0, .439, 0, length, .071, .268, 0xb86146, brick);
-  }
+  // Use the same pier stations for the sill, coping and rails. A single
+  // 35 m footing can separate from its pickets as the road falls away.
   for (let i = 0; i <= count; i++) {
     const a = i * span - length / 2;
     f.box(a, 1.383, 0, .073, 2.211, .071, iron);
     f.rod([a, 2.45, 0], [a, 2.679, 0], .052, 0xada178, zinc, .006, 5);
     if (i === count) break;
+    const mid = a + span * .5;
+    if (!gate) {
+      f.box(mid, .211, 0, span, .422, .213, 0xeee9db);
+      f.box(mid, .439, 0, span, .071, .268, 0xb86146, brick);
+    }
+    for (const y of gate ? [.149, .58, 1.733] : [.589, 1.733]) f.box(mid, y, 0, span, .037, .047, iron);
     const rise = (u: number) => 2.331 - .223 * Math.sin(Math.PI * u);
     const n = Math.round(span / (mobile ? .196 : .158));
     for (let j = 1; j < n; j++) {
@@ -157,7 +161,6 @@ function railing(f: Yard, length: number, gate: boolean, mobile: boolean) {
       f.quad([x, y - .083, .009], [u, t - .083, .009], [u, t - .044, .009], [x, y - .044, .009], iron);
     }
   }
-  for (const y of gate ? [.149, .58, 1.733] : [.589, 1.733]) f.box(0, y, 0, length, .037, .047, iron);
 }
 
 function grounds(f: Yard, shrubs: Spray[], mobile: boolean) {

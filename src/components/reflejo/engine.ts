@@ -6,6 +6,7 @@ import {metro} from './metro';
 import {commuters} from './commuters';
 import {roadTraffic} from './traffic';
 import {trafficParts} from './traffic/route';
+import {pesca} from './pesca';
 import {pistas} from './pistas';
 import {terrazas} from './terrazas';
 import {tennis,nearCourt} from './tennis';
@@ -218,7 +219,8 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  const duel=heroes(ground,body,event=>room?.play(event),hooks.notify);
  const sport=pistas(scene,ground,mobile,sound);
  const patio=terrazas(scene,ground,mobile,sound);
- const activities=[sport,patio];
+ const fishing=pesca(scene,ground,mobile,sound);
+ const activities=[sport,patio,fishing];
  const pastime=()=>activities.find(g=>g.active);
  function offer(){
   if(!body.grounded||war||preparing||courtSide||passenger.active||driver.driving||flying||body.swimming||gantry.current||carsAbove.riding()||fare.travelling||duel.heldBy||duel.holding||duel.thrown||workshopView.carrying||heldCivilian())return;
@@ -536,7 +538,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   flying=false;boost=0;flightAge=0;
   valley.focus(place.x,place.z,place.y);
   ground.recover(body,place);
-  yaw=place.yaw;pitch=place.id==='vega-puente-molino'?.14:place.id.startsWith('vega-tren-')?-.058:place.id.startsWith('vega-barbano-')?(place.id.endsWith('iglesia')?.28:.168):place.project&&place.id.startsWith('vega-local-')?.124:place.name==='San Pedro Apóstol'?.31:place.name==='Nuestra Señora de la Encarnación'?.385:place.id.startsWith('vega-local-')?.224:place.id.startsWith('vega-plaza-')?.091:place.id==='maqueta'?-.523:place.id==='estudio'?.005:0;
+  yaw=place.yaw;pitch=place.id.startsWith('vega-local-pesca-')?-.19:place.id==='vega-local-canastas'?.197:place.id==='vega-puente-molino'?.14:place.id.startsWith('vega-tren-')?-.058:place.id.startsWith('vega-barbano-')?(place.id.endsWith('iglesia')?.28:.168):place.project&&place.id.startsWith('vega-local-')?.124:place.name==='San Pedro Apóstol'?.31:place.name==='Nuestra Señora de la Encarnación'?.385:place.id.startsWith('vega-local-')?.224:place.id.startsWith('vega-plaza-')?.091:place.id==='maqueta'?-.523:place.id==='estudio'?.005:0;
   aim.clear();arrows.clear();mouse.clear();travel.reset();journey.snap();range=0;
   jump=0;coyote=0;
   if(started){room?.sendPose(pose());sound.hit('restore',0,.51)}
@@ -597,8 +599,8 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   if(posture.lower(now,touch)){jump=0;stamp=0}
  }
  function trainView(){
-  cancel();third=false;pitch=-.04;inspect=0;charge=-1;
-  yaw=between(Math.PI+passenger.angle+.22);
+  cancel();third=false;pitch=-.186;inspect=0;charge=-1;
+  yaw=between(passenger.angle+Math.PI*.5);
   travel.reset();journey.snap();stamp=0;
  }
  function act(name:Action,down=true){
@@ -1033,7 +1035,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    body.vx=body.vz=0;ground.advance(body,dt);return;
   }
   if(room&&!war&&duel.step(dt)){leaveActivity();jump=coyote=0;flying=false;boost=0;return}
-  if(patio.active){body.vx=body.vz=0;jump=coyote=0;ground.advance(body,dt);return}
+  if(patio.active||fishing.active){body.vx=body.vz=0;jump=coyote=0;ground.advance(body,dt);return}
   const forward=input.forward,strafe=input.side;
   const magnitude=Math.hypot(forward,strafe);
   const requested=targetSpeed(magnitude,input.analogue,running||input.sprint,flying,body.swimming);
@@ -1294,7 +1296,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    hooks.notify(room&&!driver.driving?'Autos RS · Ven al volante de un coche de tráfico':(touch?'Toca Taller':'Y · Taller')+' · Soy el mecánico de Autos RS');
   }else if(distanceToShop(body)>23)greeted=false;
   const playingNow=pastime();
-  hooks.paint({workshop,activity:playingNow?{...playingNow.status(),button:playingNow===sport?'Tirar':'Beber'}:undefined,court:courtSide?court.status():undefined,hero:room&&!courtSide&&!war&&!driver.driving&&(duel.heldBy||duel.holding||duel.energy<1)?{energy:duel.energy,holding:!!duel.holding,held:!!duel.heldBy}:undefined,perk:!war&&!driver.driving&&!gantry.current&&(perk||mayor)?{id:perk,time:timer,mayor}:undefined,driving:driver.panel(),leader:room?.squad().host,war:war?.panel(),signals:people.length?markers(people,camera):undefined,relief,pose:pose(),place:nearest,range,people,charge,bridge:opening,station:cue(),ticket:fare.ticket(body),crane:gantry.panel(),inspecting:inspect>0,carrying:workshopView.carrying||!!duel.holding||!!heldCivilian(),lost:ground.broken.size+valley.damage.size});
+  hooks.paint({workshop,activity:fishing.active?fishing.status():playingNow?{...playingNow.status(),button:playingNow===sport?'Tirar':'Beber'}:undefined,court:courtSide?court.status():undefined,hero:room&&!courtSide&&!war&&!driver.driving&&(duel.heldBy||duel.holding||duel.energy<1)?{energy:duel.energy,holding:!!duel.holding,held:!!duel.heldBy}:undefined,perk:!war&&!driver.driving&&!gantry.current&&(perk||mayor)?{id:perk,time:timer,mayor}:undefined,driving:driver.panel(),leader:room?.squad().host,war:war?.panel(),signals:people.length?markers(people,camera):undefined,relief,pose:pose(),place:nearest,range,people,charge,bridge:opening,station:cue(),ticket:fare.ticket(body),crane:gantry.panel(),inspecting:inspect>0,carrying:workshopView.carrying||!!duel.holding||!!heldCivilian(),lost:ground.broken.size+valley.damage.size});
  }
  function adjust(dt:number){
   if(elapsed<1.8)return;

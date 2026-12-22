@@ -11,6 +11,9 @@ export type Furniture = {
   dispose: () => void
 }
 import { enGlorieta } from './glorietas'
+import { cabrillasLevel } from './cabrillas-lecho'
+import { pozoLevel } from './pozoquebrao'
+import { replacesFurniture } from './colon-plano'
 import { Yard } from './puebla'
 
 const first = 25000,
@@ -467,6 +470,12 @@ export function furniture(scene: T.Scene, ground: Ground, data: Valley, mobile: 
     // Keep the plan and all its network IDs stable. These pieces are
     // superseded by the fitted forecourt, supermarket and bridge furniture.
     for (const p of list) {
+        if (replacesFurniture(p.x,p.z)) continue
+        // The hand-graded road and stream replace both generic pavements.
+        if (cabrillasLevel(p.x,p.z,0) !== undefined || pozoLevel(p.x,p.z) !== undefined ||
+            (p.x > 2878 && p.x < 3033 && cabrillasLevel(p.x,p.z+.82,0) !== undefined)) continue
+        // These three light columns stand on transversal dirt tracks.
+        if (p.id === 26459 || p.id === 29766 || p.id === 30123) continue
       // Keep damage IDs stable, but do not plant old street lamps in the tracks.
       if (p.z > -1326.19 && p.z < -1281.75 && Math.abs(p.x-3446.2) < 5) continue
       // Fitted park furniture on Madroño and the planned Calzada Romana lights.

@@ -1,4 +1,5 @@
 import { cutsFor, retained } from './revestimiento';
+import { casaPozoquebrao } from './casa-pozoquebrao';
 import type { Bay } from './fracture';
 import { opening } from './access';
 import type { Batch } from './geometry';
@@ -105,7 +106,7 @@ export function ironwork(b: Batch, road: Lane) {
 // Bake them in the existing static tile, not one draw per roof or gutter.
 export function returns(b: Batch, row: Shell, lost?: readonly Bay[], noRoof = false) {
   const [height, kind, , , seed, ends, , , fronts] = row;
-  if (kind >= 4 || !fronts.length || height < 290) return;
+  if (kind >= 4 || !fronts.length || height < 290 || casaPozoquebrao(seed)) return;
   const n = ends[0],
     h = height * 0.01;
   const industrial = kind === 1;

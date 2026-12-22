@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { cabrillas } from './cauces-cabrillas';
+import { channelStart, channelEnd, streamZ, sections, incision } from './cabrillas-lecho';
 export { bridgeSolids } from './cauces-cabrillas';
 
 // Obra derivada de IGR_HIDROGRAFIA v1 2023 CC-BY 4.0 scne.es.
@@ -139,6 +140,12 @@ function banks(clock: T.IUniform<number>, wet: T.IUniform<number>) {
       float streamFresnel = pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.);
       vec3 skyOnWater = vec3(.37,.56,.67)*min(1.25,.04+9.*outgoingLight.g);
       outgoingLight = mix(outgoingLight,skyOnWater,flooded*(.095+streamFresnel*.63));
+      // Suppress the reflected sky below the skewed concrete slab.
+      vec2 culvert=bankUV-vec2(3065.75,388.16);
+      if(abs(culvert.y)<6. && abs(culvert.x)<13.){
+        float offset=dot(culvert,vec2(.93759,.34775))+1.282;
+        outgoingLight*=.22+.78*smoothstep(3.9,6.6,abs(offset));
+      }
       #include <opaque_fragment>
       `);
   };
@@ -155,8 +162,9 @@ function bed(tile: Tile, rivers: Rivers, height: Height, mobile: boolean) {
   const positions: number[] = [], channel: number[] = [], triangles: number[] = [];
   function point(x: number, z: number, bank: number, kind: number) {
     const y = height(x,z);
-    const crossing = abs(x-3065.75)<11.34 && abs(z-388.16)<4.1;
-    positions.push(x, (Number.isFinite(y)?y:0)+(crossing?.092:.047)+.059*abs(bank)**3, z);
+    const floor=Number.isFinite(y)?y:0;
+    const slope=x>=channelStart && x<channelEnd && abs(z-streamZ(x))<2.1 ? incision(x) : 0;
+    positions.push(x, floor+.047-slope+.059*abs(bank)**3, z);
     channel.push(bank,kind);
     return positions.length/3-1;
   }
@@ -173,6 +181,9 @@ function bed(tile: Tile, rivers: Rivers, height: Height, mobile: boolean) {
     const [,kind,width,line] = rivers.rows[s.row], k = s.index;
     const x = line[k]*.1, z = line[k+1]*.1;
     const dx = (line[k+2]-line[k])*.1, dz = (line[k+3]-line[k+1])*.1;
+    // The part west of the Manuel Piñero headwall runs below the field.
+    if(width===31 && x>=2613.49 && x<=channelEnd+.01 && z>380 && z<523 &&
+       x+dx>=2613.49 && x+dx<=channelEnd+.01 && rivers.names[rivers.rows[s.row][0]]==='Arroyo de las Cabrillas')continue;
     const length = hypot(dx,dz);
     if (length<.01) continue;
     // Bisect the tangent without a miter extension, so corners cannot grow
@@ -201,22 +212,20 @@ function bed(tile: Tile, rivers: Rivers, height: Height, mobile: boolean) {
     }
   }
 
-  // The mapped crossing clips the bed as a precaution. Continue the thread
-  // to the inside of the two skewed parapets, keeping the deck entirely dry.
-  if(tile.id===key(floor(3065/span),floor(388/span))) {
-    for(const sign of [-1,1]) {
-      const endX=sign>0 ? 3072.9 : 3058.2, endZ=sign>0?388.1:389.2;
-      for(let i=0;i<=3;i++) {
-        const t=i/3;
-        const x=endX*(1-t)+(3065.75+sign*4.68)*t;
-        const z=endZ*(1-t)+(388.58-sign*.41)*t;
-        for(let j=-1;j<=1;j++) {
-          const firstEdge=sign>0 ? .0223 : .49015;
-          const id=point(x+j*(t*-.57+(1-t)*firstEdge),z+j*(1.55-t*.022-(sign<0?(1-t)*.07955:0)),j,1);
-          if(!i||j===-1)continue;
-          triangle(id-4,id-3,id);
-          triangle(id-4,id,id-1);
-        }
+  // Fill the omitted road crossing at stream elevation. Subdivide the two
+  // approaches to match the long gradients cut into the local terrain.
+  if(tile.x>=channelStart-span && tile.x<channelEnd+span && tile.z>380-span && tile.z<481+span) {
+    let active=false;
+    for(let i=1;i<sections.length;i++) {
+      const a=sections[i-1],b=sections[i],x=(a+b)*.5,z=streamZ(x);
+      if(tile.id!==key(floor(x/span),floor(z/span))){active=false;continue;}
+      if(!active)for(let j=-1;j<=1;j++)point(a,streamZ(a)+1.55*j,j,1);
+      active=true;
+      for(let j=-1;j<=1;j++) {
+        const id=point(b,streamZ(b)+1.55*j,j,1);
+        if(j===-1)continue;
+        triangle(id-4,id-3,id);
+        triangle(id-4,id,id-1);
       }
     }
   }
@@ -283,7 +292,7 @@ export function cauces(root: T.Object3D, height: Height, mobile: boolean, wet: T
     clock.value = time;
     group.visible = x>210 || x< -460 || abs(z)>800;
     if(!group.visible) return;
-    const crossing = hypot(x-3065.75,z-388.16);
+    const crossing = hypot(x-max(2733,min(x,3066)),z-426);
     if(crossing < 356 && !bridge) {
       bridge = cabrillas(mobile,clock,canopy);
       group.add(bridge.group);
