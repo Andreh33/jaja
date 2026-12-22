@@ -59,7 +59,6 @@ export function engineLoop(bus: boolean) {
 }
 export type TrafficSound = {
   road?: (id: number, p: Point, speed: number, bus: boolean) => void;
-  readonly voiceVolume?: number;
 };
 export function roadVoices(c: AudioContext, world: AudioNode, hiss: (p: Point) => void) {
   const buffers = new Map<boolean, AudioBuffer>();

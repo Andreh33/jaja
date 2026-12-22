@@ -1,1 +1,544 @@
-{"clips":[]}
+{
+  "clips": [
+    {
+      "line": "A01",
+      "voice": "anonimo",
+      "file": "v-f02025ff3f764836-d40fcf5dc547a69a.mp3"
+    },
+    {
+      "line": "A01",
+      "voice": "anonimo",
+      "file": "v-60f711b307c03d38-13407ea2430e0984.mp3"
+    },
+    {
+      "line": "A01",
+      "voice": "anonimo",
+      "file": "v-3e35ebc1f0dc26ed-8ca65d315008fbd7.mp3"
+    },
+    {
+      "line": "A01",
+      "voice": "anonimo",
+      "file": "v-56157c31067e36bf-c9110927ba5c8085.mp3"
+    },
+    {
+      "line": "A02",
+      "voice": "anonimo",
+      "file": "v-6f3594bc9fbf5d07-e493866f6efec2df.mp3"
+    },
+    {
+      "line": "A02",
+      "voice": "anonimo",
+      "file": "v-49ec309c7b581739-baf46e239b6b73e3.mp3"
+    },
+    {
+      "line": "A02",
+      "voice": "anonimo",
+      "file": "v-08f2157d418f04ae-c459dee1ee00f1ae.mp3"
+    },
+    {
+      "line": "A03",
+      "voice": "anonimo",
+      "file": "v-ff8894d9c060778a-9fd7eb567642dddf.mp3"
+    },
+    {
+      "line": "A03",
+      "voice": "anonimo",
+      "file": "v-3500d74f77ba041b-f27e7ab32fe54e58.mp3"
+    },
+    {
+      "line": "A03",
+      "voice": "anonimo",
+      "file": "v-5ce3e7319d2f58d7-19a4ba82c6921b5c.mp3"
+    },
+    {
+      "line": "A08",
+      "voice": "anonimo",
+      "file": "v-3e0dbcd198609313-de8fe78f555214da.mp3"
+    },
+    {
+      "line": "A09",
+      "voice": "anonimo",
+      "file": "v-b8b0d333977c40ea-190abdfb9c5f0531.mp3"
+    },
+    {
+      "line": "A10",
+      "voice": "anonimo",
+      "file": "v-45f34ac5dda6ae97-56155cde3a0e6d0c.mp3"
+    },
+    {
+      "line": "A10",
+      "voice": "anonimo",
+      "file": "v-108a1a005ec18a80-09038ae75efa8dda.mp3"
+    },
+    {
+      "line": "B01",
+      "voice": "anonimo",
+      "file": "v-47303a8bd08f9eda-a5ac3d19f4096e0c.mp3"
+    },
+    {
+      "line": "B02",
+      "voice": "anonimo",
+      "file": "v-1b13a0fd215e7405-5d56d106887b004e.mp3"
+    },
+    {
+      "line": "B03",
+      "voice": "anonimo",
+      "file": "v-ee1bb64e86554c7e-332923ec31310240.mp3"
+    },
+    {
+      "line": "B03",
+      "voice": "anonimo",
+      "file": "v-0caf9a21ba795c05-48b32e8978e7a46c.mp3"
+    },
+    {
+      "line": "B03",
+      "voice": "anonimo",
+      "file": "v-44b3991713beb068-845470bb9e2d91eb.mp3"
+    },
+    {
+      "line": "B04",
+      "voice": "anonimo",
+      "file": "v-d9761b3d458d32c1-ae2a9128e211f218.mp3"
+    },
+    {
+      "line": "B05",
+      "voice": "anonimo",
+      "file": "v-c5cab4e3201866ea-5616df3a42c45b5e.mp3"
+    },
+    {
+      "line": "B06",
+      "voice": "anonimo",
+      "file": "v-7985d1687b11401e-cb48517a4b7b1f29.mp3"
+    },
+    {
+      "line": "B07",
+      "voice": "anonimo",
+      "file": "v-7ca8fac3ad6ffaa0-68a3ba9ce4aeb9dd.mp3"
+    },
+    {
+      "line": "B07",
+      "voice": "anonimo",
+      "file": "v-004355ea74b88e66-ffd0aab9fe79e84a.mp3"
+    },
+    {
+      "line": "B08",
+      "voice": "anonimo",
+      "file": "v-5f90ab8f3758bd1b-8d6d070a6f675de8.mp3"
+    },
+    {
+      "line": "B09",
+      "voice": "anonimo",
+      "file": "v-d7ff7e547361b093-4e0e507fdcc0ccd3.mp3"
+    },
+    {
+      "line": "C01",
+      "voice": "anonimo",
+      "file": "v-bd777b613ea31946-e905d13805b8ab08.mp3"
+    },
+    {
+      "line": "C01",
+      "voice": "anonimo",
+      "file": "v-f54f43cf48a7c6c0-3c8ae794eb5c2d1a.mp3"
+    },
+    {
+      "line": "C02",
+      "voice": "anonimo",
+      "file": "v-d40970359504a465-e9ede16f3541586a.mp3"
+    },
+    {
+      "line": "C02",
+      "voice": "anonimo",
+      "file": "v-3fe6afad81525df8-4d0ac4f86c25c676.mp3"
+    },
+    {
+      "line": "C02",
+      "voice": "anonimo",
+      "file": "v-d843101bb9b71efb-dafb216fdac28e88.mp3"
+    },
+    {
+      "line": "C02",
+      "voice": "anonimo",
+      "file": "v-cc03ccf752f6e7f9-a3b19781233212c3.mp3"
+    },
+    {
+      "line": "C02",
+      "voice": "anonimo",
+      "file": "v-b27774987427bb17-1a50b983891f692d.mp3"
+    },
+    {
+      "line": "D01",
+      "voice": "anonimo",
+      "file": "v-1fa35a4160708d84-9d85e1a211ae8afe.mp3"
+    },
+    {
+      "line": "D01",
+      "voice": "anonimo",
+      "file": "v-3779cc65d55cc460-3d76b7ae39f628c0.mp3"
+    },
+    {
+      "line": "D01",
+      "voice": "anonimo",
+      "file": "v-fec03cd32ad68853-e5c34c64f1d8cd80.mp3"
+    },
+    {
+      "line": "D01",
+      "voice": "anonimo",
+      "file": "v-71902bec817ea276-574a295a6d8560b3.mp3"
+    },
+    {
+      "line": "D01",
+      "voice": "anonimo",
+      "file": "v-be630a5dc761b5ae-5cc84b611cd62de9.mp3"
+    },
+    {
+      "line": "D03",
+      "voice": "anonimo",
+      "file": "v-ab531071d2d1aa90-6a627e63390292bf.mp3"
+    },
+    {
+      "line": "E01",
+      "voice": "anonimo",
+      "file": "v-87d351217e672dec-71b1e96d4d13d5f4.mp3"
+    },
+    {
+      "line": "E01",
+      "voice": "anonimo",
+      "file": "v-dd429dcb075e937c-9e7e5347d92ad771.mp3"
+    },
+    {
+      "line": "E01",
+      "voice": "anonimo",
+      "file": "v-e26c6d4eaee549e7-7e3da92759dc996c.mp3"
+    },
+    {
+      "line": "E01",
+      "voice": "anonimo",
+      "file": "v-3fe28c61bab3378b-bcead11eb8e0971b.mp3"
+    },
+    {
+      "line": "E01",
+      "voice": "anonimo",
+      "file": "v-6cea3c05c9bfc96a-5f4242e0e64b4cac.mp3"
+    },
+    {
+      "line": "F01",
+      "voice": "anonimo",
+      "file": "v-cce55915475f4482-2937ffcf242d73d2.mp3"
+    },
+    {
+      "line": "F02",
+      "voice": "anonimo",
+      "file": "v-5a312029c2d5f8b8-047582309c160bb1.mp3"
+    },
+    {
+      "line": "F02",
+      "voice": "anonimo",
+      "file": "v-7ce9f44bb76e3ef9-05247f099c6dc5f6.mp3"
+    },
+    {
+      "line": "F03",
+      "voice": "anonimo",
+      "file": "v-39f876ade4927385-a6de34604ce6d062.mp3"
+    },
+    {
+      "line": "F03",
+      "voice": "anonimo",
+      "file": "v-a28eb5152080b952-8e332d41fe499fbe.mp3"
+    },
+    {
+      "line": "F03",
+      "voice": "anonimo",
+      "file": "v-11e5c27dc1bedfba-8060fbf2c857e7ad.mp3"
+    },
+    {
+      "line": "F03",
+      "voice": "anonimo",
+      "file": "v-986994966e169c9d-d3c87f1e41f139bf.mp3"
+    },
+    {
+      "line": "F03",
+      "voice": "anonimo",
+      "file": "v-7f9ba2bdf0d9f728-8a67ce849821e012.mp3"
+    },
+    {
+      "line": "F03",
+      "voice": "anonimo",
+      "file": "v-d9122f51ac06f55c-9317d9165d0ae773.mp3"
+    },
+    {
+      "line": "F03",
+      "voice": "anonimo",
+      "file": "v-1a95740784c1db09-3533258899729e9f.mp3"
+    },
+    {
+      "line": "F03",
+      "voice": "anonimo",
+      "file": "v-0ea090508d34f431-f93c78f00184ea8b.mp3"
+    },
+    {
+      "line": "F03",
+      "voice": "anonimo",
+      "file": "v-2a74d4909a32a719-56ace3ce7e5ac697.mp3"
+    },
+    {
+      "line": "F03",
+      "voice": "anonimo",
+      "file": "v-e558f6c879ebeba0-b339a551471380b8.mp3"
+    },
+    {
+      "line": "G02",
+      "voice": "anonimo",
+      "file": "v-fda33c29b6c2f159-c57f2893b55f62bb.mp3"
+    },
+    {
+      "line": "G02",
+      "voice": "anonimo",
+      "file": "v-a3f70dc9d894713a-bdfa59fb8c2f94a6.mp3"
+    },
+    {
+      "line": "G02",
+      "voice": "anonimo",
+      "file": "v-ff1294a886d6889e-2b280a23de7d68d6.mp3"
+    },
+    {
+      "line": "G02",
+      "voice": "anonimo",
+      "file": "v-5fd49d24b595332d-489d90bcbc4f1d38.mp3"
+    },
+    {
+      "line": "G02",
+      "voice": "anonimo",
+      "file": "v-52598166895ccaa9-8d72c68af5055feb.mp3"
+    },
+    {
+      "line": "G03",
+      "voice": "anonimo",
+      "file": "v-066d854ca59c6144-63d15a767dfe6b74.mp3"
+    },
+    {
+      "line": "G03",
+      "voice": "anonimo",
+      "file": "v-38999fe3390cfc51-04d57151d3571f80.mp3"
+    },
+    {
+      "line": "G03",
+      "voice": "anonimo",
+      "file": "v-8fdb46e3e9fcf944-107fb4ac7e36d124.mp3"
+    },
+    {
+      "line": "H01",
+      "voice": "anonimo",
+      "file": "v-d879216963cdd12e-0f1ff56c5757a5f1.mp3"
+    },
+    {
+      "line": "H01",
+      "voice": "anonimo",
+      "file": "v-a7e1ea2d255d37cf-610d0e3da6c7b4be.mp3"
+    },
+    {
+      "line": "H01",
+      "voice": "anonimo",
+      "file": "v-38327869ac4cd0ae-e1794b491768fdca.mp3"
+    },
+    {
+      "line": "H01",
+      "voice": "anonimo",
+      "file": "v-668be67696af9228-d13e3a20421f1e03.mp3"
+    },
+    {
+      "line": "H03",
+      "voice": "anonimo",
+      "file": "v-7c6dada776061078-d0cb5529ca961a44.mp3"
+    },
+    {
+      "line": "I01",
+      "voice": "anonimo",
+      "file": "v-c8a2da1a6abfe80d-c12a44b7b63370c8.mp3"
+    },
+    {
+      "line": "I01",
+      "voice": "anonimo",
+      "file": "v-6caf2f48c9273713-3643fdecb67f2bde.mp3"
+    },
+    {
+      "line": "I01",
+      "voice": "anonimo",
+      "file": "v-04ef85182453d365-f907462850863d31.mp3"
+    },
+    {
+      "line": "I03",
+      "voice": "anonimo",
+      "file": "v-a279ad98fe4f58ed-f48dd00cca448170.mp3"
+    },
+    {
+      "line": "I06",
+      "voice": "anonimo",
+      "file": "v-34f3ec34fbed937c-2272e18d4855c54e.mp3"
+    },
+    {
+      "line": "I06",
+      "voice": "anonimo",
+      "file": "v-b97f824dff3f4d92-01e9f7608b7f1038.mp3"
+    },
+    {
+      "line": "I07",
+      "voice": "anonimo",
+      "file": "v-ac78b50c2a24c4a8-e0f031152f0ab739.mp3"
+    },
+    {
+      "line": "I07",
+      "voice": "anonimo",
+      "file": "v-356dfd71e82c302d-322c40904c73fb0d.mp3"
+    },
+    {
+      "line": "I07",
+      "voice": "anonimo",
+      "file": "v-6d3749128aaa44fb-060dd7ba7184dfce.mp3"
+    },
+    {
+      "line": "I07",
+      "voice": "anonimo",
+      "file": "v-5fe48eed4326ccb3-b09b0f43631df395.mp3"
+    },
+    {
+      "line": "I07",
+      "voice": "anonimo",
+      "file": "v-741a4af9cff4aa85-965fc20761efb69e.mp3"
+    },
+    {
+      "line": "I07",
+      "voice": "anonimo",
+      "file": "v-735110ab1f8eabe6-f0cc6c04d3258938.mp3"
+    },
+    {
+      "line": "J01",
+      "voice": "anonimo",
+      "file": "v-8e47def2640a138b-0c3d6b80761ee351.mp3"
+    },
+    {
+      "line": "J01",
+      "voice": "anonimo",
+      "file": "v-fc66f0a4bc481874-87c905e2546d054d.mp3"
+    },
+    {
+      "line": "J01",
+      "voice": "anonimo",
+      "file": "v-5f220bd8291c29be-d3597453e3562f7f.mp3"
+    },
+    {
+      "line": "J01",
+      "voice": "anonimo",
+      "file": "v-bbd912071171dbbe-033be022a9caaac2.mp3"
+    },
+    {
+      "line": "J01",
+      "voice": "anonimo",
+      "file": "v-c83eeeeb3383e5c2-8c183b873e89b95a.mp3"
+    },
+    {
+      "line": "J03",
+      "voice": "anonimo",
+      "file": "v-eadd21cf5e2665f9-6980095459cbd5d6.mp3"
+    },
+    {
+      "line": "J04",
+      "voice": "anonimo",
+      "file": "v-47a46832a3563b28-f4f816bb9d51c5cd.mp3"
+    },
+    {
+      "line": "J04",
+      "voice": "anonimo",
+      "file": "v-ba03a4e34f3a36f5-c2348a82ac3100e1.mp3"
+    },
+    {
+      "line": "K01",
+      "voice": "anonimo",
+      "file": "v-bd51efb76cbe855d-812d64d3f320036e.mp3"
+    },
+    {
+      "line": "K02",
+      "voice": "anonimo",
+      "file": "v-4136965242f01c0e-1afd1f41984cb8ad.mp3"
+    },
+    {
+      "line": "K03",
+      "voice": "anonimo",
+      "file": "v-260d5f76bb2d6cc1-b0742656e96d719d.mp3"
+    },
+    {
+      "line": "K04",
+      "voice": "anonimo",
+      "file": "v-b4e2d0e7a8f91c68-7ac06062876e1496.mp3"
+    },
+    {
+      "line": "K05",
+      "voice": "anonimo",
+      "file": "v-a390cf4136f6be75-a5373246cf98c6de.mp3"
+    },
+    {
+      "line": "K06",
+      "voice": "anonimo",
+      "file": "v-efb43d24e666dd5a-c69c48ab5425e1ec.mp3"
+    },
+    {
+      "line": "K07",
+      "voice": "anonimo",
+      "file": "v-1b54b131f16463ae-adbf16ea4c08ce46.mp3"
+    },
+    {
+      "line": "K08",
+      "voice": "anonimo",
+      "file": "v-032af9c9b710b881-1f910790e480f24c.mp3"
+    },
+    {
+      "line": "K09",
+      "voice": "anonimo",
+      "file": "v-33fa47c08e79faa7-72c630f3552c1dd4.mp3"
+    },
+    {
+      "line": "L01",
+      "voice": "anonimo",
+      "file": "v-15abcc2c23593c4e-ba2d3e0982651cfe.mp3"
+    },
+    {
+      "line": "L02",
+      "voice": "anonimo",
+      "file": "v-b7653d328c4ec030-00e94e6ba8bcfbaa.mp3"
+    },
+    {
+      "line": "L03",
+      "voice": "anonimo",
+      "file": "v-fa5840ff6a890946-9c5b45cd3343b25f.mp3"
+    },
+    {
+      "line": "L04",
+      "voice": "anonimo",
+      "file": "v-4aec71e94d13bd3b-819c6d9a946e6be4.mp3"
+    },
+    {
+      "line": "L05",
+      "voice": "anonimo",
+      "file": "v-261a41788de9db43-1529fc582fbfc370.mp3"
+    },
+    {
+      "line": "L06",
+      "voice": "anonimo",
+      "file": "v-5c455215fc1f61d2-aae9b298b37fc726.mp3"
+    },
+    {
+      "line": "L07",
+      "voice": "anonimo",
+      "file": "v-108eca7d32d45465-4974a62b52ed3d86.mp3"
+    },
+    {
+      "line": "L08",
+      "voice": "anonimo",
+      "file": "v-a9e42f05b16c86a1-41292371881ed8f3.mp3"
+    },
+    {
+      "line": "L09",
+      "voice": "anonimo",
+      "file": "v-64c833599c04acf0-5b53a739747d24d6.mp3"
+    }
+  ]
+}

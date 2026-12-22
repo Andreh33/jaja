@@ -112,5 +112,10 @@ export function dispatch(clear:Parameters<typeof pursuit>[1],street:Parameters<t
  }
  return {units,officers,reset,begin,step,nearest,get wanted(){return active.size>0},
   get count(){let count=0;for(const guard of active)if(guard.deployed)count++;return count},
-  get siren(){for(const guard of active)if(guard.deployed&&!guard.officer)return true;return false}};
+  sirenDistance(target:Position){
+   // When the officer exits, the sound still comes from the parked car.
+   let distance=Infinity;
+   for(const guard of active)if(guard.deployed)distance=Math.min(distance,gap(guard.patrol,target));
+   return distance<Infinity?distance:undefined;
+  }};
 }

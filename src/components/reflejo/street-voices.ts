@@ -48,35 +48,39 @@ export function streetVoices(ground:Ground,random=Math.random) {
     channel.position(.93/(1+(d/8)**1.68),Math.max(-1,Math.min(1,delta.dot(right)/Math.max(1,d))));
     spatialAt=time+.06;
   }
-  function start(person:Person,cue:VoiceCue,id?:string,other?:string){
-    end();reply=undefined;
+  function start(person:Person,cue:VoiceCue,id?:string,other?:string,partner?:Person){
     const choice=bank.select(cue,person.id+(town?256:0),id,other);
-    subtitle=choice.line.text;
-    const length=cue==='danger'?1.1:Math.min(4.5,Math.max(1.75,.65+subtitle.length*.059));
-    const speaking:Speaker={person,cue,end:time+length,mouth:time+length*.87};
+    if(!choice||!channel.enabled)return false;
+    end();reply=undefined;
+    // Reserve the channel during the short download window. Captions, lip
+    // motion and replies wait until the browser has actually started audio.
+    const speaking:Speaker={person,cue,end:time+.9,mouth:0};
     speaker=speaking;
-    cooldown.set(person,time+(priority[cue]?6:32));
-    ambientAt=time+12+random()*11;
     spatial(person);
     channel.play(choice,duration=>{
       if(speaker!==speaking)return;
+      subtitle=choice.line.text;
+      const length=cue==='danger'?1.1:Math.min(1.8,Math.max(1.75,.65+subtitle.length*.059));
+      cooldown.set(person,time+(priority[cue]?6:32));
+      ambientAt=time+12+random()*11;
       speaking.mouth=time+duration;
-      speaking.end=time+Math.max(duration+.08,Math.min(length,1.8));
+      speaking.end=time+Math.max(duration+.08,length);
+      if(partner)reply={cue:'answer',at:time+.4,person:partner,id:'L'+choice.line.id.slice(1),other:choice.clip.voice};
     });
-    return choice;
+    return true;
   }
   function react(person:Person,cue:'danger'|'impact'|'grab'|'escape'){
     if(!live||!clear(person,cue==='danger'?29:23))return;
     if(cue==='escape'){
       // A real collision supersedes a successful-dodge reaction.
-      if(speaker?.person===person && speaker.cue==='danger')
+      if(bank.has(cue)&&(!speaker||speaker.person===person&&speaker.cue==='danger'))
         reply={cue,person,at:time+1.35};
       return;
     }
+    if(cue==='impact'&&reply?.person===person&&reply.cue==='escape')reply=undefined;
     const follow=cue==='impact' && speaker?.cue==='danger' && speaker.person===person;
     if(!follow && (time<nextUrgent || (speaker && priority[speaker.cue]>=priority[cue])))return;
-    nextUrgent=time+1.6;
-    start(person,cue);
+    if(start(person,cue))nextUrgent=time+1.6;
   }
   function neighbour(max:number,aside?:Person,casual=false) {
     let candidate:Person|undefined;
@@ -90,7 +94,7 @@ export function streetVoices(ground:Ground,random=Math.random) {
     return candidate;
   }
   function signal(cue:Signal){
-    if(!live||time<signals[cue]||(speaker && priority[speaker.cue]>=1))return;
+    if(!live||time<signals[cue]||(speaker && priority[speaker.cue]>=1)||!bank.has(cue))return;
     signals[cue]=time+.5;
     const person=neighbour(cue==='hello'?7:14);
     if(!person)return;
@@ -102,17 +106,16 @@ export function streetVoices(ground:Ground,random=Math.random) {
     const person=neighbour(8,undefined,true);
     if(!person)return;
     const partner=neighbour(8,person,true);
-    if(partner && (bank.has('question')&&!bank.has('street') || random()<.38)){
-      const choice=start(person,'question');
-      reply={cue:'answer',at:time+.4,person:partner,id:'L'+choice.line.id.slice(1),other:choice.clip?.voice};
-    }else{
-      const special=rain?'rain':dark?'night':undefined;
-      const cue=special && random()<.53 ? special : 'street';
-      start(person,cue);
-    }
+    const special=rain&&bank.has('rain')?'rain':dark&&bank.has('night')?'night':undefined;
+    const general=bank.has('street');
+    if(partner && bank.has('question') && ((!general&&!special)||random()<.38) &&
+       start(person,'question',undefined,undefined,partner))return;
+    if(special&&(!general||random()<.53))start(person,special);
+    else if(general)start(person,'street');
   }
   function update(now:number,roster:readonly Person[],eye:Vector3,direction:Vector3,
                   inTown:boolean,rain:boolean,dark:boolean,slow:boolean){
+    if(!channel.enabled){if(live)silence();return}
     if(!live || town!==inTown || listener.distanceToSquared(eye)>35**2){
       silence();ambientAt=now+3;town=inTown;
     }
@@ -139,6 +142,6 @@ export function streetVoices(ground:Ground,random=Math.random) {
   return {
     update,signal,react,silence,channel,
     preview(takes:readonly PreviewTake[]){silence();bank.preview(takes);channel.warm()},
-    get subtitle(){return subtitle},
+    get subtitle(){return channel.enabled?subtitle:''},
   };
 }

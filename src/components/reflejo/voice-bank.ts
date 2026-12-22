@@ -3,7 +3,7 @@ import {sharedLines,voiceLines, type VoiceCue, type VoiceLine} from './voice-lin
 import type {PreviewTake} from './voice-preview';
 
 type Clip = {line:string; voice:string; file:string; bytes?:Uint8Array<ArrayBuffer>};
-type Choice = {line:VoiceLine; clip?:Clip};
+type Choice = {line:VoiceLine; clip:Clip};
 const library:Clip[] = manifest.clips;
 const byId = new Map(voiceLines.map(line=>[line.id,line]));
 const base = '/district/reflejo/voces/';
@@ -17,15 +17,16 @@ export function voiceBank(random = Math.random) {
   const cache = new Map<string,Promise<AudioBuffer|undefined>>();
   let loading = new AbortController();
   const pick = <T>(items:T[])=>items[Math.floor(random()*items.length)];
-  function select(cue:VoiceCue, person:number, exact?:string, other?:string):Choice {
-    const pool = voiceLines.filter(line=>line.cue===cue && (!exact || line.id===exact));
+  function select(cue:VoiceCue, person:number, exact?:string, other?:string):Choice|undefined {
     let available = clips.filter(clip=>byId.get(clip.line)?.cue===cue && (!exact||clip.line===exact));
-    // A recorded exchange takes priority over an isolated question.
-    if(cue==='question'&&!exact){
+    if(!available.length)return;
+    // Never start a conversation unless both halves have been recorded.
+    if(cue==='question'){
       const answers=clips.filter(c=>byId.get(c.line)?.cue==='answer');
       const pairs=available.filter(c=>answers.some(a=>a.line==='L'+c.line.slice(1)));
+      if(!pairs.length)return;
       const duets=pairs.filter(c=>answers.some(a=>a.line==='L'+c.line.slice(1)&&a.voice!==c.voice));
-      if(pairs.length)available=duets.length?duets:pairs;
+      available=duets.length?duets:pairs;
     }
     const distinct = available.filter(c=>c.voice!==other);
     if(distinct.length)available=distinct;
@@ -33,12 +34,10 @@ export function voiceBank(random = Math.random) {
     const preferred = cast.length ? cast[person % cast.length] : undefined;
     const own = available.filter(c=>c.voice===preferred);
     if(own.length)available=own;
-    const recorded = pool.filter(line=>available.some(clip=>clip.line===line.id));
-    const options = recorded.length ? recorded : pool;
+    const options = voiceLines.filter(line=>available.some(clip=>clip.line===line.id));
     const line = pick(options.length>1 ? options.filter(l=>l.id!==last.get(cue)) : options);
     last.set(cue,line.id);
     let variants = available.filter(c=>c.line===line.id);
-    if(!variants.length)return {line};
     if(sharedLines.has(line.id)){
       const previous=speakers.get(line.id);
       if(previous){
@@ -74,7 +73,7 @@ export function voiceBank(random = Math.random) {
         if(signal.aborted)return;
         const buffer=await ctx.decodeAudioData(data);
         if(!signal.aborted && buffer.duration>0 && buffer.duration<=8.15)return buffer;
-      } catch { /* Leave the subtitle available on offline or unsupported devices. */ }
+      } catch { /* Unsupported or unavailable clips stay silent. */ }
     })();
     // Cap the decoded working set, including failed lookups, on long mobile sessions.
     if(cache.size>=12)cache.delete(cache.keys().next().value!);
@@ -121,6 +120,7 @@ export function voiceChannel(bank:ReturnType<typeof voiceBank>){
   }
   return {
     stop,position,
+    get enabled(){return !!volume && ctx?.state==='running'},
     connect(context:AudioContext, output:AudioNode) {
       ctx=context;bus=ctx.createGain();bus.gain.value=volume;bus.connect(output);
       if(volume)bank.warm(ctx);
@@ -133,7 +133,7 @@ export function voiceChannel(bank:ReturnType<typeof voiceBank>){
     },
     warm(){if(ctx && volume)bank.warm(ctx)},
     play(choice:Choice, started:(duration:number)=>void) {
-      if(!ctx || !volume || !bus || !choice.clip)return;
+      if(!ctx || !volume || !bus)return;
       const token=serial, c=ctx, out=bus, time=performance.now();
       void bank.load(c,choice.clip).then(buffer=>{
         if(!buffer || token!==serial || c.state!=='running' ||

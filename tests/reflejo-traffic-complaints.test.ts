@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test,{type TestContext} from 'node:test';
-import {Group,Mesh,Scene,SkinnedMesh,Sprite} from 'three';
+import {Group,Mesh,Scene,SkinnedMesh} from 'three';
 import {Ground} from '../src/components/reflejo/ground';
 import {roadTraffic} from '../src/components/reflejo/traffic';
 import {complaints} from '../src/components/reflejo/traffic/complaints';
@@ -29,10 +29,10 @@ function environment(t:TestContext,spanish:boolean){
  return {speech,spoken};
 }
 
-test('Distrito · tras el choque el conductor abre, gesticula, habla una vez y regresa al asiento',t=>{
+test('Distrito · el conductor gesticula sin globo ni voz sintética y regresa al asiento',t=>{
  const {speech,spoken}=environment(t,true);
  const scene=new Scene(),ground=new Ground([{...trafficSize(5),x:0,z:0,ry:0,traffic:5,automobile:'occasion',fixed:true,surface:'steel',color:'#aaaaaa'}]);
- const mix={emit(){},voiceVolume:.25};
+ const mix={emit(){}};
  const ride=roadTraffic(scene,ground,false,mix);
  t.after(()=>ride.dispose());
  let player={x:0,y:0,z:0},frame=0;
@@ -50,26 +50,20 @@ test('Distrito · tras el choque el conductor abre, gesticula, habla una vez y r
  assert.ok(hips.y<.65);
  until(192);
  assert.ok(hips.y>.86&&hips.x>1.3);
- const caption=scene.getObjectByName(phrase);
- assert.ok(caption instanceof Sprite&&caption.visible);
+ assert.equal(scene.getObjectByName(phrase),undefined);
  const before=hand.clone();
  until(220);
  assert.ok(before.distanceTo(hand)>.065);
- assert.equal(spoken.length,1);
- assert.equal(spoken[0].text,phrase);
- assert.ok(spoken[0].voice?.localService);
- assert.ok(spoken[0].volume>0&&spoken[0].volume<=mix.voiceVolume);
- mix.voiceVolume=0;
- until(225);
- assert.ok(!speech.speaking&&caption.visible);
+ assert.equal(spoken.length,0);
+ assert.ok(!speech.speaking);
  until(401);
- assert.ok(hips.y<.65&&!caption.visible);
+ assert.ok(hips.y<.65);
  until(425);
- assert.ok(!person.parent&&!caption.parent);
- assert.equal(spoken.length,1);
+ assert.ok(!person.parent);
+ assert.equal(spoken.length,0);
 });
 
-test('Montijo móvil · sin voz española local se lee el globo y al retirar el coche se restaura la cabina',t=>{
+test('Montijo móvil · sin grabación tampoco hay globo y al retirar el coche se restaura la cabina',t=>{
  const {spoken}=environment(t,false);
  const data:Valley={names:['Avenida'],places:[],streets:[],network:[],squares:[],plazas:[],tiles:{0:[[],[
   [300000,-70000,320000,-70000,700,1,0,0,0],[320000,-70000,320000,-50000,700,1,0,0,0],
@@ -77,7 +71,7 @@ test('Montijo móvil · sin voz española local se lee el globo y al retirar el 
  ]]}};
  const scene=new Scene(),ground=new Ground([]);
  ground.extension={roof:()=>0,blocked:()=>false};
- const traffic=rush(scene,ground,data,true,{voiceVolume:.9});
+ const traffic=rush(scene,ground,data,true);
  t.after(()=>traffic.dispose());
  const target=()=>Array.from(traffic.targets()).find(t=>t.id===commuterBase+4);
  for(let i=0;i<400&&!target();i++)traffic.update(3085,-712,100000,0);
@@ -86,13 +80,14 @@ test('Montijo móvil · sin voz española local se lee el globo y al retirar el 
  car.onImpact(0,7,-1.7);
  for(let i=1;i<=95;i++)traffic.update(car.x-4,car.z-1,100000+i*1000/30,0);
  const person=scene.getObjectByName(actor),bubble=scene.getObjectByName(phrase);
- assert.ok(person instanceof SkinnedMesh&&bubble instanceof Sprite&&bubble.visible);
+ assert.ok(person instanceof SkinnedMesh);
+ assert.equal(bubble,undefined);
  assert.equal(spoken.length,0);
  const cabin=person.parent!.getObjectByName('Conductor y asientos');
  assert.ok(cabin instanceof Mesh);
  const empty=cabin.geometry;
  assert.ok(traffic.withdraw(car.id));
- assert.ok(!person.parent&&!bubble.parent);
+ assert.ok(!person.parent);
  assert.notEqual(cabin.geometry,empty);
 });
 

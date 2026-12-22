@@ -36,7 +36,10 @@ for (const hz of [20, 60, 120]) test(`Patrulla a ${hz} Hz · primero la avería,
   const matrix = new Matrix4(), scale = new Vector3(w, h, d);
   let parked = false;
   type Sound = Parameters<typeof driving>[0]['sound'];
-  const sound: Pick<Sound, 'hit' | 'motor' | 'emit' | 'radio'> = { hit() {}, motor() {}, emit() {}, radio() {} };
+  let distance: number | undefined;
+  const sound: Pick<Sound, 'hit' | 'motor' | 'emit' | 'radio' | 'siren'> = {
+    hit() {}, motor() {}, emit() {}, radio() {}, siren(metres) { distance = metres; },
+  };
   const driver = cruise({
     ground, body, sound, blocks: {} as Parameters<typeof cruise>[0]['blocks'],
     active: () => true, room: () => null, changed() {}, notify() {},
@@ -73,6 +76,13 @@ for (const hz of [20, 60, 120]) test(`Patrulla a ${hz} Hz · primero la avería,
     road.update(dt, true, now);
     driver.frame(dt, true);
     if (road.wanted && firstAlert < 0) firstAlert = frame;
+    if (frame === 5 * hz) {
+      assert.ok(Number.isFinite(distance));
+      road.update(dt, false, now);
+      assert.equal(distance, undefined, 'La sirena se silencia al pausar');
+    } else {
+      assert.equal(Number.isFinite(distance), road.wanted, 'Solo suena mientras haya persecución');
+    }
 
     if (frame === 3 * hz) stoppedZ = vehicle.z;
     if (frame < 3 * hz) continue;

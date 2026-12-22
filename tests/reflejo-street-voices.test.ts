@@ -13,8 +13,19 @@ const who=(id=0,x=0,z=0):Person=>({
 });
 const text=(id:string)=>voiceLines.find(line=>line.id===id)!.text;
 const take=(line:string,voice='paco',n=1)=>({line,voice,file:line+'-'+voice+'-'+n+'.wav',bytes:new Uint8Array([1,2,3])});
-function street(people=[who()],world=new Ground([]),roll=0) {
+const settle=()=>new Promise<void>(resolve=>setImmediate(resolve));
+const full=['A01','B01','C01','D01','E01','F01','G01','G02','H01','I01','K01','L01'];
+function street(people=[who()],world=new Ground([]),roll=0,lines=full,valid=true) {
   const script=streetVoices(world,()=>roll),eye=new Vector3(0,1.55,-4);
+  const node=()=>({connect(){},disconnect(){},gain:{value:0,setTargetAtTime(){}},pan:{value:0,setTargetAtTime(){}}});
+  const context={
+    state:'running',currentTime:0,createGain:node,createStereoPanner:node,
+    createBufferSource:()=>({...node(),start(){},stop(){}}),
+    decodeAudioData:async()=>{if(!valid)throw Error('Formato inválido');return {duration:1}},
+  } as unknown as AudioContext;
+  script.preview(lines.map(id=>take(id)));
+  script.channel.connect(context,node() as unknown as AudioNode);
+  script.channel.level(1);
   const tick=(t:number,rain=false,night=false)=>script.update(t,people,eye,new Vector3(0,0,1),true,rain,night,true);
   tick(0);
   return {script,tick,eye,people};
@@ -38,7 +49,7 @@ test('El guion tiene códigos únicos para todas las escenas y diálogos emparej
 test('Una misma frase admite varios amigos y rota las tomas de cada uno por separado',()=>{
   const bank=voiceBank(()=>0);
   bank.preview([take('G06','rosa'),take('G06','rosa',2),take('G06','juan')]);
-  const hello=(person:number)=>bank.select('hello',person).clip!;
+  const hello=(person:number)=>bank.select('hello',person)!.clip;
   const first=hello(0);
   assert.equal(first.voice,'rosa');
   assert.equal(hello(2).voice,'juan');
@@ -51,20 +62,55 @@ test('Una misma frase admite varios amigos y rota las tomas de cada uno por sepa
 test('Los diálogos priorizan una pareja completa con intérpretes distintos',()=>{
   const bank=voiceBank(()=>0);
   bank.preview([take('K01'),take('K05','ana'),take('L05','ana'),take('K10','luis'),take('L10','luis'),take('L10','ana')]);
-  const q=bank.select('question',0);
+  const q=bank.select('question',0)!;
   assert.equal(q.line.id,'K10');
-  assert.equal(bank.select('answer',2,'L10',q.clip?.voice).clip?.voice,'ana');
+  assert.equal(bank.select('answer',2,'L10',q.clip.voice)?.clip.voice,'ana');
 });
 
-test('El peligro corta la charla y el golpe anula el comentario de esquiva',()=>{
-  const {tick,script,people:[p]}=street();
-  tick(3.1);
+test('Sin toma disponible o decodificable no aparecen frases, respuestas ni gestos de voz',async()=>{
+  for(const valid of [true,false]){
+    const {script,tick,people:[p]}=street([who(),who(1,1)],new Ground([]),0,valid?['K01']:full,valid);
+    tick(3.1);await settle();
+    assert.equal(script.subtitle,'');
+    tick(5);await settle();
+    assert.equal(script.subtitle,'');
+    script.signal('hello');await settle();
+    assert.equal(script.subtitle,'');
+    script.react(p,'impact');await settle();
+    tick(5.1);assert.equal(script.subtitle,'');
+    assert.ok(!p.voicing);
+  }
+});
+
+test('El subtítulo espera a que empiece el sonido y desaparece al silenciarlo',async()=>{
+  const {script,tick,people:[p]}=street();
+  script.signal('hello');
+  assert.equal(script.subtitle,'');
+  await settle();
+  assert.equal(script.subtitle,text('G01'));
+  script.channel.level(0);
+  tick(.2);script.react(p,'danger');await settle();
+  assert.equal(script.subtitle,'');
+  assert.equal(p.voicing,0);
+});
+
+test('Una reacción sin toma no corta otra que sí está sonando',async()=>{
+  const {script,tick,people:[p]}=street([who()],new Ground([]),0,['F01']);
+  tick(3.1);await settle();
   assert.equal(script.subtitle,text('F01'));
-  script.react(p,'danger');
+  script.react(p,'danger');await settle();
+  assert.equal(script.subtitle,text('F01'));
+});
+
+test('El peligro corta la charla y el golpe anula el comentario de esquiva',async()=>{
+  const {tick,script,people:[p]}=street();
+  tick(3.1);await settle();
+  assert.equal(script.subtitle,text('F01'));
+  script.react(p,'danger');await settle();
   assert.equal(script.subtitle,text('A01'));
   script.react(p,'escape');
   tick(3.6);
-  script.react(p,'impact');
+  script.react(p,'impact');await settle();
   assert.equal(script.subtitle,text('C01'));
   script.signal('horn');
   tick(4.5);
@@ -74,7 +120,7 @@ test('El peligro corta la charla y el golpe anula el comentario de esquiva',()=>
   assert.equal(p.voicing,0);
 });
 
-test('Ante el coche solo grita quien lo ve y la reacción se decide una vez por encuentro',()=>{
+test('Ante el coche solo grita quien lo ve y la reacción se decide una vez por encuentro',async()=>{
   const a=who(),b=who(1),back=who(2);back.yaw=Math.PI;
   const calls:number[]=[];
   const flow=traffic(new Ground([]),p=>calls.push(p.id));
@@ -82,19 +128,19 @@ test('Ante el coche solo grita quien lo ve y la reacción se decide una vez por 
   for(let i=0;i<4;i++)flow.collide(.05,1+i*.05,[a,b,back],()=>{});
   assert.deepEqual(calls,[0,1]);
   const {tick,script}=street([a]);
-  script.react(a,'danger');script.react(a,'escape');
-  tick(1.5);assert.equal(script.subtitle,text('B01'));
+  script.react(a,'danger');script.react(a,'escape');await settle();
+  tick(1.5);await settle();assert.equal(script.subtitle,text('B01'));
 });
 
-test('Un saludo, un claxon y un derrape reciben una sola respuesta cercana con pausas',()=>{
+test('Un saludo, un claxon y un derrape reciben una sola respuesta cercana con pausas',async()=>{
   const {tick,script,eye,people:[p]}=street();
-  script.signal('hello');
+  script.signal('hello');await settle();
   assert.equal(script.subtitle,text('G01'));
   tick(.25);assert.ok(p.voicing);
   tick(3);script.signal('hello');assert.equal(script.subtitle,'');
-  tick(4.2);script.signal('hello');assert.equal(script.subtitle,text('G02'));
-  tick(9);script.signal('horn');assert.equal(script.subtitle,text('D01'));
-  tick(13);script.signal('drift');assert.equal(script.subtitle,text('E01'));
+  tick(4.2);script.signal('hello');await settle();assert.equal(script.subtitle,text('G02'));
+  tick(9);script.signal('horn');await settle();assert.equal(script.subtitle,text('D01'));
+  tick(13);script.signal('drift');await settle();assert.equal(script.subtitle,text('E01'));
   eye.z=55;tick(14);
   assert.equal(script.subtitle,'');assert.equal(p.voicing,0);
   script.signal('horn');assert.equal(script.subtitle,'');
@@ -108,28 +154,28 @@ test('No se oyen saludos al otro lado de un muro ni después de pausar',()=>{
   script.silence();script.react(p,'impact');assert.equal(script.subtitle,'');
 });
 
-test('Otro vecino responde solo si sigue cerca. Lluvia y noche tienen frases propias',()=>{
+test('Otro vecino responde solo si sigue cerca. Lluvia y noche tienen frases propias',async()=>{
   const {tick,script,people:[a,b]}=street([who(),who(1,1)]);
-  tick(3);assert.equal(script.subtitle,text('K01'));
-  tick(6);assert.equal(script.subtitle,text('L01'));
+  tick(3);await settle();assert.equal(script.subtitle,text('K01'));
+  tick(6);await settle();assert.equal(script.subtitle,text('L01'));
   tick(6.1);assert.ok(b.voicing);assert.equal(a.voicing,0);
   const away=street([who(),who(1,1)]);
-  away.tick(3);away.people.pop();away.tick(6);assert.equal(away.script.subtitle,'');
-  const wet=street();wet.tick(4,true,true);assert.equal(wet.script.subtitle,text('H01'));
-  const dark=street();dark.tick(4,false,true);assert.equal(dark.script.subtitle,text('I01'));
+  away.tick(3);await settle();away.people.pop();away.tick(6);await settle();assert.equal(away.script.subtitle,'');
+  const wet=street();wet.tick(4,true,true);await settle();assert.equal(wet.script.subtitle,text('H01'));
+  const dark=street();dark.tick(4,false,true);await settle();assert.equal(dark.script.subtitle,text('I01'));
 });
 
 test('El reparto elige voces estables, alterna tomas y prioriza audios que sí existen',()=>{
   const bank=voiceBank(()=>0);
   bank.preview([take('A01'),take('A01','paco',2),take('A02','ana'),take('G03','ana'),take('J02')]);
-  const one=bank.select('danger',0);
-  const two=bank.select('danger',0);
-  assert.equal(one.clip?.voice,'paco');
-  assert.notEqual(one.clip?.file,two.clip?.file);
-  assert.equal(bank.select('danger',1).clip?.voice,'ana');
-  assert.equal(bank.select('hello',0).line.id,'G03');
-  assert.equal(bank.select('grab',0).line.id,'J02');
-  assert.equal(bank.select('night',0).clip,undefined);
+  const one=bank.select('danger',0)!;
+  const two=bank.select('danger',0)!;
+  assert.equal(one.clip.voice,'paco');
+  assert.notEqual(one.clip.file,two.clip.file);
+  assert.equal(bank.select('danger',1)?.clip.voice,'ana');
+  assert.equal(bank.select('hello',0)?.line.id,'G03');
+  assert.equal(bank.select('grab',0)?.line.id,'J02');
+  assert.equal(bank.select('night',0),undefined);
 });
 
 test('Una descarga atrasada no rompe la pausa y las voces privadas no usan la red',async()=>{
@@ -143,7 +189,7 @@ test('Una descarga atrasada no rompe la pausa y las voces privadas no usan la re
   const bank=voiceBank(()=>0),channel=voiceChannel(bank);
   bank.preview([take('G04')]);
   channel.connect(context,node() as unknown as AudioNode);channel.level(1);
-  const choice=bank.select('hello',1);
+  const choice=bank.select('hello',1)!;
   channel.play(choice,()=>assert.fail('after stop'));channel.stop();
   await new Promise(resolve=>setImmediate(resolve));assert.equal(starts,0);
   let length=0;

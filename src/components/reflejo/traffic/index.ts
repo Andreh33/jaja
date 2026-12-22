@@ -26,7 +26,7 @@ export function roadTraffic(
   probe?: T.CubeTexture,
 ) {
   const busView = fleet(mobile);
-  const drivers = complaints(scene, ground, mobile, sound);
+  const drivers = complaints(scene, ground, mobile);
   const root = new T.Group();
   root.name = 'Transporte urbano';
   scene.add(root);

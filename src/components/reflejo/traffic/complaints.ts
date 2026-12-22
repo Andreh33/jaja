@@ -1,51 +1,24 @@
 import * as T from 'three';
 import type {Ground} from '../ground';
-import type {TrafficSound} from '../road-audio';
 import {Pose,ease,turn} from '../paseantes/motionPose';
 import {motorist} from '../vehicles/motorist';
 import {trafficSeat} from '../vehicles/traffic-physics';
 
 const {PI,abs,sin,cos,min}=Math;
 const phase=(t:number,a:number,b:number)=>ease((t-a)/(b-a));
-const phrase='¿Dónde te has sacado el carnet?';
 const duration=5.3;
 type Position={x:number;y:number;z:number};
 const commuterSeat={x:.4,y:1.222,z:-.12};
 
-function lettering(){
- if(typeof document==='undefined')return;
- const canvas=document.createElement('canvas');
- canvas.width=640;canvas.height=160;
- const ctx=canvas.getContext('2d');
- if(!ctx)return;
- ctx.fillStyle='#092224';
- if(ctx.roundRect){
-  ctx.beginPath();ctx.roundRect(2,2,636,138,26);
-  ctx.moveTo(300,139);ctx.lineTo(320,160);ctx.lineTo(340,139);ctx.fill();
- }else ctx.fillRect(0,0,640,140);
- ctx.fillStyle='#fff4df';ctx.font='bold 47px system-ui';ctx.textAlign='center';
- ctx.fillText('¿Dónde te has sacado',320,61,608);
- ctx.fillStyle='#ffcb5b';ctx.fillText('el carnet?',320,116);
- const texture=new T.CanvasTexture(canvas);
- texture.colorSpace=T.SRGBColorSpace;
- return new T.SpriteMaterial({map:texture,toneMapped:false,depthWrite:false,transparent:true});
-}
-
 // One reversible step out of the seat, a pair of open-handed gestures towards
 // the player, then the same feet and hands follow their way back into the car.
-function driver(scene:T.Scene,car:T.Group,seat:Position,variant:number,side:number,y:number,material?:T.SpriteMaterial){
+function driver(scene:T.Scene,car:T.Group,seat:Position,variant:number,side:number,y:number){
  const actor=motorist(scene,{id:variant,x:0,y:0,z:0,yaw:0,speed:0,steer:0,lights:0},variant);
  actor.mesh.name='Conductor · Reclamación';
  car.add(actor.mesh);
- const label=material?new T.Sprite(material):undefined;
- if(label){
-  label.name=phrase;
-  label.visible=false;
-  car.add(label);
- }
  const pose=new Pose(),goal=new T.Vector3(),pole=new T.Vector3(),up=new T.Vector3(0,1,0);
  const hip=pose.point[0];
- function update(time:number,player:Position,rise:number){
+ function update(time:number,player:Position){
   const t=min(time,duration-time);
   const out=phase(t,.26,.88),stand=phase(t,.61,1.05),talk=phase(t,1.06,1.42);
   const z=seat.z-.16;
@@ -76,46 +49,15 @@ function driver(scene:T.Scene,car:T.Group,seat:Position,variant:number,side:numb
    pose.local(arm+2,.28*talk,sign*1.16*talk,0);
   }
   actor.pose(pose);
-  if(label){
-   label.visible=t>1.09;
-   label.position.set(side,y+2.35+rise,z);
-   const width=T.MathUtils.clamp(Math.hypot(dx,dz)*.34,1.68,6.8);
-   label.scale.set(width,width*.25,1);
-  }
   return phase(t,.035,.41)*(1-phase(t,.91,1.28));
  }
- return {update,side,z:seat.z-.16,spoken:false,dispose(){
-  label?.removeFromParent();
-  actor.dispose();
- }};
+ return {update,side,z:seat.z-.16,dispose:()=>actor.dispose()};
 }
 
-export function complaints(scene:T.Scene,ground:Ground,mobile:boolean,sound?:TrafficSound){
+export function complaints(scene:T.Scene,ground:Ground,mobile:boolean){
  const active=new Map<T.Group,ReturnType<typeof driver>>();
  const landing=new T.Vector3();
- let material:T.SpriteMaterial|undefined;
- let voice:SpeechSynthesisUtterance|undefined,owner:T.Group|undefined;
- function silence(){
-  if(voice&&window.speechSynthesis.speaking&&!window.speechSynthesis.pending)window.speechSynthesis.cancel();
-  voice=owner=undefined;
- }
- function speak(car:T.Group,distance:number){
-  const level=sound?.voiceVolume??0;
-  if(!level||voice||typeof window==='undefined'||!window.speechSynthesis||!window.SpeechSynthesisUtterance)return;
-  const speech=window.speechSynthesis;
-  if(speech.speaking||speech.pending||speech.paused)return;
-  const spanish=speech.getVoices().filter(v=>v.localService&&/^es(?:[-_]|$)/i.test(v.lang));
-  const local=spanish.find(v=>/^es[-_]ES$/i.test(v.lang))??spanish[0];
-  if(!local)return;
-  const line=new window.SpeechSynthesisUtterance(phrase);
-  line.lang=local.lang;line.voice=local;line.rate=1.09;line.pitch=1.08;
-  line.volume=level/(1+(distance/10)**2);
-  line.onend=line.onerror=()=>{if(voice===line)voice=owner=undefined};
-  voice=line;owner=car;
-  try{speech.speak(line)}catch{voice=owner=undefined}
- }
  function remove(car:T.Group){
-  if(car===owner)silence();
   active.get(car)?.dispose();
   active.delete(car);
  }
@@ -135,21 +77,11 @@ export function complaints(scene:T.Scene,ground:Ground,mobile:boolean,sound?:Tra
    if(active.size>=(mobile?1:2)||time>.69||distance>24)return;
    landing.y=ground.footHeight(landing.x,landing.z,p.y);
    if(abs(landing.y-p.y)>.47||!ground.safe(landing,true))return;
-   material??=lettering();
-   actor=driver(scene,car,seat,variant,x,landing.y-p.y,material);
+   actor=driver(scene,car,seat,variant,x,landing.y-p.y);
    active.set(car,actor);
-   if(sound?.voiceVolume&&typeof window!=='undefined')window.speechSynthesis?.getVoices();
   }
-  if(!actor.spoken&&time>1.12){
-   actor.spoken=true;
-   speak(car,distance);
-  }
-  if(owner===car&&!sound?.voiceVolume)silence();
-  return actor.update(time,player,ground.extension?.relativeRise?.(landing.x,landing.z)??0);
+  return actor.update(time,player);
  }
  function clear(){for(const car of active.keys())remove(car)}
- return {update,remove,clear,out:(car:T.Group)=>active.has(car),dispose(){
-  clear();
-  material?.map?.dispose();material?.dispose();material=undefined;
- }};
+ return {update,remove,clear,out:(car:T.Group)=>active.has(car),dispose:clear};
 }

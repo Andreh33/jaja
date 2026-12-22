@@ -124,7 +124,7 @@ function ahead(u: Unit, ground: Ground, seconds: number) {
 // Visual commuters are independent of the finite set of persistent,
 // network-owned vehicles. Only nearby timetables are evaluated per frame.
 export function rush(scene: T.Scene, ground: Ground, data: Valley, mobile: boolean, sound?:TrafficSound) {
-  const drivers = complaints(scene, ground, mobile, sound);
+  const drivers = complaints(scene, ground, mobile);
   let cars: ReturnType<typeof commutersCars> | undefined;
   let coaches: ReturnType<typeof fleet> | undefined;
   const root = new T.Group();

@@ -44,7 +44,7 @@ export function driving({scene,ground,mobile,body,driver,wallet,sound,notify,pro
  let lampTime=-Infinity,eventName='',stake=0;
  let settle:ReturnType<typeof wallet.enterEvent>;
  let driftId:number|undefined;
- let channel=-1,cooldown=0,time=0,siren=0,arrest=0;
+ let channel=-1,cooldown=0,time=0,arrest=0;
  function visible(a:Pick<VehiclePose,'x'|'y'|'z'>,b:Pick<VehiclePose,'x'|'y'|'z'>){
   start.set(a.x,a.y+1,a.z);ray.set(b.x-a.x,b.y-a.y,b.z-a.z);
   const length=ray.length();
@@ -58,7 +58,7 @@ export function driving({scene,ground,mobile,body,driver,wallet,sound,notify,pro
  }
  function reset(){
   beams.clear();lampTime=-Infinity;
-  police.reset();guards.reset();reports.reset();ign.clear();arrest=0;endRace();sound.radio(-1);
+  police.reset();guards.reset();reports.reset();ign.clear();arrest=0;endRace();sound.radio(-1);sound.siren();
   driver.opponents([]);display.draw([],undefined,body,0,0);
  }
  function launch({kind,index,stake:amount}:NightStart){
@@ -162,7 +162,7 @@ export function driving({scene,ground,mobile,body,driver,wallet,sound,notify,pro
  }
  function update(dt:number,playing:boolean,epoch:number){
   sound.radio(playing&&driver.driving?channel:-1);
-  if(!playing)return;
+  if(!playing){sound.siren();return}
   time+=dt;cooldown=Math.max(0,cooldown-dt);
   arrest=Math.max(0,arrest-dt);
   let car=driver.taking?undefined:driver.vehicle;
@@ -191,7 +191,7 @@ export function driving({scene,ground,mobile,body,driver,wallet,sound,notify,pro
    const reason=reports.inspect(car,wallet.licensed,driver,guards.wanted);
    if(reason&&car&&!arrest){
     guards.begin(car,police.patrol(car));
-    siren=0;notify('Guardia Civil de Tráfico · '+reason);
+    notify('Guardia Civil de Tráfico · '+reason);
    }
    const outcome=guards.step(dt,body,car,driver.vehicleLength,driver.vehicleWidth,(amount,patrol)=>{
     driver.damageFromPatrol(amount,patrol);
@@ -204,11 +204,8 @@ export function driving({scene,ground,mobile,body,driver,wallet,sound,notify,pro
     notify('Detención · Vehículo inmovilizado y 100 € de multa');
    }else if(outcome?.type==='lost')notify('Has despistado a la Guardia Civil');
    else if(outcome?.type==='backup')notify('Llegan refuerzos · '+guards.count+' patrullas');
-   if(guards.siren){
-    siren-=dt;
-    if(siren<=0){sound.hit('brass',0,.19,Math.floor(time*2)%2?1.39:1.75);siren=.48}
-   }
   }
+  sound.siren(guards.sirenDistance(car??body));
   const idle=!guards.wanted&&!guards.units.length;
   police.update(epoch,car??body,idle&&!race&&!drift&&!arrest);
   for(const p of others)p.y=ground.surfaceHeight(p.x,p.z,0);
@@ -238,6 +235,6 @@ export function driving({scene,ground,mobile,body,driver,wallet,sound,notify,pro
     foot:!!guard.officer,returning:guard.returning,arrest:guard.arrest}:undefined,
   };
  }
- return {get detained(){return arrest>0},get wanted(){return guards.wanted},command,lamp,launch,update,panel,reset,dispose(){beams.clear();markers.dispose();police.dispose();display.dispose();sound.radio(-1)}};
+ return {get detained(){return arrest>0},get wanted(){return guards.wanted},command,lamp,launch,update,panel,reset,dispose(){beams.clear();markers.dispose();police.dispose();display.dispose();sound.radio(-1);sound.siren()}};
 }
 export type RoadStatus=ReturnType<ReturnType<typeof driving>['panel']>;

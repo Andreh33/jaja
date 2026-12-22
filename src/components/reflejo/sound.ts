@@ -2,6 +2,7 @@ import {streetVoices} from './street-voices';
 import type {Cabin} from './carriage-audio';
 import {sesion} from './sesion';
 import {carRadio} from './vehicles/radio';
+import {patrolSiren} from './vehicles/siren';
 import {defaultMix,type Mix} from './mix';
 import {soundscape,type Point,type MotorNote} from './soundscape';
 import {fracture,type Cue} from './foley';
@@ -25,11 +26,13 @@ export function instrument(ground:Ground){
  let values=defaultMix,paused=false;
  let music:ReturnType<typeof sesion>|undefined;
  let radio:ReturnType<typeof carRadio>|undefined;
+ let patrol:ReturnType<typeof patrolSiren>|undefined;
  let lastDrive=0,driving=false,onboard=false;
  function levels(){
+  if(!active||muted||paused)patrol?.stop();
   if(!context||!orchestra)return;
   master.gain.setTargetAtTime(active&&!muted?.86*(values.main/100)**1.43:0,context.currentTime,.018);
-  dialogue.channel.level(active&&!muted&&!paused?(values.voice/100)**1.43:0);
+  dialogue.channel.level(active&&!muted&&!paused&&values.main?(values.voice/100)**1.43:0);
   orchestra.levels(values);
  }
  let context:AudioContext|undefined,bus:GainNode,grain:AudioBuffer;
@@ -122,6 +125,10 @@ export function instrument(ground:Ground){
  }
  return {
   set,hit,balcony,stopBalcony,voices:dialogue,
+  siren(distance?:number){
+   if(!active||!context||muted||paused||distance===undefined){patrol?.stop();return}
+   (patrol??=patrolSiren(context,bus)).update(distance);
+  },
   radio(channel:number){
    if(channel<0||paused||!context||!active||muted){radio?.tune(-1);return}
    (radio??=carRadio(context,bus)).tune(channel);
@@ -155,7 +162,6 @@ export function instrument(ground:Ground){
    if(count>6)orchestra.event('fracture',point,.16+Math.min(.2,count*.003),1.16,.135);
   },
   get enabled(){return active&&!muted},
-  get voiceVolume(){return active&&!muted&&!paused ? .86*(values.main*values.voice/10000)**1.43 : 0},
   step(floor:Floor,weight:number,side:number,pan:number,distance:number,wet:boolean,blocked=false){
    if(!active||!context||muted||onboard||distance>21)return;
    const c=context;
@@ -182,6 +188,6 @@ export function instrument(ground:Ground){
   },
   note(index:number,pan:number){const notes=[-12,-10,-8,-5,-3,0,2,4,7];hit('bell',pan,.93,2**(notes[index]/12))},
   hush(hidden:boolean){muted=hidden;if(hidden)dialogue.silence();levels()},
-  dispose(){dialogue.channel.dispose();radio?.dispose();stopBalcony();orchestra?.dispose();orchestra=undefined;soles.clear();if(context)void context.close().catch(()=>{});context=undefined}
+  dispose(){patrol?.stop();dialogue.channel.dispose();radio?.dispose();stopBalcony();orchestra?.dispose();orchestra=undefined;soles.clear();if(context)void context.close().catch(()=>{});context=undefined}
  };
 }
