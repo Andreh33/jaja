@@ -96,10 +96,13 @@ export function strides(seat:number,restWidth:number,restOffset:number){
  const initial=(seat%2===0?.261:.761)
  let step=initial
  let valid=false,quiet=0,turning=0,speed=0,dirX=0,dirZ=0,lastX=0,lastY=0,lastZ=0,lastYaw=0
- let gait=0,run=0,frame=0,direction=1
- const state={feet,phase:0,weight:0,pace:0,run:0,hit:false,contact:0,active:false,level:0,frame:0}
+ let gait=0,run=0,frame=0,direction=1,rise=0,travelled=0
+ const state={feet,phase:0,weight:0,pace:0,run:0,hit:false,contact:0,active:false,level:0,frame:0,grade:0}
 
- function reset(){valid=false;step=initial;frame=0;direction=1;gait=run=turning=quiet=speed=dirX=dirZ=0}
+ function reset(){
+  valid=false;step=initial;frame=0;direction=1;gait=run=turning=quiet=speed=dirX=dirZ=0
+  rise=travelled=state.grade=0
+ }
 
  function tick(dt:number,m:Motion){
   const p=m.placement
@@ -126,6 +129,14 @@ export function strides(seat:number,restWidth:number,restOffset:number){
     place(f,fx,height(p,fx,fz),fz,yaw-f.s*.127*(1-gait),true)
    }
   }
+  // Measure grade over roughly one footfall. A discrete riser gives a
+  // pulse in vertical speed, while the torso needs a sustained lean.
+  const decay=exp(-dt*7)
+  rise=rise*decay+(snap||d<.0001?0:y-lastY)
+  travelled=travelled*decay+(snap?0:d)
+  const slope=rise/max(.196,travelled)
+  state.grade=lerp(state.grade,Math.sign(slope)*smoothstep(abs(slope),.09,.52),1-exp(-dt*12))
+  const stairs=abs(state.grade)
   lastX=x;lastY=y;lastZ=z;lastYaw=yaw
   speed=lerp(speed,actual,1-exp(-dt*(actual>speed?22:14)))
   turning=lerp(turning,smoothstep(yawRate,.278,3.8),1-exp(-dt*11))
@@ -167,7 +178,7 @@ export function strides(seat:number,restWidth:number,restOffset:number){
   state.frame=frame
   const stride=lerp(.415,1.496,min(1,sqrt(speed/WALK_SPEED)))+
     max(0,speed-WALK_SPEED)*.34
-  const cycle=max(.35,stride*(1-.092*sideways-.073*backward))
+  const cycle=max(.35,stride*(1-.092*sideways-.073*backward)*(1-(.312-.19*run)*stairs))
   const advance=walking&&!snap?max(d/cycle,min(abs(rotor)*.279,.203)):0
   const previous=step
   step=(step+min(.497,advance))%1
@@ -215,14 +226,16 @@ export function strides(seat:number,restWidth:number,restOffset:number){
     f.wx=lerp(f.ax,targetX,u)
     f.wz=lerp(f.az,targetZ,u)
     f.turn=f.theta+wrap(facing-f.s*.055-f.theta)*u
-    const lift=(.112+.178*run+.022*turning)*max(.21,steer)
+    const lift=(.112+.178*run+.022*turning+.057*stairs)*max(.21,steer)
     const arc=sin((t+.068*sin(t*Math.PI))*Math.PI)
     const climb=max(0,f.targetY-f.ay)
     const fall=max(0,f.ay-f.targetY)
-    f.wy=f.ay+climb*ease(min(1,t*1.78))-fall*ease(max(0,(t-.413)/.587))+arc*arc*lift
+    // On ascent recover the ankle before the toe crosses the next riser.
+    // On descent reach forward, then lower the boot onto the tread.
+    f.wy=f.ay+climb*ease(min(1,t*(1.78+.51*stairs)))-fall*ease(max(0,(t-.413)/.587))+arc*arc*lift
     const drop=sin(min(1,t/.816)*Math.PI)
     const toe=sin(max(0,(t-.598)/.402)*Math.PI)
-    f.pitch=(toe*toe*.131-drop*drop*(.414+.636*run))*(1-.545*backward)*(.24+.76*steer)
+    f.pitch=(toe*toe*.131-drop*drop*(.414+.636*run)*(1-.58*max(0,state.grade)))*(1-.545*backward)*(.24+.76*steer)
    }else if(locked&&walking){
     const target=height(p,f.ax,f.az)
     f.wx=f.ax

@@ -295,6 +295,9 @@ function protectedAt(x: number, z: number, data = valleyReady()) {
 function crossingSpace(s: Street, other: Street[]) {
   const { dx, dz, r, length, w } = s
   const crossing = other.filter((o) => Math.abs(o.dx * dx + o.dz * dz) < 0.865)
+  const streetName = valleyReady()?.names[s.i] ?? ''
+  const puente = s.row[0] === 271457 && s.row[1] === 77882
+  const salmeron = streetName.includes('Salmerón') && Math.hypot(s.mx - 2984.34, s.mz + 607.43) < 23
   const roadSpace = free(s, crossing, 0, Math.min(r, 2.4))
   // Mark one approach, never the centre of a junction. End each zebra
   // with an ochre warning tile and a sloped cut through the kerb.
@@ -309,9 +312,10 @@ function crossingSpace(s: Street, other: Street[]) {
       first[0] + 4 < length * 0.64
     ) {
       zebra = first[0] + 0.48
+      if (puente && s.i === 416) zebra = 13.39
     }
   }
-  return {zebra,roadSpace}
+  return {zebra,roadSpace,streetName,puente,salmeron}
 }
 function notch(s:Street,zebra:number,side:number) {
   const [x,z]=local(s,zebra,side*(s.r+.1))
@@ -333,7 +337,7 @@ function detail(b: Batch, s: Street, other: Street[], avenue: boolean) {
   const line = (a: number, c: number, q: number, width: number, y: number, color: number, map = 16) => {
     if (c - a > 0.01) b.strip(x + a * dx, z + a * dz, x + c * dx, z + c * dz, y, width, color, map, 0, 0, q)
   }
-  const {zebra,roadSpace} = crossingSpace(s,other)
+  const {zebra,roadSpace,streetName,puente,salmeron} = crossingSpace(s,other)
   if(zebra>=0) {
     const count = Math.floor((w - 0.3) / 0.93)
     for (let j = 0; j < count; j++)
@@ -347,7 +351,7 @@ function detail(b: Batch, s: Street, other: Street[], avenue: boolean) {
         for (const side of [-1, 1]) line(start, c - 0.24, side * (r - 0.24), 0.106, 0.033, paint)
       // Single carriageways have centre markings. Parallel service roads
       // along Carmen Amigo have a short broken parking boundary instead.
-      const parking = valleyReady()?.names[s.i]?.includes('Carmen Amigo')
+      const parking = streetName.includes('Carmen Amigo')
       for (let t = start + 0.37; t < c - 1; t += parking ? 4.8 : 6.7)
         line(t, Math.min(c - 0.2, t + (parking ? 1.52 : 2.86)), parking ? r - 1.91 : 0, 0.098, 0.033, paint)
     }
@@ -369,6 +373,30 @@ function detail(b: Batch, s: Street, other: Street[], avenue: boolean) {
           for (let u = start + 0.07; u < end - 0.04; u += 0.13)
             line(u, u + 0.034, q + 0.47 * side, 0.46, 0.081, 0xd2a77a, 6)
         } else {
+          const h = 0.082
+          // Worn yellow paint wraps over the top and down the riser.
+          // Keep the crossing, dropped kerb and conflicting legs clear.
+          const approach = zebra >= 0 && Math.abs(start - zebra - 2.42) < 0.04
+          const observed = salmeron && side * dx > 0
+          const paintedCorner = puente && ((s.i === 416 && side === -1) || (s.i === 253 && side === 1))
+          if (!paintedCorner && end - start > 1.16 && (observed || (approach && s.i >= 0 && w >= 5))) {
+            const from = start + 0.16
+            const to = Math.min(end - 0.18, from + (observed ? 9.92 : avenue ? 4.86 : 2.86))
+            for (let t = from, i = 0; t < to - 0.06; t += 1.18, i++) {
+              const v = Math.min(t + (i % 3 === 1 ? 1.096 : 1.159), to)
+              const tint = i % 3 === 0 ? 0xd5a346 : 0xe7b744
+              line(t, v, q + 0.092 * side, 0.181, h + 0.003, tint, 6)
+              const p = local(s, t, q - 0.004 * side), r = local(s, v, q - 0.004 * side)
+              b.wall(...p, ...r, 0.027, h, tint, 6, 0.58, 0.94)
+            }
+            line(from, to, q - 0.154 * side, 0.107, 0.035, 0xe7b347, 6)
+          }
+          // The granitic arris is continuous. Small spalls and dark joints
+          // are confined to its top, without tessellating the whole path.
+          if (!avenue && end - start > 4.9) {
+            for (let t = start + 1.39; t < end - 0.04; t += 2.36)
+              line(t, t + 0.017, q + side * 0.094, 0.179, h + 0.001, 0x796f63)
+          }
           if (avenue)
             for (let u = start + 1.12; u < end - 0.04; u += 1.17)
               line(u, u + 0.011, q + 0.105 * side, 0.188, 0.084, 0x776b5a)
@@ -465,7 +493,8 @@ export function sidewalk(b: Batch, row: Lane, trees: number[][], places: Valley[
     dirt ? 14 : foot ? 8 : 3,
   )
   if (quiet || foot || dirt || length < 1.6) return
-  if (avenue && data && zebra >= 0) pedestrian(b, s, nearRoads, zebra, data)
+  if (data && zebra >= 0 && (avenue || highway || (s.i >= 0 && w >= 5 && length > 16)))
+    pedestrian(b, s, nearRoads, zebra, data)
   if (data && length > 12 && w >= 4.4 && (avenue || highway) && s.town !== 2)
     plantBoulevard(b, s, nearRoads, around, trees, places, data, avenue, zebra)
 }

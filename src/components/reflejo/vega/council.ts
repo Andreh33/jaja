@@ -16,10 +16,17 @@ export const halls = [
   entry('Ayuntamiento de Montijo', 3439.071, -666.06, 1.76725166, 1.46, 4.25),
   entry('Ayuntamiento de Puebla de la Calzada', 2694.425, 895.105, 1.42595, 1.72, 4.4),
 ];
-export type Hall = (typeof halls)[number];
+// The two cultural venues share a display name. Keep the entrance, room
+// and return landing tied to a single surveyed door, independently of names.
+export const civicHalls = [
+  ...halls,
+  entry('Casa de la Cultura', 3346.086, -856.941, 0.7960397116, 1.78, 4.25),
+  entry('Casa de la Cultura', 2704.828, 902.962, 3.0296, 1.74, 4.25),
+];
+export type Hall = (typeof civicHalls)[number];
 export function insideHall(x: number, z: number, y: number) {
   if (x < 350 || y >= -2.5) return;
-  return halls.find((h) => {
+  return civicHalls.find((h) => {
     const dx = x - h.center.x,
       dz = z - h.center.z;
     return Math.abs(dx * h.c - dz * h.s) < 6.65 && Math.abs(dx * h.s + dz * h.c) < 8.05;
@@ -27,7 +34,7 @@ export function insideHall(x: number, z: number, y: number) {
 }
 export function approach({ x, z, y }: { x: number; z: number; y: number }, yaw: number) {
   if (x < 350 || y > 2.65 || y < -0.5) return;
-  return halls.find((h) => {
+  return civicHalls.find((h) => {
     const dx = x - h.x,
       dz = z - h.z,
       d = Math.hypot(dx, dz);
@@ -38,14 +45,15 @@ export function approach({ x, z, y }: { x: number; z: number; y: number }, yaw: 
   });
 }
 export function threshold(h: Hall, place: Place, entering: boolean): Place {
+  const venue = h === civicHalls[2] ? 'Sala de exposiciones' : h === civicHalls[3] ? 'Teatro' : '';
   return entering
     ? {
         ...place,
         ...h.point(0, 6.17),
         y: civicLevel,
         yaw: h.yaw,
-        id: 'plenos',
-        hint: 'Salón de plenos · Recreación',
+        id: venue ? 'cultura' : 'plenos',
+        hint: (venue || 'Salón de plenos') + ' · Recreación',
       }
     : { ...place, ...h.point(0, 8.6 + h.landing), y: 0, yaw: h.yaw + Math.PI, id: 'salida' };
 }

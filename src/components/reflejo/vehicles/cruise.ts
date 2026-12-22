@@ -5,6 +5,7 @@ import type {VehiclePose,RoomClient} from '../network/types';
 import type {instrument} from '../sound';
 import type {structures} from '../materials';
 import type {figure} from '../figures';
+import {board} from '../figures/pilot';
 import {motorpool} from './motorpool';
 import {vehiclePhysics} from './physics';
 import {services} from '../transit/signs';
@@ -296,8 +297,8 @@ export function cruise({ground,blocks,body,sound,notify,room,active,changed,scen
   driverSeat(p,here);
   if(!around){
    if(custom)ride?.cockpit?.(p.id,repair>0||p.damage===1?0:motorSpeed(p.speed,gas).rpm);
-   camera.position.copy(start).lerp(here,ease((.75-mine.timer)/.46));
    camera.rotation.set(tilt-physics.pitch*.74-(custom?.069:0),yaw,-physics.roll*.54,'YXZ');
+   board(camera,start,here,mine.timer);
    return false;
   }
   // Start the spring arm over the car. Ignore only parts of our own chassis.

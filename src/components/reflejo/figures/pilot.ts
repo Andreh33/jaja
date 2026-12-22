@@ -1,4 +1,4 @@
-import { MathUtils, Quaternion, Vector3 } from 'three'
+import { MathUtils, Quaternion, Vector3, type PerspectiveCamera } from 'three'
 import { helmAngle } from '../vehicles/assembly'
 import { measures, type Interior } from '../vehicles/interior'
 import type { Chassis } from './chassis'
@@ -7,6 +7,23 @@ const {sin,cos,sqrt}=Math
 const down=new Vector3(0,-1,0)
 const cabins={school:measures('school'),kuga:measures('kuga'),occasion:measures('occasion')}
 const upper=.301, forearm=.253, glove=.084, reach=forearm+glove
+const {smoothstep}=MathUtils
+
+// The driver's door starts opening at .94 seconds remaining. Lower the
+// eye before crossing the sill, then let the seat cushion take the load.
+// The caller has already set the final orientation, including player input.
+export function board(camera:PerspectiveCamera,start:Vector3,eye:Vector3,remaining:number){
+ const t=.94-remaining
+ if(t>=.78){camera.position.copy(eye);return}
+ const crossing=smoothstep(t,.186,.642)
+ const amount=smoothstep(start.distanceToSquared(eye),.018,.33)
+ const duck=amount*smoothstep(t,.092,.408)*(1-smoothstep(t,.414,.634))
+ const settle=amount*smoothstep(t,.501,.641)*(1-smoothstep(t,.641,.78))
+ camera.position.lerpVectors(start,eye,crossing)
+ camera.position.y-=duck*(Math.max(0,camera.position.y-eye.y)+.062)+settle*.025
+ camera.rotation.x-=.056*duck
+ camera.rotation.z+=.049*duck-.016*settle
+}
 
 /** Driver root is the eye point. The car faces +Z, while the rig looks
  * along -Z. Express the mounted wheel in rig space, including column rake. */
@@ -16,13 +33,19 @@ export function drivingPose(c:Chassis,seat:number){
  const upperDirection=new Vector3(),lowerDirection=new Vector3()
  const parent=new Quaternion(),sleeve=new Quaternion(),wrist=new Quaternion()
  let glance=0
- function grip(limb:Chassis['arms'][number],d:Interior,turn:number){
+ function grip(limb:Chassis['arms'][number],d:Interior,turn:number,entering:number){
   const {arm,elbow,hand,rotor,s}=limb
   // Ten-to-two grip, including the rimY bottom segment of the rim.
   const neutralX=s*d.axis*cos(.246),neutralY=d.axis*sin(.246)
   const rimX=neutralX*cos(turn)+neutralY*sin(turn)
   const rimY=neutralY*cos(turn)-neutralX*sin(turn)
   target.set(rimX,d.wheel-d.eye+rimY*cos(d.recline),d.head-d.column-rimY*sin(d.recline))
+  if(s<0&&entering){
+   // Brace at the door with the left palm while the right holds the rim.
+   target.x-=entering*.234
+   target.y-=entering*.071
+   target.z+=entering*.296
+  }
   shoulder.copy(arm.position).applyQuaternion(chest.quaternion).add(chest.position).add(hips.position)
   axis.subVectors(target,shoulder)
   const length=MathUtils.clamp(axis.length(),.07,upper+reach-.0001)
@@ -42,27 +65,32 @@ export function drivingPose(c:Chassis,seat:number){
   hand.rotation.set(0,turn*.73-s*.135,0)
   rotor.scale.setScalar(.001)
  }
- return function pilot(dt:number,steer:number,time:number,model:Interior['model']='school'){
+ return function pilot(dt:number,steer:number,time:number,model:Interior['model']='school',age=1){
   const d=cabins[model]
   const turn=helmAngle(Number.isFinite(steer)?steer:0)
   const t=(Number.isFinite(time)?time:0)+seat*.847
   glance=MathUtils.damp(glance,turn,8,MathUtils.clamp(dt,0,.12))
   const breath=.003*sin(t*2.18)
+  const sit=1-smoothstep(age,0,.382),pull=1-smoothstep(age,.153,.488)
   hips.rotation.set(0,0,0)
-  chest.rotation.set((model==='kuga'?.242:.165)+breath,-.044*glance,.02*glance)
+  chest.rotation.set((model==='kuga'?.242:.165)+breath-.323*sit,-.044*glance+.127*pull,.02*glance+.111*sit)
   chest.position.z=0
-  head.rotation.set(-chest.rotation.x+.008*sin(t*2.7),-.098*glance+.013*sin(t*1.35),-.031*glance)
+  head.rotation.set(-chest.rotation.x+.008*sin(t*2.7)-.148*sit,-.098*glance+.013*sin(t*1.35)+.133*pull,-.031*glance-.067*sit)
   // Place the eye centre behind the visor, regardless of tilt or gaze.
   hips.position.set(0,.013,-.078).applyQuaternion(head.quaternion).add(head.position)
     .applyQuaternion(chest.quaternion).add(chest.position).negate()
+  hips.position.x-=.158*sit
+  hips.position.y-=.063*sit
+  hips.position.z-=.105*sit
   parent.copy(chest.quaternion).invert()
-  for(const limb of arms)grip(limb,d,turn)
+  for(const limb of arms)grip(limb,d,turn,pull)
   for(const {thigh,calf,shoe,s} of legs){
    // Rest the left boot on the footrest and extend the accelerator ankle.
    const pedal=s>0?.021*cos(t*2.28):0
-   const thighAngle=1.733+(s>0?.015:.049)
-   const shin=s>0?.727:.633
-   thigh.rotation.set(thighAngle,-s*.098,s*.018,'YXZ')
+   const tuck=s<0?1-smoothstep(age,.058,.413):0
+   const thighAngle=1.733+(s>0?.015:.049)+tuck*.161
+   const shin=s>0?.727:.633-.432*tuck
+   thigh.rotation.set(thighAngle,-s*.098+tuck*.297,s*.018,'YXZ')
    calf.rotation.set(shin-thighAngle,0,0)
    shoe.rotation.set(-shin+(s>0?.15:.12)+pedal,0,0)
   }

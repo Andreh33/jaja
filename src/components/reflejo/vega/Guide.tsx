@@ -421,6 +421,9 @@ export function Guide({
             parcela del nuevo Mercadona son aproximados.
           </p>
           <p>
+            Trazado de parques y estanques © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a> (ODbL).
+          </p>
+          <p>
             Recreación sin validez oficial. Dirección General del Catastro (Ministerio de Hacienda), autora y
             titular de la información original. Edificios de agosto de 2026.
           </p>

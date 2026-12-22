@@ -24,7 +24,19 @@ import type { Part } from '../city';
 import { glorietas } from './glorietas';
 import { mercadona } from './mercadona';
 import { onMarket, market, marketPlot } from './data';
-import { halls, insideHall, approach, civicLevel, councilSolids, threshold, type Hall } from './council';
+import { almagroId, linderos } from './linderos';
+import { mercoguadiana } from './mercoguadiana';
+import { gasolinera } from './gasolinera';
+import { salud } from './salud';
+import { eurospar } from './eurospar';
+import { parques } from './parques';
+import { ex209 } from './ex209';
+import { colegios } from './colegios';
+import { romana } from './romana';
+import { madrono } from './madrono';
+import { interiorCultura } from './cultura';
+import { ribera } from './ribera';
+import { civicHalls as halls, insideHall, approach, civicLevel, councilSolids, threshold, type Hall } from './council';
 import { interiorPuebla } from './consistorio-puebla';
 import { interiorMontijo } from './consistorio-montijo';
 import { afterRain } from './after-rain';
@@ -82,6 +94,7 @@ function district(
   rain?.bind(main, true);
   const root = new T.Group();
   root.name = 'Vegas Bajas';
+  const banks = ribera(scene, mobile);
   const water = cauces(root, () => 0, mobile, textures.wet, textures.canopy);
   const stores = portals(data);
   const houses = demolition(
@@ -97,8 +110,30 @@ function district(
   const port = pass(main);
   root.add(port.ground);
   scene.add(root);
-  let squares: T.Group[] | undefined;
-  let rings: T.Group[] | undefined;
+  const streets: T.Group[] = [];
+  const fitted = new Set([almagroId, 18548, 18547, 18543, 4061, 4062, 17684, 17685]);
+  const avenue = [
+    { z: 416, build: mercoguadiana }, { z: 327, build: gasolinera },
+    { z: 276, build: eurospar }, { z: 151, build: salud },
+  ];
+  const streetBuilders = [
+    () => plazoletas(mobile, textures.canopy),
+    () => avenidas(data, mobile, textures.canopy),
+    () => linderos(data, mobile, textures.canopy),
+    () => parques(data, mobile, textures.canopy),
+    () => [madrono(mobile, textures.canopy)],
+    () => romana(mobile, textures.canopy),
+    () => colegios(data, mobile, textures.canopy),
+    () => ex209(mobile, textures.canopy),
+  ];
+  let ringsLoaded = false;
+  function install(groups: T.Group[]) {
+    for (const g of groups) {
+      rain?.group(g);
+      streets.push(g);
+      root.add(g);
+    }
+  }
   const list = addresses(data);
   const stations = list.filter((p) => p.id.startsWith('vega-tren-'));
   let trainEpoch: number | undefined;
@@ -111,7 +146,7 @@ function district(
     if (x > 210) pavingMaps.load();
     const h = insideHall(x, z, y);
     if (!h || chambers.has(h)) return;
-    const group = (h === halls[0] ? interiorMontijo : interiorPuebla)(mobile);
+    const group = h === halls[0] ? interiorMontijo(mobile) : h === halls[1] ? interiorPuebla(mobile) : interiorCultura(mobile, h === halls[3]);
     group.position.set(h.center.x, civicLevel, h.center.z);
     group.rotation.y = h.yaw;
     group.visible = false;
@@ -121,7 +156,7 @@ function district(
   function access(body: { x: number; y: number; z: number }, yaw: number) {
     const room = insideHall(body.x, body.z, body.y);
     const hall = room ?? approach(body, yaw);
-    const place = hall && list.find((p) => p.name === hall.name);
+    const place = hall && list.find((p) => p.name === hall.name && Math.hypot(p.x - hall.x, p.z - hall.z) < 60);
     if (!hall || !place) return;
     return { place, inside: !!room, destination: threshold(hall, place, !room) };
   }
@@ -178,6 +213,7 @@ function district(
     epoch = Date.now(),
     peers: readonly Player[] = [],
     onboard = false,
+    combat = false,
   ) {
     focus(x, z, y);
     props.update(x, z, elapsed, textures.sunset.value);
@@ -188,6 +224,7 @@ function district(
     relief.update(x, z, elapsed, y);
     port.update(x, z);
     water.update(x, z, elapsed);
+    banks.update(x, z, elapsed, textures.sunset.value);
     cars.update(x, z, epoch, textures.sunset.value, peers, y);
     const inside = insideHall(x, z, y);
     for (const [h, item] of chambers) item.group.visible = inside === h;
@@ -202,18 +239,29 @@ function district(
         if (show) entry.group.userData.tick?.(elapsed, textures.sunset.value);
       }
     }
-    if (x > 2150 && x < 4100 && Math.abs(z) < 1900 && !squares) {
-      squares = [...plazoletas(mobile, textures.canopy), ...avenidas(data, mobile, textures.canopy)];
-      for (const square of squares) rain?.group(square);
-      root.add(...squares);
+    if (!ringsLoaded && x > 1170) {
+      install(glorietas(mobile, textures.canopy));
+      ringsLoaded = true;
+    } else if (x > 2150 && x < 4100 && Math.abs(z) < 1900) {
+      // Start with the closest bespoke frontage when arriving by fast travel.
+      if (avenue.length && Math.abs(x - 3080) < far + 180) {
+        avenue.sort((a, b) => Math.abs(z - b.z) - Math.abs(z - a.z));
+        if (Math.abs(avenue[avenue.length-1].z - z) < far + 130) {
+          const site = avenue.pop()!;
+          streetBuilders.unshift(() => site.build(data, mobile, textures.canopy));
+        }
+      }
+      // Spread the one-time builds over successive frames on touch devices.
+      while (streetBuilders.length) {
+        install(streetBuilders.shift()!());
+        if (mobile) break;
+      }
     }
-    if (!rings && x > 1170) {
-      rings = glorietas(mobile, textures.canopy);
-      for (const ring of rings) rain?.group(ring);
-      if (rings.length) root.add(...rings);
-    }
-    for (const g of [...(squares ?? []), ...(rings ?? [])]) {
-      g.visible = Math.hypot(g.position.x - x, g.position.z - z) < far;
+    for (const g of streets) {
+      if (g.userData.familias) g.userData.familias.visible = !combat;
+      const shell = g.userData.shellId;
+      g.visible = Math.hypot(g.position.x - x, g.position.z - z) < far &&
+        (shell === undefined || !masks.has(shell));
       if (g.visible) g.userData.tick?.(elapsed, textures.sunset.value);
     }
     if (settled && Math.hypot(x - lastX, z - lastZ) < 6) return;
@@ -251,7 +299,7 @@ function district(
     queue.sort((a, b) => a.dist - b.dist);
     const start = performance.now();
     for (const { id, dist } of queue) {
-      if (dist > 89 && performance.now() - start > 3.1) {
+      if (dist > (mobile && x > 400 ? 53 : 89) && performance.now() - start > (mobile ? 2.3 : 3.1)) {
         settled = false;
         break;
       }
@@ -283,7 +331,7 @@ function district(
         houses.mount(id);
       }
       if (dist < near && !patch.detail) {
-        const fronts = frontage(block[0], data);
+        const fronts = frontage(block[0], data).filter((f) => !fitted.has(f.shellId ?? -1));
         patch.detail = fronts.length
           ? facades(fronts, mobile, textures, rain?.skyline, masks)
           : new T.Group();
@@ -415,6 +463,7 @@ function district(
       homes.dispose();
       houses.dispose();
       trains.dispose();
+      banks.dispose();
       water.dispose();
       cars.dispose();
       masks.clear();
@@ -423,8 +472,7 @@ function district(
       fixtures.dispose();
       for (const p of visible.values()) remove(p);
       for (const e of places) if (e.group) release(e.group, textures.canopy);
-      for (const g of squares ?? []) release(g, textures.canopy);
-      for (const g of rings ?? []) release(g, textures.canopy);
+      for (const g of streets) release(g, textures.canopy);
       relief.dispose();
       port.dispose();
       leaves.dispose();
@@ -529,12 +577,12 @@ export function extension(
     street(x: number, z: number) {
       return x > 222 || x < -460 || Math.abs(z) > 800 ? local?.street(x, z) : undefined;
     },
-    update(x: number, z: number, time: number, y = 0, epoch = Date.now(), peers: readonly Player[] = [], onboard = false) {
+    update(x: number, z: number, time: number, y = 0, epoch = Date.now(), peers: readonly Player[] = [], onboard = false, combat = false) {
       if (!local) {
         if (x > 130) request();
         return;
       }
-      local.update(x, z, time, y, epoch, peers, onboard);
+      local.update(x, z, time, y, epoch, peers, onboard, combat);
     },
     dispose() {
       disposed = true;

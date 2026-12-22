@@ -19,13 +19,16 @@ const fallVertex=`
   // Wrap only outside the visible volume. Nothing in front of the player
   // moves with the camera, including droplets seen from stairs or a car.
   p.y=mod(height-center.y+6.,23.)-6.+center.y;
-  vec2 wind=vec2(1.09+.37*sin(stamp*1.387),.316+.282*cos(stamp*.847));
+  vec2 wind=vec2(2.14+.51*sin(stamp*1.387)+1.08*sin(stamp*.524),
+                 .492+.41*cos(stamp*.847)+.72*sin(stamp*.384));
   // Analytic integral of the wind. Retain the same trajectory and
   // acceleration on both sides of the wrap, also when the camera flies.
-  vec2 drift=vec2(1.09*stamp-.267*cos(stamp*1.387),.316*stamp+.333*sin(stamp*.847));
+  vec2 drift=vec2(2.14*stamp-.51/1.387*cos(stamp*1.387)-1.08/.524*cos(stamp*.524),
+                  .492*stamp+.41/.847*sin(stamp*.847)-.72/.384*cos(stamp*.384));
   p.xz=mod(position.xz+drift+19.-center.xz,38.)-19.+center.xz;
   vec2 map=(p.xz+${glOrigin})/${glSize};
-  float support=texture2D(rooftops,map).r*60.;
+  float support=texture2D(rooftops,clamp(map,.0,1.)).r*60.;
+  if(any(greaterThan(abs(map-.5),vec2(.5))))support=0.;
   shade=step(support,p.y)*amount;
   vec4 mv=viewMatrix*vec4(p,1.);
   vec3 local=mat3(viewMatrix)*vec3(wind.x,-speed,wind.y);
@@ -34,7 +37,8 @@ const fallVertex=`
   rim=delay;
   float distanceToEye=length(mv.xyz);
   shade*=smoothstep(.26,1.43,distanceToEye)*(1.-smoothstep(12.,18.64,distanceToEye));
-  shade*=.47+.53*delay;
+  float gust=smoothstep(1.37,3.54,wind.x);
+  shade*=(.47+.53*delay)*(.86+.49*gust);
   gl_Position=projectionMatrix*mv;
   gl_PointSize=clamp((11.6+delay*8.)/max(.1,-mv.z),1.6,6.3);
  }`;

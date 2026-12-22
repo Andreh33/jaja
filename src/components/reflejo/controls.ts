@@ -8,6 +8,7 @@ export type CarEdit={model:number;style:Tuning;id:number|null};
 export type Action='power'|'unequip'|'gas'|'reverse'|'inspect'|'pulse'|'leap'|'repair'|'grab'|'lever'|'hello'|'focus'|'dash'|'flight'|'lower';
 export type Frame={
  workshop?:'Taller'|'Ir al taller';
+ activity?:{title:string;score:string;hint:string;meter?:number;button:string};
  court?:{hint:string;score:string;waiting:boolean}; hero?:{energy:number;holding:boolean;held:boolean};
  perk?:import('./powers/catalog').Perk;driving?:import('./vehicles/cruise').Dashboard;leader?:number;war?:import('./war/rules').BattleFrame;place:Place;pose:Pose;range:number;charge:number;relief?:string;ticket?:import('./fare').Ticket;
  people:Player[];signals?:import('./rendezvous').Signal[];bridge:number;station:string;crane?:CranePanel;inspecting?:boolean;carrying:boolean;lost:number;

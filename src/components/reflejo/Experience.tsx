@@ -393,7 +393,7 @@ export default function Experience(){
    <button className={css.location} aria-label="Abrir mapa" onClick={()=>panel('map')}>
     {!war&&frame?.place.project?<Logo id={frame.place.project}/>:<Paper/>}<span><small style={frame?.place.railTime?{letterSpacing:'.03em',fontVariantNumeric:'tabular-nums'}:undefined}>{frame?.place.railTime??frame?.place.zone??'Distrito'}</small><strong>{frame?.place.name??'Reflejo'}</strong></span>
    </button>
-   {frame?.station&&<button className={css.contextButton} title={frame.station} aria-label={frame.station} onClick={()=>api.current?.action('lever')}>{frame.station.includes('tren')?<><TicketIcon/><span>{frame.station}</span>{!touch&&<kbd>E</kbd>}</>:frame.station.includes('tenis')?<span>{frame.station}</span>:frame.station==='Conducir'?<><CarFront/>Conducir</>:frame.station==='Bajar'?<><DoorOpen/>Bajar</>:frame.station.includes('billete')||frame.station.includes('Regresar')?<TicketIcon/>:frame.station==='Entrar'||frame.station==='Salir'?<><DoorOpen/><span className={css.doorLabel}>{frame.station}</span></>:frame.crane?<Unplug/>:frame.station==='Operar grúa'?<Magnet/>:<Hand/>}</button>}
+   {frame?.station&&<button className={css.contextButton} title={frame.station} aria-label={frame.station} onClick={()=>api.current?.action('lever')}>{frame.station.includes('tren')?<><TicketIcon/><span>{frame.station}</span>{!touch&&<kbd>E</kbd>}</>:frame.activity||/^(Jugar |Sentarse |Pescar )/.test(frame.station)?<><span>{frame.station}</span>{!touch&&<kbd>E</kbd>}</>:frame.station==='Conducir'?<><CarFront/>Conducir</>:frame.station==='Bajar'?<><DoorOpen/>Bajar</>:frame.station.includes('billete')||frame.station.includes('Regresar')?<TicketIcon/>:frame.station==='Entrar'||frame.station==='Salir'?<><DoorOpen/><span className={css.doorLabel}>{frame.station}</span></>:frame.crane?<Unplug/>:frame.station==='Operar grúa'?<Magnet/>:<Hand/>}</button>}
    {frame?.workshop&&<button className={css.contextButton+' '+css.workshop} aria-label={frame.workshop} title={frame.workshop+' · Y'} onClick={()=>api.current?.workshop()}><Wrench/><span>{frame.workshop}</span>{!touch&&<kbd>Y</kbd>}</button>}
    </div>
    <div className={css.tools}>
@@ -416,6 +416,11 @@ export default function Experience(){
     <span>{frame.crane.reach}°</span><i><b style={{left:(50+frame.crane.turn*48)+'%'}}/></i>
     <span>{frame.crane.height.toFixed(1).replace('.',',')} m</span>
    </div>
+  </div>}
+  {frame?.activity&&<div className={css.pastime}>
+   <small>{frame.activity.title}</small><strong>{frame.activity.score}</strong>
+   <span>{!touch&&<kbd>Clic / X</kbd>} {frame.activity.hint}</span>
+   {frame.activity.meter!==undefined&&<div className={css.gauge} data-throw={frame.activity.button==='Tirar'}><i style={{width:(100*frame.activity.meter)+'%'}}/></div>}
   </div>}
   {frame?.court&&<div className={css.rally}>
    <small>Zona Sport</small><strong>{frame.court.score}</strong><span>{frame.court.hint}</span>
@@ -440,14 +445,14 @@ export default function Experience(){
     {!touch&&<span>W S · Gas y reversa　A D · Giro　Espacio · Freno　V · Cámara　F · Luces　Q · Claxon　E · Salir</span>}
   </div>}
   <div aria-hidden hidden={!!frame?.driving||!!war||frame?.inspecting||!!frame?.crane} className={css.reticle} data-hold={frame?.carrying}><svg viewBox="0 0 40 40"><circle r="16" cx="20" cy="20" pathLength={100} strokeDasharray={Math.max(0,frame?.charge??0)*100+' 100'} /></svg></div>
-  {touch&&!rotate&&!war?.dead&&<Touch tennis={!!frame?.court} driving={frame?.driving} war={war} posture={posture} key={landscape.forced?'side':'native'} api={api} crane={frame?.crane} holding={frame?.carrying??false} flight={!!((frame?.pose.action??0)&128)} tip={hint&&!event}/>}
+  {touch&&!rotate&&!war?.dead&&<Touch activity={frame?.activity?.button} tennis={!!frame?.court} driving={frame?.driving} war={war} posture={posture} key={landscape.forced?'side':'native'} api={api} crane={frame?.crane} holding={frame?.carrying??false} flight={!!((frame?.pose.action??0)&128)} tip={hint&&!event}/>}
   {frame?.crane&&!touch&&!event&&<div className={css.guide}>
    <span><kbd>A D</kbd> Girar</span><span><kbd>W S</kbd> Cable</span>
    <span><kbd>F</kbd> {frame.crane.hold?'Soltar':'Imán'}</span>
    {frame.crane.hold&&<span><kbd>Clic</kbd> Lanzar</span>}
    <span><kbd>Espacio</kbd> Salir</span>
   </div>}
-  {hint&&!frame?.court&&!frame?.hero&&!perk&&!war&&!frame?.driving&&!frame?.crane&&!touch&&<div className={css.guide}><span><kbd>WASD</kbd> Moverte</span><span><kbd>Clic</kbd> Pulso</span><span><kbd>R</kbd> Reparar</span><span><kbd>M</kbd> Mapa</span><span><kbd>G</kbd> Volar</span><span><kbd>Esc</kbd> Menú</span></div>}
+  {hint&&!frame?.court&&!frame?.activity&&!frame?.hero&&!perk&&!war&&!frame?.driving&&!frame?.crane&&!touch&&<div className={css.guide}><span><kbd>WASD</kbd> Moverte</span><span><kbd>Clic</kbd> Pulso</span><span><kbd>R</kbd> Reparar</span><span><kbd>M</kbd> Mapa</span><span><kbd>G</kbd> Volar</span><span><kbd>Esc</kbd> Menú</span></div>}
  </>}
  {view==='pause'&&<section className={css.sheet}>
   <div className={css.pane}>

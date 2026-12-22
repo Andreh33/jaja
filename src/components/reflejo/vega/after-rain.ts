@@ -163,6 +163,7 @@ const header = `
    sky=mix(sky,vec3(.31,.43,.54),.66*valleyRain);
    sky+=vec3(1.71,1.,.51)*sun*(1.-.72*valleyRain);
    sky=mix(sky,vec3(.022,.049,.112)+.032*grey,valleyNight);
+   sky=eveningWater(sky,altitude,valleyNight,valleyRain);
    float cover=0.;
    vec3 wall=vec3(0.);
    float depth=0.;
@@ -232,6 +233,7 @@ const wetStone = `
  float valleyDepth=length(vViewPosition);
  float valleyBasin=0.;
  vec2 valleyWave=vec2(0.);
+ float valleyChurn=0.;
  float valleyDark=0.;
  vec2 valleyPos=vRainSite.xz;
  vec2 valleyRate=fwidth(valleyPos);
@@ -284,6 +286,11 @@ const wetStone = `
       ringsHere*=1.-smoothstep(8.,17.,valleyDepth);
     }
     valleyWave=wind*.014+sand.yz*.009+ringsHere*.071;
+    if(tyreCount>0&&valleyDepth<26.){
+      vec3 surf=tyreWash(valleyPos)*(1.-smoothstep(15.,26.,valleyDepth));
+      valleyWave+=surf.xy*.117;
+      valleyChurn=surf.z;
+    }
     vec3 surface=normalize(mat3(viewMatrix)*vec3(valleyWave.x,1.,valleyWave.y));
     normal=normalize(mix(normal,surface,valleyBasin*.96));
   }
@@ -320,6 +327,7 @@ const shine = `
   vec3 mirrored=vegaSky(eye,valleyWave,valleyPos);
   vec3 albedo=totalDiffuse*.6+totalSpecular*.42+totalEmissiveRadiance;
   outgoingLight=mix(outgoingLight,mix(albedo,mirrored*vec3(.92,.97,1.),weight),valleyBasin);
+  outgoingLight+=vec3(.39,.48,.52)*valleyBasin*valleyChurn*(1.-valleyNight*.76);
  }
  if(carsVisible>0&&valleyDepth<54.&&vRainSite.y<3.8){
   // Headlight spill, two dipped beams, and much shorter red stop lights.
@@ -358,6 +366,7 @@ export function afterRain(
   const inputs = textures.rainSurface;
   if (!inputs) return;
   const skyline = streetscape(data, props, masks);
+  const tyres = inputs.uniforms.tyreCount;
   const carsNear = Array.from({ length: 4 }, () => new T.Vector4());
   const carsLamp = Array.from({ length: 4 }, () => new T.Vector3());
   const count = { value: 0 };
@@ -366,7 +375,10 @@ export function afterRain(
     cars: Iterable<{ car: import('../network/types').VehiclePose; half: number }>,
     x: number,
     z: number,
+    traffic?: Iterable<import('../vehicles/force-impact').Target>,
   ) {
+    // Read after the valley's animation update, independently of headlamps.
+    tyres.traffic = traffic;
     count.value = 0;
     nearest.fill(46 * 46);
     const night = textures.sunset.value;
@@ -409,7 +421,7 @@ export function afterRain(
     if (seen.has(mat)) return;
     seen.add(mat);
     const old = mat.onBeforeCompile;
-    const key = mat.customProgramCacheKey() + '-despues-lluvia-02-' + Number(mobile) + '-' + Number(street);
+    const key = mat.customProgramCacheKey() + '-despues-lluvia-03-' + Number(mobile) + '-' + Number(street);
     mat.customProgramCacheKey = () => key;
     mat.onBeforeCompile = (s, r) => {
       old.call(mat, s, r);

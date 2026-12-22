@@ -6,6 +6,8 @@ import {metro} from './metro';
 import {commuters} from './commuters';
 import {roadTraffic} from './traffic';
 import {trafficParts} from './traffic/route';
+import {pistas} from './pistas';
+import {terrazas} from './terrazas';
 import {tennis,nearCourt} from './tennis';
 import {StreetInbox,validHold} from './network/street';
 import {powers,atCouncil,momentum} from './powers/catalog';
@@ -194,7 +196,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    return broken.length;
   }},
   body,ground,blocks,sound,room:()=>room,notify:hooks.notify,
-  active:()=>!disposed&&view==='play'&&!war&&!preparing&&!flying&&!carsAbove.riding()&&!gantry.current&&!fare.travelling,
+  active:()=>!disposed&&view==='play'&&!pastime()&&!war&&!preparing&&!flying&&!carsAbove.riding()&&!gantry.current&&!fare.travelling,
   changed(angle,elevation){
    cancel();third=false;flying=false;gesture=flash=restore=0;boom=-1;
    yaw=angle;pitch=elevation;stamp=0;camera.near=.055;
@@ -214,6 +216,19 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  scene.add(local.root);
  let room:RoomClient|null=null;
  const duel=heroes(ground,body,event=>room?.play(event),hooks.notify);
+ const sport=pistas(scene,ground,mobile,sound);
+ const patio=terrazas(scene,ground,mobile,sound);
+ const activities=[sport,patio];
+ const pastime=()=>activities.find(g=>g.active);
+ function offer(){
+  if(!body.grounded||war||preparing||courtSide||passenger.active||driver.driving||flying||body.swimming||gantry.current||carsAbove.riding()||fare.travelling||duel.heldBy||duel.holding||duel.thrown||workshopView.carrying||heldCivilian())return;
+  return activities.find(g=>g.cue(body));
+ }
+ let sitting=0;
+ const chair=new T.Vector3();
+ function leaveActivity(){
+  pastime()?.stop();sitting=0;stamp=0;
+ }
  const court=tennis(scene,event=>room?.play(event));
  const athletes=new Map<number,typeof local>();
  let courtSide=0;
@@ -247,7 +262,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   if(hits)for(const {event,from,seat:n} of hits){
    if('to' in event){
     if(event.to!==room.playerId)continue;
-    if(passenger.active||driver.driving||carsAbove.riding()||gantry.current||fare.travelling||courtSide||view!=='play'){
+    if(passenger.active||driver.driving||carsAbove.riding()||gantry.current||fare.travelling||courtSide||pastime()||view!=='play'){
      if(event.kind==='grab')room.play({...event,kind:'drop',to:from});
      continue;
     }
@@ -316,7 +331,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    driver.exit(true);
    camera.near=active?.029:.055;
    if(battleMode){
-    exitCourt();court.clear();duel.clear();undress();gadgets.clear();fare.reset();passenger.reset();gantry.leave(true);carsAbove.leave(body);
+    leaveActivity();exitCourt();court.clear();duel.clear();undress();gadgets.clear();fare.reset();passenger.reset();gantry.leave(true);carsAbove.leave(body);
     if((!room&&replay)||flying||body.swimming)move(start);
     if(room&&initial&&room.squad().host!==seat){
      const owner=room.sample(performance.now()).find(p=>p.seat===room?.squad().host);
@@ -509,6 +524,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   camera.aspect=w/h;camera.updateProjectionMatrix();stamp=0;
  }
  function move(place:Place,atServe=false){
+  leaveActivity();
   passenger.reset();
   if(!atServe)exitCourt();
   posture.reset();
@@ -548,6 +564,8 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   return body.x>350&&!driver.driving&&!duel.heldBy&&!duel.holding&&!duel.thrown&&(!flying||body.y<0)?valley.access(body,yaw):undefined;
  }
  function cue(){
+  const active=pastime();
+  if(active)return active.cue(body)??'Salir';
   if(passenger.active)return passenger.cue(body);
   const hall=council();
   if(hall)return hall.inside?'Salir':'Entrar';
@@ -555,6 +573,8 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   if(driver.driving)return 'Bajar';
   if(courtSide)return 'Salir del tenis';
   if(nearCourt(body)&&!flying)return 'Jugar al tenis';
+  const activity=offer();
+  if(activity)return activity.cue(body)??'';
   if(!flying&&!gantry.current&&!carsAbove.riding()&&!fare.travelling&&driver.find(venue()?yaw:undefined))return 'Conducir';
   const fareAction=fare.cue(body);
   if(fareAction&&!flying)return fareAction;
@@ -590,6 +610,12 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    }
    return;
   }
+  const activity=pastime();
+  if(activity){
+   if(name==='lever'&&down){leaveActivity();cancel();return}
+   if(name==='pulse'){activity.pulse(down);stamp=0;return}
+   if(activity!==sport||(name!=='dash'&&name!=='leap'))return;
+  }
   if(name==='lower'){if(down)takeCover(performance.now(),true);return}
   if(name==='lever'&&down&&!war?.dead){
    const door=council();
@@ -598,7 +624,8 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
     valley.focus(dest.x,dest.z,dest.y);
     move(room?mapArrival(ground,dest,seat):dest);
     war?.move();stamp=0;
-    hooks.notify(door.inside?'Plaza de España · '+door.place.zone:'Salón de plenos · Recreación');
+    const culture=door.place.name==='Casa de la Cultura';
+    hooks.notify(door.inside?door.place.name+' · '+door.place.zone:culture?(door.place.zone==='Montijo'?'Sala de exposiciones':'Teatro')+' · Recreación':'Salón de plenos · Recreación');
     return;
    }
   }
@@ -624,6 +651,15 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   if(duel.heldBy||duel.thrown)return;
   if(duel.holding&&name!=='pulse'&&name!=='grab'&&name!=='dash')return;
   if(name==='lever'&&down&&!war&&!driver.driving&&!flying&&nearCourt(body)){enterCourt();return}
+  if(name==='lever'&&down){
+   const game=offer();
+   if(game){
+    cancel();
+    const facing=game.start(body);
+    if(facing){third=false;aim.clear();yaw=facing.yaw;pitch=facing.pitch;stamp=0}
+    return;
+   }
+  }
   if(name==='unequip'&&down){undress();return}
   if(name==='power'){if(down)activate();return}
   if(driver.driving){driver.control(name,down);stamp=0;return}
@@ -725,6 +761,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   stamp=0;
  }
  function cancel(){
+  pastime()?.pulse(false);
   battleKeys.reset();posture.clearTap();
   gunButtons.reset();war?.cancel();driver.release();duel.release();heldCivilian()?.fling();
   aim.clear();mouse.clear();arrows.clear();gantry.releaseKeys();
@@ -745,7 +782,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  let bay:ReturnType<typeof import('./vehicles/custom/studio').studio>|undefined;
  let edit:CarEdit|undefined,openingBay=false,greeted=false;
  function workshopHint(){
-  if(passenger.active||war||preparing||courtSide||gantry.current||fare.travelling||carsAbove.riding()||flying||duel.heldBy||duel.holding||duel.thrown)return;
+  if(passenger.active||war||preparing||courtSide||pastime()||gantry.current||fare.travelling||carsAbove.riding()||flying||duel.heldBy||duel.holding||duel.thrown)return;
   if(driver.driving&&driver.model<0)return;
   if(distanceToShop(body)<(driver.driving?20:10.4))return 'Taller' as const;
   if(driver.driving)return 'Ir al taller' as const;
@@ -973,13 +1010,13 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   }
   if(war&&view==='play'&&e.pointerType==='mouse'){
    lookLock();
-  }else if(view==='play'&&e.pointerType==='mouse'&&pointer.moved<=6){
+  }else if(view==='play'&&e.pointerType==='mouse'&&(pointer.moved<=6||pastime())){
    if(e.button===2)act('grab');else if(e.button===0)act('pulse',false);
    lookLock();
   }
   pointer=null;
  },{signal});
- canvas.addEventListener('pointercancel',e=>{if(e.pointerType==='mouse'){gunButtons.reset();war?.cancel()}charge=-1;pointer=null},{signal});
+ canvas.addEventListener('pointercancel',e=>{if(e.pointerType==='mouse'){gunButtons.reset();war?.cancel();pastime()?.pulse(false)}charge=-1;pointer=null},{signal});
 
  function walk(dt:number,lag:number){
   const correction=Math.min(dt*.43,bridgeLag);
@@ -995,7 +1032,8 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    gantry.control(dt,input.side,input.forward);
    body.vx=body.vz=0;ground.advance(body,dt);return;
   }
-  if(room&&!war&&duel.step(dt)){jump=coyote=0;flying=false;boost=0;return}
+  if(room&&!war&&duel.step(dt)){leaveActivity();jump=coyote=0;flying=false;boost=0;return}
+  if(patio.active){body.vx=body.vz=0;jump=coyote=0;ground.advance(body,dt);return}
   const forward=input.forward,strafe=input.side;
   const magnitude=Math.hypot(forward,strafe);
   const requested=targetSpeed(magnitude,input.analogue,running||input.sprint,flying,body.swimming);
@@ -1203,6 +1241,10 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    }
   }
   camera.getWorldDirection(direction);
+  const spot=patio.placement;
+  if(spot)chair.set(spot.x,spot.y,spot.z);
+  sitting=T.MathUtils.damp(sitting,spot?1:0,9,dt);
+  if(sitting>.001)camera.position.lerp(chair,sitting);
   camera.updateProjectionMatrix();
  }
  function meet(id?:string){
@@ -1251,7 +1293,8 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    greeted=true;
    hooks.notify(room&&!driver.driving?'Autos RS · Ven al volante de un coche de tráfico':(touch?'Toca Taller':'Y · Taller')+' · Soy el mecánico de Autos RS');
   }else if(distanceToShop(body)>23)greeted=false;
-  hooks.paint({workshop,court:courtSide?court.status():undefined,hero:room&&!courtSide&&!war&&!driver.driving&&(duel.heldBy||duel.holding||duel.energy<1)?{energy:duel.energy,holding:!!duel.holding,held:!!duel.heldBy}:undefined,perk:!war&&!driver.driving&&!gantry.current&&(perk||mayor)?{id:perk,time:timer,mayor}:undefined,driving:driver.panel(),leader:room?.squad().host,war:war?.panel(),signals:people.length?markers(people,camera):undefined,relief,pose:pose(),place:nearest,range,people,charge,bridge:opening,station:cue(),ticket:fare.ticket(body),crane:gantry.panel(),inspecting:inspect>0,carrying:workshopView.carrying||!!duel.holding||!!heldCivilian(),lost:ground.broken.size+valley.damage.size});
+  const playingNow=pastime();
+  hooks.paint({workshop,activity:playingNow?{...playingNow.status(),button:playingNow===sport?'Tirar':'Beber'}:undefined,court:courtSide?court.status():undefined,hero:room&&!courtSide&&!war&&!driver.driving&&(duel.heldBy||duel.holding||duel.energy<1)?{energy:duel.energy,holding:!!duel.holding,held:!!duel.heldBy}:undefined,perk:!war&&!driver.driving&&!gantry.current&&(perk||mayor)?{id:perk,time:timer,mayor}:undefined,driving:driver.panel(),leader:room?.squad().host,war:war?.panel(),signals:people.length?markers(people,camera):undefined,relief,pose:pose(),place:nearest,range,people,charge,bridge:opening,station:cue(),ticket:fare.ticket(body),crane:gantry.panel(),inspecting:inspect>0,carrying:workshopView.carrying||!!duel.holding||!!heldCivilian(),lost:ground.broken.size+valley.damage.size});
  }
  function adjust(dt:number){
   if(elapsed<1.8)return;
@@ -1335,11 +1378,12 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   if(!local.root.visible)sail.root.visible=false;
   if(room)room.sendPose(pose(),now);
   inspect=flying||body.swimming||!body.grounded||charge>=0||gesture>0||restore>0||Math.hypot(body.vx,body.vz)>=.375?0:Math.max(0,inspect-dt);
-  hands.update(dt,elapsed,playing&&!war&&!driver.driving&&!local.root.visible,charge,flash,restore,workshopView.carrying||!!duel.holding||!!heldCivilian(),gesture,flying,body.swimming,Math.hypot(body.vx,body.vz),!body.grounded,inspect>0,local.gait(),ground.ascent(body),drizzle.exposure(stance.x,stance.level,stance.z),gantry.hands);
+  hands.update(dt,elapsed,playing&&!war&&!driver.driving&&!pastime()&&!local.root.visible,charge,flash,restore,workshopView.carrying||!!duel.holding||!!heldCivilian(),gesture,flying,body.swimming,Math.hypot(body.vx,body.vz),!body.grounded,inspect>0,local.gait(),ground.ascent(body),drizzle.exposure(stance.x,stance.level,stance.z),gantry.hands);
   visit(dt,now);
   athletes.clear();
   for(const person of remote.values())athletes.set(person.seat,person.model);
   court.update(dt,elapsed,seat,local,athletes);
+  for(const game of activities)game.update(playing?dt:0,elapsed,body,yaw,pitch);
   if(war){
    const alive=!war.dead;
    war.update(playing||room?dt:0,yaw,view==='play');
@@ -1355,21 +1399,21 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   const wet=drizzle.update(dt,elapsed,camera,rain,blocks.sunset.value,renderer,body.x>350&&body.y< -2.5);
   blocks.wet.value=wet;
   sound.update(camera.position,direction,elapsed,wet,blocks.sunset.value,carsAbove.riding(),flying?Math.hypot(body.vx,body.vy,body.vz):0,passenger.cabin);
-  blocks.sunset.value=night?Math.min(1,blocks.sunset.value+dt*.75):Math.max(0,blocks.sunset.value-dt*.75);
+  blocks.sunset.value=night?Math.min(1,blocks.sunset.value+dt*.132):Math.max(0,blocks.sunset.value-dt*.132);
   blocks.wind(elapsed,renderer);blocks.light.update(elapsed,renderer);
   blocks.beacon.update(camera,elapsed,blocks.sunset.value,wet);
   lamps.update(dt,elapsed,view==='cover'?target:here,blocks.sunset.value,false,camera);
   eyes=!local.root.visible&&view!=='cover';
   if(eyes)local.root.visible=true;
   soot.update(stance.x,stance.level,stance.z,local.root.visible&&!driver.driving);
-  coastLine.update(dt,elapsed,camera,view==='cover'?target:here,night,wet);
+  coastLine.update(dt,elapsed,camera,view==='cover'?target:here,night,wet,blocks.sunset.value);
   movie.update(elapsed,body);
   camera.updateMatrixWorld(true);
   ride.draw(camera,blocks.sunset.value);
   commutersView.update(epoch,camera);
   forecourt.update(body,elapsed);
   if(body.x>350)valley.headlights(driver.trafficLights(),body.x,body.z);
-  valley.update(body.x,body.z,elapsed,body.y,epoch,people,passenger.active);
+  valley.update(body.x,body.z,elapsed,body.y,epoch,people,passenger.active,!!war);
   visitors.update(epoch,camera,people);
   blocks.prepare(camera);
   if(started||warmFrame>0)blocks.reflect(renderer,scene,camera,elapsed,detail);
@@ -1425,7 +1469,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   },mode,combat,cancel,pose,
   meet,connect(value,id,spawn){
    if(value&&carsAbove.riding())carsAbove.leave(body);
-   if(room!==value){exitCourt();court.clear();duel.clear();gadgets.clear();driver.reset()}
+   if(room!==value){leaveActivity();exitCourt();court.clear();duel.clear();gadgets.clear();driver.reset()}
    if(room!==value&&war)finishBattle();
    attemptAt=0;room=value;setCharacter(player,id);
    if(!value){people=[];gantry.leave(true);return}
@@ -1478,6 +1522,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    disposed=true;driver.release();leaveShop();cancelAnimationFrame(frame);observer.disconnect();lifetime.abort();
    if(document.pointerLockElement===canvas)document.exitPointerLock();
    forecourt.dispose();bay?.dispose();visitors.dispose();valley.dispose();driver.dispose();ride.dispose();commutersView.dispose();trains.dispose();
+   for(const game of activities)game.dispose();
    court.dispose();kit.dispose();gadgets.dispose();war?.dispose();carsAbove.dispose();crowd.dispose();sound.dispose();movie.dispose();drizzle.dispose();lamps.dispose();soot.dispose();trails.dispose();workshopView.dispose();bridge.dispose();sparks.dispose();blocks.dispose();
    for(const unit of remote.values()){unit.weapon?.dispose();unit.model.dispose();unit.wing.dispose()}
    sail.dispose();

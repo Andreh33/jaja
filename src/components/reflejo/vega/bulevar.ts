@@ -191,6 +191,7 @@ export function plantBoulevard(
       const across = sign * (median ? distance * 0.5 : r + (reserved ? 1.83 : 1.55))
       const u = x + t * dx - across * dz,
         v = z + t * dz + across * dx
+      if (s.i === 1 && v > 221 && v < 371 && across * dz > 0) continue
       if (!clear(data, places, near, u, v, median ? 1.82 : 1.38)) continue
       const wide =
         (median || (reserved && t > 4.5 && length - t > 4.5 && j === 0)) &&

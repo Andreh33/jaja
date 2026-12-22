@@ -438,7 +438,7 @@ export function structures(scene:T.Scene,ground:Ground,textureLimit=8192,manager
  },
  probe,irradiance:spill.uniforms,signals:fleet.signals,prepare(camera:T.PerspectiveCamera){selection.prepare(camera);fleet.prepare(camera)},wet,sunset,light,atlasSet,beacon,spill:pools.contact,rainSurface:{uniforms:pools.uniforms,noise},
  reflect(renderer:T.WebGLRenderer,scene:T.Scene,camera:T.PerspectiveCamera,time:number,quality:boolean){
-  pools.update(time,renderer);
+  pools.update(time,renderer,camera.position);
   storefront.update(renderer,scene,camera,time,quality);
  },canopy:grove.image,wind(time:number,renderer?:T.WebGLRenderer){grove.seconds.value=time;spill.update(renderer)},
  update(o:Piece,matrix?:T.Matrix4){

@@ -1,5 +1,7 @@
 import type { Rect } from './revestimiento'
 import { cafes } from './hosteleria'
+import { civicLogo } from '../city/town/seal'
+import { esquinaPuente } from './puente'
 import { roomFor, thresholdOffset } from './access'
 import * as T from 'three'
 import {comercios} from './comercios'
@@ -106,10 +108,11 @@ const relief=`
    vec3 spec=laneInGlass(vSide.zw,p.y,salt);
    float seal=1.-smoothstep(.004,.029,edge);
    float glimmer=smoothstep(.979,.999,cos(dot(st,vec2(.66,.27))+vSide.z*1.126-.84));
-   diffuseColor.rgb=vec3(.004,.006,.007);
-   totalEmissiveRadiance+=spec*(.446+.172*graze)+vec3(.019,.024,.054)*glimmer*(1.-vegaDusk);
-   diffuseColor.a=clamp(.19+.455*graze*graze+.091*seal,.117,.629);
-   roughnessFactor=.156;
+   float film=paneDust(p,edge,salt,nearField);
+   diffuseColor.rgb=vec3(.004,.006,.007)+film*vec3(.071,.061,.048);
+   totalEmissiveRadiance+=spec*(.446+.172*graze)*(1.-.53*film)+vec3(.019,.024,.054)*glimmer*(1.-vegaDusk);
+   diffuseColor.a=clamp(.19+.455*graze*graze+.091*seal+.152*film,.117,.629);
+   roughnessFactor=.156+.263*film;
    metalnessFactor=.22;
  }else if(id==10.||id==36.||id==37.){
    recipe=10.;pav*=1.636;grainWeight=.731;
@@ -320,6 +323,52 @@ vec3 laneInGlass(vec2 glance,float paneY,float salt){
  float wave=sin((glance.x+paneY*.052+salt)*18.);
  return reflected*vec3(.898,.953,1.)*(.795+fresnel*fresnel*1.257+wave*.018);
 }
+// Deposits at the sill and in the seals. Streaks remain on the pane
+// while the reflected street and the furnishings move in opposite ways.
+float paneDust(vec2 p,float edge,float salt,float proximity){
+ if(proximity<.005)return 0.;
+ float run=stain(p*vec2(23.,1.44)+salt*13.);
+ float grime=(1.-smoothstep(.0,.109,edge))+.51*(1.-smoothstep(.04,.31,p.y));
+ return proximity*min(1.,grime*(.18+.48*run)+.29*smoothstep(.71,.95,run));
+}
+// Trace the view from the aperture into a shallow room in metres. The
+// side wall, floor and ceiling stop the ray before the back wall. A second
+// plane puts the furniture in front of it, without a mesh per window.
+vec3 roomLight(vec2 p,vec2 extent,vec2 glance,float seed,float choice,float aa){
+ vec2 origin=vec2(p.x-.5*extent.x,p.y+(extent.y>1.82?.12:.79));
+ vec2 slope=glance*inversesqrt(max(.036,1.-dot(glance,glance)));
+ float width=max(.5*extent.x+.26,1.52+.8*choice);
+ float height=max(origin.y+.01,max(2.72,extent.y+.96));
+ float depth=2.46+seed*1.48;
+ vec2 bound=mix(vec2(-width,0.),vec2(width,height),step(vec2(0.),slope));
+ vec2 exitAt=abs(bound-origin)/max(abs(slope),vec2(.0001));
+ float d=min(depth,min(exitAt.x,exitAt.y));
+ vec2 wall=origin+d*slope;
+ float floorLine=1.-smoothstep(.06,.14,wall.y);
+ float side=step(exitAt.x,depth);
+ float edge=min(width-abs(wall.x),min(wall.y,height-wall.y));
+ float shade=(.56+.44*smoothstep(.0,.29,edge))*(1.-.33*side);
+ vec3 plaster=mix(vec3(.86,.64,.41),vec3(.44,.67,.67),choice);
+ vec3 room=mix(plaster,vec3(.22,.14,.088),floorLine)*shade;
+ if(d>=depth-.001){
+   vec2 rim=abs(wall-vec2((choice-.5)*1.3,1.58))-vec2(.48,.345);
+   float art=max(rim.x,rim.y);
+   room=mix(room,vec3(.11,.065,.037),1.-smoothstep(-aa,aa,art));
+   room=mix(room,mix(vec3(.13,.21,.17),vec3(.69,.49,.271),smoothstep(1.43,1.72,wall.y)),
+     1.-smoothstep(-.07-aa,-.07+aa,art));
+ }
+ vec2 q=origin+1.35*slope;
+ q.x*=choice>.5?1.:-1.;
+ if(d>1.35){
+   float seat=max(abs(q.x+.34)-.81,q.y-.892+.114*abs(q.x+.34));
+   room=mix(room,vec3(.096,.128,.139),1.-smoothstep(-aa,aa,seat));
+   float post=lineAt(q.x-.734,.016,aa)*(1.-smoothstep(1.45,1.51,q.y));
+   room*=1.-post*.83;
+   float shadeEdge=max(abs(q.x-.734)-.217+.41*(q.y-1.42),abs(q.y-1.54)-.134);
+   room=mix(room,vec3(1.54,1.078,.57),1.-smoothstep(-aa,aa,shadeEdge));
+ }
+ return room;
+}
 float arcTrim(vec2 st,float edge){
  float rise=1.-pow(abs(st.x-.5)*2.,2.);
  return smoothstep(-edge,edge,rise-st.y);
@@ -335,7 +384,7 @@ const colour=`
  float grain=granule(floor(p*436.))-.5;
  float nearField=1.-smoothstep(.003,.018,px);
  float id=floor(vField.x+.5);
- float salt=vField.y;
+ float salt=(id==6.||id==18.)?fract(vField.y):vField.y;
  float prop=1.;
  bool frontFace=vSide.y>.5;
  if(id==1.||id==2.||id==3.||id==15.){
@@ -427,6 +476,13 @@ const colour=`
    float recess=.42+.58*smoothstep(.03,.16,edge);
    vec3 cloth=mix(vec3(.146,.131,.111),vec3(.059,.071,.071),roomSeed);
    vec3 glass=vec3(.031,.048,.061);
+   float house=fract(floor(vField.y)*.618034);
+   float depthMix=(1.-smoothstep(12.,34.,length(vViewPosition)))*(1.-curtain);
+   vec3 furnishings=vec3(.54,.42,.29);
+   if(depthMix>.002){
+     furnishings=roomLight(p,extent,vSide.zw,roomSeed,decor,max(.005,px*1.63));
+     glass=mix(glass,furnishings*.137,depthMix);
+   }
    float light=(.761+.193*shades+.123*fold)*(.53+.54*roomSeed);
    cloth=mix(cloth,mix(vec3(.453,.387,.284),vec3(.153,.221,.244),roomSeed),screenDoor*.831);
    vec3 interior=mix(glass,cloth*light,curtain);
@@ -448,18 +504,22 @@ const colour=`
      *(1.-.555*curtain)*(.664+shades*.175);
    // A slow shift of activity behind the curtains. Avoid camera-space
    // flicker and give each neighbouring room a different phase.
-   float phase=neighbourhoodTime*(.036+.049*decor)+19.71*salt;
+   float phase=neighbourhoodTime*(.018+.016*house)+19.71*house+.42*salt;
    float sleeping=smoothstep(.83,.88,sin(phase));
    float tvGlow=.54+.29*sin(phase*25.)+.17*cos(phase*49.);
    float screen=step(.73,decor)*smoothstep(.23,.66,roomSeed);
    float passingShadow=smoothstep(.68,.76,cos(phase*3.1))*(1.-smoothstep(.056,.24,abs(st.x-.5-.49*sin(phase*4.3))))*(1.-smoothstep(.47,.58,st.y));
    hearth*=1.-.81*sleeping;
+   hearth*=mix(vec3(1.21,.77,.57),vec3(.78,1.31,1.72),house);
+   hearth*=mix(vec3(1.),furnishings*1.71,depthMix);
    hearth=mix(hearth,vec3(.11,.18,.27)*tvGlow,screen*.67);
    hearth*=1.-.45*passingShadow;
    float glint=(.094+.249*decor+.094*g+.043*vegaRain)*(1.-frame)*recess*(1.-.52*valance);
-   totalEmissiveRadiance+=reflected*glint;
+   float film=paneDust(p,edge,salt,nearField)*(1.-frame);
+   diffuseColor.rgb+=film*vec3(.055,.041,.032);
+   totalEmissiveRadiance+=reflected*glint*(1.-.49*film);
    totalEmissiveRadiance+=(hearth*vegaDusk+interior*(.337-.283*vegaDusk))*(1.-frame)*recess;
-   roughnessFactor=mix(.127,.481,frame);
+   roughnessFactor=mix(.127+.235*film,.481,frame);
    metalnessFactor=.127;
  }else if(id==9.){
    roughnessFactor=.47;
@@ -636,13 +696,30 @@ const colour=`
    totalEmissiveRadiance+=tint*.347*(1.-frame);
    roughnessFactor=.192;
    metalnessFactor=.193;
+ }else if(id==41.){
+   // Honey-coloured rubble stone. Keep the grout registered across the
+   // independently breakable sections around the window and door reveals.
+   vec2 wall=vec2(dot(vHousePoint.xz,vec2(vHouseAxis.z,-vHouseAxis.x)),vHousePoint.y)*vec2(4.3,5.1);
+   vec2 tile=floor(wall),at=fract(wall);
+   float nearest=8.,second=9.,mineral=.5;
+   for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++){
+    vec2 delta=vec2(float(i),float(j)),cell=tile+delta;
+    vec2 site=delta+.12+.76*vec2(granule(cell),granule(cell+vec2(.45,11.)));
+    float r=dot(site-at,site-at);
+    if(r<nearest){second=nearest;nearest=r;mineral=granule(cell+vec2(14.,5.));}
+    else second=min(second,r);
+   }
+   float grout=smoothstep(.018,.083,second-nearest);
+   diffuseColor.rgb=mix(vec3(.128,.078,.051),
+    mix(vec3(.45,.235,.093),vec3(.886,.722,.53),mineral),grout);
+   prop*=.76+.31*stain(wall*2.33)+.21*grain*nearField;
  }else if(id==39.){
    // The evaporator grille, intake shadow and impeller behind a wire guard.
    vec2 local=(st-vec2(.393,.49))*extent;
    float r=length(local);
    float guard=repeatAt(r,.025,.0029,px);
    float grille=repeatAt(local.x,.042,.0024,px);
-   float blades=sin(atan(local.y,local.x+.0002)*5.+r*7.3);
+   float blades=sin(atan(local.y,local.x+.0002)*5.+r*7.3+neighbourhoodTime*(7.+5.*salt)*step(.36,salt));
    float vent=smoothstep(.206,.269,local.x)*lineAt(st.y-.293,.056,px);
    float fan=mix(.072+.063*blades,.55,max(guard,grille));
    prop*=mix(fan,.956,smoothstep(.197,.211,r))-.49*vent;
@@ -691,7 +768,7 @@ const clearWeather:Weather={sunset:{value:0},wet:{value:0}}
 function finish(weather:Weather,mobile:boolean,skyline?:Skyline){
  const material=new T.MeshStandardMaterial({roughness:.892})
  const sheet=weather.atlasSet
- material.customProgramCacheKey=()=> 'vega-alzado-5-'+Number(!!sheet)+Number(!!skyline)+Number(mobile)
+ material.customProgramCacheKey=()=> 'vega-alzado-6-'+Number(!!sheet)+Number(!!skyline)+Number(mobile)
  material.onBeforeCompile=s=>{
   const options=sheet?'#define HOUSE_ATLAS\n'+pigment:''
   if(sheet)Object.assign(s.uniforms,{
@@ -774,7 +851,7 @@ function signs(b:Batch,names:Lettering[],weather:Weather){
    ctx.drawImage(image,x0,0,sw,sh,(width-w)*.5,(i+.5)*row-h*.5,w,h)
    texture.needsUpdate=true
   }
-  image.src='/district/brands/'+logo.project+'.webp'
+  image.src=logo.project==='latech'?civicLogo:'/district/brands/'+logo.project+'.webp'
  }
  texture.addEventListener('dispose',()=>{for(const image of pending)image.onload=null;pending.length=0})
  const m=new T.MeshStandardMaterial({roughness:.648,map:texture,alphaTest:.22,polygonOffset:true,polygonOffsetUnits:-2})
@@ -788,7 +865,7 @@ function signs(b:Batch,names:Lettering[],weather:Weather){
  }
  const g=new T.PlaneGeometry()
  const strips=new Float32Array(count*4)
- for(let i=0;i<count;i++)strips.set([1-(i+1)/count+2/(row*count),(1-4/row)/count,names[i].style==='neon'?1.93:.143,0],4*i)
+ for(let i=0;i<count;i++)strips.set([1-(i+1)/count+2/(row*count),(1-4/row)/count,names[i].style==='neon'?1.93:names[i].logo?.project==='latech'?.53:.143,0],4*i)
  g.setAttribute('lettering',new T.InstancedBufferAttribute(strips,4))
  const mesh=new T.InstancedMesh(g,m,count)
  mesh.instanceMatrix.array.set(b.matrices)
@@ -799,7 +876,7 @@ function signs(b:Batch,names:Lettering[],weather:Weather){
  return mesh
 }
 
-interface Part{
+export interface Part{
  roof?:boolean
  x:number;y:number;z:number;w:number;h:number;d:number;colour:number;code:number;bottom:number;top:number;
  rz:number;rx:number;ry?:number;seed:number;label?:Lettering
@@ -827,7 +904,12 @@ function collection(weather:Weather,mobile:boolean,skyline?:Skyline,masks?:Maski
   const wallStart=wall.matrices.length,skinStart=skin.matrices.length
   const glassStart=glass.matrices.length,signStart=letters.matrices.length
   function append(p:Part,source?:Part){
-   const b=p.label?letters:p.code===30?glass:p.d?wall:skin
+   // The front plane of a thin applied trim has exactly the same UVs as
+   // the front of its box. Keep real reveals, projecting slabs and returns.
+   // Keep cut panels in the wall batch, including their intact UV bounds.
+   const trim=mobile&&!source&&!f.project&&!p.roof&&Math.min(p.w,p.h)<.42&&
+     p.d>0&&p.d<=.065&&!p.ry&&!p.rx&&p.z>=p.d
+   const b=p.label?letters:p.code===30?glass:p.d&&!trim?wall:skin
    if(source&&!b.original)b.original=new Array(b.finishes.length).fill(0)
    if(b.original){
     if(source)b.original.push(p.x-source.x+(source.w-p.w)*.5,p.y-source.y+(source.h-p.h)*.5,source.w,source.h)
@@ -836,13 +918,14 @@ function collection(weather:Weather,mobile:boolean,skyline?:Skyline,masks?:Maski
    if(p.label)names.push(p.label)
    const c=palette.get(p.colour)??new T.Color(p.colour)
    palette.set(p.colour,c)
-   vec.set(p.x,p.y,p.z-p.d*.5)
-   scale.set(p.w,p.h,p.d||1)
+   vec.set(p.x,p.y,trim?p.z:p.z-p.d*.5)
+   scale.set(p.w,p.h,trim?1:p.d||1)
    q.setFromEuler(rotate.set(p.rx,p.ry||0,p.rz,'YXZ'))
    local.compose(vec,q,scale)
    compose.multiplyMatrices(placement,local).toArray(b.matrices,b.matrices.length)
    b.colours.push(c.r,c.g,c.b)
-   b.finishes.push(p.code,p.seed,p.bottom,p.top)
+   const residence=p.code===pane||p.code===arch?1+Math.abs(Math.trunc(f.shellId??f.seed))%251:0
+   b.finishes.push(p.code,p.seed+residence,p.bottom,p.top)
   }
   for(const p of parts){
    const keepPart=keep?.(f,p.x,p.y,p.w,p.h,!!p.roof,!(p.rx||p.ry||p.rz||p.label))??true
@@ -911,6 +994,7 @@ function collection(weather:Weather,mobile:boolean,skyline?:Skyline,masks?:Maski
  * as a whole unit so a crowded frontage never gets a partial balustrade.
  * Assembly is independent of sector order and random state in the game. */
 function masonry(f:Front,mobile:boolean){
+ if(f.shellId===16744&&(f.edgeId===8||f.edgeId===9))return esquinaPuente(f,mobile)
  const {w,h,town,kind}=f
  const rng=randomFor(f.seed),small=randomFor(f.seed+42427)
  const choose=(set:number[])=>set[floor(rng()*set.length)]
@@ -1571,7 +1655,7 @@ function masonry(f:Front,mobile:boolean){
  const narrowStone=habit()<.28
  const secondary=habit()>.5?base:accent
  function ledge(x:number,baseY:number,width:number,frame:number,balcony:boolean){
-  const front=balcony?.729:.284
+  const front=balcony?min(1.086,.764+.118*width):.284
   const depth=front-.092
   // Slab with the back embedded into the facade, accessible fascia and
   // a half-height handrail which wraps to the two wall returns.
@@ -2023,7 +2107,7 @@ function masonry(f:Front,mobile:boolean){
  if(!shed&&rooms>1&&!narrow){
    const places=Math.min(3,Math.max(1,Math.floor(w/11)))
    for(let j=0;j<places;j++){
-    const i=Math.round((j+1)*count/(places+1))%count
+    const i=Math.floor((j+1)*(count-1)/(places+1))
     const x=(bays[i]+gap*.5)
     const v=(rooms>2?2:1)*levels+.472
     if(i===count-1||broad&&(i===centerEntrance||i===centerEntrance-1)||x+.467>half||gap-windowWidth<1.047)continue

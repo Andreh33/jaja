@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { Yard } from './puebla';
+import { almendro } from './almendro';
 
 // Local metres. IGN IGR-RT 2026 centrelines, with PNOA corrections to
 // island sizes, the divided junction on Progreso and the oval by Cabrilla.
@@ -79,19 +80,19 @@ const fill = (id: number) =>
   id === 1 || id === 6 || id === 12 || id === 15 || id === 17 ? 0xba9a72 : 0x768747;
 function roadbed(f: Yard, site: Circle, id: number, mobile: boolean) {
   const [, , , r, outer, ratio] = site;
-  const n = Math.max(36, Math.ceil((r * (mobile ? 3 : 4)) / 2) * 2);
+  const n = id === 10 ? 256 : Math.max(36, Math.ceil((r * (mobile ? 3 : 4)) / 2) * 2);
   const p = (a: number, l: number, y: number): V => [cos(a) * l, y, sin(a) * l * ratio];
   const band = (a: number, b: number, l: number, h: number, m: number, k: number, c: number, kind = 0) =>
     f.quad(p(a, l, h), p(b, l, h), p(b, m, k), p(a, m, k), c, kind);
   const split = id === 16;
-  const green = fill(id);
+  const green = id === 10 ? 0xc3a17a : fill(id);
   for (let i = 0; i < n; i++) {
     const a = (i * tau) / n,
       b = ((i + 1) * tau) / n;
     // The resurfacing lies above old lane joints and below the curb.
     band(a, b, split ? 0.001 : r - 0.18, 0.0395, outer, 0.0395, 0x555559, pavement);
     if (split) continue;
-    const tone = i % 2 ? granite : cream;
+    const tone = id === 10 ? (i % 2 ? 0xb44234 : 0xe7ded2) : i % 2 ? granite : cream;
     if (id === 5 || id === 6 || id === 12 || id === 8 || id === 13 || id === 14) {
       band(a, b, r + 0.288, 0.045, r + 0.403, 0.045, cream);
       if (i % 2 === 0 && outer - r > 8.34)
@@ -207,7 +208,6 @@ for (const [id, x, z, r, h] of [
   [6, 0.877, -1.261, 1.497, 3.126],
   [8, 0, 0, 1.31, 0.692],
   [8, 0, 0, 0.584, 5.221],
-  [10, 0, 0, 6.441, 0.527],
   [16, -6.66, -1.26, 0.248, 3.01],
   [16, -7.176, 2.841, 0.248, 2.944],
   [16, 6.763, 1.077, 0.292, 5.548],
@@ -539,14 +539,7 @@ function garden(f: Yard, leaves: Yard, uv: number[], id: number, mobile: boolean
       tribute(f);
       break;
     case 10:
-      cross(0, 4.168);
-      dais(6.483, 0.528);
-      f.ring(0, 0.341, 0, 14.971, 2.447, 0xdabe93, soil, 80);
-      for (let j = 0; j < 20; j++) {
-        const a = (tau * (j + 0.5)) / 20;
-        tree(26.312 * cos(a), 34.157 * sin(a), 4.664 + f.random() * 3.123);
-        tuft(10.27 * cos(a), 0.932, 10.27 * sin(a), 1.314, 0.581);
-      }
+      almendro(f, mobile);
       break;
     case 11:
       f.box(0, 0.487, 0, 7.431, 0.346, 1.943, cream);

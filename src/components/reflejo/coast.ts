@@ -81,6 +81,8 @@ const waterFragment=(mobile:boolean)=>`
  vec3 N=normalize(vec3(norm.x*.067,1.,norm.y*.078));
  float fresnel=pow(1.-clamp(dot(N,eye),0.,1.),3.);
  vec3 sky=mix(vec3(.56,.76,.82),vec3(.065,.092,.204),dusk);
+ float amber=smoothstep(.04,.39,dusk)*(1.-smoothstep(.59,.955,dusk))*(1.-storm*.79);
+ sky=mix(sky,vec3(1.13,.331,.115),amber*.81);
  vec3 sea=mix(vec3(.029,.123,.136),vec3(.004,.028,.052),dusk);
  vec2 uv=clamp(vUv.xy/max(vUv.w,.001)+norm*vec2(.004,.015),.001,.999);
  vec3 glass=mirrored>.5?texture2D(tDiffuse,uv).rgb:sky;
@@ -89,6 +91,7 @@ const waterFragment=(mobile:boolean)=>`
  vec3 water=mix(sea,glass,.147+.556*fresnel)+rim*vec3(.21,.32,.28);
  float dotSpec=max(0.,dot(lightDir,reflect(-eye,N)));
  vec3 glitter=mix(vec3(1.78,1.02,.504),vec3(.118,.181,.274),dusk);
+ glitter=mix(glitter,vec3(1.89,.566,.144),amber);
  water+=(1.-.86*storm)*(.198*pow(dotSpec,42.)+2.92*pow(dotSpec,264.))*glitter;
  water+=vec3(.44,.55,.57)*min(foam*nearBand,1.)*(1.-.88*dusk);
  water*=1.-.22*storm;
@@ -100,9 +103,9 @@ const waterFragment=(mobile:boolean)=>`
 
 export function coast(scene:T.Scene,renderer:T.WebGLRenderer,mobile:boolean){
  const lightDir=new T.Vector3(.72,.389,.52).normalize();
- const seconds={value:0},clouds={value:0},dusk={value:0};
+ const seconds={value:0},clouds={value:0},dusk={value:0},thunderhead={value:new T.Vector4(0,0,1,0)};
  const sky=new T.Mesh(new T.SphereGeometry(390,42,18),new T.ShaderMaterial({
-  uniforms:{lightDir:{value:lightDir},seconds,clouds,dusk},vertexShader:skyVertex,fragmentShader:skyFragment,
+  uniforms:{lightDir:{value:lightDir},seconds,clouds,dusk,thunderhead},vertexShader:skyVertex,fragmentShader:skyFragment,
   side:T.BackSide,depthWrite:false,
  }));
  sky.renderOrder=990;
@@ -205,24 +208,39 @@ export function coast(scene:T.Scene,renderer:T.WebGLRenderer,mobile:boolean){
  const landDay=new T.Color('#f4d2aa'),landDark=new T.Color('#21304c');
  const tunnelColour=new T.Color('#15272a');
  const tintDay=new T.Color('#b6dafe'),tintNight=new T.Color('#7098da');
+ const ember=new T.Color('#ff9a54'),glow=new T.Color('#ffab67'),slate=new T.Color('#8397ad');
+ const stormLight=new T.Color('#c7daf2'),violet=new T.Color('#bbafcf');
+ const wetFog=new T.Color();
  return {
   splash,atlas:background.atlas,waterLens:(cam:T.Camera)=>water.getReflectionCamera(cam),
   quality(expensive:boolean){mirror=footprint.fine=expensive;mirrorTime=-Infinity},
-  update(dt:number,time:number,cam:T.Camera,focus:T.Vector3,night:boolean,wet:number){
+  update(dt:number,time:number,cam:T.Camera,focus:T.Vector3,night:boolean,wet:number,transition?:number){
    seconds.value=time;clouds.value=wet;
    if(time-disturbance>1.93)uniforms.wakeCount.value=index=0;
-   dusk.value=time<.03&&night?1:clamp(dusk.value+dt*(night?.6:-.6),0,1);
+   dusk.value=transition??(time<.03&&night?1:clamp(dusk.value+dt*(night?.132:-.132),0,1));
    const u=dusk.value;
+   const smooth=T.MathUtils.smoothstep;
+   const amber=smooth(u,.04,.39)*(1-smooth(u,.59,.955))*(1-wet*.79);
+   // A distant discharge diffuses through the cloud before fading out.
+   // One broad pulse per cell, never a series of full-screen flashes.
+   const cell=Math.floor(time/19),angle=cell*2.39996+.87;
+   const age=time-cell*19-7.4-3.1*Math.sin(cell*13.71);
+   const pulse=smooth(wet,.65,.99)*smooth(age,0,.138)*(1-smooth(age,.138,.75));
+   thunderhead.value.set(Math.sin(angle),.254,Math.cos(angle),pulse);
    sky.position.copy(cam.position);
    scene.environmentIntensity=(.338-.267*u)*(1.-.36*wet);
-   sun.intensity=(4.62-3.68*u)*(1-.55*wet);sun.color.copy(evening).lerp(moon,u);
-   rim.intensity=.19-.076*u;
-   hemi.color.copy(tintDay).lerp(tintNight,u);hemi.intensity=.769-.364*u;
+   sun.intensity=(4.62-3.68*u)*(1-.61*wet);
+   sun.color.copy(evening).lerp(moon,u).lerp(ember,amber).lerp(stormLight,wet*.57);
+   rim.intensity=.19-.076*u+.393*pulse;
+   hemi.color.copy(tintDay).lerp(tintNight,u).lerp(violet,amber*.69).lerp(stormLight,pulse*.55);
+   hemi.intensity=.769-.364*u+.274*pulse;
    const interior=cam.position.z< -72&&cam.position.z> -152&&Math.abs(cam.position.x)<77?T.MathUtils.smoothstep(-cam.position.y,.1,3.7):0;
    fog.density=T.MathUtils.lerp(.00672+.00498*wet,.0126,interior);
-   fog.color.copy(landDay).lerp(landDark,u).lerp(tunnelColour,interior);
+   wetFog.copy(slate).lerp(landDark,u);
+   fog.color.copy(landDay).lerp(landDark,u).lerp(glow,amber*.83).lerp(wetFog,wet*.72)
+    .lerp(stormLight,.14*pulse).lerp(tunnelColour,interior);
    background.update(dt,time,cam,u,wet);
-   uniforms.seconds.value=time;uniforms.dusk.value=u;
+   uniforms.seconds.value=time;uniforms.dusk.value=u;uniforms.storm.value=wet;
    cam.getWorldDirection(gaze);
    anchor.copy(focus).addScaledVector(gaze,5.25);
    if(mobile)mobileSun.set(cam,footprint);

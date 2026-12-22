@@ -4,7 +4,21 @@ import { murosMontijo } from './montijo-suelo';
 import { plazaLift, murosPuebla } from './puebla-suelo';
 import { streetPaving } from './aceras';
 import { bridgeSolids } from './cauces';
-import { stationShells, landmarks, entry as doorway, walls, portals, containsShop, shopFixtures, exposed } from './access';
+import { linderosSolids } from './linderos';
+import { montijoSolids } from './montijo';
+import { pueblaSolids } from './puebla-calle';
+import { palmHeight } from './montijo-palms';
+import { mercoguadianaSolids } from './mercoguadiana';
+import { gasolineraSolids } from './gasolinera';
+import { saludSolids } from './salud';
+import { eurosparSolids } from './eurospar';
+import { parquesSolids } from './parques';
+import { almendroSolids } from './almendro';
+import { madronoSolids } from './madrono';
+import { ex209Solids } from './ex209';
+import { colegiosSolids } from './colegios';
+import { romanaSolids } from './romana';
+import { forecourtShells, stationShells, landmarks, entry as doorway, walls, portals, containsShop, shopFixtures, exposed } from './access';
 import { muebles } from './hogar';
 import { floorY, soffitDepth } from './hogar-pisos';
 import { roofHeight, roofDistance } from './cubiertas';
@@ -40,13 +54,17 @@ export function foundations(data: Valley, ground: Ground) {
     for (const [x, z, r, h] of plaza.solids) {
       // The new wrought-iron fence extends beyond the stone basin.
       const radius = plaza === data.plazas[1] && x === px && z === pz ? 4.94 : r;
-      masonry.push({ ...wall(x, z, radius * 2, radius * 2, h + lift, 0), shape: 'cylinder' });
+      masonry.push({ ...wall(x, z, radius * 2, radius * 2, palmHeight(x, z, h) + lift, 0), shape: 'cylinder' });
     }
     for (const [x, z, w, d, h, angle] of plaza.walls) masonry.push(wall(x, z, w, d, h + lift, angle));
   }
   for (const [x, z, r, h] of rotondas)
     masonry.push({ ...wall(x, z, 2 * r, 2 * r, h, 0), shape: 'cylinder' });
   masonry.push(...bridgeSolids(), ...railFixtures(), ...molinoFixtures());
+  masonry.push(...montijoSolids(), ...linderosSolids(), ...parquesSolids(), ...almendroSolids(), ...madronoSolids(), ...romanaSolids());
+  masonry.push(...ex209Solids(), ...colegiosSolids());
+  masonry.push(...mercoguadianaSolids(), ...gasolineraSolids(), ...saludSolids(), ...eurosparSolids());
+  for (const part of pueblaSolids([px, pz])) masonry.push({ ...part, y: part.y + plazaLift });
   const shops = portals(data);
   const clear = ground.fixtures(masonry);
   const loaded = new Map<number, () => void>();
@@ -114,7 +132,7 @@ export function foundations(data: Valley, ground: Ground) {
   function add(id: number, shells: Shell[]) {
     const cleanup: (() => void)[] = [];
     for (const row of shells) {
-      if (row[1] === 5 || stationShells.has(row[4])) continue;
+      if (row[1] === 5 || stationShells.has(row[4]) || forecourtShells.has(row[4])) continue;
       const pieces: Part[] = landmarks.has(row[4]) ? civicFixtures(row[4]) : [];
       let minX = Infinity,
         maxX = -Infinity,

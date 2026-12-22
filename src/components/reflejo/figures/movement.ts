@@ -98,21 +98,25 @@ export function movement(c:Chassis,mechanism:ReturnType<typeof skull>,cast:Cast,
  const sit=drivingPose(c,seat)
  const bounds=cast.root.getObjectByName('Traje') as import('three').SkinnedMesh
  const standing=bounds.boundingSphere!.clone()
- let seated=false
+ let seated=false,seatAge=0,airLead=1,brace=0,load=0,loadAge=1
  function pilot(dt:number,steer:number,time:number,model?:Interior['model']){
   if(!seated){
    seated=true
    low=prone=0
+   seatAge=brace=load=0
+   loadAge=1
    path.reset()
    pace=lean=side=facing=air=swim=lift=crouch=charge=pulse=restore=hello=grip=aim=0
    landing=sprint=windUp=flight=bank=0
    stride.pace=stride.run=stride.weight=stride.drive=stride.rise=stride.contact=0
+   stride.grade=stride.brace=stride.impact=0
    stride.stroke=stride.travel=stride.plantX=stride.plantY=stride.plantZ=stride.plantYaw=stride.plantSide=undefined
    bounds.boundingSphere!.center.set(0,-.47,-.25)
    tint.value.set('#4ae4d7')
    signal.value=.085
   }
-  sit(dt,steer,time,model)
+  seatAge=Math.min(1,seatAge+clamp(dt,0,.12))
+  sit(dt,steer,time,model,seatAge)
   update(time,dt,0,0,0,0,0)
  }
  function animate(dt:number,m:Motion){
@@ -144,9 +148,16 @@ export function movement(c:Chassis,mechanism:ReturnType<typeof skull>,cast:Cast,
   side=ease(side,clamp(lateral,-1,1),17)
   aim=ease(aim,clamp(m.aim,-1.15,1.15),16)
   lean=ease(lean,pace*facing)
-  if(onLand&&landing>0)crouch=Math.max(crouch,.075*landing)
-  landing=onLand?0:lock(-m.vy/7)
-  crouch=ease(crouch,0,11)
+  const airborne=!onLand&&!m.swimming&&!(flags&128)
+  if(airborne&&air<.05)airLead=cos(phase)>=0?1:-1
+  if(onLand&&landing>0){load=landing;loadAge=0}
+  landing=airborne?MathUtils.smoothstep(-m.vy,1.3,10):0
+  brace=ease(brace,landing,airborne?13:19)
+  // Absorb a landing over several frames, then extend the knees. Both
+  // hands follow the same load, including an impact with no forward speed.
+  loadAge+=dt
+  const impact=onLand?load*MathUtils.smoothstep(loadAge,0,.078)*(1-MathUtils.smoothstep(loadAge,.078,.332)):0
+  crouch=.106*impact
   air=ease(air,!m.grounded&&!m.swimming?1:0,17)
   swim=ease(swim,m.swimming?1:0,m.swimming?18:16)
   lift=ease(lift,clamp(m.vy/7,-1,1),14)
@@ -168,12 +179,20 @@ export function movement(c:Chassis,mechanism:ReturnType<typeof skull>,cast:Cast,
   const resting=(1-pace)*(1-air)*(1-swim)*(1-flight)*(1-power)
   const shift=countIn*resting
   const weight=contact?.weight??sin(phase)*step
-  const lateralRoll=sin(phase+.3)*.051*step+side*pace*.089
+  const grade=contact?.grade??0
+  const running=step*sprint
+  const drive=running*cos(phase-.22)
+  const lateralRoll=sin(phase+.3)*.051*step+side*pace*.089+.023*drive
   const hipX=.021*weight+shift*.036+resting*.006*sin(t*1.41)-flight*.078*bank
   const restHeight=hipHeight+breath-crouch-charge*.022
   const compression=lerp(.027+.066*cos(phase-.104)**2,.043+.097*cos(phase-.66)**2,sprint)
-  const target=restHeight-step*compression+(contact?.level??0)*.69
-  const height=contact?path.solveHeight(hipX,target):
+  // On steep stairs the displayed root already follows the incline.
+  // Absorb the tread discontinuity in the knees instead of lifting the
+  // whole torso twice. The trailing ankle still limits maximum reach.
+  const stairs=abs(grade)
+  const target=restHeight-step*compression+(contact?.level??0)*(.69-.602*stairs)-.075*stairs
+  const extension=stairs>.3?Math.min(target,hips.position.y+2.01*dt):target
+  const height=contact?path.solveHeight(hipX,extension):
    lerp(restHeight-.061*step*cos(phase)**2-.037*sprint+swim*(sin(t*5)*.045-.051),.938+breath*.6,flight)
   const frame=(contact?.frame??0)*(1-prone)
   // Keep the head above the authoritative player position. Fold the
@@ -198,18 +217,20 @@ export function movement(c:Chassis,mechanism:ReturnType<typeof skull>,cast:Cast,
     }
     const s=leg.s, foot=s*cos(phase), recovery=Math.max(0,-s*weight)
     const stride=foot*step
-    const skip=air*(s===1?.13+.086*lift:.108-.071*lift)
+    const lead=airLead*s
+    const skip=air*(lead===1?.13+.086*lift:.108-.071*lift)*(1-.73*brace)
     const kick=swim*sin(phase)*s*.097
     const x=lerp(side*stride*.19+s*(air*.071+swim*.078+abs(side)*step*.085+baseWidth*resting)-hips.position.x,s*.062,flight)
-    const z=lerp(-s*shift*.081-facing*stride*(.309+.089*sprint)+air*(s===1?-.239:.17)+swim*.319+kick,.554+s*.032*sin(t*3.1),flight)
+    const z=lerp(-s*shift*.081-facing*stride*(.309+.089*sprint)+air*(lead===1?-.239:.17)*(1-.6*brace)+swim*.319+kick,.554+s*.032*sin(t*3.1),flight)
     const y=lerp(hipY-ankle-recovery*(.206+sprint*.096)-skip-swim*.089,.506+s*.029*cos(t*3.1),flight)
-    const toe=lerp(-recovery*(.28+sprint*.24)*facing-air*(s===1?.17:.54)-swim*.75,-1.03,flight)
+    const toe=lerp(-recovery*(.28+sprint*.24)*facing-air*(lead===1?.17:.54)*(1-.92*brace)-swim*.75,-1.03,flight)
     stance(leg,x,y,z-setback,toe,-s*.136*resting)
   }
 
-  const bow=lerp((lean+.37*abs(side)*pace)*(.137+sprint*.221)+swim*.36,.411,flight)
+  const effort=.125*grade*lean+.121*impact+.068*brace+.028*running*cos(2*phase-1.42)
+  const bow=lerp((lean+.37*abs(side)*pace)*(.137+sprint*.221)+swim*.36+effort,.411,flight)
   chest.rotation.set(-bow+(aim*.19+pulse*.11+.018*sin(t*2.35)-.032*resting)*(1-flight),-.123*step*cos(phase)+.161*side*(1-flight)-.105*pulse+turn*resting,lateralRoll*(1-flight)+hello*.051+shift*.064)
-  chest.rotation.y-=frame*.655
+  chest.rotation.y-=frame*.655+.064*drive
   chest.position.z=(-bow*.114-.043*flight)*(1-low)
   chest.rotation.x+=-.394*squat+.26*prone
   head.rotation.set(aim*.34+bow*.81-.071*resting+.021*sin(3.13*t)+.031*weight,-chest.rotation.y-frame-.142*side+.113*sin(1.38*t)*(1-pace),-lateralRoll*.7-.11*hello-shift*.105)
@@ -222,6 +243,12 @@ export function movement(c:Chassis,mechanism:ReturnType<typeof skull>,cast:Cast,
     let z=s*(.14+.083*pace+.019*sin(t*2.35+.3*s)+.042*resting) +shift*.04
     let bend=.39+step*.377+.494*sprint+.116*front*swing-s*.139*shift
     let twist=s*(.132*resting-.204*step*sprint)
+    // Let the elbow lead the recovering wrist. The uphill arm travels
+    // higher, while a downhill step opens the elbows for balance.
+    const pump=running*(.5-.5*s*cos(phase-.354))
+    x+=.087*pump+.092*grade*swing+.172*impact-.093*brace*s*airLead
+    bend+=.244*pump-.089*running-.138*brace
+    z+=s*(.113*Math.max(0,-grade)+.094*impact+.052*pump)
     x+=air*(.34-lift*.54)
     z+=s*air*(.721-.137*lift)
     bend+=air*(.11+.28*lift)
@@ -239,7 +266,7 @@ export function movement(c:Chassis,mechanism:ReturnType<typeof skull>,cast:Cast,
     twist=lerp(twist,s*.65,working)
     arm.rotation.set(x,0,z,'XYZ')
     elbow.rotation.set(bend,twist,0)
-    hand.rotation.set(0,0,-s*(.11*resting+.25*flight*(1-working)))
+    hand.rotation.set(-.087*pump*(1-working),0,-s*(.11*resting+.25*flight*(1-working)))
     const flare=right?Math.max(charge*(.57+windUp*.58),pulse*.82,restore):restore
     rotor.scale.setScalar(Math.max(.001,flare))
     rotor.rotation.set(.53*sin(t*4.5),s*spin,.36*cos(t*4.5))
@@ -256,6 +283,9 @@ export function movement(c:Chassis,mechanism:ReturnType<typeof skull>,cast:Cast,
   stride.drive=front
   stride.weight=weight
   stride.rise=height-hipHeight
+  stride.grade=grade
+  stride.brace=brace
+  stride.impact=impact
   stride.contact=contact?.contact??(onLand?(weight>0?1:-1):0)
   if(prone>.5)stride.contact=0
   stride.plantX=stride.plantY=stride.plantZ=stride.plantYaw=stride.plantSide=undefined

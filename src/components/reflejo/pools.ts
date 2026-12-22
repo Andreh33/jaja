@@ -2,6 +2,7 @@ import {bakeTiles,regionUpload,type Patch} from './bake';
 import {glSize} from './geography';
 import * as T from 'three';
 import type {Ground} from './ground';
+import type {Target} from './vehicles/force-impact';
 import { catchment, period, side } from './rainfall';
 
 export const poolSource=`
@@ -11,6 +12,49 @@ uniform float waterTime;
 uniform float flooded;
 uniform int rings;
 uniform vec4 wavelets[WAVE_COUNT];
+uniform int tyreCount;
+#ifdef MOBILE_POOLS
+ #define TYRE_LIMIT 2
+#else
+ #define TYRE_LIMIT 4
+#endif
+uniform vec4 tyreAxis[TYRE_LIMIT];
+uniform vec4 tyreMotion[TYRE_LIMIT];
+
+// Two tracks, each with a bow wave at the tyre and a travelling ridge
+// spreading out through the water behind it. Evaluated only on standing
+// water in the existing pavement pass. The age keeps advancing at a stop.
+vec3 tyreWash(vec2 p){
+ vec3 sum=vec3(0.);
+ for(int i=0;i<TYRE_LIMIT;i++){
+  if(i>=tyreCount)break;
+  vec4 axle=tyreAxis[i];
+  vec4 wheel=tyreMotion[i];
+  vec2 q=p-axle.xy;
+  vec2 side=vec2(axle.w,-axle.z);
+  float across=dot(q,side);
+  float lane=abs(across)-wheel.x;
+  float aft=-dot(q,axle.zw);
+  if(aft<-.18||abs(lane)>1.24)continue;
+  float age=waterTime-wheel.z+max(0.,aft)/wheel.y;
+  if(age>.94)continue;
+  float edge=abs(lane)-.119-age*1.07;
+  float crest=exp(-abs(edge)*11.);
+  float gain=smoothstep(-.18,.12,aft)*(1.-smoothstep(.06,.94,age))*wheel.w;
+  float ridge=crest*sin(edge*31.+.85);
+  #ifndef MOBILE_POOLS
+  ridge+=.41*sin(edge*37.)*exp(-abs(edge+.164)*9.);
+  #endif
+  sum.xy+=gain*(side*sign(across*lane)*ridge+axle.zw*.38*crest);
+  sum.z+=crest*gain;
+ }
+ return sum;
+}
+
+vec3 eveningWater(vec3 sky,float altitude,float dusk,float rain){
+ float low=smoothstep(.04,.39,dusk)*(1.-smoothstep(.59,.955,dusk));
+ return mix(sky,vec3(1.37,.362,.089),low*(1.-rain*.79)*.78*exp(-max(0.,altitude)*3.54));
+}
 
 vec2 drips(vec2 p,float seconds){
  vec2 cell=floor(p);
@@ -70,6 +114,7 @@ const weather=`
  roughnessFactor=mix(roughnessFactor,.112,basin);
  metalnessFactor=mix(metalnessFactor,.056+.058*road,remaining);
  vec2 disturbance=vec2(0.);
+ float churn=0.;
  #ifdef MOBILE_POOLS
  vec2 rippled=vec2(0.);
  #else
@@ -80,6 +125,11 @@ const weather=`
   rippled=textureLod(uNoise,.00624*loc+vec2(.00023,.000145)*waterTime,0.).rg-.5;
   #endif
   if(rings>0)disturbance=brokenSurface(loc);
+  if(tyreCount>0&&distanceToLens<26.){
+   vec3 surf=tyreWash(loc)*(1.-smoothstep(15.,26.,distanceToLens));
+   disturbance+=surf.xy*1.53;
+   churn=surf.z;
+  }
   if(uWet>.02&&distanceToLens<17.){
    vec2 droplets=drips(loc*1.67,waterTime);
    #ifndef MOBILE_POOLS
@@ -104,6 +154,7 @@ const optical=`
   vec3 glance=reflect(-direction,normalize(vec3(deflection.x,1.,deflection.y)));
   vec3 sky=mix(vec3(.945,.714,.521),vec3(.238,.479,.695),smoothstep(.0,.68,glance.y));
   sky=mix(sky,vec3(.028,.052,.113),uDusk);
+  sky=eveningWater(sky,glance.y,uDusk,uWet);
   float gold=pow(max(0.,dot(glance,normalize(vec3(.72,.389,.52)))),72.);
   sky+=mix(vec3(1.59,.861,.341),vec3(.084,.117,.198),uDusk)*gold;
   vec3 incoming=sky;
@@ -165,6 +216,7 @@ const optical=`
   vec3 attenuated=totalDiffuse*.63+totalSpecular*.386+totalEmissiveRadiance;
   vec3 glass=attenuated*(1.-coverage)+incoming*vec3(.913,.971,1.)*coverage;
   outgoingLight=mix(outgoingLight,glass,wash);
+  outgoingLight+=vec3(.39,.48,.52)*wash*churn*(1.-uDusk*.76);
  }
  #include <opaque_fragment>
 `;
@@ -215,6 +267,75 @@ export function streetscape(ground:Ground,compact:boolean){
  return {field,update,prime:upload.prime,dispose:upload.dispose};
 }
 
+// Sample actual chassis transforms so autonomous, local and remote cars have
+// the same response. Visual commuters have their own stream of positions.
+function wheelTracks(ground:Ground,compact:boolean){
+ const vehicles=ground.pieces.filter(o=>o.part.automobile);
+ const limit=compact?2:4;
+ const vectors=()=>Array.from({length:limit},()=>new T.Vector4());
+ const tyreAxis={value:vectors()},tyreMotion={value:vectors()};
+ const tyreCount={value:0,traffic:undefined as Iterable<Target>|undefined};
+ const history=new Map<number,{x:number;z:number;time:number;axis:T.Vector4;motion:T.Vector4}>();
+ const scores=new Float32Array(limit);
+ let cleanup=0;
+ function sample(id:number,x:number,y:number,z:number,yaw:number,w:number,d:number,time:number,eye:T.Vector3){
+  const dist=(x-eye.x)**2+(z-eye.z)**2;
+  if(dist>34*34||y<-.15||y>.31)return;
+  const old=history.get(id);
+  if(!old){
+   history.set(id,{x,z,time,axis:new T.Vector4(),motion:new T.Vector4(0,0,-10,0)});
+   return;
+  }
+  const dt=time-old.time;
+  const dx=x-old.x,dz=z-old.z;
+  if(dt<=0||dt>.28||dx*dx+dz*dz>(.35+65*dt)**2){
+   // Teleports, loading a save and a resumed tab are not wheel contact.
+   old.motion.z=-10;
+  }else if(dx*dx+dz*dz>.16*dt*dt){
+   const sn=Math.sin(yaw),cs=Math.cos(yaw),along=(dx*sn+dz*cs)/dt;
+   const dir=along<0?-1:1;
+   const speed=Math.min(34,Math.abs(along));
+   const axle=d*.303*dir;
+   old.axis.set(x-sn*axle,z-cs*axle,sn*dir,cs*dir);
+   old.motion.set(w*(d>7?.406:.43),Math.max(speed,1),time,T.MathUtils.smoothstep(speed,.35,8.5));
+  }
+  old.x=x;old.z=z;old.time=time;
+  if(time-old.motion.z>.94||old.motion.w<.001||dist>=scores[limit-1])return;
+  let i=limit-1;
+  while(i>0&&dist<scores[i-1]){
+   scores[i]=scores[i-1];
+   tyreAxis.value[i].copy(tyreAxis.value[i-1]);
+   tyreMotion.value[i].copy(tyreMotion.value[i-1]);
+   i--;
+  }
+  scores[i]=dist;
+  tyreAxis.value[i].copy(old.axis);
+  tyreMotion.value[i].copy(old.motion);
+  tyreCount.value=Math.min(limit,tyreCount.value+1);
+ }
+ function update(time:number,eye?:T.Vector3){
+  tyreCount.value=0;
+  const traffic=tyreCount.traffic;
+  tyreCount.traffic=undefined;
+  if(!eye)return;
+  scores.fill(Infinity);
+  for(const o of vehicles){
+   if(o.dead)continue;
+   const e=o.matrix.elements,p=o.part;
+   const slot=p.traffic,service=slot!==undefined;
+   const y=service?p.h*.5+(slot<5?.269:.17):.68;
+   sample(o.id,e[12],e[13]-y,e[14],Math.atan2(e[8],e[10]),service?p.w:1.84,
+    service?p.d:p.automobile==='kuga'?4.67:4.29,time,eye);
+  }
+  if(traffic)for(const t of traffic)sample(-1-t.id,t.x,t.y,t.z,t.yaw,t.w,t.d,time,eye);
+  if(time>cleanup||time<cleanup-2){
+   cleanup=time+2;
+   for(const [id,p] of history)if(time-p.time>1||time<p.time)history.delete(id);
+  }
+ }
+ return {update,uniforms:{tyreAxis,tyreMotion,tyreCount}};
+}
+
 export function lowTide(ground:Ground,compact:boolean,wet:{value:number}){
  const {field,at}=catchment();
  const texture=new T.DataTexture(field,side,side,T.RedFormat);
@@ -226,15 +347,18 @@ export function lowTide(ground:Ground,compact:boolean,wet:{value:number}){
  texture.name='Depresiones del pavimento';texture.needsUpdate=true;
  const profile=streetscape(ground,compact);
  const entries=Array.from({length:compact?4:10},()=>new T.Vector4());
+ const tracks=wheelTracks(ground,compact);
  const uniforms={
+  ...tracks.uniforms,
   basins:{value:texture},streetProfile:{value:profile.field},waterTime:{value:0},flooded:{value:0},
   rings:{value:0},wavelets:{value:entries}
  };
  let previous=-2,ring=0,disturbance=-10;
- function update(time:number,renderer?:T.WebGLRenderer){
+ function update(time:number,renderer?:T.WebGLRenderer,eye?:T.Vector3){
   const dt=Math.max(.001,Math.min(.15,time-previous));
   previous=time;
   uniforms.waterTime.value=time;
+  tracks.update(time,eye);
   const amount=uniforms.flooded;
   amount.value=T.MathUtils.damp(amount.value,wet.value,amount.value<wet.value?.78:.071,dt);
   if(time-disturbance>1.17)uniforms.rings.value=ring=0;
@@ -253,7 +377,7 @@ export function lowTide(ground:Ground,compact:boolean,wet:{value:number}){
  }
  function bind(material:T.MeshStandardMaterial){
   const paint=material.onBeforeCompile;
-  material.customProgramCacheKey=()=>compact?'wet-paving-mobile-04':'wet-paving-profile-04';
+  material.customProgramCacheKey=()=>compact?'wet-paving-mobile-05':'wet-paving-profile-05';
   material.onBeforeCompile=(shader,renderer)=>{
    paint.call(material,shader,renderer);
    Object.assign(shader.uniforms,uniforms);

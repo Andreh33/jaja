@@ -1,4 +1,7 @@
 import * as T from 'three'
+import type { Part } from '../city'
+import { plazaBreeze } from './montijo-breeze'
+import { montijoCentre, montijoPalms } from './montijo-palms'
 import { angle, arcade as porchRing, gardens, localPoint, outerRing, paving as grade, sueloMontijo } from './montijo-suelo'
 
 // A single filtered stone surface, including hairline joints. No stacked
@@ -120,7 +123,6 @@ const plots: [number, number, Pair[]][] = [
   [9836,2,[[27.8,20.11],[34.48,18.21],[35.69,22.92],[44.89,20.64],[45.22,21.28],[47.35,28.55],[33.69,32.61],[32.55,28.87],[30.08,29.35]]],
   [9839,3,[[48.74,15.22],[34.48,18.21],[31.33,0.93],[47.79,-4.53],[49.39,1.09],[45.29,2.48]]],
 ]
-const palms = [[-19.45,7.45,7.5],[1,-16.1,8.5],[5,13.55,7.1],[21,-8.55,8.1]]
 const trees = [[-18.7,-8.4],[-20.3,-4.25],[-14.3,13.75],[-9.65,14.4],[-1.8,15.2],[13.4,11.7],[17.6,9.5],[21,4.7],[22.7,-0.36],[15.65,-17.35],[11,-17.25],[-4.5,-14.5]]
 const lamps = [[-17,-1],[-13.8,9.3],[-1.85,13.55],[13.2,9.35],[17.1,-0.15],[13.5,-11.2],[1.2,-11.8],[-12.6,-9.6]]
 const pi = Math.PI
@@ -128,8 +130,51 @@ const { sin, cos, hypot, atan2 } = Math
 const iron = 0x292a2b, ivory = 0xf8f2e9, stone = 0xc3b7a4, ash = 0x8e8070
 const ochre = 0xc78962, wood = 0x59311f, glass = 0x34454e
 
+// Coordinates in the paving frame. The planting bed and both railings
+// use these same centres for rendering and physical contact.
+const pavingYaw=angle
+const seatingBeds=[
+  [22.20,-4.55,6.32,pi/2,1],
+  [22.08,4.59,4.93,pi/2,0],
+  [-20.67,3.8,7.2,-pi/2,1],
+  [3.71,14.68,7.4,0,1],
+  [-7.417,15.2,5.1,0,0],
+] as const
+const eastPosts=[-12.97,-8.13,-.78,1.59,7.99]
+const southPosts=[-18.353,-16.316,-14.279,9.214,11.31]
+const tubs=[[23.13,-20.4],[24.314,-11.862],[-15.27,18.384]]
+export function montijoSolids():Part[]{
+  const parts:Part[]=[]
+  const fixture=(x:number,z:number,w:number,d:number,h:number,ry:number,round=false)=>{
+    parts.push({x:montijoCentre[0]+x,y:h/2,z:montijoCentre[1]+z,w,d,h,ry,color:'#c3b7a4',surface:'stone',fixed:true,
+      ...(round?{shape:'cylinder' as const}:{})})
+  }
+  const local=(u:number,v:number,length:number,depth:number,top:number,angle=0,round=false)=>{
+    fixture(u*cos(pavingYaw)+v*sin(pavingYaw),v*cos(pavingYaw)-u*sin(pavingYaw),
+      length,depth,top,angle+pavingYaw,round)
+  }
+  for(const [x,z,length,angle,bin] of seatingBeds){
+    const row=(d:number,w:number,depth:number,h:number)=>local(x+sin(angle)*d,z+cos(angle)*d,w,depth,h,angle)
+    row(0,length,1.28,.334)
+    row(-.87,length,.513,.521)
+    row(-.638,length-.052,.058,.953)
+    row(.565,length-.052,.058,.714)
+    if(bin){
+      const u=bin*(length/2+.36)
+      local(x+u*cos(angle)-.91*sin(angle),z-u*sin(angle)-.91*cos(angle),.546,.342,.846,angle+bin*.48)
+    }
+  }
+  for(let i=0;i<2;i++)local(20.309+i*.378,-9.75,3.12,.378,.15-i*.047,pi/2)
+  for(const z of eastPosts)local(23.198,z,.203,.203,.609,0,true)
+  for(const x of southPosts)local(x,16.171,.203,.203,.609,0,true)
+  for(let i=0;i<4;i++)fixture(23.393+.178*i,-18.938+1.778*i,1.29,.056,.8,-1.471)
+  for(const [x,z] of tubs)fixture(x,z,.673,.673,.624,0,true)
+  return parts
+}
+
 // Batch by material rather than building. Duplicate only vertices at flat creases.
 class Layer {
+  constructor(private compact=false){}
   positions: number[] = []
   colors: number[] = []
   indices: number[] = []
@@ -156,11 +201,23 @@ class Layer {
   bake(parent: T.Group, name: string, material: T.Material, shadow = false) {
     const g = new T.BufferGeometry()
     g.setAttribute('position', new T.Float32BufferAttribute(this.positions, 3))
-    g.setAttribute('color', new T.Float32BufferAttribute(this.colors, 3))
-    if(this.finish){g.setAttribute('finishId',new T.Float32BufferAttribute(this.finish,1)); this.finish.length=0}
+    // Preserve the full linear range in dark ironwork. The mobile path
+    // stores RGB and unit normals in half the bytes, keeping positions
+    // and UVs at full precision for surveyed joints and blade edges.
+    if(this.compact){
+      const rgb=new Uint16Array(this.colors.length)
+      for(let i=0;i<rgb.length;i++)rgb[i]=Math.round(65535*Math.min(1,this.colors[i]))
+      g.setAttribute('color',new T.BufferAttribute(rgb,3,true))
+    }else g.setAttribute('color',new T.Float32BufferAttribute(this.colors,3))
+    if(this.finish){g.setAttribute('finishId',new T.Uint8BufferAttribute(this.finish,1)); this.finish.length=0}
     if (this.uv.length) g.setAttribute('uv', new T.Float32BufferAttribute(this.uv, 2))
     g.setIndex(this.indices)
     g.computeVertexNormals()
+    if(this.compact){
+      const normal=g.getAttribute('normal').array, packed=new Int16Array(normal.length)
+      for(let i=0;i<normal.length;i++)packed[i]=Math.round(32767*normal[i])
+      g.setAttribute('normal',new T.BufferAttribute(packed,3,true))
+    }
     const mesh = new T.Mesh(g, material)
     mesh.name = name
     mesh.castShadow = shadow
@@ -231,7 +288,7 @@ function plaster(sunset:{value:number}){
 export function montijo(mobile: boolean, foliage?: T.Texture): T.Group {
   const town = new T.Group()
   town.name = 'Plaza de España · Montijo'
-  const solid = new Layer(), detail = new Layer(), sign = new Layer(), bulbs = new Layer(), sails = new Layer()
+  const solid = new Layer(mobile), detail = new Layer(mobile), sign = new Layer(), bulbs = new Layer(), sails = new Layer()
   solid.finish=[]
   const smooth = {value:0}
   let seed = 1988
@@ -247,8 +304,23 @@ export function montijo(mobile: boolean, foliage?: T.Texture): T.Group {
     draw()
     cx=X; cz=Z; c=C; s=S
   }
+  let onFacade=true
   function box(x:number,y:number,z:number,w:number,h:number,d:number,col:number,l=solid) {
     const x0=x-w/2,x1=x+w/2,y0=y-h/2,y1=y+h/2,z0=z-d/2,z1=z+d/2
+    // A shutter slat projects only 9 mm from its backing. Keep the same
+    // front face and colour on touch screens, and the long returns on
+    // projecting mouldings. Leave freestanding objects fully enclosed.
+    if(mobile&&onFacade&&d<=.051){
+      l.quad(pt(x0,y0,z1),pt(x1,y0,z1),pt(x1,y1,z1),pt(x0,y1,z1),col,.88)
+      if(d>.019){
+        if(w>=h){
+          for(const y of [y0,y1])l.quad(pt(x0,y,z0),pt(x0,y,z1),pt(x1,y,z1),pt(x1,y,z0),col,.91)
+        }else{
+          for(const x of [x0,x1])l.quad(pt(x,y0,z0),pt(x,y0,z1),pt(x,y1,z1),pt(x,y1,z0),col,.88)
+        }
+      }
+      return
+    }
     const a=pt(x0,y0,z0),b=pt(x1,y0,z0),p=pt(x1,y0,z1),q=pt(x0,y0,z1)
     const A=pt(x0,y1,z0),B=pt(x1,y1,z0),P=pt(x1,y1,z1),Q=pt(x0,y1,z1)
     l.quad(a,q,Q,A,col,.88); l.quad(q,p,P,Q,col,.88)
@@ -321,6 +393,10 @@ export function montijo(mobile: boolean, foliage?: T.Texture): T.Group {
     box(x,y+h-.07,z,width,.14,.29,ivory)
     for(let j=0;j<n;j++){
       const u=x-width/2+(j+.5)*width/n
+      if(mobile){
+        at(u,z,0,()=>turning(0,[[y+.12,.051],[y+.12+(h-.24)*.46,.097],[y+h-.12,.042]],ivory,5))
+        continue
+      }
       post(u,y+.12,z,.051,(h-.24)*.46,ivory,.097,6)
       post(u,y+.12+(h-.24)*.46,z,.097,(h-.24)*.54,ivory,.042,6)
     }
@@ -794,6 +870,7 @@ export function montijo(mobile: boolean, foliage?: T.Texture): T.Group {
     })
   }
 
+  onFacade=false
   // Carve the promenade and the covered porch out of the sett field.
   // Joints, grates and inlay live in the stone shader so their depth is
   // identical to the walking surface at every distance.
@@ -1158,9 +1235,9 @@ export function montijo(mobile: boolean, foliage?: T.Texture): T.Group {
     bistro(25.239+.344*i,-20.408+3.411*i,1.672,0xe7d3b1,true)
   }
 
-  const shade=new Layer(),crown=new Layer()
+  const shade=new Layer(),crown=new Layer(mobile)
   function shadow(x:number,z:number,r:number,y=.075,opacity=.39) {
-    const n=18
+    const n=mobile?12:18
     const a=shade.vertex(pt(x,y,z),0xffffff)
     shade.uv.push(opacity,0)
     for(let i=0;i<n;i++){
@@ -1173,22 +1250,34 @@ export function montijo(mobile: boolean, foliage?: T.Texture): T.Group {
   for(const [x,z] of lamps)shadow(x,z,.92)
   shadow(0,0,6.43,.076,.527)
   function palm(h:number){
-    const count=Math.floor(h/.185)
+    const count=Math.floor(h/(mobile?.211:.185))
     for(let i=0;i<count;i++){
       const t=i/count,r=.268+.052*cos(t*5.96)+.064*Math.pow(t,6)
       const off=i*.323
-      post(0,h*t,0,r,h/count+.021,i%4===0?0x78604a:0x665342,r+.029,8,detail,off)
+      if(mobile){
+        // A continuous upright trunk with no horizontal faces hidden inside.
+        const u=(i+1)/count,top=.268+.052*cos(u*5.96)+.064*Math.pow(u,6)
+        const bottom=detail.positions.length/3,colour=i%4===0?0x92755c:0x755b47
+        for(let j=0;j<8;j++){
+          const a=j*pi/4
+          const k=detail.vertex(pt(r*sin(a),h*t,r*cos(a)),colour,.66)
+          detail.vertex(pt(top*sin(a),h*u,top*cos(a)),colour,1.08)
+          const next=j===7?bottom:k+2
+          detail.indices.push(k,next,next+1,k,next+1,k+1)
+          if(i===count-1&&j>1)detail.indices.push(bottom+1,k-1,k+1)
+        }
+      }else post(0,h*t,0,r,h/count+.021,i%4===0?0x78604a:0x665342,r+.029,8,detail,off)
       if(!mobile)for(let j=0;j<4;j++)at(0,0,j*pi/2+off,()=>{
         line([-.083,h*t+.044,r],[.086,h*t+.162,r+.013],.023,0x92755c)
       })
     }
-    const leaves=mobile?19:31
+    const leaves=mobile?23:33
     for(let i=0;i<leaves;i++){
       const outer=(i+.5)/leaves
-      const len=2.143+outer*1.521+random()*.761
+      const len=2.385+outer*1.634+random()*.783
       const green=[0x69723d,0x6f874b,0x46603f,0x64743f,0x8a944c,0x38553a][i%6]
-      at(0,0,i*2.399,()=>{
-        const f=(t:number):Point=>[.46*t*t*sin(i),h+.222-outer*.653+3.696*t-(.955+outer*5.222)*t*t,len*t*(.539+.577*outer)]
+      at(0,0,i*2.399+.271*sin(cx+cz),()=>{
+        const f=(t:number):Point=>[.46*t*t*sin(i),h+.161-outer*.539+4.291*t-(1.062+outer*5.831)*t*t,len*t*(.539+.577*outer)]
         const n=foliage?(mobile?5:9):(mobile?16:26)
         for(let j=0;j<n;j++){
           const a=j/n,b=(j+1)/n
@@ -1202,7 +1291,7 @@ export function montijo(mobile: boolean, foliage?: T.Texture): T.Group {
             }
             continue
           }
-          if(j%2===0)line(p,f(Math.min(a+2/n,1)),.029-.024*a,outer>.789?0x766336:0x85854a)
+          if(j%2===0)rod(p,f(Math.min(a+2/n,1)),.029-.024*a,outer>.789?0x766336:0x85854a,crown)
           if(j<2)continue
           for(const k of [-1,1]){
             const w=(.079+.419*Math.pow(sin(pi*a),.721))*(.804+random()*.399)
@@ -1215,8 +1304,20 @@ export function montijo(mobile: boolean, foliage?: T.Texture): T.Group {
     }
     for(let k=0;k<8;k++)post(.308*sin(k*2.399),h-.813+random()*.39,.308*cos(k*2.399),.069,.394,0xb67522,.178,6)
   }
-  for(const [x,z,h] of palms){
+  const flex:number[]=[]
+  function sway(x:number,z:number,palm:boolean){
+    // Shared blade edges use the same bend. The collar around the trunk
+    // stays fixed, and the long leaf tips carry the full movement.
+    for(let i=flex.length*3;i<crown.positions.length;i+=3){
+      const dx=crown.positions[i]-x,dz=crown.positions[i+2]-z
+      const t=palm&&foliage?(crown.uv[2*i/3+1]-.006)/.487:
+        Math.min(1,Math.max(0,(hypot(dx,dz)-.29)/(palm?3.72:2.63)))
+      flex.push(t*t*(palm?.197:.077))
+    }
+  }
+  for(const [x,z,h] of montijoPalms){
     at(x,z,0,()=>palm(h))
+    sway(x,z,true)
     shadow(x,z,3.567,.078,.267)
     shadow(x,z,1.121,.079,.493)
   }
@@ -1246,7 +1347,123 @@ export function montijo(mobile: boolean, foliage?: T.Texture): T.Group {
   }
   for(const [x,z] of trees){
     at(x,z,0,planeTree)
+    sway(x,z,false)
     shadow(x,z,4.218,.08,.223);shadow(x,z,1.9,.081,.472)
+  }
+  // Back-to-back ironwork. The street side sits on the low garden wall,
+  // the square side carries a slatted seat above the cream stone plinth.
+  const charcoal=0x26282a, limestone=0xe3d5bb
+  function grille(length:number,z:number,y:number,height:number) {
+    const half=length/2,bays=Math.ceil(length/1.53)
+    for(const level of [y,y+height])line([-half,level,z],[half,level,z],.019,charcoal)
+    for(let i=0;i<=bays;i++){
+      const x=-half+length*i/bays
+      line([x,y-.068,z],[x,y+height+.05,z],.029,charcoal)
+      const top=y+height
+      at(x,z,0,()=>{
+        turning(0,[[top+.003,.029],[top+.048,.051],[top+.074,.036],
+          [top+.131,.06],[top+.166,.048],[top+.213,.002]],charcoal,mobile?5:8,.19)
+      })
+      if(i===bays)continue
+      const n=Math.ceil(length/bays/.246),pitch=length/bays/n
+      for(let j=0;j<n;j++){
+        const a=x+j*pitch,b=a+pitch
+        line([a,y,z],[b,y+height,z],.0105,charcoal)
+        line([b,y,z],[a,y+height,z],.0105,charcoal)
+      }
+    }
+  }
+  function basket(){
+    const n=mobile?9:15, r=.236
+    // A flat back, rolled upper lip and open D-section facing the approach.
+    for(let i=0;i<n;i++){
+      const a=pi*i/n,b=pi*(i+1)/n
+      const edge=(t:number,y:number,size:number)=>pt(size*cos(t),y,-size*sin(t))
+      const A=edge(a,.242,.19),B=edge(b,.242,.19),C=edge(b,.807,r),D=edge(a,.807,r)
+      detail.quad(A,B,C,D,i%2?0x303235:charcoal,.63)
+      detail.quad(D,C,edge(b,.842,r+.012),edge(a,.842,r+.012),0x494944)
+      detail.quad(edge(a,.8,r-.003),edge(b,.8,r-.003),edge(b,.84,r+.012),edge(a,.84,r+.012),0x161717)
+      const k=detail.vertex(pt(0,.248,0),0x111212)
+      detail.vertex(A,0x111212);detail.vertex(B,0x111212)
+      detail.indices.push(k,k+1,k+2)
+      if(!mobile||i%2===0)line([.196*cos(a),.259,-.196*sin(a)],[.239*cos(a),.768,-.239*sin(a)],.005,0x424240)
+    }
+    detail.quad(pt(-.19,.242,0),pt(.19,.242,0),pt(r,.83,0),pt(-r,.83,0),charcoal)
+    for(const side of [-1,1]){
+      post(side*.259,.007,0,.027,.887,charcoal,.023,6)
+      post(side*.259,.873,0,.038,.06,0x414039,.008,6)
+      line([side*.186,.42,0],[side*.259,.42,0],.021)
+    }
+    line([-.259,.802,0],[.259,.802,0],.027)
+    shadow(0,-.106,.478,.084,.55)
+  }
+  function garden(length:number,bin:number){
+    const half=length/2
+    box(0,.155,0,length,.303,1.238,stone)
+    box(0,.287,0,length+.036,.066,1.28,limestone)
+    box(0,.314,0,length-.21,.041,1.058,0x56633b,detail)
+    const blocks=Math.round(length/.953)
+    for(let i=0;i<blocks;i++){
+      const span=length/blocks,x=-half+(i+.5)*span
+      box(x,.365,-.87,span-.009,.244,.513,i%3===0?0xd4c4a8:limestone)
+      box(x,.189,-.863,span-.009,.356,.41,stone)
+      box(x,.292,.562,span-.009,.08,.139,0xe2d6c3)
+      // Blades and short tufts break the straight highlight at the kerb.
+      for(let j=0;j<(mobile?4:9);j++){
+        const a=x+.39*sin(i*4.211+j*3.67),z=.413*cos(i*8.15+j*2.39)
+        const h=.375+.094*(.5+.5*cos(j*57.17+i*3.08))
+        const col=[0x82914d,0x788749,0x505e32,0x687841][j%4]
+        detail.quad(pt(a-.064,.332,z),pt(a+.043,.332,z+.023),pt(a+.067,h,z+.009),pt(a-.02,h-.04,z),col,.64)
+      }
+    }
+    for(let j=0;j<6;j++){
+      const z=-1.074+.08*j
+      box(0,.504,z,length,.034,.059,charcoal,detail)
+    }
+    grille(length-.102,-.638,.532,.406)
+    grille(length-.102,.565,.369,.329)
+    for(const side of [-1,1]){
+      const x=side*(half-.051)
+      line([x,.531,-.637],[x,.741,-.652],.021)
+      line([x,.741,-.652],[x,.71,-1.039],.021)
+      line([x,.71,-1.039],[x,.488,-1.058],.021)
+    }
+    if(bin)at(bin*(half+.36),-.825,bin*.48,basket)
+    for(let j=0;j<blocks;j++)shadow((j+.5)*length/blocks-half,-.682,.84,.081,.376)
+  }
+  function eastAccess(){
+    // The survey datum here is flat. Blend back to the existing paving
+    // over the upper landing, keeping the north corner clear at grade.
+    const width=3.12
+    for(let i=0;i<2;i++){
+      const y=.15-.047*i,z=.189+i*.378
+      for(let j=-1;j<=1;j++){
+        const x=j*width/3
+        box(x,(y-.03)/2,z,width/3-.004,y-.036,.378,0xbcb8af)
+        box(x,y-.018,z+.009,width/3-.002,.036,.387,0xddd8cf)
+        for(const offset of [.105,.135])line([x-.49,y+.001,z+offset],[x+.49,y+.001,z+offset],.0025,ash)
+      }
+    }
+    for(let i=-1;i<=1;i++){
+      const x=i*width/3,w=width/6-.002
+      solid.quad(pt(x-w,.071,-1.31),pt(x-w,.15,0),pt(x+w,.15,0),pt(x+w,.071,-1.31),0xccc8bf)
+    }
+    for(const side of [-1,1]){
+      const x=side*width*.5
+      solid.quad(pt(x,.069,-1.31),pt(x,.069,0),pt(x,.15,0),pt(x,.071,-1.31),stone,.8)
+    }
+    // A lighter stone return signals the step-free bay beside the treads.
+    for(let j=0;j<5;j++){
+      const x=width/2+.24+j*.451
+      box(x,.058,.24,.446,.034,1.077,j%2?0xbdb9b2:0xcac5bb)
+    }
+    for(let j=0;j<6;j++)line([1.62+.051*j,.076,-.26],[1.62+.051*j,.076,.755],.004,0x8c8173)
+  }
+  function bollard(){
+    turning(0,[[.003,.113],[.083,.116],[.129,.085],[.404,.064],
+      [.466,.092],[.502,.069],[.545,.083],[.586,.054],[.609,.001]],charcoal,mobile?6:9)
+    turning(0,[[.381,.07],[.406,.072]],0xbcb9a7,7)
+    shadow(0,0,.332)
   }
   function planter(length:number){
     box(0,.24,0,length,.384,.628,stone)
@@ -1258,6 +1475,44 @@ export function montijo(mobile: boolean, foliage?: T.Texture): T.Group {
       post(x,.479,0,.134,h,i%2?0x475834:0x526539,.166,5)
     }
   }
+  function guard(){
+    const red=0xad302c
+    line([-.531,.774,0],[.531,.774,0],.026,red)
+    for(const k of [-1,1]){
+      line([k*.626,.008,0],[k*.626,.679,0],.026,red)
+      post(k*.626,.004,0,.064,.076,0x78312e,.047,6)
+      for(let j=0;j<4;j++){
+        const bend=(t:number):Point=>[k*(.531+.095*cos(t)),.679+.095*sin(t),0]
+        line(bend(j*pi/8),bend((j+1)*pi/8),.026,red)
+      }
+    }
+  }
+  function pot(){
+    const green=0x315747
+    turning(0,[[.001,.246],[.089,.247],[.116,.225],[.516,.338],[.554,.367],[.623,.36],[.629,.302]],green,mobile?8:12,.043)
+    post(0,.594,0,.318,.04,0x443626,.318,8)
+    for(let i=0;i<17;i++){
+      const a=i*2.399,x=.13*sin(a),z=.13*cos(a),h=.89+.179*cos(i*3.51)
+      const tone=[0x557040,0x728348,0x435f32][i%3]
+      // Individual sprays in the ceramic pots use the same leaf atlas as
+      // the plane trees. The root stays embedded in the potting soil.
+      if(foliage)crown.uv.push(.005,.505,.494,.505,.494,.994,.005,.994)
+      const reach=.021+.015*(1+sin(a))
+      flex.push(0,0,reach,reach)
+      crown.quad(pt(x,.614,z),pt(x+.067,.616,z+.018),pt(x*2.42+.083,h,z*2.42),pt(x*2.42-.083,h-.023,z*2.42-.02),
+        foliage?(i%4?0xd4e5ac:0xa9d2b3):tone,.754)
+    }
+    shadow(0,0,.634)
+  }
+  at(0,0,pavingYaw,()=>{
+    at(20.12,-9.75,pi/2,eastAccess)
+    for(const [x,z,length,angle,bin] of seatingBeds)at(x,z,angle,()=>garden(length,bin))
+    for(const z of eastPosts)at(23.198,z,0,bollard)
+    for(const x of southPosts)at(x,16.171,0,bollard)
+  })
+  // The terrace runs on the building line, slightly skew to the paving.
+  for(let i=0;i<4;i++)at(23.393+.178*i,-18.938+1.778*i,-1.471,guard)
+  for(const [x,z] of tubs)at(x,z,0,pot)
   for(const [x,z,yaw,length] of gardens)at(x,z,yaw,()=>planter(length))
   for(const [x,z,a] of [[-8.213,-12.46,.267],[-2.612,13.114,pi],[19.899,5.314,-1.23],[-16.4,8.514,1.866]]){
     at(x,z,a,()=>{
@@ -1306,7 +1561,11 @@ export function montijo(mobile: boolean, foliage?: T.Texture): T.Group {
   const finish = {vertexColors:true,side:T.DoubleSide}
   solid.bake(town,'Casas de la plaza',plaster(smooth),true)
   detail.bake(town,'Forja y mobiliario',new T.MeshStandardMaterial({...finish,roughness:.712,metalness:.129}),!mobile)
-  crown.bake(town,'Palmerales y sombra',new T.MeshLambertMaterial({...finish,map:foliage??null,alphaTest:.315}),true)
+  const breeze={value:new T.Vector2()}
+  const fronds=new T.MeshLambertMaterial({...finish,map:foliage??null,alphaTest:.315})
+  const grove=crown.bake(town,'Palmerales y sombra',fronds,true)
+  grove.geometry.setAttribute('flex',new T.Float32BufferAttribute(flex,1))
+  grove.customDepthMaterial=plazaBreeze(fronds,breeze)
   const duskLights=new T.MeshStandardMaterial({...finish,emissive:0xffbb60,emissiveIntensity:0})
   bulbs.bake(town,'Luminarias',duskLights)
   const strips=sails.bake(town,'Toldos y banderas',new T.MeshLambertMaterial(finish),true)
@@ -1365,6 +1624,7 @@ export function montijo(mobile: boolean, foliage?: T.Texture): T.Group {
   const localClock = new Intl.DateTimeFormat('es-ES',{timeZone:'Europe/Madrid',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
   town.userData.tick=(elapsed:number,dusk:number)=>{
     smooth.value=dusk
+    breeze.value.set(elapsed,dusk)
     clockFace.emissiveIntensity=.537*dusk
     spill.visible=dusk>.066
     lampMat.opacity=dusk*.247

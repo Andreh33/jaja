@@ -110,6 +110,8 @@ export function gauntlets(camera:T.PerspectiveCamera,avatar:Avatar,mobile:boolea
    const waterReach=1-waterPull
    const follow=stride?.drive??1
    const mass=stride?.weight??sin(gait)*walk
+   const grade=(stride?.grade??0)*walk
+   const brace=stride?.brace??0,impact=stride?.impact??0
    const dip=stride?min(.038,max(-.041,stride.rise+walk*(.076+.008*roll))):.024*sin(gait*2)
    // The wrist receives a filtered load, not a discontinuity when the
    // supporting heel lifts, or a step reaches the top of a kerb.
@@ -139,19 +141,26 @@ export function gauntlets(camera:T.PerspectiveCamera,avatar:Avatar,mobile:boolea
     const travel=walk*s*follow*(1-.82*act)
     const running=-cos(gait-.147)*travel
     const step=-cos(gait-.265)*travel
+    // Swing through the centre line on the forward stroke. As the feet
+    // gather for landing the fingers open, then both wrists follow the
+    // knees down. Keep the tool arm independent while using it.
+    const free=(1-act)*(1-flight)*(1-submerged)
+    const pump=roll*step
+    const tuck=free*(.032*roll*walk+.029*pump+.036*grade-.061*brace)
+    const catchY=free*(.078*brace-.105*impact+.044*pump+grade*(.049+.039*step))
     const paddle=submerged*(1-glide)*sin(phase*2*PI+s*1.6)
     const a=act*(portrait?.57:.44)+flight*.174+lift*.07
     const y=-((i?1.063:1.162)-a)-(i?0:portrait?.032:.047)+walk*(i?.039:.102)+running*.061+paddle*.193+signal*(portrait?.257:.351)+.167*flight+max(blast,mend)*.072
     const stepIn=walk*.036+flight*-.086+act*.196
     arm.position.set(
-     s*fieldX*((portrait?.689:.734)-stepIn+salute*.118-running*.004+idle*.009)+rate.x*size*.53-.004*shift*size,
-     fieldY*(y-.66*(1-raised))+bob+rate.y*size*.64,
-     -depth+size*(-.021*running-.085*pulse-.081*blast+.037*recoil-.05*mend-.069*flight+.118*paddle+.034*(1-act)))
+     s*fieldX*((portrait?.689:.734)-stepIn-tuck+salute*.118-running*.004+idle*.009)+rate.x*size*.53-.004*shift*size,
+     fieldY*(y-.66*(1-raised)+catchY)+bob+rate.y*size*.64,
+     -depth+size*(-.021*running-.085*pulse-.081*blast+.037*recoil-.05*mend-.069*flight+.118*paddle+.034*(1-act)-free*(.017*pump+.023*brace)))
     arm.scale.setScalar(size)
     const aim=.083+.041*idle+ .329*pulse+.094*step+.111*paddle
     arm.rotation.set(-.913+.368*signal+.082*pulse-.198*flight+.062*running-.096*paddle,
      s*(aim-.111*flight)+balance*.055,s*(.469-.142*pulse-.188*signal+.246*salute+.102*step),'YXZ')
-    hand.rotation.set(.179-.218*flight-.021*pulse+.26*signal+.087*paddle+.041*idle+.142*recoil,
+    hand.rotation.set(.179-.218*flight-.021*pulse+.26*signal+.087*paddle+.041*idle+.142*recoil+free*(.07*pump-.144*brace+.112*impact),
      s*(-.149-.164*act+.186*signal+.112*step-.104*flight),
      s*(.091*running+.289*salute-.059*idle+.119*pulse+.079*signal),'ZXY')
     if(submerged>.0001){
@@ -201,7 +210,7 @@ export function gauntlets(camera:T.PerspectiveCamera,avatar:Avatar,mobile:boolea
       arm.position.y-=fieldY*.257*u
      }
     }
-    const curl=max(.015,min(1,.755+.116*walk-.606*pulse-.735*signal-.587*flight-.334*lift+.213*held+.049*idle-.616*submerged-.369*examine))
+    const curl=max(.015,min(1,.755+.116*walk-.606*pulse-.735*signal-.587*flight-.334*lift+.213*held+.049*idle-.616*submerged-.369*examine-.284*brace*free))
     const press=T.MathUtils.lerp(curl,.015+.186*push,support)
     for(const f of digits)f.flex(press,min(1,act+.63*flight+.774*support),i?pressing*.66:0,idle*.29+step*.13,held)
     dial.rotation.x=.065

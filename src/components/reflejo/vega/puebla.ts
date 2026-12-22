@@ -1,8 +1,11 @@
 import * as T from 'three';
 import { crown } from '../orchard';
+import { plazaBreeze } from './montijo-breeze';
+import { pueblaPalms } from './montijo-palms';
 import { churchDoor, fountainSides, plazaLift, plazaPaving, thresholdSteps, townHall } from './puebla-suelo';
 import { beds, flowerRing, magnolia, palmStem } from './puebla-jardines';
 import { bench, fountainFence, gardenFence, rail } from './puebla-hierro';
+import { extraSeats, streetEdge } from './puebla-calle';
 
 type XY = readonly [number, number];
 type Point = [number, number, number];
@@ -410,17 +413,7 @@ const bases: number[][] = [
     36.63, -42.69, 42.08, -42.74, 42.88, -22.29,
   ],
 ];
-const [palms, canopy, lamps]: XY[][] = [
-  [
-    [-16.1, -11.6],
-    [-18, 4.6],
-    [-12.6, 13],
-    [5, 15.88],
-    [13.26, 9.25],
-    [16.4, -7.2],
-    [6.5, -15.58],
-    [-4.5, -17.4],
-  ],
+const [canopy, lamps]: XY[][] = [
   [
     [-16.62, -7.38],
     [-17.13, -1.47],
@@ -1134,6 +1127,7 @@ function garden(f: Yard, ax: number, az: number, bx: number, bz: number, mobile:
   beds(f, half, mobile);
   gardenFence(f, half, mobile);
   for (const x of [-0.68, -0.26, 0.26, 0.68]) bench(f, x * half, 2.062, mobile);
+  if (ax > 0) for (const x of extraSeats) bench(f, x * half, 2.062, mobile);
 }
 function lamp(f: Yard, x: number, z: number) {
   f.place(x, z);
@@ -1164,7 +1158,7 @@ function lamp(f: Yard, x: number, z: number) {
 // S-18 marker on the garden edge. Its exact position is an estimate.
 // Keep the post inside the existing bed so the crossing remains open.
 function taxi(f: Yard, sign: Labels) {
-  f.place(-14.63, 14.956, -1.133);
+  f.place(15.23, 7.83, -1.45);
   f.rod([0, 0.222, 0], [0, 2.781, 0], 0.033, 0x868985, bronze, 0.031, 7);
   for (const y of [2.242, 2.658]) {
     f.box(0, y, -0.002, 0.274, 0.043, 0.086, zinc, bronze);
@@ -1187,6 +1181,7 @@ function square(f: Yard, mobile: boolean, sign: Labels) {
   garden(f, -18.04, 8.65, -15.72, -13.83, mobile);
   for (const [x, z] of lamps) lamp(f, x, z);
   taxi(f, sign);
+  streetEdge(f, mobile);
 }
 
 function plantings(
@@ -1205,19 +1200,6 @@ function plantings(
   });
   mat.customProgramCacheKey = () => 'puebla-hojas-2';
   mat.onBeforeCompile = (s) => {
-    s.uniforms.plazaTime = clock;
-    s.vertexShader =
-      'attribute float flex; uniform vec2 plazaTime;\n' +
-      s.vertexShader.replace(
-        '#include <begin_vertex>',
-        `#include <begin_vertex>
-   vec3 crown=(instanceMatrix*vec4(position,1.)).xyz;
-   float gust=sin(plazaTime.x*1.72+crown.z*.86-crown.x*.48);
-   float swing=.5*flex*sin(plazaTime.x*4.2+crown.x*4.+crown.y*.54);
-   transformed.x+=flex*gust*.81+swing;
-   transformed.y+=swing*.61;
-  `,
-      );
     s.fragmentShader = s.fragmentShader.replace(
       '#include <normal_fragment_begin>',
       `#include <normal_fragment_begin>
@@ -1234,10 +1216,11 @@ function plantings(
   `,
     );
   };
+  const depth = plazaBreeze(mat, clock);
   const trees: T.InstancedMesh[] = [];
   for (const kind of ['palm', 'orange'] as const) {
     const palm = kind === 'palm';
-    const points = palm ? palms : canopy;
+    const points = palm ? pueblaPalms : canopy;
     const geometry = crown(
       { x: 1, y: 0, z: 0, w: 1, d: 1, h: 1, foliage: kind, surface: 'plant', color: '#838543' },
       mobile,
@@ -1246,16 +1229,17 @@ function plantings(
     const matrix = new T.Matrix4(),
       v = new T.Vector3();
     for (const [i, [x, z]] of points.entries()) {
-      const h = palm ? [4.22, 5.02, 3.54, 4.38, 4.31, 4.73, 3.55, 4.15][i] : 4.04 + 0.24 * sin(i * 2.61);
+      const h = palm ? pueblaPalms[i][2] : 4.04 + 0.24 * sin(i * 2.61);
       if (palm) palmStem(f, x, z, mobile, h);
       else magnolia(f, x, z, h, mobile);
-      const r = palm ? (i === 2 ? 5.4 : 6.25) : 4.53 + 0.46 * cos(7.43 * i);
+      const r = palm ? 7.63 + 0.39 * cos(i * 2.92) : 4.53 + 0.46 * cos(7.43 * i);
       matrix.makeRotationY(i * 2.39);
-      matrix.scale(v.set(r, palm ? 4.71 : 3.1 + 0.21 * cos(i * 2.57), palm ? r : r * 0.939));
-      matrix.setPosition(x, (palm ? h + 0.29 : h) + plazaLift, z);
+      matrix.scale(v.set(r, palm ? 6.22 + 0.34 * sin(i * 1.72) : 3.1 + 0.21 * cos(i * 2.57), palm ? r : r * 0.939));
+      matrix.setPosition(palm ? x + 0.064 : x, (palm ? h + 0.409 : h) + plazaLift, palm ? z + 0.07 : z);
       mesh.setMatrixAt(i, matrix);
     }
     mesh.castShadow = mesh.receiveShadow = true;
+    mesh.customDepthMaterial = depth;
     mesh.name = palm ? 'Palmeras de la fuente' : 'Arboleda de la plaza';
     trees.push(mesh);
     if (!texture) {

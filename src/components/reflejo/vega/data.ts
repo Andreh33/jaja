@@ -216,6 +216,13 @@ export function addresses(data: Valley) {
       hint: park ? 'Plaza y jardines' : length + ' m de trazado cartografiado',
     });
   }
+  result.push(
+    { id: 'vega-local-patos-montijo', zone: towns[0], name: 'Parque de los Patos', x: 3589.9, z: -1214.7, yaw: -.025, hint: 'Estanque del parque municipal de Montijo' },
+    { id: 'vega-local-patos-puebla', zone: towns[1], name: 'Parque de los Patos', x: 2929.4, z: 1305.4, yaw: .03, hint: 'Estanque del parque municipal de Puebla' },
+    { id: 'vega-local-canastas', zone: towns[1], name: 'Pistas de Madroño', x: 3256.58, z: 609.07, yaw: 1.346, hint: 'Baloncesto · Series de cinco tiros' },
+    { id: 'vega-local-terraza-montijo', zone: towns[0], name: 'Terraza de la plaza', x: 3437.42, z: -682.82, yaw: 3.706, hint: 'Montijo · Siéntate a tomar algo' },
+    { id: 'vega-local-terraza-puebla', zone: towns[1], name: 'Terraza de la plaza', x: 2750.62, z: 862.44, yaw: 1.722, hint: 'Puebla · Siéntate a tomar algo' },
+  );
   const level = plazaPaving(data);
   return result.map((p) => {
     const y = level(p.x, p.z);

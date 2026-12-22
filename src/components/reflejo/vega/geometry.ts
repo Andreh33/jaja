@@ -1,6 +1,7 @@
 import { entry, walls, landmarks } from './access';
 import { pavingHead, roadFinish, type paving } from './paving';
 import { sidewalk as lane } from './aceras';
+import { cubiertaPuente } from './puente-cubierta';
 
 import * as T from 'three';
 import { ironwork, returns } from './ironwork';
@@ -314,6 +315,10 @@ export function building(b: Batch, row: Shell, roofOnly = false) {
     const { col, brick } = wallPaint(row);
     segments(row,(j,k)=>walls(row,j,k,(x,z,u,v,base,top)=>
       b.wall(x,z,u,v,base,top,col,brick ? 2 : 0,0.51,1.08)));
+  }
+  if (id === 16744) {
+    cubiertaPuente(b, row);
+    return;
   }
   const roof = industrial ? 0x9a9993 : tile[id % 5];
   const start = b.pts.length / 3;

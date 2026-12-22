@@ -21,6 +21,10 @@ export type Gait={
  drive:number
  /** Lift of the planted sole and hip relative to the visual feet in metres. */
  rise:number
+ /** Signed climbing effort, preparation for contact and landing compression. */
+ readonly grade?:number
+ readonly brace?:number
+ readonly impact?:number
  /** Active contact or 0 during flight. */
  contact:number
  /** Centre of the loaded heel at the end of the contact frame, in world metres. */

@@ -5,6 +5,7 @@ uniform float seconds;
 uniform vec3 lightDir;
 uniform float clouds;
 uniform float dusk;
+uniform vec4 thunderhead;
 varying vec3 vRay;
 
 float seed(vec2 point) {
@@ -73,6 +74,7 @@ void main(){
   float sunward=mu*mu*mu;
   float horizon=exp(-y*8.15);
   float clear=1.-clouds;
+  float sunset=smoothstep(.04,.39,dusk)*(1.-smoothstep(.59,.955,dusk))*(1.-.79*clouds);
   vec3 blue=mix(vec3(.086,.324,.567),vec3(.014,.069,.195),smoothstep(.04,.77,y));
   vec3 dust=mix(vec3(.791,.685,.521),vec3(1.63,.457,.175),sunward);
   vec3 sky=mix(blue,dust,horizon);
@@ -85,6 +87,9 @@ void main(){
   night+=vec3(.094,.14,.223)*pow(mu,18.);
   if(dusk>.003)night+=stars(ray)*smoothstep(.035,.31,y);
   vec3 radiance=mix(sky,night,dusk);
+  vec3 ember=mix(vec3(.934,.242,.062),vec3(2.19,.566,.091),sunward);
+  vec3 high=mix(vec3(.139,.061,.17),vec3(.049,.074,.18),smoothstep(.18,.84,y));
+  radiance=mix(radiance,mix(high,ember,exp(-y*3.56)),sunset*.92);
 
   // The compressed dome bends distant clouds into the skyline, without
   // stretching a flat noise plane into radial streaks at grazing angles.
@@ -105,10 +110,35 @@ void main(){
   colour+=vec3(1.35,.72,.26)*rim*pow(mu,6.)*clear*(.35+.65*soft);
   colour=mix(colour,dust,horizon*.67*clear);
   colour=mix(colour,vec3(.038,.054,.096)*(.28+light)+.12*pow(mu,13.),dusk);
+  vec3 evening=mix(vec3(.136,.076,.124),vec3(1.47,.471,.167),light);
+  colour=mix(colour,evening+ember*rim*(.17+.54*sunward),sunset*.89);
   float thread=weather(p*vec2(2.42,3.8)+wind*1.4+field.x*.76).x;
   float lace=smoothstep(.55,.95,thread-.21*field.x)*smoothstep(.034,.32,y);
   radiance=mix(radiance,mix(top,vec3(.054,.074,.11),dusk),.119*lace);
   radiance=mix(radiance,colour,optical);
+  if(clouds>.07){
+    // The lower edge of the storm hangs below the cloud deck. Vertical
+    // streaks share its density field, leaving the skyline visible beneath.
+    float rainBand=smoothstep(.014,.081,ray.y)*(1.-smoothstep(.102,.335,y));
+    float streak=clamp(.39+.53*thread+.126*field.y,0.,1.);
+    vec3 veil=mix(vec3(.238,.303,.374),vec3(.048,.066,.099),dusk);
+    radiance=mix(radiance,veil,clouds*clouds*rainBand*streak*.67);
+    if(thunderhead.w>.001){
+      vec3 axis=normalize(thunderhead.xyz);
+      float glow=max(.0,dot(axis,ray));
+      float glow4=glow*glow*glow*glow;
+      float spill=glow4*glow4*glow4;
+      float arc=0.;
+      if(glow>.94&&y<.34&&ray.y>.008){
+        float side=dot(ray.xz,vec2(axis.z,-axis.x));
+        float bend=(weather(vec2(y*24.,axis.x*17.)).x-.5)*.065
+                   +(weather(vec2(y*104.,axis.z*15.)).x-.5)*.021;
+        float wire=abs(side+bend-.184*(y-.15));
+        arc=(1.-smoothstep(.00045,.0034,wire))*smoothstep(.012,.105,y)*(1.-smoothstep(.21,.331,y));
+      }
+      radiance+=vec3(.672,.803,1.)*thunderhead.w*(spill*(.208+.639*optical+.41*rim)+arc*1.73);
+    }
+  }
 
   // The actual solar disk is narrow. Its larger apparent size comes from
   // scattered light around the disk and on the cloud edge.
@@ -116,7 +146,7 @@ void main(){
   float aa=clamp(fwidth(radius),.00036,.0042);
   float disk=1.-smoothstep(.011-aa,.011+aa,radius);
   float sun=pow(mu,107.)*.444 + .00141/(.00038+radius*radius) + 18.*disk;
-  vec3 dawn=vec3(1.35,.663,.135)*sun;
+  vec3 dawn=mix(vec3(1.35,.663,.135),vec3(1.87,.487,.068),sunset)*sun;
   if(radius<.77 && ray.y>-.025 && clear>.01 && dusk<.995) {
     float bands=shafts(ray,radius,wind);
     float strength=clear*(1.-dusk)*(1.-.85*optical)*smoothstep(-.026,.018,ray.y);

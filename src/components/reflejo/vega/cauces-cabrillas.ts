@@ -2,12 +2,12 @@ import * as T from 'three';
 import type { Part } from '../city';
 import { crown } from '../orchard';
 import { Yard } from './puebla';
+import { approach } from './cabrillas-viario';
 
 // ES040, hy-p:Crossing intersecting Arroyo de las Cabrillas, south of the
 // roundabout. X is cross-deck, Z points from Montijo towards Puebla.
 const centerX = 3065.75, centerZ = 388.16, angle = Math.atan2(3.16,8.52);
-const c = Math.cos(angle), s = Math.sin(angle), rails = [-4.47,4.47];
-const fence = { x:3085, z:396.5, w:Math.hypot(22,2), ry:Math.atan2(2,22) };
+const c = Math.cos(angle), s = Math.sin(angle), rails = [-4.47,4.47,-6.631,-7.073];
 const { sin, cos, PI, hypot } = Math;
 const tau = PI*2;
 type Pair = [number,number];
@@ -32,7 +32,10 @@ export function bridgeSolids(): Part[] {
   for (const [x,z] of grove) fixtures.push({
     x,z,y:1.63,w:.45,d:.45,h:3.26,shape:'cylinder',surface:'wood',color:'#756349',fixed:true,
   });
-  fixtures.push({...fence,y:.91,h:1.82,d:.09,surface:'steel',color:'#252e2f',fixed:true});
+  fixtures.push(
+    {x:3056.563,z:393.763,y:.55,w:.51,d:1.923,h:1.1,ry:-angle,surface:'steel',color:'#a54131',fixed:true},
+    {x:3056.028,z:395.164,y:.45,w:.45,d:.45,h:.9,shape:'cylinder',surface:'steel',color:'#495048',fixed:true},
+  );
   return fixtures;
 }
 
@@ -90,7 +93,8 @@ function crossing(f:Yard) {
 function cycleway(f:Yard) {
   const knots:Pair[] = [[2967,414.9],[2992,412.7],[3029.8,409.25],[3033,408.3],
     [3052.1,399.7],[3055.1,398.3],[3058.72,395.8],[3060,393.07],[3060.67,391.29],
-    [3061.92,387.91],[3063.45,383.79],[3064.28,381.54],[3064.73,380.32]];
+    [3061.92,387.91],[3063.45,383.79],[3064.17,381.44],[3064.32,380.22],
+    [3064.291,376.047],[3064.987,371.324],[3066.244,368.366]];
   const path = new T.CatmullRomCurve3(knots.map(([x,z])=>new T.Vector3(x,0,z)));
   const points = path.getSpacedPoints(Math.ceil(path.getLength()/.86));
   for(let i=1;i<points.length;i++) {
@@ -101,26 +105,9 @@ function cycleway(f:Yard) {
     };
     const width = .63+.44*T.MathUtils.smoothstep(hypot(a.x-centerX,a.z-centerZ),6.8,11.3);
     strip(.097,0,width+.087,0xddcdb3);
-    strip(.1,0,width,0xb36451);
+    strip(.1,0,width,a.z<377 && a.z>369?0xb88271:0xb36451);
     for(const side of [-1,1]) strip(.105,(width-.082)*side,.026,0xe5dcca);
     if(i%2===0) strip(.109,0,.044,0xf3e3c9,.57);
-  }
-  f.place();
-}
-
-function gardenFence(f:Yard) {
-  f.place(fence.x,fence.z,-fence.ry);
-  const end=fence.w/2;
-  f.box(0,.086,0,fence.w,.172,.181,0x948b7d,1);
-  for(let i=0;i<=11;i++) {
-    const x=-end+i*fence.w/11;
-    f.box(x,.94,0,.068,1.78,.068,0x262d2c);
-    f.box(x,1.858,0,.084,.073,.085,0x252928);
-  }
-  for(const y of [.271,.973,1.743])f.box(0,y,0,fence.w,.044,.032,0x28302e);
-  for(let i=1;i<154;i++) {
-    const x=-end+i*fence.w/154;
-    if(i%14!==0)f.box(x,.975,0,.017,1.57,.017,0x202827);
   }
   f.place();
 }
@@ -152,7 +139,7 @@ function banks(f:Yard,mobile:boolean) {
 
 function bridgeMaterial() {
   const mat = new T.MeshStandardMaterial({roughness:.79,vertexColors:true,side:T.DoubleSide});
-  mat.customProgramCacheKey=()=> 'cabrillas-1';
+  mat.customProgramCacheKey=()=> 'cabrillas-2';
   mat.onBeforeCompile = shader=>{
     const header = 'varying vec3 crossingBase; varying float crossingCoat;\n';
     shader.vertexShader = header+'attribute float coat;\n'+shader.vertexShader.replace(
@@ -172,7 +159,18 @@ function bridgeMaterial() {
       diffuseColor.rgb*=(.73+.46*grains+.16*fluting)*(.77+.23*smoothstep(.03,1.7,crossingBase.y));
     }
     if(crossingCoat==3.)diffuseColor.rgb*=.81+.42*grains;
-    if(crossingCoat==4.)totalEmissiveRadiance+=vec3(.37,.24,.086);
+    if(crossingCoat==4.)totalEmissiveRadiance+=vec3(1.,.764,.446);
+    if(crossingCoat==5.){
+      vec2 st=mat2(.906,.423,-.423,.906)*crossingBase.xz/.373;
+      vec2 width=fwidth(st)+.001;
+      vec2 joint=smoothstep(vec2(.008)-width,vec2(.008)+width,abs(fract(st+.5)-.5));
+      float check=mod(dot(floor(st),vec2(1.)),2.);
+      float fine=1.-smoothstep(.15,.83,max(width.x,width.y));
+      vec3 paving=mix(vec3(.568,.388,.284),mix(vec3(.371,.115,.074),vec3(.787,.743,.64),check),fine);
+      diffuseColor.rgb=paving*(.87+.22*grains)*(1.-.41*fine*(1.-joint.x*joint.y));
+    }
+    if(crossingCoat==6.)diffuseColor.rgb*=.71+.28*grains-.36*step(.91,grains);
+    if(crossingCoat==7.)diffuseColor.rgb*=.83+.28*grains+.063*sin(crossingBase.z*3.13);
     `);
   };
   return mat;
@@ -184,7 +182,7 @@ export function cabrillas(mobile:boolean,clock:T.IUniform<number>,canopy?:T.Text
   const f = new Yard();
   crossing(f);
   cycleway(f);
-  gardenFence(f);
+  approach(f,mobile);
   banks(f,mobile);
   const leaf = new T.MeshStandardMaterial({
     roughness:.87,vertexColors:true,alphaTest:.43,side:T.DoubleSide,map:canopy??null,
@@ -201,16 +199,18 @@ export function cabrillas(mobile:boolean,clock:T.IUniform<number>,canopy?:T.Text
   };
   type Plant = [x:number, y:number, z:number, w:number, h:number, d:number, color:number];
   const trees:Plant[] = [], scrub:Plant[] = [];
-  for(let i=0;i<32;i++) {
-    const a=3074+i*.68;
-    scrub.push([a,.56,395.7-.077*(a-3074),1.3+f.random(),1.1+f.random()*.93,1.27,0xdbe2ab]);
+  // Broken strips of reeds along the water, leaving the mill gates clear.
+  for(let i=0;i<24;i++) {
+    const a=3076+i*.91;
+    scrub.push([a,.42,393.16-.038*(a-3074),1.02+f.random(),.78+f.random()*.62,1.1,0xcacb91]);
   }
   const palette = [0xe8edbd,0xced8a8,0xdae8cd,0xbecbaf,0xe3d5a1];
   for(const [i,[x,z]] of grove.entries()) {
     const lean = f.random()*.36-.18, root = .182+.077*f.random();
     const h = 2.14 + 1.16*f.random();
     const ht = 3.74+3.46*f.random();
-    const w = 3.5+f.random()*2.56;
+    const bare = x>3070 && x<3098;
+    const w = (bare?2.36:3.5)+f.random()*(bare?1.32:2.56);
     f.rod([x,-.12,z],[x+lean*.52,1.07,z],root*1.23,0x655949,2,root*.83,9);
     f.rod([x+lean*.52,1.07,z],[x+lean,h,z-.14],root*.84,0x726451,2,root*.66,8);
     for(let j=0;j<5;j++) {
@@ -220,9 +220,17 @@ export function cabrillas(mobile:boolean,clock:T.IUniform<number>,canopy?:T.Text
       const fork=h+.66+f.random()*1.04;
       f.rod([x+lean,h-.39,z-.12],[x+dx,fork,z+dz],root*.44,0x675a4b,2,.057);
       f.rod([x+dx,fork,z+dz],[x+dx*1.23,fork+.87,z+dz*1.32],.061,0x7c6c56,2,.019);
-      if(j%2===0) trees.push([x+dx,h+ht*.34,z+dz,w*.65,ht*.71,w*.74,palette[(i+j)%palette.length]]);
+      if(bare){
+        // Winter silhouettes above the east bank. Taper the small forks
+        // into the gaps between neighbouring crowns.
+        for(const side of [-1,1]){
+          const tip: [number,number,number]=[x+dx*2.15+sin(a)*side*.55,fork+2.01+sin(i+j)*.58,z+dz*2.15-cos(a)*side*.55];
+          f.rod([x+dx*1.23,fork+.87,z+dz*1.32],tip,.027,0x735a48,2,.007,4);
+          if(!mobile)f.rod(tip,[tip[0]+.37*side,tip[1]+.55,tip[2]-.26],.009,0x675741,2,.003,3);
+        }
+      }else if(j%2===0) trees.push([x+dx,h+ht*.34,z+dz,w*.65,ht*.71,w*.74,palette[(i+j)%palette.length]]);
     }
-    trees.push([x+lean,h+ht*.61,z,w,ht*.82,w*.88,palette[i%palette.length]]);
+    if(!bare)trees.push([x+lean,h+ht*.61,z,w,ht*.82,w*.88,palette[i%palette.length]]);
     for(let j=0;j<(mobile?2:4);j++) {
       const a=tau*f.random(),r=.61+f.random()*1.36;
       const l=.62+f.random()*1.34;

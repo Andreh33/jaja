@@ -5,7 +5,8 @@ import type { Part } from '../city';
 // Door offset from the retail fascia (not always the whole cadastral edge),
 // inside width and depth. The warehouse at the corner has two shop signs.
 export const stationShells = new Set([13331, 13332, 13333]);
-export const landmarks = new Set([...stationShells, 13927, 13928, 13993, 13911]);
+export const forecourtShells = new Set([4055, 4056, 4057, 4058]);
+export const landmarks = new Set([...stationShells, ...forecourtShells, 13927, 13928, 13993, 13911]);
 const rooms: Record<number, [number, number, number]> = {
   15695: [0, 10, 9],
   16697: [0, 6.12, 7.7],

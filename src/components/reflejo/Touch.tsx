@@ -9,7 +9,7 @@ import css from './Experience.module.css';
 
 type Finger={id:number;x:number;y:number};
 const finger=(e:ReactPointerEvent<HTMLElement>):Finger=>({id:e.pointerId,...pointerSpace(e.currentTarget,e.clientX,e.clientY)});
-export default function Touch({tennis,api,holding,tip,flight,crane,war,driving,posture='standing'}:{tennis?:boolean;driving?:import('./vehicles/cruise').Dashboard;war?:import('./war/rules').BattleFrame;posture?:Posture;crane?:CranePanel;flight:boolean;api:RefObject<Engine|null>;holding:boolean;tip:boolean}){
+export default function Touch({activity,tennis,api,holding,tip,flight,crane,war,driving,posture='standing'}:{activity?:string;tennis?:boolean;driving?:import('./vehicles/cruise').Dashboard;war?:import('./war/rules').BattleFrame;posture?:Posture;crane?:CranePanel;flight:boolean;api:RefObject<Engine|null>;holding:boolean;tip:boolean}){
  const lift=war&&posture!=='standing'?'Subir':'Saltar';
  const move=useRef<Finger|null>(null);
  const fire=useRef<Finger|null>(null);
@@ -77,6 +77,13 @@ export default function Touch({tennis,api,holding,tip,flight,crane,war,driving,p
   <button aria-label="Marcha atrás" className={css.repair} {...pedal('reverse')}><ChevronDown/><span>Atrás</span></button>
   <button aria-label="Frenar" className={css.grip} {...pedal('leap')}><CirclePause/><span>Freno</span></button>
   <button aria-label="Claxon" className={css.jump} onPointerDown={tap('hello')}><Volume2/><span>Claxon</span></button>
+ </>:activity?<><button aria-label={activity} className={css.break} onPointerDown={e=>{
+    if(fire.current)return;
+    fire.current=finger(e);e.currentTarget.setPointerCapture(e.pointerId);api.current?.action('pulse');
+  }} onPointerCancel={fireEnd} onPointerUp={fireEnd} onLostPointerCapture={fireEnd} onClick={e=>{if(!e.detail){api.current?.action('pulse');api.current?.action('pulse',false)}}}>
+   <Radio/><span>{activity}</span></button>
+  {activity==='Tirar'&&<button className={css.jump} aria-label="Saltar" onPointerDown={tap('leap')}><ArrowUp/><span>Saltar</span></button>}
+  <button className={css.grip} aria-label="Salir" onClick={()=>api.current?.action('lever')}><X/><span>Salir</span></button>
  </>:tennis?<><button aria-label="Golpear" className={css.break} onPointerDown={tap('pulse')} onClick={e=>{if(!e.detail)api.current?.action('pulse')}}><Radio/><span>Golpear</span></button>
  <button className={css.grip} aria-label="Dejar pista" onClick={()=>api.current?.action('lever')}><X/><span>Salir</span></button>
  </>:crane?<>

@@ -145,8 +145,7 @@ export function furniturePlan(data: Valley) {
     return true
   }
   const list: Spot[] = []
-  for (const [a, b, u, v, w, k, index] of eligible) {
-    if (list.length + first >= limit) break
+  function populate([a, b, u, v, w, k, index]: Lane, infill: boolean) {
     const length = Math.hypot(u - a, v - b),
       dx = (u - a) / length,
       dz = (v - b) / length
@@ -178,14 +177,35 @@ export function furniturePlan(data: Valley) {
       }
       return true
     }
+    if (infill) {
+      // The crossing in aceras.ts occupies the start of a lane. Use the
+      // other end for short runs of bollards, and leave the ramp unobstructed.
+      if (index < 0 || k !== 0 || length < 1850) return
+      if (hash % 9 < 2 && length > 2320) add('bollard', 1 - 595 / length, 0.47, -side)
+      else if (avenue || hash % 9 === 2) add('bench', 0.58, 1.43, -side)
+      else add('bin', 1 - 477 / length, 0.61, -side)
+      return
+    }
     add(k === 1 || avenue ? 'column' : 'lantern', 0.44, 0.47, side)
     if ((col || (avenue && hash % 3 === 0)) && length > 1540) add('wall', 0.53, 3.051, -side)
-    if (index < 0) continue
+    if (index < 0) return
     if (avenue || hash % 4 === 0) {
       if (hash % 7 < 2) add('bollard', 0.722, 0.52, side)
       else if (hash % 7 < 4) add('bench', 0.691, 1.52, -side)
       else add('bin', 0.679, 0.69, side)
     }
+  }
+  // The damage protocol addresses individual objects by insertion order.
+  // Append in a spatially mixed order so neither town consumes all spare IDs.
+  for (const lane of eligible) {
+    if (list.length + first >= limit) break
+    populate(lane, false)
+  }
+  const priority = ([a, b, u, v]: Lane) => (Math.imul(a ^ v, 103123) ^ Math.imul(b ^ u, 732317)) >>> 0
+  eligible.sort((a, b) => priority(a) - priority(b))
+  for (const lane of eligible) {
+    if (first + list.length >= limit - 32) break
+    populate(lane, true)
   }
   return list
 }
@@ -198,7 +218,7 @@ const iron = 0x303c40,
   glass = 0xffe6b0
 function shape(kind: Kind, mobile: boolean) {
   const f = new Yard()
-  const segments = mobile ? 8 : 12
+  const segments = mobile ? 6 : 12
   const ring = (y: number, r: number, h: number, col: number, end = r, glow = 0) =>
     f.rod([0, y, 0], [0, y + h, 0], r, col, glow, end, segments)
   const sides = [-1, 1]
@@ -444,9 +464,24 @@ export function furniture(scene: T.Scene, ground: Ground, data: Valley, mobile: 
       list = furniturePlan(data)
       plans.set(data, list)
     }
+    // Keep the plan and all its network IDs stable. These pieces are
+    // superseded by the fitted forecourt, supermarket and bridge furniture.
     for (const p of list) {
       // Keep damage IDs stable, but do not plant old street lamps in the tracks.
       if (p.z > -1326.19 && p.z < -1281.75 && Math.abs(p.x-3446.2) < 5) continue
+      // Fitted park furniture on Madroño and the planned Calzada Romana lights.
+      if (p.id === 26934 || p.id === 26935) continue
+      if (Math.abs(p.x-3114.25-.086*(p.z-598)) < 16.75 && Math.abs(p.z-598+.086*(p.x-3114.25)) < 41) continue
+      if (p.z > 221 && p.z < 450 && p.x > 3018 && p.x < 3125) {
+        const plot = (x: number, z: number, yaw: number, lo: number, hi: number, width: number) => {
+          const c = Math.cos(yaw), s = Math.sin(yaw)
+          const u = (p.x - x) * c - (p.z - z) * s, v = (p.x - x) * s + (p.z - z) * c
+          return u > lo && u < hi && v > 0 && v < width
+        }
+        if (plot(3069.52,275.94,1.41199267,-31,43,18.5) || plot(3076.525,416.87,-1.90147,-17,54,11.2) ||
+            (p.z < 371 && p.x < 3097.3 - (p.z - 262.35)*.202) ||
+            (p.z > 375 && p.z < 434 && p.x > 3032 && p.x < 3071)) continue
+      }
       const key = sector(field(p.x), field(p.z))
       const bucket = buckets.get(key)
       if (bucket) bucket.push(p)

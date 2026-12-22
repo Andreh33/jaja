@@ -1,4 +1,5 @@
 import {subwayCar} from './metro-tags';
+import {mobileDetail,selectDetail,type Detail} from './mobile-detail';
 import type {Camera,InstancedBufferAttribute, InstancedMesh, PerspectiveCamera} from 'three';
 import { Frustum,Matrix4,Vector3 } from 'three';
 import {belowCity,portals} from './geography';
@@ -95,10 +96,10 @@ function inView(lot:Lot,eye:Orbit,look:Orbit,cone:number,scale:number,clip?:Frus
  if(lot.bounds&&!throughWell(lot.bounds,eye,lot.active?2.12:1.482))return false;
  // Keep short throw shadows, shop window reflections and surroundings when turning.
  if(clip){
-  if(d2<(diameter+26)**2||casts&&lot.reach===far)return true;
+  if(d2<(diameter+(casts?26:11))**2||casts&&lot.reach===far)return true;
   // Pad both sides of the actual phone viewport, including portrait mode.
   // Leave room for the 5 degree look threshold before the next test.
-  const pad=diameter+1.35+.133*Math.sqrt(d2);
+  const pad=lot.radius+(lot.active?2:1)+.127*Math.sqrt(d2);
   for(let i=0;i<4;i++){
    const plane=clip.planes[i],n=plane.normal;
    if(n.x*lot.x+n.y*lot.y+n.z*lot.z+plane.constant< -pad)return false;
@@ -127,6 +128,7 @@ export function sightLines(compact:boolean){
  const view=new Matrix4();
  const cells=new Map<string,Lot>();
  const batches=new Map<InstancedMesh,Batch>();
+ const details:Detail[]=[];
  const lastEye=new Vector3(Infinity,0,0),lastLook=new Vector3(),forward=new Vector3();
  const touched=new Set<Batch>();
  const lastAnchor=new Vector3(Infinity,0,0);
@@ -154,6 +156,10 @@ export function sightLines(compact:boolean){
     mesh.onAfterShadow=()=>{mesh.count=visible};
    }
    batches.set(mesh,zone);
+   if(compact&&!subwayCar.has(p)){
+    const level=mobileDetail(mesh,p);
+    if(level)details.push(level);
+   }
   }
   zone.index.push(slot);
   const reach=range(p,physical,compact);
@@ -261,6 +267,7 @@ export function sightLines(compact:boolean){
    }
   }
   touched.clear();
+  if(details.length)selectDetail(details,camera);
  }
  return {add,prepare};
 }
