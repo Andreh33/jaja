@@ -54,7 +54,7 @@ test('buy, modify and restore local cars without charging twice for the same mod
 test('round awards, bag and separate trunks survive reload, transfer and the correct arrest', t => {
   memory(t);
   const a = account();
-  assert.deepEqual(models.map((_, i) => trunkCapacity(i)), [2,3,3,4,2,2,4,3,4,2]);
+  assert.deepEqual(models.map((_, i) => trunkCapacity(i)), [2,3,3,4,2,2,4,3,4,2,4]);
   assert.equal(a.award(-2, 'one'), false);
   assert.equal(a.award(1.5, 'one'), false);
   assert.equal(a.award(5, ''), false);
@@ -102,4 +102,18 @@ test('malformed saves and unavailable storage do not break a session', t => {
   const b = account();
   b.win();
   assert.equal(b.balance, 2000 + racePrize);
+});
+
+test('Registrar dos coches del mismo modelo conserva sus llaves y sus estilos', t => {
+  memory(t);
+  const a=account(), before=a.balance;
+  const style=decodeStyle(undefined,10);
+  assert.ok(a.buy(10,style,701,true));
+  assert.ok(a.buy(10,{...style,paint:1},702,true));
+  assert.equal(a.balance,before);
+  assert.equal(a.ownedId(10),702);
+  assert.ok(a.owns(10,701));
+  assert.ok(!a.owns(10,703));
+  assert.equal(a.titles.length,2);
+  assert.equal(account().titles.length,2);
 });

@@ -1,7 +1,8 @@
+import {trafficWrap} from './trafico';
 import * as T from 'three';
 import { models, decodeStyle, encodeStyle, rideHeight, type Tuning } from './catalog';
 import { cockpit } from './cockpit';
-import { bake, Casting, layout } from './layout';
+import { bake, Casting, layout, ink, rubber, steel, bright } from './layout';
 import { finish } from './finish';
 import { coach } from './coach';
 import { distant } from './distant';
@@ -33,7 +34,7 @@ function acquire(key: string, create: () => T.BufferGeometry[]) {
   };
 }
 
-export function customCar(model: number, mobile: boolean, probe?: T.CubeTexture) {
+export function customCar(model: number, mobile: boolean, probe?: T.CubeTexture, patrol=false) {
   const id = Number.isInteger(model) && model >= 0 && model < models.length ? model : 0;
   const root = new T.Group(),
     body = new T.Group(),
@@ -42,10 +43,28 @@ export function customCar(model: number, mobile: boolean, probe?: T.CubeTexture)
   root.name = models[id];
   const l = layout(id);
   const { R, track, wb, F, J, W, L } = l;
-  const material = finish(probe, mobile);
+  const wrap=patrol?trafficWrap():undefined;
+  if(wrap)root.userData.trafficMirror=wrap.mirror;
+  const material = finish(probe, mobile, wrap);
   const prefix = id + '-' + Number(mobile) + '-';
   const shellPack = acquire(prefix + 'shell', () => {
     const { c, glass, door: panel, pane } = coach(l, mobile);
+    if(id===10){
+      // Low expedition basket, recessed work lamps, rock sliders and a tubular front guard.
+      for(const side of [-1,1]){
+        for(const z of [-1.47,-.74,-.08])c.block([side*.54,1.88,z],[.084,.16,.12],rubber,0);
+        c.block([side*.54,1.966,-.77],[.065,.058,1.68],ink,0);
+        c.block([side*.945,.278,0],[.147,.064,1.83],ink,0);
+        if(!mobile)for(let i=-5;i<=5;i++)c.block([side*.986,.314,i*.148],[.063,.01,.056],steel,0);
+        c.block([side*.416,.556,2.284],[.072,.53,.085],rubber,0,[-.14,0,0]);
+        c.block([side*.32,1.995,.046],[.372,.093,.081],ink,0);
+        for(let j=0;j<5;j++)c.block([side*(.189+j*.066),1.996,.088],[.049,.046,.008],bright,0);
+      }
+      for(let j=0;j<7;j++)c.block([0,1.946,-1.47+j*.229],[1.127,.035,.06],rubber,0);
+      c.block([0,.792,2.257],[.89,.063,.071],ink,0);
+      c.block([0,.393,2.264],[1.53,.084,.093],ink,0);
+      c.block([0,.311,2.185],[.618,.17,.073],steel,0,[-.49,0,0]);
+    }
     const basic = new Casting();
     const driver = saloon(c, l, mobile, basic);
     return [bake(c), glass.geometry(), bake(panel), pane.geometry(), driver, distant(l), brake(), bake(basic)];
@@ -329,6 +348,7 @@ export function customCar(model: number, mobile: boolean, probe?: T.CubeTexture)
     clearTyres();
     tyres.dispose();
     pads.dispose();
+    wrap?.texture.dispose();
     material.surface.dispose();
     material.glass.dispose();
     halo.dispose();

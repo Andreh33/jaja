@@ -64,7 +64,7 @@ export default function Atlas({ places: district, frame, go, back, shop, waypoin
   const [limit, extend] = useState(50);
   const pane = useRef<HTMLElement>(null);
   const chosen = target.point;
-  const pin = chosen.id==='vega-pin'||chosen.id==='map-pin';
+  const pin = chosen.id==='vega-pin'||chosen.id==='map-pin'||chosen.zone==='Mis coches';
   const marked = waypoint?.id===chosen.id&&waypoint.x===chosen.x&&waypoint.z===chosen.z;
   const needle = fold(query);
   const war = !!frame.war;
@@ -98,16 +98,16 @@ export default function Atlas({ places: district, frame, go, back, shop, waypoin
       ].filter((p): p is Place => !!p),
     [home, valley],
   );
-  const all = useMemo(() => [...district, ...valley], [district, valley]);
+  const all = useMemo(() => [...district, ...valley, ...(frame.myCars??[])], [district, valley, frame.myCars]);
   const byRelevance = useMemo(() => {
     const rank = (p: Place) =>
-      centres.includes(p) ? 0 : p.project ? 1 : p.id.startsWith('vega-calle-') ? 3 : 2;
+      p.zone==='Mis coches' ? -1 : centres.includes(p) ? 0 : p.project ? 1 : p.id.startsWith('vega-calle-') ? 3 : 2;
     return all.slice().sort((a, b) => rank(a) - rank(b) || label(a).localeCompare(label(b), 'es'));
   }, [all, centres]);
   const available = (p: Place) =>
     p.project && depot(p) && !((frame.war?.owned ?? 1) & (1 << armories[p.project]));
   const list = useMemo(() => {
-    const source = scope === 'district' ? district : byRelevance;
+    const source = scope === 'district' ? [...district,...(frame.myCars??[])] : byRelevance;
     return source.filter((p) => {
       if (scope !== 'all' && area(p) !== scope) return false;
       if (region === '#' ? !depot(p) : region === '@' ? !p.project : region && p.zone !== region)
@@ -123,7 +123,7 @@ export default function Atlas({ places: district, frame, go, back, shop, waypoin
         ].join(' '),
       ).includes(needle);
     });
-  }, [byRelevance, district, scope, region, needle, war]);
+  }, [byRelevance, district, scope, region, needle, war, frame.myCars]);
   const reset = () => {
     search('');
     setRegion('');
@@ -151,6 +151,9 @@ export default function Atlas({ places: district, frame, go, back, shop, waypoin
   function filter(key: string) {
     reset();
     if (!key) return;
+    if(key==='Mis coches'&&frame.myCars?.length){
+      setScope('all');setRegion(key);setTarget({kind:'place',point:frame.myCars[0]});return;
+    }
     const matches = (p: Place) => (key === '#' ? !!depot(p) : key === '@' ? !!p.project : p.zone === key);
     const candidates = (scope === 'district' ? district : byRelevance).filter(
       (p) => (scope === 'all' || scope === area(p)) && matches(p),
@@ -327,9 +330,9 @@ export default function Atlas({ places: district, frame, go, back, shop, waypoin
               }}
             />
           </label>
-          {(scope === 'district' || war) && (
+          {(scope === 'district' || war || !!frame.myCars?.length) && (
             <nav className={css.zones} aria-label="Filtrar por barrio">
-              {['', ...(war ? ['#'] : []), ...(scope === 'district' ? ['@', ...zones] : [])].map((s) => (
+              {['', ...(frame.myCars?.length?['Mis coches']:[]), ...(war ? ['#'] : []), ...(scope === 'district' ? ['@', ...zones] : [])].map((s) => (
                 <button key={s} onClick={() => filter(s)} aria-pressed={region === s}>
                   {s === '#' ? 'Armas' : s === '@' ? 'Negocios' : s || 'Todo'}
                 </button>

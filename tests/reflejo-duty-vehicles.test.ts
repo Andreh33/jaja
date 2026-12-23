@@ -20,7 +20,7 @@ import {trafficSpec} from '../src/components/reflejo/vehicles/traffic-physics';
 
 type Host=Parameters<typeof cruise>[0];
 function canvas(t:TestContext){
- const context={fillRect(){},fillText(){}};
+ const context={fillRect(){},fillText(){},save(){},restore(){},translate(){},rotate(){},beginPath(){},lineTo(){},moveTo(){},fill(){}};
  for(const [name,value] of Object.entries({localStorage:{getItem(){return null},setItem(){}},
   document:{createElement:()=>({getContext:()=>context})}})){
   const previous=Object.getOwnPropertyDescriptor(globalThis,name);

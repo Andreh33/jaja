@@ -1,9 +1,14 @@
 import * as T from 'three';
 import { paint, calipers, glowColors, glowIndex, layers, maxLayers, rimColors, vinylColor, widths, type Tuning } from './catalog';
+import {trafficPaint, type trafficWrap} from './trafico';
 import { wear } from '../abrasion';
 
 const optics = `
 varying vec4 vTrimPanel;
+#ifdef TRAFFIC_WRAP
+ uniform sampler2D trafficAtlas;
+ uniform float wrapMirror;
+#endif
 uniform vec3 colour,finish,lightTone,padTone,contrast;
 uniform vec4 specPanel;
 uniform vec4 wraps[${maxLayers}];
@@ -271,7 +276,7 @@ const windowDepth = [0.401, 0.579, 0.493, 0.509, 0.791];
 const trimPaint = [0x848887, 0x191b21, 0xd4dae1, 0xc3894b, 0x35373a];
 const lamps = [0xffe6be, 0xf3ffff, 0xffac37, 0x88d2ff, 0xdff4fd];
 
-export function finish(probe?: T.CubeTexture, mobile = false) {
+export function finish(probe?: T.CubeTexture, mobile = false, wrap?: ReturnType<typeof trafficWrap>) {
   const surface = mobile
     ? new T.MeshStandardMaterial({ roughness: 0.72, side: T.DoubleSide, vertexColors: true })
     : new T.MeshPhysicalMaterial({ roughness: 0.72, side: T.DoubleSide, vertexColors: true, clearcoat: 1 });
@@ -297,8 +302,13 @@ export function finish(probe?: T.CubeTexture, mobile = false) {
   for (const mat of [surface, glass]) {
     const pane = mat === glass;
     mat.customProgramCacheKey = () =>
-      'vega-paint-10-' + Number(pane) + '-' + Number(mobile) + '-' + Number(!!probe) + '-' + Number(!!probe?.isRenderTargetTexture);
+      'vega-paint-11-' + Number(!!wrap) + '-' + Number(pane) + '-' + Number(mobile) + '-' + Number(!!probe) + '-' + Number(!!probe?.isRenderTargetTexture);
     mat.onBeforeCompile = (s) => {
+      if(wrap&&!pane){
+        s.defines={...s.defines,TRAFFIC_WRAP:1};
+        s.uniforms.trafficAtlas={value:wrap.texture};
+        s.uniforms.wrapMirror=wrap.mirror;
+      }
       if (!mobile && !pane) s.defines = { ...s.defines, CUSTOMER_FINE: 1 };
       if (probe) {
         s.defines = { ...s.defines, CUSTOMER_PROBE: 1 };
@@ -328,7 +338,7 @@ export function finish(probe?: T.CubeTexture, mobile = false) {
         optics +
         s.fragmentShader.replace(
           '#include <normal_fragment_begin>',
-          pane ? glassFragment : panel + reflection + '\nif(face==13.)totalEmissiveRadiance+=imageCar*(.518*skyCar);',
+          pane ? glassFragment : panel + trafficPaint + reflection + '\nif(face==13.)totalEmissiveRadiance+=imageCar*(.518*skyCar);',
         );
       if (!pane) s.fragmentShader = s.fragmentShader.replace('#include <lights_physical_fragment>', polish);
     };

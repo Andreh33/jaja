@@ -102,7 +102,7 @@ function courier(){
 }
 
 function patrol(local:boolean,mobile:boolean,probe?:T.CubeTexture){
- const unit=customCar(3,mobile,probe),livery=beacon(unit.root,true,local);
+ const unit=customCar(3,mobile,probe,!local),livery=beacon(unit.root,true,local);
  unit.tune({...decodeStyle(undefined,3),paint:3,kit:0,spoiler:0,stripe:0});
  return {root:unit.root,update(p:VehiclePose,spin:number,driven:boolean,door:number,inside:boolean,time:number,flat:boolean){
   // The player avatar is already drawn at the wheel.

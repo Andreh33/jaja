@@ -26,7 +26,7 @@ export function beacon(root:T.Group,movingDoor=false,local=false){
  const box=new T.BoxGeometry();
  const labels:T.Mesh[]=[];
  const pivot=movingDoor?root.getObjectByName('Puerta')?.parent?.parent:undefined;
- // Follow the physical hinge independently of cabin LOD. The green stripe
+ // Follow the physical hinge independently of cabin LOD. The local stripe
  // must not bridge the open doorway while the officer steps through it.
  const decals=new T.Group();
  if(pivot){decals.position.copy(pivot.position);root.add(decals)}
@@ -34,24 +34,30 @@ export function beacon(root:T.Group,movingDoor=false,local=false){
   const piece=new T.Mesh(box,mat);
   piece.scale.set(w,h,l);piece.position.set(x,y,z);root.add(piece);return piece;
  }
- block(0,1.67,-.12,1.2,.085,.27,dark);
+ block(0,1.67,-.12,1.2,.066,.27,dark);
+ block(0,1.726,-.12,1.15,.062,.242,dark);
+ block(0,1.777,-.12,1.155,.018,.245,dark);
  for(const side of [1,-1]){
-  block(side*.37,1.748,-.12,.42,.094,.24,blue[side>0?0:1]);
-  const stripe=block(side*.931,.788,-.125,.026,.26,2.52,green);
-  const doorSign=block(side*.955,.8,-.125,1.34,.235,.02,board);
-  doorSign.rotation.y=side*Math.PI/2;
-  labels.push(doorSign);
-  if(pivot&&side===1){
-   block(.931,.788,-.918,.026,.26,.93,green);
-   block(.931,.788,.967,.026,.26,.33,green);
-   stripe.position.z=doorSign.position.z=.174;
-   stripe.scale.z=1.242;doorSign.scale.x=1.114;
-   for(const piece of [stripe,doorSign]){piece.position.sub(pivot.position);decals.add(piece)}
+  block(side*.371,1.735,-.12,.447,.072,.258,blue[side>0?0:1]);
+  if(local){
+   const stripe=block(side*.931,.788,-.125,.026,.26,2.52,green);
+   const doorSign=block(side*.955,.8,-.125,1.34,.235,.02,board);
+   doorSign.rotation.y=side*Math.PI/2;
+   labels.push(doorSign);
+   if(pivot&&side===1){
+    block(.931,.788,-.918,.026,.26,.93,green);
+    block(.931,.788,.967,.026,.26,.33,green);
+    stripe.position.z=doorSign.position.z=.174;
+    stripe.scale.z=1.242;doorSign.scale.x=1.114;
+    for(const piece of [stripe,doorSign]){piece.position.sub(pivot.position);decals.add(piece)}
+   }
   }
   block(side*.44,.65,2.19,.13,.06,.044,blue[side>0?0:1]);
  }
+ if(local){
  const rear=block(0,.83,-2.208,1.11,.2,.018,board);
  rear.rotation.y=Math.PI;labels.push(rear);
+ }
  return {
   board,
   door(side:number){
@@ -59,6 +65,7 @@ export function beacon(root:T.Group,movingDoor=false,local=false){
    // Mirror the hinged shell on a blocked driver's side but keep type legible.
    if(side!==root.scale.x){
     root.scale.x=side;
+    if(root.userData.trafficMirror)root.userData.trafficMirror.value=side;
     for(const label of labels)label.scale.x=Math.abs(label.scale.x)*side;
    }
   },
@@ -95,7 +102,7 @@ export function motorsport(scene:T.Scene,ground:Ground,mobile:boolean,probe?:T.C
  function build(id:number){
   const officer=isPatrol(id);
   const model=officer?3:id===-1?0:1;
-  const car=customCar(model,mobile,probe);
+  const car=customCar(model,mobile,probe,officer);
   const style={...decodeStyle(undefined,model),paint:officer?3:id===-1?12:21,kit:officer?0:2,spoiler:officer?0:2,stripe:officer?0:1};
   car.tune(style);
   const livery=officer?beacon(car.root,true):undefined;

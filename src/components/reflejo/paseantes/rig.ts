@@ -16,6 +16,8 @@ export const joint={hips:0,chest:1,head:2,
  leftArm:3,leftForearm:4,leftHand:5,rightArm:6,rightForearm:7,rightHand:8,
  leftThigh:9,leftShin:10,leftFoot:11,rightThigh:12,rightShin:13,rightFoot:14} as const;
 export type Person={
+ resident?:'ivan'|'andres'|'cristian'|'luis';
+ hostile?:boolean;
  id:number;body:Body;scale:number;yaw:number;speed:number;distance:number;
  talk:number;voicing?:number;look:number;stunned:boolean;applause?:number;admire?:number
 };

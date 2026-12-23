@@ -173,8 +173,8 @@ test('the 20-character garage code adds 25 paints without moving any mechanical 
     options.map((x) => x.id),
     ids,
   );
-  assert.equal(models.length, 10);
-  assert.equal(new Set(models).size, 10);
+  assert.equal(models.length, 11);
+  assert.equal(new Set(models).size, 11);
   for (let slot = 5; slot < 29; slot++) assert.equal(modelIndex(slot), (slot - 5) % 7);
   assert.deepEqual(paint.slice(0, 5), [0x304256, 0xb02f36, 0x327761, 0xf5f2e7, 0xf1a62f]);
   assert.equal(new Set(paint).size, 25);
@@ -424,15 +424,15 @@ test('two instances of the same model retain separate styles, including when the
   assert.deepEqual(restored.style(0), decodeStyle(undefined, 0));
 });
 
-test('layered wraps leave the bay on all ten cars and survive a solo checkpoint', (t) => {
+test('layered wraps leave the bay on all catalogue cars and survive a solo checkpoint', (t) => {
   memory(t);
   const { api, parked } = street(t);
   const chosen = models.map((_, model) => {
     const style = withLayers(
-      { ...decodeStyle(undefined, model), heightMm: -46 + 13 * model, wheels: model % 5, rim: 3, glow: 8 },
+      { ...decodeStyle(undefined, model), heightMm: -46 + 13 * (model % 10), wheels: model % 5, rim: 3, glow: 8 },
       [
         { pattern: 2, color: model, width: 3, offset: 1 },
-        { pattern: 1 + model, color: 24 - model, width: 1, offset: 6 },
+        { pattern: 1 + (model % 10), color: 24 - model, width: 1, offset: 6 },
       ],
     );
     assert.ok(api.tune(model, style, null));
@@ -452,8 +452,8 @@ test('Autos RS can hand over the complete range on foot without overlapping othe
   memory(t);
   const { api } = street(t);
   const wallet = account();
-  assert.equal(order.length, 10);
-  assert.deepEqual(order.map(i => prices[i]), [1200, 3000, 5000, 8000, 9500, 12000, 16000, 20000, 25000, 34000]);
+  assert.equal(order.length, 11);
+  assert.deepEqual(order.map(i => prices[i]), [1200, 3000, 5000, 8000, 9500, 12000, 14500, 16000, 20000, 25000, 34000]);
   wallet.pass();
   for (const model of order) {
     const before = wallet.balance;
@@ -468,12 +468,12 @@ test('Autos RS can hand over the complete range on foot without overlapping othe
     api.exit();
   }
   const fleet = api.parking();
-  assert.equal(fleet.cars.length, 10);
-  assert.equal(fleet.recent?.length, 10);
+  assert.equal(fleet.cars.length, 11);
+  assert.equal(fleet.recent?.length, 11);
   for (const a of fleet.cars) for (const b of fleet.cars)
     if (a !== b) assert.ok(Math.hypot(a.x - b.x, a.z - b.z) > 4.8);
   assert.ok(checkpoint(saveData(fleet)));
-  assert.equal(readBookmark()?.fleet.cars.length, 10);
+  assert.equal(readBookmark()?.fleet.cars.length, 11);
 });
 
 test('an arrest after fleeing only confiscates the physical car involved, even when two match', (t) => {

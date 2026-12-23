@@ -219,6 +219,23 @@ function draw(c: Context, layer: ReturnType<typeof atlas>, frame: Frame, places:
     c.strokeRect(-6, -6, 12, 12)
     c.restore()
   }
+  for (const car of frame.myCars??[]) {
+    const dx=(car.x-x)*scale,dz=(car.z-z)*scale
+    const d=Math.hypot(dx,dz)
+    if(d<5||d>68)continue
+    c.save()
+    c.translate(q*dx-s*dz,s*dx+q*dz)
+    c.fillStyle='#89ffed'
+    c.strokeStyle='#082a36'
+    c.lineWidth=1.5
+    c.beginPath()
+    c.roundRect(-5,-3.5,10,7,2)
+    c.fill()
+    c.stroke()
+    c.fillStyle='#082a36'
+    c.fillRect(-3,-2,6,2)
+    c.restore()
+  }
   for (const p of frame.people) {
     if (!p.online) continue
     const dx = (p.pose.x - x) * scale,

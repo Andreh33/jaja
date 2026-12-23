@@ -128,7 +128,7 @@ for (const [i, name] of names.entries()) {
 test('Both drivers advance continuously through turns, joins and timetable wraparound', () => {
   assert.equal(townRoutes.length, 8);
   assert.equal(cars.length, 16);
-  assert.deepEqual([...cars,...extraCars()].map(car => car.traffic), Array.from({length:19},(_,i)=>13+i));
+  assert.deepEqual([...cars,...extraCars()].map(car => car.traffic), Array.from({length:20},(_,i)=>13+i));
   for (const [i, route] of townRoutes.entries()) {
     for (const driver of [0, 1]) {
       const start = Date.UTC(2026, 11, 21);

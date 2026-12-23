@@ -227,6 +227,12 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  }
  const roadHits=crossings(ground,body,crash,()=>valley.ambient(),strikeWall);
  crowd.road(roadHits);visitors.road(roadHits);
+ visitors.onStrike((x,z)=>{
+   if(!roadHits.bat(x,z))return false;
+   jump=coyote=0;
+   sound.emit('impact',undefined,.81,.82);
+   return true;
+ });
  const driver=cruise({
   ride,scene,mobile,ambient:valley,workshop:{crash},
   body,ground,blocks,sound,room:()=>room,notify:hooks.notify,
@@ -447,7 +453,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  let charge=-1,cooldown=0,flash=0,restore=0,gesture=0,jump=0,coyote=0;
  let frame=0,last=0,stamp=0,elapsed=0;
  let started=false,disposed=false,fault=false,warmFrame=0;
- let nearest=start,range=0;
+ let nearest=start,range=0,deliverCar=false,stationVoiceAt=0;
  let cap=1,scale=0,pixelTarget=0,ultra8K=false,limited=false,failed8K=false;
  const gl=renderer.getContext();
  const bufferSide=Math.min(renderer.capabilities.maxTextureSize,gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) as number);
@@ -639,7 +645,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  }
  function move(place:Place,atServe=false){
   jobs.finish();reactions.clear();
-  sound.voices.silence();road.reset();roadHits.reset();
+  visitors.stopPursuit();sound.voices.silence();road.reset();roadHits.reset();
   leaveActivity();
   passenger.reset();
   if(!atServe)exitCourt();
@@ -950,9 +956,9 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  }
  function chooseCar(model:number){
   if(!bay||!models[model]||!Number.isInteger(model)||driver.driving&&driver.model!==model)return;
-  const style=wallet.style(model)??driver.style(model);
+  const style=driver.driving?driver.style(model):wallet.style(model)??driver.style(model);
   bay.show(model,style);
-  edit={model,style,id:driver.drivingId??null,balance:wallet.balance,owned:wallet.owns(model)};
+  edit={model,style,id:driver.drivingId??null,balance:wallet.balance,owned:wallet.owns(model,driver.drivingId)};
   hooks.editCar?.(edit);
  }
  async function openGarage(){
@@ -964,7 +970,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    shop('autos-rs-montijo');return;
   }
   if(!exhibit.ready)return;
-  if(driver.driving&&(!driver.carOnly||(!wallet.owns(driver.model,driver.drivingId)&&(wallet.owns(driver.model)||!room)))){hooks.notify('Baja del coche y entra a pie para comprar el tuyo');return}
+  if(driver.driving&&(!driver.carOnly||driver.model<0)){hooks.notify('Trae un coche de calle al taller');return}
   if(room&&!driver.driving){hooks.notify('En sala, trae un coche de tráfico al taller');return}
   const owner=driver.drivingId;
   const originalView=view;
@@ -1015,18 +1021,18 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  function finishCar(style:Tuning){
   if(!edit||view!=='garage')return;
   const request=edit;
-  if(request.id!==null&&!wallet.owns(request.model,request.id)&&(!room||wallet.owns(request.model))){hooks.notify('Solo puedes modificar tus coches');return}
-  if(!wallet.canBuy(request.model)){hooks.notify('Saldo insuficiente · Gana carreras para comprarlo');return}
+  if(request.id===null&&!wallet.canBuy(request.model)){hooks.notify('Saldo insuficiente · Gana carreras para comprarlo');return}
   if(request.id===null)valley.focus(3046.92,-702.12);
-  if(!driver.tune(request.model,style,request.id,wallet.ownedId(request.model))){
+  if(!driver.tune(request.model,style,request.id,request.id??wallet.ownedId(request.model))){
    valley.focus(body.x,body.z,body.y);hooks.panel('play');
    hooks.notify('No hay vehículo disponible. Vuelve con otro coche.');
    return;
   }
-  wallet.buy(request.model,style,driver.drivingId!);
+  deliverCar=true;
+  wallet.buy(request.model,style,driver.drivingId!,request.id!==null);
   hooks.panel('play');
   sound.hit('restore',0,.6);journey.snap();stamp=0;
-  hooks.notify(room?'Preparación compartida con tu sala':save()?'Coche y partida guardados en este dispositivo':'Coche listo · El navegador no ha guardado la partida');
+  hooks.notify(room?'Preparación compartida con tu sala':save()?'En propiedad · Localízalo en Mis coches':'Coche listo · El navegador no ha guardado la partida');
  }
  function changeView(next:View){
   if(next!==view){
@@ -1473,7 +1479,12 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    hooks.notify((touch?'Toca Taller':'Y · Taller')+' · Entra en Autos RS para comprar y tunear');
   }else if(distanceToShop(body)>23)greeted=false;
   const playingNow=pastime();
-  hooks.paint({job:war?undefined:jobs.panel(),subtitle:sound.voices.subtitle,workshop,road:road.panel(),hunt:hunt.panel(),landing,boat:canoe.active,angling:fishing.active,activity:fishing.active?fishing.status():canoe.active?canoe.status():playingNow?{...playingNow.status(),button:playingNow===sport?'Tirar':'Beber'}:undefined,court:courtSide?court.status():undefined,hero:room&&!courtSide&&!war&&!driver.driving&&(duel.heldBy||duel.holding||duel.energy<1)?{energy:duel.energy,holding:!!duel.holding,held:!!duel.heldBy}:undefined,perk:!hunt.active&&!war&&!driver.driving&&!gantry.current&&(perk||mayor)?{id:perk,time:timer,mayor}:undefined,driving:driver.panel(),leader:room?.squad().host,war:war?.panel(),signals:people.length?markers(people,camera):undefined,relief,pose:pose(),place:nearest,range,people,charge,bridge:opening,station:cue(),ticket:fare.ticket(body),crane:gantry.panel(),inspecting:inspect>0,carrying:workshopView.carrying||!!duel.holding||!!heldCivilian(),lost:ground.broken.size+valley.damage.size});
+  const myCars:Place[]=[];
+  for(const title of wallet.titles){
+   const car=driver.locate(title.id,title.model);
+   if(car)myCars.push({id:'my-car-'+title.id,name:models[title.model]+' · '+title.id,zone:'Mis coches',hint:'En propiedad · Marca la ruta hasta tu vehículo',x:car.x,y:car.y,z:car.z,yaw:car.yaw});
+  }
+  hooks.paint({myCars,job:war?undefined:jobs.panel(),subtitle:sound.voices.subtitle,workshop,road:road.panel(),hunt:hunt.panel(),landing,boat:canoe.active,angling:fishing.active,activity:fishing.active?fishing.status():canoe.active?canoe.status():playingNow?{...playingNow.status(),button:playingNow===sport?'Tirar':'Beber'}:undefined,court:courtSide?court.status():undefined,hero:room&&!courtSide&&!war&&!driver.driving&&(duel.heldBy||duel.holding||duel.energy<1)?{energy:duel.energy,holding:!!duel.holding,held:!!duel.heldBy}:undefined,perk:!hunt.active&&!war&&!driver.driving&&!gantry.current&&(perk||mayor)?{id:perk,time:timer,mayor}:undefined,driving:driver.panel(),leader:room?.squad().host,war:war?.panel(),signals:people.length?markers(people,camera):undefined,relief,pose:pose(),place:nearest,range,people,charge,bridge:opening,station:cue(),ticket:fare.ticket(body),crane:gantry.panel(),inspecting:inspect>0,carrying:workshopView.carrying||!!duel.holding||!!heldCivilian(),lost:ground.broken.size+valley.damage.size});
  }
  function applyDetail(){
   const values=graphics.current();
@@ -1590,6 +1601,10 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   if(playing&&!war&&!passenger.active&&!hunt.active&&!fare.travelling){
    const town=body.x>350;
    sound.voices.update(now*.001,town?visitors.people:crowd.people,camera.position,direction,town,rain,night,!flying&&Math.abs(driver.speed)<7);
+   if(deliverCar){deliverCar=false;sound.voices.event('garage')}
+   else if(now>stationVoiceAt&&!passenger.active&&!driver.driving&&!flying&&nearest.id.startsWith('vega-tren-')){
+    stationVoiceAt=now+47000;sound.voices.event('station');
+   }
   }else sound.voices.silence();
   crowd.update(playing||room||view==='cover'?dt:0,elapsed,camera,blocks.sunset.value,blocks.wet.value,!!war,people);
   sparks.update(dt,elapsed);
@@ -1611,7 +1626,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   forecourt.update(body,elapsed);
   if(body.x>350)valley.headlights(driver.trafficLights(),body.x,body.z);
   valley.update(body.x,body.z,elapsed,body.y,epoch,people,passenger.active,!!war);
-  visitors.update(epoch,camera,people);
+  visitors.update(epoch,camera,people,!playing?null:!driver.driving&&!flying&&!war&&!body.swimming&&!passenger.active&&!fare.travelling&&!gantry.current&&!carsAbove.riding()?body:undefined);
   blocks.prepare(camera);
   if(started||warmFrame>0){
    const reflections=graphics.current().reflections;

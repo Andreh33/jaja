@@ -359,7 +359,7 @@ export default function Garage({ model, balance, owned, choose, style, preview, 
   const show = compare ? original : current;
   const title = models[model] ?? 'Autos RS';
   const index = order.indexOf(model);
-  const price = prices[model];
+  const price = choose ? prices[model] : 0;
   const missing = owned ? 0 : Math.max(0, price - balance);
   return (
     <section
@@ -585,13 +585,13 @@ export default function Garage({ model, balance, owned, choose, style, preview, 
         <div className={css.bottom}>
           <div className={css.payment} role="status">
             <span>Saldo <strong>{euros(balance)}</strong></span>
-            <span>{owned ? 'En propiedad' : missing ? 'Precio ' + euros(price) : 'Quedan ' + euros(balance - price)}</span>
+            <span>{owned ? 'En propiedad' : !choose ? changed ? 'A tu nombre · Sin coste' : 'Cambia una pieza o el color' : missing ? 'Precio ' + euros(price) : 'Quedan ' + euros(balance - price)}</span>
           </div>
           <button type="button" onClick={cancel}>
             Cancelar
           </button>
-          <button type="button" className={css.apply} disabled={missing > 0} onClick={() => save(current)}>
-            {owned ? (choose ? 'Recoger coche' : 'Guardar') : missing ? 'Faltan ' + euros(missing) : 'Comprar · ' + euros(price)}
+          <button type="button" className={css.apply} disabled={missing > 0 || (!choose && !owned && !changed)} onClick={() => save(current)}>
+            {owned ? (choose ? 'Recoger coche' : 'Guardar') : !choose ? 'Tunear y registrar' : missing ? 'Faltan ' + euros(missing) : 'Comprar · ' + euros(price)}
             {owned && <Check />}
           </button>
         </div>

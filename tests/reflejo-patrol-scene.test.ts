@@ -21,7 +21,7 @@ function replaceGlobal(t: TestContext, key: 'localStorage' | 'document', value: 
 
 for (const hz of [20, 60, 120]) test(`Patrulla a ${hz} Hz · primero la avería, luego la detención, ambos coches permanecen`, t => {
   replaceGlobal(t, 'localStorage', { getItem: () => null, setItem() {} });
-  replaceGlobal(t, 'document', { createElement: () => ({ getContext: () => ({ fillRect() {}, fillText() {} }) }) });
+  replaceGlobal(t, 'document', { createElement: () => ({ getContext: () => ({ fillRect() {}, fillText(){},save(){},restore(){},translate(){},rotate(){},beginPath(){},lineTo(){},moveTo(){},fill(){} }) }) });
 
   // One straight, level street and a single traffic car. Mirror its render
   // pose into Ground just as the game's transit renderer does.

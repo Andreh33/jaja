@@ -13,6 +13,7 @@ const base = '/district/reflejo/voces/';
 export function voiceBank(random = Math.random) {
   let clips = library;
   let cast = [...new Set(clips.map(c=>c.voice))];
+  const heard = new Map<string,Set<string>>();
   const last = new Map<VoiceCue,string>(), take = new Map<string,string>();
   const speakers = new Map<string,{person:number;voice:string}>();
   const cache = new Map<string,Promise<AudioBuffer|undefined>>();
@@ -22,13 +23,37 @@ export function voiceBank(random = Math.random) {
     let available = clips.filter(clip=>byId.get(clip.line)?.cue===cue && (!exact||clip.line===exact));
     if(!available.length)return;
     // Never start a conversation unless both halves have been recorded.
+    let preferredPairs:Clip[]=[];
     if(cue==='question'){
       const answers=clips.filter(c=>byId.get(c.line)?.cue==='answer');
       const pairs=available.filter(c=>answers.some(a=>a.line==='L'+c.line.slice(1)));
       if(!pairs.length)return;
       const duets=pairs.filter(c=>answers.some(a=>a.line==='L'+c.line.slice(1)&&a.voice!==c.voice));
-      available=duets.length?duets:pairs;
+      available=pairs;
+      preferredPairs=duets;
     }
+    // A named resident has a dedicated script. Keep the same performer for ordinary pedestrians.
+    if(!['ivan','andres','cristian','luis','question','answer','garage','officerStop','officerFine','officerBackup','station'].includes(cue)&&cast.length){
+      const actor=cast[person%cast.length];
+      const personal=available.filter(c=>c.voice===actor);
+      if(personal.length)available=personal;
+    }
+    // Cycle through eligible lines before favouring a particular actor or take.
+    let cycle:Set<string>|undefined;
+    if(!exact){
+      const key=cue+":"+[...new Set(available.map(c=>c.voice))].join(",");
+      const seen=heard.get(key)??new Set<string>();
+      heard.set(key,seen);cycle=seen;
+      const fresh=available.filter(c=>!seen.has(c.line));
+      if(fresh.length)available=fresh;
+      else {
+        seen.clear();
+        const different=available.filter(c=>c.line!==last.get(cue));
+        if(different.length)available=different;
+      }
+    }
+    const duet=available.filter(c=>preferredPairs.includes(c));
+    if(duet.length)available=duet;
     const distinct = available.filter(c=>c.voice!==other);
     if(distinct.length)available=distinct;
     // Keep an actor across events for the same pedestrian when their takes exist.
@@ -37,7 +62,7 @@ export function voiceBank(random = Math.random) {
     if(own.length)available=own;
     const options = voiceLines.filter(line=>available.some(clip=>clip.line===line.id));
     const line = pick(options.length>1 ? options.filter(l=>l.id!==last.get(cue)) : options);
-    last.set(cue,line.id);
+    last.set(cue,line.id);cycle?.add(line.id);
     let variants = available.filter(c=>c.line===line.id);
     if(sharedLines.has(line.id)){
       const previous=speakers.get(line.id);
@@ -83,7 +108,7 @@ export function voiceBank(random = Math.random) {
   }
   function reset() {
     loading.abort();loading=new AbortController();
-    cache.clear();last.clear();take.clear();speakers.clear();
+    cache.clear();heard.clear();last.clear();take.clear();speakers.clear();
   }
   return {
     select,load,reset,

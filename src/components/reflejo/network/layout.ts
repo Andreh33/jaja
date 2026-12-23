@@ -83,6 +83,7 @@ export function registerLayout(pieces: readonly { id: number; part: LayoutPart }
   prior=appended>0 && previous.slice(appended).every((o,i)=>o.part.traffic===21+i)?layoutKey(previous.slice(0,appended)):'';
   const keys = layoutKeys(pieces);
   stationSaves.clear();
+  if(pieces.at(-1)?.part.traffic===extraCarSlot+3)stationSaves.add(layoutKey(pieces.slice(0,-1)));
   // The ten-model range appends three services after the motorbikes.
   // Keep the exact old solo layout, including all owned car and cargo IDs.
   const extra = pieces.findIndex(o => o.part.traffic === extraCarSlot);

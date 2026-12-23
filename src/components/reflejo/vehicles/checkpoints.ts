@@ -120,7 +120,7 @@ function advance(u:Unit,ms:number,dt:number,player:Position,traffic?:()=>Iterabl
  return d;
 }
 function patrolModel(scene:Scene,mobile:boolean,probe?:CubeTexture,stationary=false){
- const car=customCar(3,mobile,probe),livery=beacon(car.root);
+ const car=customCar(3,mobile,probe,true),livery=beacon(car.root);
  car.root.name=stationary?'Vegas Bajas · Control de tráfico':'Vegas Bajas · Patrulla móvil';
  car.tune({...decodeStyle(undefined,3),paint:3,kit:0,spoiler:0,stripe:0});
  scene.add(car.root);

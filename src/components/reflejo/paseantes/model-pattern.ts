@@ -3,7 +3,7 @@ import {rest,joint,type Detail} from './rig';
 
 export type Vec=[number,number,number];
 export type Section=[y:number,halfWidth:number,halfDepth:number,x?:number,z?:number];
-export type Finish=0|1|2|3|4|5|6;
+export type Finish=0|1|2|3|4|5|6|7;
 export type Pigment={dye:number;finish:Finish;rgb:number};
 export const tint=(dye:number,rgb=0xffffff,finish:Finish=0):Pigment=>({dye,rgb,finish});
 export const fixed=(rgb:number,finish:Finish=0)=>tint(0,rgb,finish);

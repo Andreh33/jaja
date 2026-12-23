@@ -8,10 +8,11 @@ import {voiceBank,voiceChannel} from './voice-bank';
 type Speaker = {person?:Person;cue:VoiceCue;end:number;mouth:number};
 type Reply = {person:Person;from?:Person;id?:string;other?:string;cue:'escape'|'answer';at:number};
 type Signal = 'hello'|'horn'|'drift';
-type PlayerEvent = 'fish'|'pursuit'|'arrest';
+type PlayerEvent = 'fish'|'pursuit'|'arrest'|'garage'|'station'|'officerStop'|'officerFine'|'officerBackup';
 const priority:Record<VoiceCue,number>={
   street:0,rain:0,night:0,question:0,answer:0,
   hello:1,horn:1,drift:1,grab:2,escape:2,danger:3,impact:4,
+  ivan:1,andres:1,cristian:1,luis:1,garage:1,station:0,officerStop:2,officerFine:4,officerBackup:2,
   fish:1,pursuit:2,arrest:4,
 };
 
@@ -22,7 +23,7 @@ export function streetVoices(ground:Ground,random=Math.random) {
   const range=24,replyRange=31;
   let time=0,live=false,town=false,ambientAt=0,dialogueAt=0,spatialAt=0,nextUrgent=0;
   let speaker:Speaker|undefined,reply:Reply|undefined;
-  let pending:PlayerEvent|undefined;
+  const pending:PlayerEvent[]=[];
   let people:readonly Person[]=[];
   const cooldown=new Map<Person,number>();
   const signals:Record<Signal,number>={hello:0,horn:0,drift:0};
@@ -34,7 +35,7 @@ export function streetVoices(ground:Ground,random=Math.random) {
   }
   function silence(){
     if(speaker)end();
-    reply=undefined;pending=undefined;live=false;
+    reply=undefined;pending.length=0;live=false;
   }
   function distance(p:Person) {
     delta.set(p.body.x,p.body.y+1.46*p.scale,p.body.z).sub(listener);
@@ -69,7 +70,7 @@ export function streetVoices(ground:Ground,random=Math.random) {
       subtitle=choice.line.text;
       const length=cue==='danger'?1.1:Math.min(1.8,Math.max(1.75,.65+subtitle.length*.059));
       const dialogue=cue==='question'||cue==='answer';
-      if(person)cooldown.set(person,time+(priority[cue]?6:dialogue?16:23));
+      if(person)cooldown.set(person,time+(cue===person.resident?24:priority[cue]?6:dialogue?16:23));
       ambientAt=time+duration+8+random()*5;
       dialogueAt=time+duration+(dialogue?5+random()*3:priority[cue]?5:1.75);
       speaking.mouth=time+duration;
@@ -102,20 +103,24 @@ export function streetVoices(ground:Ground,random=Math.random) {
     return candidate;
   }
   function signal(cue:Signal){
-    if(!live||time<signals[cue]||(speaker && priority[speaker.cue]>=1)||!bank.has(cue))return;
+    if(!live||time<signals[cue]||(speaker && priority[speaker.cue]>=1) )return;
     signals[cue]=time+.5;
     const person=neighbour(cue==='hello'?7:14);
     if(!person)return;
     signals[cue]=time+(cue==='drift'?14:4);
-    start(person,cue);
+    const role=person.resident;
+    start(person,cue==='hello'&&role&&bank.has(role)?role:cue);
   }
   function event(cue:PlayerEvent){
-    if(!live||!channel.enabled||!bank.has(cue)||speaker?.cue===cue)return;
-    // Let an existing take finish even if the new clip fails to load.
-    // A subsequent arrest supersedes a pursuit still waiting to play.
-    if(speaker||reply){
-      if(!pending||priority[cue]>=priority[pending])pending=cue;
-    }else start(undefined,cue);
+    if(!live||!channel.enabled||speaker?.cue===cue)return;
+    const officer=cue==='pursuit'?'officerStop':cue==='arrest'?'officerFine':undefined;
+    const lines:PlayerEvent[]=officer?[officer,cue]:[cue];
+    if(pending.length&&priority[cue]<priority[pending[0]])return;
+    if(cue==='arrest'||lines.some(line=>bank.has(line))){
+      pending.length=0;
+      for(const line of lines)if(bank.has(line)&&speaker?.cue!==line)pending.push(line);
+    }
+    if(!speaker&&!reply&&pending.length)start(undefined,pending.shift()!);
   }
   function canTalk(p:Person){
     return !p.stunned&&!p.body.swimming&&p.body.grounded&&p.speed<2.2;
@@ -196,10 +201,13 @@ export function streetVoices(ground:Ground,random=Math.random) {
            !withinEarshot(a,p,11))return;
       }else if(!clear(p,20))return;
       start(p,item.cue,item.id,item.other);
-    }else if(pending){
-      const cue=pending;pending=undefined;
-      start(undefined,cue);
+    }else if(pending.length){
+      start(undefined,pending.shift()!);
     }else if(slow){
+      if(time>=ambientAt){
+        const friend=people.find(p=>p.resident&&canTalk(p)&&(cooldown.get(p)??0)<=time&&distance(p)<8&&bank.has(p.resident)&&clear(p,8));
+        if(friend?.resident&&start(friend,friend.resident))return;
+      }
       if(time>=dialogueAt&&conversation())return;
       if(time>=ambientAt)chatter(rain,dark);
     }

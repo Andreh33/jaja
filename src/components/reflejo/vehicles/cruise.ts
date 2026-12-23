@@ -591,7 +591,7 @@ export function cruise({ground,blocks,body,sound,notify,room,active,changed,scen
   if(!mine&&!delivery(e,0))return false;
   if(!mine&&e.car.id!==preferred)Object.assign(e.car,{damage:0,lights:0});
   e.car.tuning=encodeStyle(style);
-  if(preferred!==undefined)stolenCars.delete(e.car.id);
+  stolenCars.delete(e.car.id);
   if(!mine){special=false;mount(e)}
   e.car.speed=0;
   exterior=true;pan=-.65;chase=0;settle=1.5;
@@ -671,6 +671,11 @@ export function cruise({ground,blocks,body,sound,notify,room,active,changed,scen
   dutyTarget(pose?:VehiclePose,hit?:(id:number)=>void){duty?.pursue(pose,hit)},
   get dutyHits(){return duty?.hits??0},
   lastCar(){return !mine&&last&&!last.driver&&!last.remote&&!impounded.has(last.car.id)&&!ride?.motion(last.car.id)&&!ground.pieces[last.car.id].dead?last:undefined},
+  locate(id:number,m:number){
+   const e=lot.get(id);
+   if(!e||model(e)!==m||impounded.has(id)||ground.pieces[id].dead||autonomous(e)||(e.car.damage??0)>=1)return;
+   return e.car;
+  },
   get stolen(){return !!mine&&stolenCars.has(mine.car.id)},
   get carHits(){return carHits},
   get pedestrianHits(){return pedestrianHits},

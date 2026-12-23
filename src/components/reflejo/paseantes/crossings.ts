@@ -71,6 +71,17 @@ export function crossings(ground: Ground, body: Body, crash: Crash, targets: () 
     }
     return false;
   }
+  // Use the same swept movement, camera response and recovery as a light
+  // knockdown, without the car's heavy impact or wall damage.
+  function bat(x:number,z:number){
+    const length=Math.hypot(x,z);
+    if(power||cooldown||body.swimming||!(length>.001))return false;
+    ux=x/length;uz=z/length;
+    body.vx=ux*5.7;body.vz=uz*5.7;body.vy=3.55;
+    body.grounded=false;
+    power=.81;heavy=false;age=0;landing=-1;cooldown=1.35;
+    return true;
+  }
   function step(dt: number) {
     if (!power) return false;
     const vx = body.vx, vz = body.vz;
@@ -116,5 +127,5 @@ export function crossings(ground: Ground, body: Body, crash: Crash, targets: () 
     view.rotateX(weight * (landing >= 0 ? -.118 : .15 * Math.cos(age * 5)));
     view.rotateZ(weight * .105 * Math.sin(age * 8));
   }
-  return { sample, step, pose, camera, reset, ambient, wall };
+  return { sample, step, pose, camera, reset, ambient, wall, bat };
 }

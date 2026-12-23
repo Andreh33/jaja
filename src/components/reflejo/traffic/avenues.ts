@@ -183,7 +183,7 @@ function localRoute(path: number[][]) {
 export const townRoutes = guides.map(localRoute);
 // Three longer avenues have room for a third service halfway between the
 // first two. Append their pieces *after* the bikes to preserve all saved IDs.
-const additional = [1, 3, 7];
+const additional = [1, 3, 7, 0];
 export function townService(slot: number) {
   const extra = slot >= extraCarSlot;
   const route = extra ? additional[slot - extraCarSlot] : (slot - 13) >> 1;

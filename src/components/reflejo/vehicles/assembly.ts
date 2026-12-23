@@ -6,7 +6,7 @@ import type {VehiclePose} from '../network/types'
 
 export type VehicleSpec={
  width:number;length:number;height:number;wheelbase:number;track:number;radius:number;steering:number;rest:VehiclePose;motorcycle?:boolean
- handling?:{pull:number;cornering:number;braking:number}
+ handling?:{pull:number;cornering:number;braking:number;awd?:boolean}
 }
 export type Seat={x:number;y:number;z:number;yaw:number}
 export type ApplyPart=(part:Piece,matrix:Matrix4)=>void

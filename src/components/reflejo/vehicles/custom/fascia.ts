@@ -64,7 +64,7 @@ export function fascia(c: Casting, l: Layout, style: Tuning, mobile: boolean) {
   const upper = beltline(-L) - 0.103;
   const lip = bottom + 0.066;
   const intakeH = y - lip - 0.022;
-  const grille = [0.667, 0.568, 0.817, 0.923, 0.441, 0.505, 0.781, 0.687, 0.859, 0.511][id];
+  const grille = [0.667, 0.568, 0.817, 0.923, 0.441, 0.505, 0.781, 0.687, 0.859, 0.511, 0.99][id];
   const gw = grille * 0.5;
   const a = patch(1, 0, lip + intakeH * 0.5, grille, intakeH, 0, mesh, id === 4 ? 0.181 : -0.085);
   const count = mobile ? 9 : 17;
@@ -132,11 +132,11 @@ export function fascia(c: Casting, l: Layout, style: Tuning, mobile: boolean) {
   for (const s of sides) {
     // Headlamps combine a recessed pad, radial projectors, jewel dividers,
     // and a continuous day-running signature unique to each frame.
-    const x = s * [0.529, 0.531, 0.579, 0.613, 0.535, 0.495, 0.574, 0.551, 0.601, 0.566][id];
-    const slope = s * [0.029, 0.049, 0.027, 0.009, 0.051, 0.018, 0.024, 0.012, 0.022, 0.062][id],
-      w = [0.43, 0.409, 0.361, 0.321, 0.489, 0.279, 0.397, 0.352, 0.382, 0.502][id];
-    const height = [0.126, 0.141, 0.12, 0.156, 0.102, 0.179, 0.112, 0.163, 0.104, 0.091][id];
-    const base = y - (id === 3 ? 0.009 : 0.024);
+    const x = s * [0.529, 0.531, 0.579, 0.613, 0.535, 0.495, 0.574, 0.551, 0.601, 0.566, 0.64][id];
+    const slope = s * [0.029, 0.049, 0.027, 0.009, 0.051, 0.018, 0.024, 0.012, 0.022, 0.062, 0.008][id],
+      w = [0.43, 0.409, 0.361, 0.321, 0.489, 0.279, 0.397, 0.352, 0.382, 0.502, 0.36][id];
+    const height = [0.126, 0.141, 0.12, 0.156, 0.102, 0.179, 0.112, 0.163, 0.104, 0.091, 0.158][id];
+    const base = y - ((id === 3 || id === 10) ? 0.009 : 0.024);
     const lens = patch(1, x, base, w, height, 0.01, enamel, 0.019, slope, 13);
     const guide = (u: number, v: number, z: number): Vec => {
       const p = lens(s > 0 ? u : 1 - u, v);
@@ -163,10 +163,10 @@ export function fascia(c: Casting, l: Layout, style: Tuning, mobile: boolean) {
       chrome,
       14,
     );
-    const eyes = id === 5 ? 1 : id === 1 || id === 3 || id === 7 ? 2 : id === 9 ? 4 : 3;
+    const eyes = id === 5 ? 1 : id === 1 || (id === 3 || id === 10) || id === 7 ? 2 : id === 9 ? 4 : 3;
     for (let j = 0; j < eyes; j++) {
       const u = eyes === 1 ? 0.5 : 0.213 + (j * 0.52) / (eyes - 1);
-      const r = height * (id === 5 ? 0.316 : id === 3 ? 0.276 : 0.235);
+      const r = height * (id === 5 ? 0.316 : (id === 3 || id === 10) ? 0.276 : 0.235);
       // Map a rounded projector through the lens frame, so it remains
       // seated in the housing even in the outer wing's tight radius.
       const round = (t: number, d: number, z: number) => {
@@ -178,8 +178,8 @@ export function fascia(c: Casting, l: Layout, style: Tuning, mobile: boolean) {
       c.panel(segments, 2, (t, k) => round(t, 0.676 * k, 0.022 - 0.005 * k * k), projector);
       if (id === 5) c.panel(20, 1, (t, k) => round(t, 0.92 + 0.136 * k, 0.019), bright);
     }
-    if (id === 3 || id === 1 || id === 4 || id === 9) {
-      const ext = id === 3 ? 0.747 : 0.571;
+    if ((id === 3 || id === 10) || id === 1 || id === 4 || id === 9) {
+      const ext = (id === 3 || id === 10) ? 0.747 : 0.571;
       c.line(
         points(7, (u) => guide(0.913 + 0.039 * (1 - u), 0.838 - ext * u, 0.013)),
         0.0076,
@@ -318,7 +318,7 @@ export function fascia(c: Casting, l: Layout, style: Tuning, mobile: boolean) {
         );
     }
   }
-  if (id === 4 || id === 3 || id === 8)
+  if (id === 4 || (id === 3 || id === 10) || id === 8)
     c.line(
       points(16, (u) => back(0.864 * (u - 0.5), upper + 0.019, 0.019)),
       0.0114,

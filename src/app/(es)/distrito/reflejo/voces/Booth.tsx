@@ -7,8 +7,17 @@ import { useRecorder } from './useRecorder';
 import css from './Booth.module.css';
 
 const scripts = {
-  Todas: voiceLines,
   Nuevas: voiceLines.filter(line => newLines.has(line.id)),
+  Cristian: voiceLines.filter(line => line.cue === 'cristian'),
+  Iván: voiceLines.filter(line => line.cue === 'ivan'),
+  Andrés: voiceLines.filter(line => line.cue === 'andres'),
+  Luis: voiceLines.filter(line => line.cue === 'luis'),
+  Patrulla: voiceLines.filter(line => line.cue.startsWith('officer')),
+  'Charla A': voiceLines.filter(line => newLines.has(line.id) && line.cue === 'question'),
+  'Charla B': voiceLines.filter(line => newLines.has(line.id) && line.cue === 'answer'),
+  Taller: voiceLines.filter(line => line.cue === 'garage'),
+  Estación: voiceLines.filter(line => line.cue === 'station'),
+  Todas: voiceLines,
   Pesca: voiceLines.filter(line => line.cue === 'fish'),
   Persecución: voiceLines.filter(line => line.cue === 'pursuit'),
   Detención: voiceLines.filter(line => line.cue === 'arrest'),
@@ -47,7 +56,7 @@ export default function Booth() {
   const recorder = useRecorder();
   const { takes, playing, phase, elapsed, error } = recorder;
   const [alias, setAlias] = useState<string>();
-  const [filter, setFilter] = useState<Filter>('Todas');
+  const [filter, setFilter] = useState<Filter>('Nuevas');
   const [index, setIndex] = useState(0);
   const script = useRef<HTMLDivElement>(null);
   const nameInput = useRef<HTMLInputElement>(null);

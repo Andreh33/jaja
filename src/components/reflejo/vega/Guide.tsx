@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import {
+  CarFront,
   LocateFixed,
   MapPin,
   Minus,
@@ -244,7 +245,7 @@ export function Guide({
   const pins = useMemo(
     () =>
       places
-        .filter((p) => (!storesOnly || p.project) && !p.id.startsWith('vega-calle-'))
+        .filter((p) => p.zone!=='Mis coches' && (!storesOnly || p.project) && !p.id.startsWith('vega-calle-'))
         .sort((a, b) => Number(!!b.project) - Number(!!a.project)),
     [places, storesOnly],
   );
@@ -379,6 +380,12 @@ export function Guide({
             </b>
           </div>
         )}
+        {frame.myCars?.map(car=>(
+          <button type="button" className={styles.carPin} style={loc(car)} key={car.id}
+            title={car.name} aria-label={'Mi coche · '+car.name} onClick={()=>pick(car)}>
+            <CarFront size={17} strokeWidth={2.4}/>
+          </button>
+        ))}
         {frame.people
           .filter((p) => p.online)
           .map((p) => (

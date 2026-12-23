@@ -1,0 +1,87 @@
+import {Pattern} from './model-pattern';
+import {joint,type Detail} from './rig';
+import {ivanOutfit,luisOutfit} from './ivan-outfit';
+import {cristianOutfit} from './cristian-outfit';
+import {andresOutfit} from './andres-outfit';
+import {neighbours,plazaHead,type Resident} from './portrait-plaza';
+
+const outfits={ivan:ivanOutfit,andres:andresOutfit,cristian:cristianOutfit,luis:luisOutfit};
+export const wardrobeAtlas='/district/reflejo/tertulia-v1.webp';
+
+export function residentModel(who:Resident,detail:Detail){
+ const m=new Pattern(detail);
+ outfits[who](m);
+ plazaHead(m,who);
+ const geometry=m.bake();
+ const {joint:bone,finish,uv,position:p}=geometry.attributes;
+ const slot=neighbours.indexOf(who);
+ // Mark whole surfaces, never single triangles. Keep rest coordinates
+ // through skeletal blending so that the printed fabric moves with the arm.
+ for(let i=0;i<bone.count;i++){
+  const j=bone.getX(i),f=finish.getX(i);
+  if(f===7)finish.setX(i,7+slot);
+  else if(f===0&&j===joint.chest&&who!=='andres')finish.setX(i,11+slot);
+  else if(f===1&&who==='ivan'&&(j===joint.rightArm||j===joint.rightForearm)){
+   finish.setX(i,15);
+   uv.setY(i,p.getY(i)+(j===joint.rightArm?.296:0));
+  }
+  else if(f===1&&who==='andres'&&j===joint.head)finish.setX(i,16);
+  else if(f===1&&who==='andres'&&j===joint.rightHand)finish.setX(i,17);
+ }
+ return geometry;
+}
+
+export const printShader=`
+ varying vec4 vTailor;
+ uniform sampler2D localFabric;
+ uniform float readyFabric;
+ vec3 printed(vec4 rect,vec2 coord){
+   vec2 atlas=(rect.xy+clamp(coord,.001,.999)*rect.zw)/vec2(2048.,1024.);
+   vec3 tint=texture2D(localFabric,vec2(atlas.x,1.-atlas.y)).rgb;
+   vec2 fade=smoothstep(vec2(0.),vec2(.048),min(coord,1.-coord));
+   return tint*fade.x*fade.y;
+ }
+`;
+export const applyPrint=`
+ if(finishType>6.5){
+   float mark=floor(finishType+.5);
+   vec3 p=vTailor.xyz;
+   vec3 linen=diffuseColor.rgb;
+   if(mark<10.5){
+     finishType=1.;
+     // Decal space follows the joint, including jaw and eyelid movement.
+     vec2 q=vec2(-p.x/1.114,(p.y-.15)/1.107+.15);
+     vec2 uvFace=vec2(.5+q.x/.162,(.19-q.y)/.18);
+     vec4 faceCell=vec4((mark-7.)*512.,0.,512.,576.);
+     vec3 tone=printed(faceCell,uvFace);
+     float lid=length((vec2(abs(q.x),q.y)-vec2(.032,.119))/vec2(.018,.0078));
+     float blink=vTailor.w*(1.-smoothstep(.65,1.15,lid));
+     tone=mix(tone,vec3(.54,.249,.136)*(.72+smoothstep(.116,.123,q.y)*.28),blink);
+     float merge=smoothstep(.04,.081,-p.z);
+     linen=mix(linen,tone,merge);
+   }else if(mark<14.5){
+     finishType=0.;
+     if(mark<11.5){
+       if(p.z<-.05)linen+=printed(vec4(368.,576.,144.,128.),vec2(.5-(p.x+.081)/.112,(.266-p.y)/.07));
+       if(p.z>.04)linen+=printed(vec4(0.,576.,368.,448.),vec2(.5+p.x/.313,(.325-p.y)/.397));
+     }else if(mark<13.5&&p.z<-.04){
+       linen+=printed(vec4(896.,576.,480.,88.),vec2(.5-p.x/.349,(.247-p.y)/.063));
+     }else if(mark>13.5&&p.z<-.04){
+       linen*=1.-.994*printed(vec4(512.,576.,384.,448.),vec2(.5-p.x/.297,(.293-p.y)/.365)).r;
+     }
+   }else{
+     finishType=1.;
+     float ink=0.;
+     if(mark<15.5){
+       ink=printed(vec4(368.,704.,140.,320.),vec2(.5+(.7*p.z-.65*p.x-.007)/.09,(-.005-vSurface.y)/.204)).r;
+       ink*=smoothstep(.006,.026,p.x-p.z);
+     }else if(mark<16.5){
+       ink=printed(vec4(900.,672.,160.,192.),vec2(.5+(p.z+.004)/.064,(.025-p.y)/.068)).r*step(.028,p.x);
+     }else{
+       ink=printed(vec4(1068.,672.,160.,160.),vec2(.5+p.z/.064,(-.004-p.y)/.051)).r*step(.002,p.x);
+     }
+     linen*=1.-.9*sqrt(ink);
+   }
+   diffuseColor.rgb=mix(diffuseColor.rgb,linen,readyFabric);
+ }
+`;

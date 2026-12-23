@@ -18,7 +18,7 @@ export type Frame={
  activity?:{title:string;score:string;hint:string;meter?:number;button:string};
  court?:{hint:string;score:string;waiting:boolean}; hero?:{energy:number;holding:boolean;held:boolean};
  perk?:import('./powers/catalog').Perk;driving?:import('./vehicles/cruise').Dashboard;leader?:number;war?:import('./war/rules').BattleFrame;place:Place;pose:Pose;range:number;charge:number;relief?:string;ticket?:import('./fare').Ticket;
- people:Player[];signals?:import('./rendezvous').Signal[];bridge:number;station:string;crane?:CranePanel;inspecting?:boolean;carrying:boolean;lost:number;
+ myCars?:Place[];people:Player[];signals?:import('./rendezvous').Signal[];bridge:number;station:string;crane?:CranePanel;inspecting?:boolean;carrying:boolean;lost:number;
 }
 export type Exhibit={id:string;branch?:Place;active:boolean;detail:boolean;ready:boolean;error?:boolean};
 export type ExhibitCommand='court'|'equip'|'toggle'|'detail'|'closer'|'wider'|'reset';

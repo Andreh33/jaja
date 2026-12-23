@@ -9,7 +9,7 @@ import type {OfficerPose} from '../src/components/reflejo/vehicles/pursuit';
 for(const side of [1,-1])test('Patrulla · salida por el lateral '+side+', carrera y detención',t=>{
  const original=Object.getOwnPropertyDescriptor(globalThis,'document');
  Object.defineProperty(globalThis,'document',{configurable:true,value:{
-  createElement:()=>({getContext:()=>({fillRect(){},fillText(){}})})
+  createElement:()=>({getContext:()=>({fillRect(){},fillText(){},save(){},restore(){},translate(){},rotate(){},beginPath(){},lineTo(){},moveTo(){},fill(){}})})
  }});
  t.after(()=>{
   if(original)Object.defineProperty(globalThis,'document',original);

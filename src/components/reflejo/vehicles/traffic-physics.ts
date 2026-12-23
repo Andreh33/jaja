@@ -38,11 +38,12 @@ const handling = [
   [7.6, 10.37, 12.2],  // rally
   [8.14, 10.2, 12.8],  // sport saloon
   [9.18, 11.97, 13.55], // track coupe
+  [8.32, 8.98, 12.41], // Sierra
 ];
 const variants = dimensions.map(([length, width, height, radius], i) => {
   const [wheelbase, track] = frames[i];
   const [pull, cornering, braking] = handling[i];
-  return { length, width, height, radius, wheelbase, track, steering: 0.552, handling: { pull, cornering, braking } };
+  return { length, width, height, radius, wheelbase, track, steering: 0.552, handling: { pull, cornering, braking, awd:i===10 } };
 });
 // The first 24 traffic cars are persistent. Changing their modulo would
 // silently change the model and collider of an already purchased car.

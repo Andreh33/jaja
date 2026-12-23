@@ -1,6 +1,17 @@
+import {session} from './voice-session';
+
 // Stable IDs are shared by the recording booth, subtitles and the offline importer.
 // A change of wording needs a new ID once a recording has been published.
 export const scenes = {
+  ivan: 'Iván · Avenida de Colón',
+  andres: 'Andrés · Avenida de Carmen Amigo',
+  cristian: 'Cristian · Plaza de Montijo',
+  luis: 'Luis · Plaza de Puebla',
+  officerStop: 'Patrulla · Das el alto',
+  officerBackup: 'Patrulla · Llegan refuerzos',
+  officerFine: 'Patrulla · Acabas de parar al conductor',
+  garage: 'Autos RS · Entregas el coche tuneado',
+  station: 'Esperando al Fenfe en el andén',
   danger: 'Un coche se te viene encima',
   escape: 'Acabas de esquivarlo',
   impact: 'Te ha dado el coche',
@@ -197,15 +208,17 @@ const additions: typeof script = [
   ['O10','arrest','¡Ni una foto, por favor!… Bueno, de este lao.','Primero molesto y luego posando para la foto.'],
 ];
 
-export const voiceLines = [...script,...additions].map(([id,cue,text,direction]) => ({id,cue,scene:scenes[cue],text,direction}));
+export const voiceLines = [...script,...additions,...session].map(([id,cue,text,direction]) => ({id,cue,scene:scenes[cue],text,direction}));
 export type VoiceLine = typeof voiceLines[number];
 
 // Existing recordings keep their codes even when the script is extended.
-export const newLines = new Set(additions.map(([id]) => id));
+export const newLines = new Set(session.map(([id]) => id));
+export const previousLines = new Set(additions.map(([id]) => id));
 export const sharedLines = new Set<string>([
   'A01','A02','A03','A05','A06','A07','A08','B01','B02','B05','B06',
   'C01','C05','C06','C08','D01','D03','D06','E04','E06',
   'A09','A10','B10','C09','D08','E07','G10','G11','H07','I08',
   'F03','F08','G01','G04','G06','G08','H02','H04','H05','I05','J02','J04',
-  ...newLines,
+  ...previousLines,
+  ...session.filter(([id])=>!/^[PQRS]/.test(id)).map(([id])=>id),
 ]);

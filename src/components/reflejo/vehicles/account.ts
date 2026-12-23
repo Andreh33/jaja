@@ -13,7 +13,7 @@ const equipment = new Set(['rod', 'gun', 'line', 'reel', 'lure', 'radio']);
 const gearCatalog = { rod: rods, lure: lures, line: lines, reel: reels, method: methods };
 const gearTypes = Object.keys(gearCatalog) as (keyof FishingGear)[];
 const starter: FishingGear = Object.freeze({ rod: 0, lure: 0, line: 0, reel: 0, method: 0 });
-const capacities = [2, 3, 3, 4, 2, 2, 4, 3, 4, 2];
+const capacities = [2, 3, 3, 4, 2, 2, 4, 3, 4, 2, 4];
 const valid = (value: number) => Number.isSafeInteger(value) && value >= 0;
 const isModel = (model: number) => valid(model) && model < models.length;
 const isRound = (round: string) => typeof round === 'string' && round.length > 0 && round.length <= 256;
@@ -57,7 +57,8 @@ export function account() {
   const loads = new Map<number, number>();
   const paid = new Set<string>();
   const cargo = (id: number) => loads.get(id) ?? 0;
-  const canBuy = (model: number) => isModel(model) && (cars.has(model) || balance >= prices[model]);
+  const latest = (model: number) => [...cars.values()].reverse().find(car => car.model === model);
+  const canBuy = (model: number) => isModel(model) && (!!latest(model) || balance >= prices[model]);
   function available(name: string, all: readonly BagFish[]) {
     if (name === 'license') return licensed;
     if (name === 'keys') return cars.size > 0;
@@ -103,8 +104,8 @@ export function account() {
       licensed = data?.licensed === true;
       if (Array.isArray(data?.cars)) for (const car of data.cars) {
         if (!isModel(car?.model) || !valid(car.id) || typeof car.style !== 'string' || !tuningCode.test(car.style)) continue;
-        if (cars.has(car.model) || [...cars.values()].some(p => p.id === car.id)) continue;
-        cars.set(car.model, car);
+        if (cars.has(car.id)) continue;
+        cars.set(car.id, car);
       }
       // Rebuild prices from the species and length rather than trusting a
       // saved price or applying the legendary multiplier twice on reload.
@@ -163,7 +164,8 @@ export function account() {
     get licensed() { return licensed; },
     get wins() { return wins; },
     get bag() { return bag; },
-    get keys() { return [...cars.keys()]; },
+    get keys() { return [...new Set([...cars.values()].map(car => car.model))]; },
+    get titles() { return [...cars.values()]; },
     get free() { return free(); },
     get pending() { return pending; },
     get fish() { return fish; },
@@ -211,27 +213,26 @@ export function account() {
     fine(id?: number) {
       balance = Math.max(0, balance - 100);
       if (id !== undefined) {
-        for (const car of cars.values()) if (car.id === id) cars.delete(car.model);
+        cars.delete(id);
         if (!cars.size && slots.includes('keys')) slots = Object.freeze(slots.map(item => item === 'keys' ? null : item));
         loads.delete(id);
       }
       save();
     },
     owns(model: number, id?: number) {
-      const car = cars.get(model);
-      return !!car && (id === undefined || car.id === id);
+      return id === undefined ? !!latest(model) : cars.get(id)?.model === model;
     },
-    ownedId(model: number) { return cars.get(model)?.id; },
+    ownedId(model: number) { return latest(model)?.id; },
     style(model: number) {
-      const car = cars.get(model);
+      const car = latest(model);
       return car ? decodeStyle(car.style, model) : undefined;
     },
     canBuy,
     // Called after the dealer has secured a free position for the handover.
-    buy(model: number, style: Tuning, id: number) {
-      if (!canBuy(model) || !valid(id) || [...cars.values()].some(p => p.id === id && p.model !== model)) return false;
-      const previous = cars.get(model);
-      if (!previous) balance -= prices[model];
+    buy(model: number, style: Tuning, id: number, brought = false) {
+      if (!(brought ? isModel(model) : canBuy(model)) || !valid(id) || [...cars.values()].some(p => p.id === id && p.model !== model)) return false;
+      const previous = brought ? undefined : latest(model);
+      if (!previous) { if (!brought) balance -= prices[model]; }
       else if (previous.id !== id && loads.has(previous.id)) {
         const total = cargo(previous.id) + cargo(id);
         const count = Math.min(total, trunkCapacity(model));
@@ -239,7 +240,9 @@ export function account() {
         loads.set(id, count);
         addPieces(total - count);
       }
-      cars.set(model, { model, id, style: encodeStyle(style) });
+      if (previous) cars.delete(previous.id);
+      cars.delete(id);
+      cars.set(id, { model, id, style: encodeStyle(style) });
       save();
       return true;
     },

@@ -1,6 +1,8 @@
 import * as T from 'three';
 import type {radiance} from '../radiance';
 import {model} from './model';
+import {residentModel,applyPrint,printShader,wardrobeAtlas} from './residents';
+import {neighbours} from './portrait-plaza';
 import {rest,type Detail,type Person,type Rig} from './rig';
 
 // One row per citizen. Each affine joint takes three RGBA texels. The
@@ -79,6 +81,8 @@ const bounceGLSL=`
 
 function batch(detail:Detail,people:readonly Person[],material:T.Material,depth:T.MeshDepthMaterial){
  const styles=Array.from({length:8},(_,style)=>model(style,detail));
+ const locals=neighbours.filter(name=>people.some(p=>p.resident===name));
+ for(const name of locals)styles.push(residentModel(name,detail));
  let vertices=0,indices=0;
  for(const g of styles){
   vertices+=g.attributes.position.count;
@@ -91,7 +95,10 @@ function batch(detail:Detail,people:readonly Person[],material:T.Material,depth:
  mesh.receiveShadow=true;
  mesh.customDepthMaterial=depth;
  for(const g of styles){mesh.addGeometry(g);g.dispose()}
- for(const person of people)mesh.setVisibleAt(mesh.addInstance(person.id%8),false);
+ for(const person of people){
+  const style=person.resident?8+locals.indexOf(person.resident):person.id%8;
+  mesh.setVisibleAt(mesh.addInstance(style),false);
+ }
  return mesh;
 }
 
@@ -103,9 +110,22 @@ export function wardrobe(people:readonly Person[],root:T.Group,irradiance?:Retur
  const material=new T.MeshStandardMaterial({vertexColors:true});
  const depth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking});
  const damp={value:0},dusk={value:0};
+ const portraits=people.some(p=>p.resident);
+ const readyFabric={value:0},localFabric:{value:T.Texture|null}={value:null};
+ let released=false;
+ function loadFabric(){
+  if(localFabric.value||typeof document==='undefined'||!document.createElementNS)return;
+  const cloth=new T.TextureLoader().load(wardrobeAtlas,()=>{
+   if(released){cloth.dispose();return}
+   readyFabric.value=1;
+  });
+  cloth.colorSpace=T.SRGBColorSpace;
+  cloth.anisotropy=4;
+  localFabric.value=cloth;
+ }
  for(const pass of [material,depth]){
   const lit=pass===material;
-  pass.customProgramCacheKey=()=>lit?(irradiance?'Distrito-lit':'Distrito-walk'):'Distrito-silhouette';
+  pass.customProgramCacheKey=()=>lit?(irradiance?'Distrito-lit':'Distrito-walk')+(portraits?'-print':''):'Distrito-silhouette';
   pass.onBeforeCompile=shader=>{
    shader.uniforms.citizens={value:map};
    shader.vertexShader='uniform highp sampler2D citizens;\nattribute float joint;\nattribute vec4 bend;\nattribute float expression;\n'+shader.vertexShader
@@ -128,6 +148,14 @@ export function wardrobe(people:readonly Person[],root:T.Group,irradiance?:Retur
        #include <beginnormal_vertex>`);
     shader.fragmentShader=fabricGLSL+shader.fragmentShader
      .replace('#include <metalnessmap_fragment>','#include <metalnessmap_fragment>\n'+surfaceGLSL);
+    if(portraits){
+     Object.assign(shader.uniforms,{readyFabric,localFabric});
+     shader.vertexShader='varying vec4 vTailor;\n'+shader.vertexShader.replace('vSurface = vec3(uv,finish);',
+      `vSurface = vec3(uv,finish);
+       vTailor=vec4(position,texelFetch(citizens,ivec2(${dyes},citizenId),0).a);`);
+     shader.fragmentShader=printShader+shader.fragmentShader.replace('float finishType=vSurface.z;',
+      'float finishType=vSurface.z;\n'+applyPrint);
+    }
     if(irradiance){
      Object.assign(shader.uniforms,irradiance,{dusk});
      shader.vertexShader='varying vec3 vStreet;\n'+shader.vertexShader
@@ -151,6 +179,7 @@ export function wardrobe(people:readonly Person[],root:T.Group,irradiance?:Retur
    batches[was].visible=--counts[was]>0;
   }
   if(detail!==-1){
+   if(people[id]?.resident)loadFabric();
    if(!batches[detail]){
     batches[detail]=batch(detail,people,material,depth);
     if(projected)batches[detail].castShadow=false;
@@ -184,6 +213,8 @@ export function wardrobe(people:readonly Person[],root:T.Group,irradiance?:Retur
   if(counts[0]+counts[1]+counts[2])map.needsUpdate=true;
  }
  function dispose(){
+  released=true;
+  localFabric.value?.dispose();
   for(const mesh of batches)if(mesh){root.remove(mesh);mesh.dispose()}
   map.dispose();material.dispose();depth.dispose();
  }

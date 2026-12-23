@@ -206,7 +206,7 @@ export function driving({scene,ground,mobile,body,driver,wallet,sound,notify,pro
     sound.voices?.event('arrest');
     notify('Detención · Vehículo inmovilizado y 100 € de multa');
    }else if(outcome?.type==='lost')notify('Has despistado a la Guardia Civil');
-   else if(outcome?.type==='backup')notify('Llegan refuerzos · '+guards.count+' patrullas');
+   else if(outcome?.type==='backup'){sound.voices?.event('officerBackup');notify('Llegan refuerzos · '+guards.count+' patrullas')}
   }
   sound.siren(duty==='guardia'||duty==='local'?3:guards.sirenDistance(car??body));
   const idle=!guards.wanted&&!guards.units.length;

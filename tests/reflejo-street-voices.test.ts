@@ -4,7 +4,7 @@ import {Vector3} from 'three';
 import {Ground,bodyAt} from '../src/components/reflejo/ground';
 import type {Person} from '../src/components/reflejo/paseantes/rig';
 import {traffic} from '../src/components/reflejo/paseantes/traffic';
-import {voiceLines,scenes,newLines,sharedLines} from '../src/components/reflejo/voice-lines';
+import {voiceLines,scenes,newLines,previousLines,sharedLines} from '../src/components/reflejo/voice-lines';
 import {voiceBank,voiceChannel} from '../src/components/reflejo/voice-bank';
 import {streetVoices} from '../src/components/reflejo/street-voices';
 
@@ -32,13 +32,20 @@ function street(people=[who()],world=new Ground([]),roll=0,lines=full,valid=true
 }
 
 test('El guion tiene códigos únicos para todas las escenas y diálogos emparejados',()=>{
-  assert.equal(voiceLines.length,172);
-  assert.equal(newLines.size,42);
+  assert.equal(voiceLines.length,272);
+  assert.equal(previousLines.size,42);
   assert.ok(sharedLines.size>=84);
-  assert.equal(voiceLines.filter(l=>l.cue==='question').length,16);
-  assert.ok(newLines.has('K16') && newLines.has('L16'));
-  for(const cue of Object.keys(scenes)){
-    const extra=voiceLines.filter(line=>line.cue===cue&&newLines.has(line.id));
+  assert.equal(voiceLines.filter(l=>l.cue==='question').length,31);
+  assert.ok(previousLines.has('K16') && previousLines.has('L16'));
+  assert.equal(newLines.size,100);
+  const normalize=(text:string)=>text.toLowerCase().replace(/[^a-záéíóúñ]/g,'');
+  const old=new Set(voiceLines.filter(l=>!newLines.has(l.id)).map(l=>normalize(l.text)));
+  for(const line of voiceLines.filter(l=>newLines.has(l.id))){
+    assert.ok(!old.has(normalize(line.text)),line.id);
+    old.add(normalize(line.text));
+  }
+  for(const cue of new Set(voiceLines.filter(l=>!newLines.has(l.id)).map(l=>l.cue))){
+    const extra=voiceLines.filter(line=>line.cue===cue&&previousLines.has(line.id));
     assert.equal(extra.length,['fish','pursuit','arrest'].includes(cue)?10:1);
     for(const line of extra)assert.ok(sharedLines.has(line.id));
   }
@@ -203,4 +210,20 @@ test('Una descarga atrasada no rompe la pausa y las voces privadas no usan la re
   assert.equal(length,1.25);assert.equal(starts,1);assert.equal(decodes,1);
   channel.level(0);assert.equal(stops,1);
   channel.dispose();
+});
+
+test('Cada vecino agota el repertorio, incluso con varios actores',()=>{
+  const bank=voiceBank(()=>0);
+  bank.preview(voiceLines.filter(l=>l.cue==='ivan').map((l,i)=>take(l.id,i%2?'a':'b')));
+  const ids=Array.from({length:11},()=>bank.select('ivan',0)!.line.id);
+  assert.equal(new Set(ids.slice(0,10)).size,10);
+  assert.notEqual(ids[9],ids[10]);
+});
+test('Las frases personales y la patrulla se oyen con sus respuestas',async()=>{
+  const {tick,script}=street([{...who(),resident:'ivan'}],undefined,0,['P01','T01','N01','V01','O01']);
+  tick(3);await settle();assert.equal(script.subtitle,text('P01'));
+  tick(6);script.event('pursuit');await settle();assert.equal(script.subtitle,text('T01'));
+  tick(9);await settle();assert.equal(script.subtitle,text('N01'));
+  script.event('arrest');tick(12);await settle();assert.equal(script.subtitle,text('V01'));
+  tick(15);await settle();assert.equal(script.subtitle,text('O01'));
 });

@@ -272,7 +272,7 @@ export function vehiclePhysics(ground: Ground, spec: VehicleSpec, turbo=false,sm
   }
   const loose=touring&&lock&&magnitude>(abs(skid)>.04?5:11.5)&&abs(steering)>.16&&wear<1
   burnout=touring&&lock&&throttle>.25&&magnitude<.06&&!damaged&&wear<1&&!stalled
-  const slip=burnout?1:loose?min(1,magnitude*.072)*abs(steering):0
+  const slip=burnout?1:loose?min(1,magnitude*.072)*abs(steering)*(handling.awd?.68:1):0
   drift+=(slip-drift)*(1-exp(-h*(slip>drift?19:5)))
   wear=min(1,wear+h*slip*(burnout?.113:.047))
   slipSpin=(slipSpin+h*slip*(burnout?46:17))%TAU
@@ -291,7 +291,9 @@ export function vehiclePhysics(ground: Ground, spec: VehicleSpec, turbo=false,sm
   const damage=pose.damage??0
   // Keep enough torque in the low gear to back out of a crushed façade.
   const power=(1-.816*damage**1.46*(throttle<0?.16:1))*(wear>=1?.41:1)
-  const pull=(throttle>0?(bike?9.8:bus?3.8:turbo?17.9:handling.pull):bike?2.1:bus?2.91:4.83)*power
+  // Four driven wheels help the Sierra start on slopes, tapering to normal thrust at speed.
+  const traction=handling.awd?1+max(0,1-magnitude/12)*(.09+min(.17,max(0,-sin(grade)))):1
+  const pull=(throttle>0?(bike?9.8:bus?3.8:turbo?17.9:handling.pull*traction):bike?2.1:bus?2.91:4.83)*power
   const gravity=abs(v)>.04||throttle?9.81*sin(grade):0
   const load=touring&&brake?min(1,v*v*abs(tan(pose.steer*spec.steering))/(spec.wheelbase*handling.cornering)):0
   const stopping=touring?handling.braking*rubber*(1-.18*load*load):bus?10.73:15.3
