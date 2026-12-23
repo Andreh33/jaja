@@ -8,7 +8,7 @@ import { bytes, downloadPath, sha256, version, windowsReady } from './release';
 import css from './Vegas.module.css';
 
 const title = 'Vegas Bajas El Juego';
-const description = 'Primer recorrido en coche por la calle Colón de Montijo. Descubre el nuevo juego de Latech en Unreal Engine y juega a Reflejo en el navegador.';
+const description = 'Recorre Montijo, Puebla de la Calzada y Barbaño en Vegas Bajas El Juego. Descarga la prueba de Windows o juega a Reflejo en el navegador.';
 const path = '/distrito/vegas-bajas';
 const cover = '/district/vegas-bajas/colon.webp';
 export const viewport: Viewport = { themeColor: '#171716', viewportFit: 'cover' };
@@ -42,7 +42,7 @@ export default function VegasPage() {
         <section>
           <p className={css.label}>Vegas Bajas · Unreal Engine 5.9</p>
           <h2>Destapa todo el potencial</h2>
-          <p>Recorre Colón al volante de un cupé o baja a pie con E. Pulsa V para cambiar de cámara y H para consultar los controles. El juego se ejecuta en tu PC.</p>
+          <p>Descubre las nuevas aceras, fachadas y zonas arboladas de Montijo, Puebla de la Calzada y Barbaño. Pulsa E para bajar del coche, V para cambiar de cámara y H para consultar los controles.</p>
           <Platforms links={links}>
             <div className={css.release}>
               <p><b>Prueba anticipada {version} · Windows de 64 bits</b></p>
@@ -70,7 +70,7 @@ export default function VegasPage() {
         <details>
           <summary>Créditos de las capturas y el vídeo</summary>
           <p>Prueba de Windows. Los interiores y parte del paisaje son ficticios. El vehículo adapta <a href="https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept">Car Concept</a> de Eric Chadwick, © 2024 Darmstadt Graphics Group GmbH, bajo <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Latech modificó ruedas, volante, luces, matrícula y materiales para Unreal Engine. Vegetación y materiales de <a href="https://polyhaven.com/license">Poly Haven, CC0</a>.</p>
-          <p>Cartografía adaptada por Latech. Obra derivada de IGR-RT 2026, BDLJE, MDT05-cob1, MDT25-cob1 y MDSNE 2008–2015, <a href="https://www.scne.es/">SCNE</a> e <a href="https://www.ign.es/">IGN</a>, CC BY 4.0. Dirección General del Catastro, Ministerio de Hacienda, autora y titular de la información original de edificios de 21 de agosto de 2026. Recreación sin validez oficial.</p>
+          <p>Cartografía adaptada por Latech. Obra derivada de IGR-RT 2026, BDLJE, MDT05-cob1, MDT25-cob1, MDSNE 2008–2015, MDSnV2,5, MDSnE2,5 y PNOA-MA, <a href="https://www.scne.es/">SCNE</a> e <a href="https://www.ign.es/">IGN</a>, CC BY 4.0. Dirección General del Catastro, Ministerio de Hacienda, autora y titular de la información original de edificios de 21 de agosto de 2026. Recreación sin validez oficial.</p>
         </details>
       </footer>
     </main>
