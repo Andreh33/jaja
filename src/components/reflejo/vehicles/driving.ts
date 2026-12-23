@@ -167,7 +167,8 @@ export function driving({scene,ground,mobile,body,driver,wallet,sound,notify,pro
   arrest=Math.max(0,arrest-dt);
   let car=driver.taking?undefined:driver.vehicle;
   beams.tick(dt,car);
-  if(ign.step(dt,car?.id,wallet.licensed||(car?.damage??0)>=1)){
+  const duty=driver.duty;
+  if(ign.step(dt,car?.id,!!duty||wallet.licensed||(car?.damage??0)>=1)){
    sound.hit('rubber',0,.65);notify('Sin carnet · Motor parado');
   }
   others.length=0;
@@ -187,7 +188,7 @@ export function driving({scene,ground,mobile,body,driver,wallet,sound,notify,pro
   }
   const stop=ign.stalled||!!race?.atStart;
   if(car&&driver.stalled!==stop)driver.setStalled(stop);
-  if(!driver.taking){
+  if(!driver.taking&&!duty){
    const reason=reports.inspect(car,wallet.licensed,driver,guards.wanted);
    if(reason&&car&&!arrest){
     guards.begin(car,police.patrol(car));
@@ -205,7 +206,7 @@ export function driving({scene,ground,mobile,body,driver,wallet,sound,notify,pro
    }else if(outcome?.type==='lost')notify('Has despistado a la Guardia Civil');
    else if(outcome?.type==='backup')notify('Llegan refuerzos · '+guards.count+' patrullas');
   }
-  sound.siren(guards.sirenDistance(car??body));
+  sound.siren(duty==='guardia'||duty==='local'?3:guards.sirenDistance(car??body));
   const idle=!guards.wanted&&!guards.units.length;
   police.update(epoch,car??body,idle&&!race&&!drift&&!arrest);
   for(const p of others)p.y=ground.surfaceHeight(p.x,p.z,0);

@@ -1,6 +1,8 @@
 'use client';
 import {DriveHud} from './vehicles/DriveHud';
 import NightPanel from './vehicles/NightPanel';
+import {BriefcaseBusiness} from 'lucide-react';
+import {JobsPanel,JobHint} from './jobs/JobsPanel';
 import InventoryPanel from './InventoryPanel';
 import {huntPlaces} from './hunt/reserves';
 import {Backpack,Fish,Rabbit,GraduationCap,Flag,Mic,AudioLines,Upload,Subtitles} from 'lucide-react';
@@ -102,6 +104,7 @@ export default function Experience(){
  const graphicsButton=useRef<HTMLButtonElement>(null);
  const [graphicsOpen,setGraphicsOpen]=useState(false);
  const [racesOpen,setRacesOpen]=useState(false);
+ const [jobsOpen,setJobsOpen]=useState(false);
  const [graphicsSaved,setGraphicsSaved]=useState(true);
  const [graphics,setGraphics]=useState<GraphicsSettings>({profile:'auto'});
  const [resolution,setResolution]=useState('');
@@ -138,7 +141,8 @@ export default function Experience(){
  const [error,setError]=useState('');
  const [event,setEvent]=useState('');
  const [frame,setFrame]=useState<Frame|null>(null);
- const [waypoint,setWaypoint]=useState<Place>();
+ const [manualPoint,setWaypoint]=useState<Place>();
+ const waypoint=frame?.job?.point??manualPoint;
  const mapNetwork=waypoint?valleyReady()?.network:undefined;
  const raised=!!frame?.bridge;
  const guide=useMemo(()=>waypoint?guideTo(coordinate(waypoint),mapNetwork,raised):undefined,[waypoint,mapNetwork,raised]);
@@ -160,13 +164,14 @@ export default function Experience(){
   setEvent(message);
   status.current=window.setTimeout(()=>setEvent(''),2550);
  },[]);
- const arrived=!!waypoint&&!!frame&&view==='play'&&((route?.distance??Infinity)<7||Math.hypot(frame.pose.x-waypoint.x,frame.pose.z-waypoint.z)<5);
+ const arrived=!frame?.job?.point&&!!waypoint&&!!frame&&view==='play'&&((route?.distance??Infinity)<7||Math.hypot(frame.pose.x-waypoint.x,frame.pose.z-waypoint.z)<5);
  useEffect(()=>{
   if(!arrived||!waypoint)return;
   const tick=requestAnimationFrame(()=>{setWaypoint(undefined);notify('Has llegado · '+waypoint.name)});
   return ()=>cancelAnimationFrame(tick);
  },[arrived,waypoint,notify]);
  function panel(next:View){
+  setJobsOpen(false);
   setRacesOpen(false);
   setGraphicsOpen(false);
   if(next==='garage'||next==='fitting'||next==='boutique'){clearTimeout(status.current);setEvent('')}
@@ -191,7 +196,7 @@ export default function Experience(){
   const hash=()=>{setInvite(inviteFromHash(location.hash));setResume(canResumeRoom())};
   const fullScreen=()=>setFull(Boolean(document.fullscreenElement));
   function key(e:KeyboardEvent){
-   if(root.current?.querySelector('dialog[open],[data-graphics],[data-night-race],[data-exam],[data-inventory]'))return;
+   if(root.current?.querySelector('dialog[open],[data-jobs],[data-graphics],[data-night-race],[data-exam],[data-inventory]'))return;
    if(e.key==='Escape'&&!waiting.current&&mode.current!=='play'&&mode.current!=='cover'&&!document.pointerLockElement){
     if(mode.current==='pause'||mode.current==='garage'||mode.current==='boutique'){panel('play');e.stopImmediatePropagation()}
     else panel(entered.current?'pause':'cover');
@@ -460,6 +465,7 @@ export default function Experience(){
  </section>}
  {view==='pack'&&inventory&&<InventoryPanel inventory={inventory} close={go}/>}
  {view==='play'&&<>
+  {frame?.job&&!war&&<JobHint job={frame.job} touch={touch} act={()=>api.current?.jobAction()}/>}
   {!!levels.captions&&!!frame?.subtitle&&!war&&<div className={css.neighbour} role="status"><AudioLines aria-hidden="true"/>{frame.subtitle}</div>}
   {frame?.road&&!war&&(frame.driving||frame.road.pursuit||frame.road.arrest>0)&&<DriveHud road={frame.road} car={frame.driving} command={action=>api.current?.driving(action)}/>}
   {frame?.hunt&&<div className={css.pastime}>
@@ -549,7 +555,13 @@ export default function Experience(){
     if(!reason)go();
     return reason;
    }}/>}
- {view==='pause'&&!graphicsOpen&&!(racesOpen&&frame?.road)&&<section className={css.sheet}>
+ {view==='pause'&&jobsOpen&&<JobsPanel active={frame?.job} close={()=>setJobsOpen(false)} choose={async key=>{
+   if(!api.current)return 'El juego aún está cargando.';
+   const problem=await api.current.chooseJob(key);
+   if(!problem&&mode.current==='pause'){setWaypoint(undefined);go()}
+   return problem;
+ }}/>}
+ {view==='pause'&&!jobsOpen&&!graphicsOpen&&!(racesOpen&&frame?.road)&&<section className={css.sheet}>
   <div className={css.pane}>
    <header>{exit}{tools}</header>
    <div className={css.middle}>
@@ -564,6 +576,7 @@ export default function Experience(){
     {perk&&ability&&<button className={css.light} onClick={()=>{go();api.current?.action('unequip')}}>Quitar poder · {ability.action}</button>}
     <div className={css.commands}>
      <button ref={graphicsButton} disabled={!quality} onClick={()=>setGraphicsOpen(true)}><SlidersHorizontal/>Gráficos</button>
+     {!war&&<button onClick={()=>setJobsOpen(true)}><BriefcaseBusiness/>Trabajos</button>}
      {!war&&frame?.road&&<button onClick={()=>setRacesOpen(true)}><Flag/>Noches de carreras</button>}
      {landscape.forced&&<button onClick={landscape.reset}><RotateCw/>Giro automático</button>}
      <button onClick={()=>panel('map')}><Paper/>Mapa</button>{(!war||inRoom)&&<button onClick={()=>panel('social')}><UsersRound/>{inRoom?'Mi sala':'Invitar'}</button>}{!war&&<>

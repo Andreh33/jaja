@@ -14,6 +14,7 @@ import type {Detail,Person} from './rig';
 import {routes} from './routes';
 import {traffic,launchSpeed} from './traffic';
 import type {Crossings,WallHit} from './crossings';
+import {chainReactions,type CrowdContact} from './chain';
 import {wardrobe} from './wardrobe';
 
 // World-space launch state, with the contact relative to the feet so a
@@ -53,11 +54,11 @@ export function paseantes(scene:T.Scene,ground:Ground,compact:boolean,sound:Retu
  let report:((carId:number)=>void)|undefined;
  const received=new Map<number,{time:number;hit:CrowdHit}>();
  const impulse=new T.Vector3(),contactPoint=new T.Vector3();
- function launch(person:Person,velocity:T.Vector3,point:T.Vector3,local=true,wall?:WallHit){
+ function launch(person:Person,velocity:T.Vector3,point:T.Vector3,local=true,wall?:WallHit,contact?:CrowdContact){
   if(grasp.person===person)grasp.clear();
-  if(local)propel(velocity);
+  if(local&&!contact)propel(velocity);
   pose(person);
-  figures[person.id].launch(velocity,point,wall);
+  figures[person.id].launch(velocity,point,wall,contact);
   if(local&&notify){
    const {id,body:{x,y,z},yaw}=person;
    notify({id,x,y,z,yaw:Math.atan2(Math.sin(yaw),Math.cos(yaw)),
@@ -99,7 +100,8 @@ export function paseantes(scene:T.Scene,ground:Ground,compact:boolean,sound:Retu
   launch(person,velocity,point,true,speed>launchSpeed?crossing?.wall:undefined);
   paths.startle(point,Math.min(11,3+velocity.length()*.54));
  }
- const grasp=grip(ground,people,launch);
+ const chain=chainReactions(ground,people,(p):boolean=>grasp.carries(p),launch,()=>crossing);
+ const grasp=grip(ground,people,chain.fling);
  const interaction=hits(ground,people,pose,launch);
  function walkSound(person:Person,side:number,wet:number){
   const e=figures[person.id].rig[side===1?14:11].elements;
@@ -130,6 +132,7 @@ export function paseantes(scene:T.Scene,ground:Ground,compact:boolean,sound:Retu
    grasp.mirror(peers,dt);
    fresh.fill(0);
    road.collide(dt,clock,people,carStrike,ownsCar);
+   chain.begin(dt);
   }
   // Limit foley to two nearby walkers, even when a plaza comes into view.
   let first=-1,second=-1,d1=144,d2=144;
@@ -175,11 +178,12 @@ export function paseantes(scene:T.Scene,ground:Ground,compact:boolean,sound:Retu
    shadows.draw(person,bodyMotion.rig,Math.sqrt(d));
   }
   if(dt>0&&falling.length>1)separate(falling,figures,dt);
+  if(dt>0)chain.flush();
   shadows.end();spray.update(clock,night);
   clothing.update(wet,night);
  }
  return {
-  update,people,party:paths.party,remoteHit,
+  update,people,party:paths.party,remoteHit,onThrown:chain.onThrown,
   road(service:Crossings){crossing=service},
   grasp,
   onHit(callback?:(hit:CrowdHit)=>void,authority?:(carId:number)=>boolean,onCrash?:typeof report){
@@ -192,12 +196,12 @@ export function paseantes(scene:T.Scene,ground:Ground,compact:boolean,sound:Retu
    paths.startle(point,Math.min(13,radius+2.6+energy*4.8));
    return hit;
   },
-  trace(origin:T.Vector3,dir:T.Vector3,limit:number){
-   return hidden||disposed?Infinity:interaction.trace(origin,dir,limit);
+  trace(origin:T.Vector3,dir:T.Vector3,limit:number,pad=0){
+   return hidden||disposed?Infinity:interaction.trace(origin,dir,limit,pad);
   },
   reset(){
    if(disposed)return;
-   clock=0;lastSound=-1;grasp.reset();received.clear();road.reset();paths.reset();spray.reset();
+   clock=0;lastSound=-1;grasp.reset();chain.reset();received.clear();road.reset();paths.reset();spray.reset();
    for(const figure of figures)figure.reset();
    detail.fill(-1);fresh.fill(0);root.visible=false;
   },

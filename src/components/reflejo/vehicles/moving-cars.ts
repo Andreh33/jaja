@@ -36,7 +36,7 @@ export function movingCars(){
    if(dist<.0001)launching.add(p.id);
    if(dist>36)launching.delete(p.id);
    if(launching.has(p.id)||dist>225||Math.abs(car.y-p.y)>1.4)continue;
-   const [length,width,height]=dimensions[isPatrol(p.id)?3:p.id===-2?1:0];
+   const [length,width,height]=dimensions[isPatrol(p.id)?3:p.id===-2||p.id===-90?1:0];
    add(p,p.id,width,height,length);
   }
  }

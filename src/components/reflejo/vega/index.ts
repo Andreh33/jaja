@@ -25,6 +25,9 @@ import { windowPrints } from './window-prints';
 import { showWindows } from './dealership';
 import { paving } from './paving';
 import { canopy } from './canopy';
+import { fachadaOficina, oficinaDe } from './oficinas-modelos';
+import { mercados } from './oficinas';
+import { mercadillo } from './mercadillo';
 import { furniture } from './furniture';
 import type { Part } from '../city';
 import { detailFront } from './carrasco';
@@ -210,6 +213,7 @@ function district(
       z,
       create: () => {
         const group = fn(mobile, textures.canopy, textures);
+        if (mercados[i]) group.add(mercadillo(mercados[i], mobile, x, z));
         group.position.set(x, 0, z);
         rain?.group(group);
         root.add(group);
@@ -421,14 +425,23 @@ function district(
         }
       }
       if (dist < near && !patch.detail) {
-        const fronts = frontage(block[0], data).filter((f) =>
-          !detailFront(f.shellId,f.edgeId) &&
-          !fitted.has(f.shellId ?? -1) && !bazarFront(f.shellId,f.edgeId) &&
-          !fresnoFront(f.shellId,f.edgeId) && !pueblaFront(f.shellId,f.edgeId) &&
-          !porcheFront(f.shellId,f.edgeId));
+        const offices: T.Group[] = [];
+        const fronts = frontage(block[0], data).filter(f => {
+          if (detailFront(f.shellId,f.edgeId) ||
+              fitted.has(f.shellId ?? -1) || bazarFront(f.shellId,f.edgeId) ||
+              fresnoFront(f.shellId,f.edgeId) || pueblaFront(f.shellId,f.edgeId) ||
+              porcheFront(f.shellId,f.edgeId)) return false;
+          const unit = oficinaDe(f.shellId);
+          if (!unit || f.edgeId !== unit.face) return true;
+          const shell = fachadaOficina(f, unit, mobile);
+          shell.traverse(m => { if (m instanceof T.Mesh) masks.object(m, f.shellId); });
+          offices.push(shell);
+          return false;
+        });
         patch.detail = fronts.length
           ? facades(fronts, mobile, textures, rain?.skyline, masks)
           : new T.Group();
+        for (const office of offices) patch.detail.add(office);
         if (fronts.some((f) => f.project === 'autos-rs-montijo'))
           patch.detail.add(showWindows(fronts, mobile, masks));
         if (fronts.some((f) => f.project)) {
@@ -657,6 +670,11 @@ export function extension(
     },
     impact(point: T.Vector3, radius: number, energy: number, collision = false) {
       const ids = local?.houses.damage(point, radius, energy, collision) ?? [];
+      for (const id of ids) damage.add(id);
+      return ids;
+    },
+    strike(part: Part, point: T.Vector3, radius: number, energy: number) {
+      const ids = local?.houses.strike(part, point, radius, energy) ?? [];
       for (const id of ids) damage.add(id);
       return ids;
     },

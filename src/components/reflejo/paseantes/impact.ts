@@ -15,6 +15,7 @@ const shells=[
 const a=new Vector3(),b=new Vector3(),axis=new Vector3();
 const v=new Vector3(),nearest=new Vector3(),center=new Vector3();
 const radial=new Vector3(),velocity=new Vector3(),line=new Vector3();
+const touch=new Vector3(),sight=new Vector3();
 
 function shell(rig:Rig,s:number[]){
  const [start,end,,lift,forward]=s;
@@ -79,18 +80,34 @@ export function separate(falling:readonly Person[],figures:readonly ReturnType<t
 
 export function hits(ground:Ground,people:readonly Person[],pose:(person:Person)=>Rig,
  launch:(person:Person,velocity:Vector3,point:Vector3)=>void){
- function trace(origin:Vector3,dir:Vector3,limit:number){
+ // The leading edge of a bulky object may touch an expanded capsule while
+ // its centre line still ends on the near side of a thin wall or window.
+ function shielded(from:Vector3,to:Vector3){
+  const len=sight.subVectors(to,from).length();
+  return len>.004&&ground.ray(from,sight.divideScalar(len),len,'aim',o=>o.part.solid!==false).length<len-.004;
+ }
+ function trace(origin:Vector3,dir:Vector3,limit:number,pad=0){
   if(!(limit>0)||dir.lengthSq()<1e-8)return Infinity;
   line.copy(dir).normalize();
   let best=Infinity;
   for(const person of people){
+   if(pad>0&&person.stunned)continue;
    center.copy(person.body);center.y+=.77;
-   if(sphere(origin,line,center,2.4)>=Math.min(best,limit))continue;
+   if(sphere(origin,line,center,2.4+pad)>=Math.min(best,limit))continue;
    const rig=pose(person);
    for(const s of shells){
     shell(rig,s);
-    const t=capsule(origin,line,s[2]*person.scale);
-    if(t<limit&&t<best)best=t;
+    const t=capsule(origin,line,s[2]*person.scale+pad);
+    if(t>=limit||t>=best)continue;
+    if(pad>0){
+     touch.copy(origin).addScaledVector(line,t);
+     // capsule() normalizes axis. Rebuild the segment before projecting.
+     axis.subVectors(b,a);
+     const f=v.subVectors(touch,a).dot(axis)/Math.max(1e-7,axis.lengthSq());
+     nearest.copy(a).addScaledVector(axis,Math.max(0,Math.min(1,f)));
+     if(shielded(origin,touch)||shielded(touch,nearest))continue;
+    }
+    best=t;
    }
   }
   return best;
@@ -113,7 +130,9 @@ export function hits(ground:Ground,people:readonly Person[],pose:(person:Person)
    if(distance>=radius)continue;
    // Trace back from the closest bone, so an intact wall still shields
    // someone on the other side when a pulse terminates on its face.
-   if(distance>.1){
+   if(direction){
+    if(shielded(nearest,point))continue;
+   }else if(distance>.1){
     const len=line.subVectors(point,nearest).length();
     line.divideScalar(len);
     if(ground.ray(nearest,line,len,'camera').length<len-.065)continue;

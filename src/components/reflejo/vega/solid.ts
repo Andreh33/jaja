@@ -1,5 +1,7 @@
 import {molinoLevel,molinoFixtures} from './molino-bridge';
 import { railFixtures } from './rail-stops';
+import { mercados } from './oficinas';
+import { puestosSolidos } from './mercadillo';
 import { carmenSolids } from './carmen-amigo';
 import { aljucen, aljucenSolids } from './aljucen';
 import { murosMontijo } from './montijo-suelo';
@@ -80,6 +82,7 @@ export function foundations(data: Valley, ground: Ground, masks?: Masking) {
   for (const [x, z, r, h] of rotondas)
     masonry.push({ ...wall(x, z, 2 * r, 2 * r, h, 0), shape: 'cylinder' });
   masonry.push(...bridgeSolids(), ...railFixtures(), ...molinoFixtures());
+  masonry.push(...mercados.flatMap(puestosSolidos));
   masonry.push(...colonSolids(),...bazarSolids(),...salaParcel());
   masonry.push(...montijoSolids(), ...linderosSolids(), ...parquesSolids(), ...almendroSolids(), ...madronoSolids(), ...romanaSolids());
   masonry.push(...ex209Solids(), ...colegiosSolids());
@@ -96,6 +99,10 @@ export function foundations(data: Valley, ground: Ground, masks?: Masking) {
   type Wound = { plan: Plan; state: Failure };
   const ruined = new Map<number, Wound>();
   const rebuild = new Map<number, () => void>();
+  // Unlike a blast, a thrown body touches just one wall. Track the owner of
+  // the exact streamed collider, even at a shared corner or party wall.
+  const wallTargets = new WeakMap<Part, { row: Shell; face: number }>();
+  type Fixture = Part & { face?: number };
   function nearby(x: number, z: number, r: number) {
     const rows = new Set<Shell>();
     for (let i = field(x - r); i <= field(x + r); i++)
@@ -164,7 +171,7 @@ export function foundations(data: Valley, ground: Ground, masks?: Masking) {
     if (rails.length) cleanup.push(roadside.fixtures(rails));
     for (const row of shells) {
       if (row[1] === 5 || stationShells.has(row[4]) || forecourtShells.has(row[4])) continue;
-      const pieces: Part[] = landmarks.has(row[4]) ? civicFixtures(row[4]) : [];
+      const pieces: Fixture[] = landmarks.has(row[4]) ? civicFixtures(row[4]) : [];
       if(aljucen(row[4]))pieces.push(...aljucenSolids(row,doorway(row)?.face));
       if (row[4]===7148 || row[4]===7150)pieces.push(...aisleFixtures(row));
       if (row[4]===7150) pieces.push(...salaPorch());
@@ -187,6 +194,7 @@ export function foundations(data: Valley, ground: Ground, masks?: Masking) {
                   Math.atan2(v - z, x - u),
                 ),
                 y: (top + base) * 0.5,
+                face: a,
               });
           });
         const sx = row[6][2 * a] * 0.01,
@@ -236,8 +244,7 @@ export function foundations(data: Valley, ground: Ground, masks?: Masking) {
       const refresh = () => {
         removeParts?.();
         const wound = ruined.get(row[4]);
-        removeParts = ground.fixtures(
-          wound
+        const active: Fixture[] = wound
             ? [
                 ...wound.plan.cells
                   .filter((c) => !wound.state.gone.has(c.key))
@@ -246,8 +253,15 @@ export function foundations(data: Valley, ground: Ground, masks?: Masking) {
                 ...(aljucen(row[4])?aljucenSolids(row,doorway(row)?.face,
                   wound.plan.cells.filter(c=>wound.state.gone.has(c.key))):[]),
               ]
-            : pieces,
-        );
+            : pieces;
+        const drop = ground.fixtures(active);
+        if (editable) for (const part of active) {
+          if (part.face !== undefined) wallTargets.set(part, { row, face: part.face });
+        }
+        removeParts = () => {
+          drop();
+          for (const part of active) wallTargets.delete(part);
+        };
       };
       refresh();
       if (editable) rebuild.set(row[4], refresh);
@@ -368,6 +382,7 @@ export function foundations(data: Valley, ground: Ground, masks?: Masking) {
   };
   return {
     nearby,
+    wallTarget: (part: Part) => wallTargets.get(part),
     roadside,
     change(id: number, wound?: Wound) {
       if (wound) ruined.set(id, wound);

@@ -8,6 +8,7 @@ export type View='cover'|'play'|'pause'|'map'|'help'|'fitting'|'social'|'postcar
 export type CarEdit={model:number;style:Tuning;id:number|null;balance:number;owned:boolean};
 export type Action='power'|'unequip'|'gas'|'reverse'|'inspect'|'pulse'|'leap'|'repair'|'grab'|'lever'|'hello'|'focus'|'dash'|'flight'|'lower';
 export type Frame={
+ job?:import('./jobs/shift').JobPanel;
  subtitle?:string;
  hunt?:import('./hunt/game').HuntStatus;
  landing?:import('./pesca-reglas').Fish;
@@ -37,6 +38,8 @@ export type Hooks={
  loaded(places:Place[]):void;
 }
 export type Engine={
+ chooseJob(site:import('./jobs/shift').Site|'finish'):Promise<string|undefined>;
+ jobAction():void;
  inventory:import('./inventory').Inventory;
  boatFish():void;resolveFish(keep:boolean):void;
  driving(action:import('./vehicles/driving').DriveAction):void;
@@ -63,6 +66,7 @@ export const commands:Record<string,Action>={
 };
 export const menus:Record<string,View>={KeyM:'map',Tab:'pack',KeyH:'help',KeyP:'pause',KeyI:'social',KeyC:'postcard',KeyB:'fitting'};
 export const keys=[
+ ['Pausa · Trabajos','Elige sede y pulsa E junto a la entrada. Baja de la moto con E y entrega a pie con E. En una persecución, usa el pulso a pie para dar con la porra.'],
  ['F dos veces','Junto a un coche en tu sentido, haz ráfagas para retarlo. También puedes tocar Ráfagas.'],
  ['Pausa · Noches de carreras','Rutas libres entre controles y tandas de derrape en los polígonos. J para abandonar.'],
  ['W A S D','Caminar'],['Tab','Mochila y equipo de pesca'],['E en el coto','Empezar o abandonar la caza · Clic o X para disparar'],['Derecho o F','Mantén para apuntar con la escopeta'],['Ctrl · R','Agacharte en el coto · Recargar'],['Pescando','F en canoa para pescar · Clic o X para coger el cebo y de nuevo para lanzar'],['Captura','X para guardar el pez o R para soltarlo'],['Ratón','Mirar · arrastra si el cursor está libre'],

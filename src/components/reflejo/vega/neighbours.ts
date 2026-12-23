@@ -13,6 +13,7 @@ import { motion } from '../paseantes/motion';
 import { contact } from '../paseantes/contact';
 import { traffic, launchSpeed } from '../paseantes/traffic';
 import type { Crossings, WallHit } from '../paseantes/crossings';
+import { chainReactions, type CrowdContact } from '../paseantes/chain';
 import type { Person, Detail } from '../paseantes/rig';
 import { valleyReady } from './data';
 import { avoidCars, stroll, walksNear, type Stroll } from './promenade';
@@ -291,7 +292,8 @@ export function neighbours(scene: T.Scene, ground: Ground, mobile: boolean, soun
   const returning=new Uint8Array(cast.length);
   let notify:((hit:CrowdHit)=>void)|undefined,authority:((car:number)=>boolean)|undefined;
   let report:((carId:number)=>void)|undefined;
-  const grasp=grip(ground,active,launch,256,findWalker);
+  const chain=chainReactions(ground,active,(p):boolean=>grasp.carries(p),launch,()=>crossing);
+  const grasp=grip(ground,active,chain.fling,256,findWalker);
   function findWalker(id:number,h:Carry) {
     if(id>=streetStart+streetCapacity||hypot(h.x-viewer.x,h.z-viewer.z)>far+9)return;
     if(id<streetStart)return cast[id];
@@ -312,13 +314,13 @@ export function neighbours(scene: T.Scene, ground: Ground, mobile: boolean, soun
     }
     return figures[p.id].rig;
   }
-  function launch(p:Person,v:T.Vector3,at:T.Vector3,local=true,wall?:WallHit){
+  function launch(p:Person,v:T.Vector3,at:T.Vector3,local=true,wall?:WallHit,contact?:CrowdContact){
     if(grasp.person===p)grasp.clear();
-    if(local)propel(v);
+    if(local&&!contact)propel(v);
     v.clampLength(0,39.9);
     returning[p.id]=1;
     pose(p);
-    figures[p.id].launch(v,at,wall);
+    figures[p.id].launch(v,at,wall,contact);
     const {x,y,z}=p.body;
     if(local&&notify)notify({id:256+p.id,x,y,z,yaw:atan2(sin(p.yaw),cos(p.yaw)),vx:v.x,vy:v.y,vz:v.z,dx:at.x-x,dy:at.y-y,dz:at.z-z});
     if(sound?.enabled&&at.distanceToSquared(viewer)<400)sound.emit('vault',at,.57,.86);
@@ -352,7 +354,7 @@ export function neighbours(scene: T.Scene, ground: Ground, mobile: boolean, soun
     return true;
   }
   function reset(){
-    grasp.reset();cars.reset();centerX=centerZ=Infinity;
+    grasp.reset();chain.reset();cars.reset();centerX=centerZ=Infinity;
     returning.fill(0);received.clear();lateral.fill(0);
     for(const p of cast)if(p.stunned)figures[p.id].reset();
     active.length=0;seen.fill(0);waited.fill(0);
@@ -412,6 +414,7 @@ export function neighbours(scene: T.Scene, ground: Ground, mobile: boolean, soun
     grasp.update(camera,dt);
     grasp.mirror(peers,dt);
     cars.collide(dt,seconds,active,carStrike,authority);
+    chain.begin(dt);
     active.length=falling.length=0;
     // Float32 shadow cache times need a small local epoch, not Unix time.
     shadow.begin(dt, seconds % 4096);
@@ -561,6 +564,7 @@ export function neighbours(scene: T.Scene, ground: Ground, mobile: boolean, soun
       shadow.draw(person, figure.rig, d);
     }
     separate(falling,figures,dt);
+    chain.flush();
     shadow.end();
     bags.end();
     clothing.update(0, 0);
@@ -575,7 +579,7 @@ export function neighbours(scene: T.Scene, ground: Ground, mobile: boolean, soun
     bags.dispose();
     shadow.dispose();
   }
-  return { update, people:active, dispose, grasp, reset, remoteHit, ...interaction,
+  return { update, people:active, dispose, grasp, reset, remoteHit, onThrown:chain.onThrown, ...interaction,
    road(service:Crossings){crossing=service;},
    onHit(fn:typeof notify,owns:typeof authority,onCrash?:typeof report){notify=fn;authority=owns;report=onCrash;}
   };

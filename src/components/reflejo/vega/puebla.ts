@@ -693,6 +693,8 @@ function hall(f: Yard, sign: Labels) {
   flag(f, 1.29, 4.953, [0x233d83], 0.987);
   sign.add(f, 0, 8.012, 0.192, 3.69, 0.374, 'AYUNTAMIENTO', '#e7ad55', '#41392f', true);
   sign.add(f, 2.118, 2.055, 0.179, 0.807, 0.454, 'PLAZA DE ESPAÑA', '#f9f1d8', '#204371', true);
+  f.box(-2.152, 1.817, .132, 1.04, .471, .113, 0xbc9b5b, bronze);
+  sign.add(f, -2.152, 1.817, .193, .978, .407, 'POLICÍA LOCAL', '#17375d', '#fff8e9');
   f.box(0, 9.736, 0.07, 4.11, 2.64, 0.387, honey, plaster);
   for (const s of lr) {
     f.box(s * 2.013, 9.88, 0.161, 0.266, 2.916, 0.436, white);

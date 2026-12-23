@@ -1,10 +1,13 @@
-import { Vector3 } from 'three';
+import { Vector3, type Object3D } from 'three';
+import { planarContact } from '../contact';
+import { radius, type Piece } from '../ground';
 import { throwScale } from '../force';
 import { clamp, type Body, type Ground } from '../ground';
 import type { Player, Pose } from '../network/types';
 
 export type HeroEvent = {
-  kind: 'punch' | 'grab' | 'throw' | 'drop';
+  kind: 'punch' | 'grab' | 'throw' | 'drop' | 'bump';
+  contact?: [number,number,number];
   to: string;
   x: number;
   y: number;
@@ -21,13 +24,49 @@ type Point = Pick<Body,'x'|'y'|'z'>;
 const distance = (a:Point,b:Point) => Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
 
 export function heroes(
-  ground: Ground, body: Body, emit: (event:HeroEvent)=>void, notify:(message:string)=>void
+  ground: Ground, body: Body, emit: (event:HeroEvent)=>void, notify:(message:string)=>void,
+  contacts?: {
+    wall(point:Vector3,piece:Piece,closing:number,thrown:boolean):void;
+    walker(from:Vector3,dir:Vector3,length:number,speed:number,pad:number):boolean;
+  }
 ) {
   let self = '', peers:Player[] = [];
   let holding:string|null = null, heldBy:string|null = null;
   let energy=1, pause=0, grip=0, flight=0, cooldown=0, blocked=0;
   const eye=new Vector3(), line=new Vector3(), view=new Vector3(), hand=new Vector3(), current=new Vector3();
   const remote=(id:string)=>peers.find(p=>p.id===id&&p.online)?.pose;
+  let senderId='', stagger=0, recoil=0, ux=0, uz=0, transferred=false;
+  const start=new Vector3(),travel=new Vector3(),point=new Vector3();
+  const normal={x:0,z:0,depth:0};
+  // The client flying through the scene owns the next contact. Only the
+  // nearest standing player, on the clear side of a wall, takes momentum.
+  function bump(from:Vector3,dir:Vector3,length:number,speed:number,pad:number,ignore=''){
+    if(!self||speed<4||!(length>0))return false;
+    let best=length, recipient='';
+    for(const peer of peers){
+      if(!peer.online||peer.id===self||peer.id===ignore)continue;
+      const p=peer.pose;
+      const x=p.x-from.x, z=p.z-from.z;
+      if(x*x+z*z>(length+pad+.5)**2)continue;
+      const along=clamp((x*dir.x+z*dir.z)/Math.max(.0001,dir.x**2+dir.z**2),0,length);
+      const y=clamp(from.y+along*dir.y,p.y+.27,p.y+1.48)-from.y;
+      const d=x*dir.x+y*dir.y+z*dir.z;
+      if(d<-.08)continue;
+      const disc=(.31+pad)**2-(x*x+y*y+z*z-d*d);
+      if(disc<0)continue;
+      const t=Math.max(0,d-Math.sqrt(disc));
+      if(t>=best)continue;
+      point.copy(from).addScaledVector(dir,t);
+      line.set(p.x,p.y+.92,p.z).sub(point);
+      const len=line.length();
+      if(len>.01&&ground.ray(point,line.normalize(),len,'aim',o=>o.part.solid!==false).length<len-.03)continue;
+      best=t;recipient=peer.id;
+    }
+    if(!recipient)return false;
+    point.copy(from).addScaledVector(dir,best);
+    emit({kind:'bump',to:recipient,x:dir.x,y:dir.y,z:dir.z,power:clamp(speed/33,0,1),contact:[point.x,point.y,point.z]});
+    return true;
+  }
 
   function send(kind:HeroEvent['kind'],to:string,d:Point,power=0){
     emit({kind,to,x:d.x,y:d.y,z:d.z,power});
@@ -44,12 +83,12 @@ export function heroes(
   }
   function clear(){
     release();
-    flight=pause=cooldown=0;
+    flight=pause=cooldown=stagger=recoil=0;
     energy=1;
     self=''; peers=[];
   }
   function sync(id:string,list:Player[]){
-    if(id!==self){stop();flight=pause=cooldown=0;energy=1}
+    if(id!==self){stop();flight=pause=cooldown=stagger=recoil=0;energy=1}
     self=id;
     peers=list;
     const peer=holding||heldBy;
@@ -150,14 +189,25 @@ export function heroes(
       if(heldBy!==from)return false;
     }else if(kind==='punch'){
       if(gap>fist+2.35*power+3.5||!visible(sender,body))return false;
+    }else if(kind==='bump'){
+      const c=event.contact;
+      if(recoil>0||gap>82||!c||c.length!==3||!c.every(Number.isFinite))return false;
+      point.set(...c);
+      line.set(body.x,body.y+.93,body.z).sub(point);
+      const len=line.length();
+      if(len>2.65||len>.02&&ground.ray(point,line.normalize(),len,'aim',o=>o.part.solid!==false).length<len-.05)return false;
     }else return false;
     if(heldBy===from)stop();else release();
     const launch=kind==='throw';
-    const speed=(launch?29+power*13:17+power*10)*throwScale;
-    const lift=launch?10+power*4:7.3+power*3.4;
+    const secondary=kind==='bump';
+    const speed=(launch?29+power*13:secondary?4+power*12:17+power*10)*throwScale;
+    const lift=launch?10+power*4:secondary?3.5+power*3:7.3+power*3.4;
     body.vx=x/mag*speed;body.vz=z/mag*speed;
     body.vy=clamp(lift+y/mag*(launch?18:12),4,25);
     body.grounded=false;
+    senderId=from;transferred=secondary;recoil=.65;stagger=0;
+    const horizontal=Math.hypot(x,z)||1;
+    ux=x/horizontal;uz=z/horizontal;
     flight=launch?2.45:1.75;
     return true;
   }
@@ -181,6 +231,7 @@ export function heroes(
   }
   function step(dt:number){
     if(dt<=0)return !!heldBy||flight>0;
+    recoil=Math.max(0,recoil-dt);
     cooldown=Math.max(0,cooldown-dt);
     pause=Math.max(0,pause-dt);
     if(heldBy||holding)grip+=dt;
@@ -193,21 +244,58 @@ export function heroes(
       if(caster){tether(caster,dt);return true}
       stop();
     }
+    if(stagger>0){
+      stagger=Math.max(0,stagger-dt);
+      body.vx*=Math.exp(-dt*12);body.vz*=Math.exp(-dt*12);
+      ground.advance(body,dt);
+      return true;
+    }
     if(flight<=0)return false;
     const damp=Math.exp(-dt*.52);
     body.vx*=damp;body.vz*=damp;
-    const vx=body.vx,vz=body.vz;
+    const vx=body.vx,vz=body.vz,vy=body.vy;
+    start.set(body.x,body.y+.78,body.z);
     ground.advance(body,dt);
+    travel.set(body.x,body.y+.78,body.z).sub(start);
+    const length=travel.length(),speed=Math.hypot(vx,vy,vz);
+    if(!transferred&&length>.001&&speed>4){
+      travel.divideScalar(length);
+      if(bump(start,travel,length,speed,.38,senderId)||contacts?.walker(start,travel,length,speed,.38)){
+        transferred=true;
+        body.vx*=.43;body.vz*=.43;body.vy*=.54;
+      }
+    }
+    if(contacts&&(body.vx-vx)**2+(body.vz-vz)**2>49){
+      for(const piece of ground.local(body.x,body.z,radius+.045)){
+        if(piece.dead||piece.part.solid===false||piece.box.max.y<=body.y+.08||
+          piece.box.min.y>=body.y+1.63||!planarContact(body,piece,radius+.045,normal))continue;
+        const closing=-vx*normal.x-vz*normal.z;
+        if(closing<7)continue;
+        point.set(body.x-radius*normal.x,clamp(body.y+.92,piece.box.min.y,piece.box.max.y),body.z-radius*normal.z);
+        contacts.wall(point,piece,closing,true);
+        break;
+      }
+    }
     // Rebound only in the contact normal removed by the city solver.
     body.vx-=(vx-body.vx)*.31;
     body.vz-=(vz-body.vz)*.31;
     flight=body.grounded||body.swimming?0:Math.max(0,flight-dt);
-    if(!flight){body.vx*=.29;body.vz*=.29}
+    if(!flight){body.vx*=.29;body.vz*=.29;if(body.grounded&&!body.swimming)stagger=.49}
     return true;
   }
   return {
-    sync,receive,grab,punch,step,release,clear,
+    sync,receive,grab,punch,step,release,clear,bump,
+    pose(root:Object3D,yaw:number){
+      const lean=stagger?1.34*Math.min(1,stagger*3.1):flight?.92*Math.min(1,(.65-recoil)*8):0;
+      if(lean>0)tilt(root,yaw,ux,uz,lean);
+    },
     get holding(){return holding},get heldBy(){return heldBy},
-    get energy(){return energy},get thrown(){return flight>0}
+    get energy(){return energy},get thrown(){return flight>0||stagger>0}
   };
+}
+
+export function tilt(root:Object3D,yaw:number,ux:number,uz:number,lean:number){
+  root.rotation.set(-(ux*Math.sin(yaw)+uz*Math.cos(yaw))*lean,yaw,(ux*Math.cos(yaw)-uz*Math.sin(yaw))*lean,'YXZ');
+  root.position.x+=ux*lean*.74;
+  root.position.z+=uz*lean*.74;
 }

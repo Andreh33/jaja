@@ -121,6 +121,44 @@ test('Unsupported walls fail progressively and a roof falls towards its missing 
     assert.deepEqual(failure(plan, new Set([...loss].reverse())), state);
   }
 });
+test('Un lanzamiento perfora solo la fachada tocada y conserva el hueco en otros clientes', () => {
+  const a = house(), b = house();
+  const dir = new Vector3(0, 0, 1);
+  const eye = new Vector3(998.1, 1.3, 194);
+  try {
+    const { point, item } = a.ground.ray(eye, dir, 15);
+    const part = item!.part;
+    assert.deepEqual(a.scene.strike(part, point, 1.4, 0), []);
+    assert.deepEqual(a.scene.strike(part, point, NaN, 1), []);
+    assert.deepEqual(a.scene.strike({ ...part }, point, 1.4, 1), []);
+    const ids = a.scene.strike(part, point, 1.4, .77);
+    assert.ok(ids.length > 0);
+    assert.ok(ids.every(id => plan.cells[id - plan.first - 1]?.face === 0));
+    assert.deepEqual(a.scene.strike(part, new Vector3(996, 1, 200), 2, 1), [],
+      'A second frame cannot use a removed hull');
+    b.scene.sync(new Set(ids), true);
+    for (const client of [a, b]) {
+      assert.ok(client.ground.ray(eye, dir, 15).length > 8);
+      // The centre of the gap is clear. The inner partition at x=998.35
+      // is a separate wall and should not be struck through the facade.
+      assert.ok(client.ground.safe(bodyAt(997.7, 200)));
+      assert.equal(client.ground.safe(bodyAt(998.35, 200.3)), false);
+      assert.equal(client.masks.has(0), true);
+      assert.ok(client.root.getObjectByName('Mampostería · 0'));
+      assert.equal(client.ground.ray(new Vector3(998.1, 5, 194), dir, 15).item?.part.group, 'vega-casa');
+    }
+    // Strike the rebuilt wall by its corner. The perpendicular wall is
+    // within the blast radius but was never in contact with the projectile.
+    const corner = a.ground.ray(new Vector3(995.4, 1, 194), dir, 15);
+    const more = a.scene.strike(corner.item!.part, corner.point, 2, 1);
+    assert.ok(more.length > 0);
+    assert.ok(more.every(id => !ids.includes(id) && plan.cells[id - plan.first - 1]?.face === 0));
+    assert.equal(a.ground.ray(new Vector3(990, 1, 200.4), new Vector3(1, 0, 0), 10).item?.part.group, 'vega-casa');
+    assert.deepEqual(new Set(a.scene.restore(eye, dir)), new Set([...ids, ...more]));
+    assert.equal(a.masks.has(0), false);
+    assert.ok(a.ground.ray(eye, dir, 15).length < 7);
+  } finally { a.dispose(); b.dispose(); }
+});
 test('Breach is passable, remains in sync through unload and restore, roof removes floor and debris survives', () => {
   const a = house(),
     b = house();

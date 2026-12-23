@@ -3,6 +3,8 @@ import { fishFor, rods, lures, lines, reels, methods, type FishingGear, type Fis
 
 const key = 'latech:reflejo:cuenta:1';
 export const racePrize = 3000;
+export const gamePrice = 120;
+export const deliveryFee = 500;
 export const driftPrize = 750;
 export const stakes = [0, 100, 500, 1000];
 export const bagCapacity = 12;
@@ -172,6 +174,21 @@ export function account() {
     get levels() { return levels; },
     pass() { licensed = true; save(); },
     win() { wins++; balance += racePrize; save(); },
+    completeDelivery() {
+      if(!valid(balance+deliveryFee))return false;
+      balance+=deliveryFee;
+      save();
+      return true;
+    },
+    sellGame(all=false) {
+      const count=all?bag:Math.min(bag,1);
+      const amount=count*gamePrice;
+      if(!amount||!valid(balance+amount))return 0;
+      bag-=count;
+      balance+=amount;
+      save();
+      return amount;
+    },
     // The entry is charged before the countdown. A withdrawal, a reload
     // or an arrest cannot refund a lost race or replay a winning ticket.
     enterEvent(stake: number, drift: boolean) {

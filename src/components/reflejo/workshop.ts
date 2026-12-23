@@ -16,6 +16,8 @@ import { Support } from './structure';
 import { shards } from './shards';
 
 type Toolset={
+ hitPeople?:(from:T.Vector3,dir:T.Vector3,length:number,speed:number,pad:number)=>boolean;
+ strikeWall?:(at:T.Vector3,r:number,power:number,piece:Piece)=>number;
  valley?:Pick<ReturnType<typeof import('./vega').extension>,'listen'|'impact'|'mend'>&Partial<Flow>;
  crowd?:Pick<ReturnType<typeof import('./paseantes').paseantes>,'impact'|'trace'>;
  scene:T.Scene; ground:Ground; blocks:ReturnType<typeof structures>; sound:ReturnType<typeof instrument>;
@@ -29,7 +31,7 @@ const center=new T.Vector3(),a=new T.Vector3(),b=new T.Vector3();
 const mat=new T.Matrix4(),q=new T.Quaternion(),scale=new T.Vector3();
 const origin=new T.Vector3(),spin=new T.Quaternion(),turn=new T.Euler();
 
-export function workshop({scene,ground,blocks,sound,sparks,body,crowd,valley,commit,record,notify}:Toolset){
+export function workshop({scene,ground,blocks,sound,sparks,body,crowd,valley,commit,record,notify,hitPeople,strikeWall}:Toolset){
  const support=new Support(ground);
  const reliefHistory:{point:T.Vector3;ids:number[]}[]=[];
  const falls=new Map<number,Descent>();
@@ -348,16 +350,26 @@ export function workshop({scene,ground,blocks,sound,sparks,body,crowd,valley,com
    const reach=clamp(from.distanceTo(origin.set(body.x,body.y+1.5,body.z))+2.6,2.4,8);
    const p=a.copy(from).addScaledVector(dir,reach).addScaledVector(b.set(-dir.z,0,dir.x),.54);
    p.y=Math.max(ground.floor(p.x,p.z,p.y)+.21,p.y-.16);
+   const arm=b.subVectors(p,from);
+   const length=arm.length();
+   const stop=ground.ray(from,arm.normalize(),length,'aim',o=>o.part.solid!==false);
+   if(stop.item||stop.terrain)p.copy(from).addScaledVector(arm,Math.max(0,stop.length-.21));
    pos.lerp(p,1-Math.exp(-14*dt));
   }else{
    flight.remaining-=dt;
    velocity.y-=18*dt;
    const aim=velocity.length()?a.copy(velocity).normalize():a.set(0,-1,0);
-   const hit=ground.ray(pos,aim,velocity.length()*dt+.14);
+   const speed=velocity.length(),pad=clamp(Math.min(part.part.w,part.part.h,part.part.d)*.5,.13,.55);
+   const hit=ground.ray(pos,aim,speed*dt+pad,'aim',o=>o.part.solid!==false||!o.part.fixed);
+   const struck=speed>4&&hitPeople?.(pos,aim,Math.min(hit.length,speed*dt),speed,pad);
    pos.addScaledVector(velocity,dt);
-   if(hit.item||hit.terrain||pos.y<ground.floor(pos.x,pos.z,pos.y)+.18||flight.remaining<0){
-    if(hit.terrain)pos.copy(hit.point);
-    fire(pos,2.28*blastScale,.72,hit.item);
+   if(struck||hit.item||hit.terrain||pos.y<ground.floor(pos.x,pos.z,pos.y)+.18||flight.remaining<0){
+    if(struck){sound.emit('impact',pos,.68,.94)}
+    else if(hit.item||hit.terrain){
+     pos.copy(hit.point);
+     if(hit.item&&strikeWall&&speed>6)strikeWall(pos,clamp(speed*.047,.65,1.87),clamp(speed/33,.38,1),hit.item);
+     else if(!hit.item?.part.fixed)fire(pos,1.05,.47,hit.item);
+    }else fire(pos,1.07,.42);
     part.matrix.decompose(a,q,scale);
     fragments.launch({...part,matrix:mat.compose(pos,q,scale)},pos,.53);
     release();return;
@@ -369,6 +381,13 @@ export function workshop({scene,ground,blocks,sound,sparks,body,crowd,valley,com
  }
  return {
   destroy,restore,carry,detach,hurl,
+  hitPeople,strikeWall,
+  fracture(point:T.Vector3,radius:number,energy:number,piece:Piece){
+   if(piece.id<0||piece.dead||piece.part.fixed||piece.part.automobile||piece.part.carrier!==undefined||piece.part.tread)return 0;
+   // Contacts have already applied their impulse. A second blast here would
+   // relaunch the same pedestrian, including when a wall stops a throw.
+   return fire(point,radius,energy,piece,undefined,false,true,undefined,true);
+  },
   build(point:T.Vector3,radius:number){
    if(point.x>350&&mendHouse(point,a.set(0,1,0),radius,radius))return;
    const ids=ground.cluster(point,radius,true);

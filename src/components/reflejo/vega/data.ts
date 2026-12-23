@@ -12,6 +12,7 @@ import { loadRivers } from './cauces';
 import site from './mercado.json';
 import { marketFloor } from './mercadona-suelo';
 import type { Place } from '../city';
+import { oficinas, mercados } from './oficinas';
 import { edition } from './edition';
 export type Shell = [
   number,
@@ -227,6 +228,7 @@ export function addresses(data: Valley) {
     });
   }
   result.push(
+    ...Object.values(oficinas), ...mercados,
     ...huntPlaces,
     riverStops.canoe,
     { id: 'vega-local-discoteca-montijo', zone: towns[0], name: 'Discoteca de Montijo', ...salaWorld(0,3.8), yaw:salaYaw, hint: 'Concepción Arenal · Pista y barra' },

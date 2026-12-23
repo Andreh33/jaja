@@ -57,7 +57,7 @@ export function roadTraffic(
         rig: undefined as ReturnType<typeof customCar> | undefined,
         finish: '?',
         piece,
-        recoil: recoil(bus,size.w,size.d,size.y+size.h*.5),
+        recoil: recoil(bus,size.w,size.d,size.y+size.h*.5,piece.id),
         pos,
         index,
         bus,
@@ -209,7 +209,7 @@ export function roadTraffic(
       }
       let state = lane.timetable(epochMs - u.lag, index);
       let next=lane.sample(state.s);
-      if (!r.advance(ground,p,p.yaw,next,delta*.001)) {
+      if (!r.advance(ground,p,p.yaw,next,delta*.001,p.speed)) {
         u.lag=previousLag+delta;
         u.ratio=0;
         state=lane.timetable(epochMs-u.lag,index);

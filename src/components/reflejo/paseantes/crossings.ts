@@ -10,20 +10,21 @@ export type Crossings = ReturnType<typeof crossings>;
 
 // The player retains the ordinary swept Ground controller while airborne.
 // Only the authoritative impact source can ask the workshop to break a wall.
-export function crossings(ground: Ground, body: Body, crash: Crash, targets: () => Iterable<Target>) {
+export function crossings(ground: Ground, body: Body, crash: Crash, targets: () => Iterable<Target>, localizedCrash: Crash = crash) {
   const flow = traffic(ground);
   const ambient: Car[] = [], pool: Car[] = [];
   const impulse = new Vector3(), point = new Vector3();
   const contact = { x: 0, z: 0, depth: 0 };
   let age = 0, cooldown = 0, landing = -1, power = 0, heavy = false;
   let ux = 0, uz = 0;
-  function wall(at: Vector3, piece: Piece, closing: number) {
+  function wall(at: Vector3, piece: Piece, closing: number, thrown = false) {
     const p = piece.part;
     if (piece.dead || closing < 7 || p.tread || p.automobile || p.carrier !== undefined) return;
     if (p.group !== 'vega-casa' &&
       (p.fixed || p.h < .63 || Math.max(p.w, p.d) < .7 || p.surface === 'plant')) return;
     const energy = Math.min(1.05, .34 + (closing - 7) * .039);
-    crash(at, .56 + energy * 1.27, energy, piece);
+    const damage = thrown ? localizedCrash : crash;
+    damage(at, .56 + energy * 1.27, energy, piece);
   }
   function clear() {
     age = cooldown = power = 0;

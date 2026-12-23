@@ -282,6 +282,17 @@ export function interiorPuebla(mobile: boolean): T.Group {
       for (let j = 0; j < 5; j++) seat(s * 3.079 + (j - 2) * 0.795, z, 0);
     }
   }
+  // The sign faces the arrival point down the central aisle. Leave both
+  // ends open so visitors can still walk all the way round the seats.
+  f.place(3.92, 6.145, Math.PI / 2);
+  solid(3.92, 6.145, 0.69, 1.42, 1.06);
+  box(0, 0.5, 0, 1.36, 1, 0.63, oak, 2);
+  box(0, 1.026, 0, 1.42, 0.068, 0.69, cream);
+  box(0, 0.58, 0.324, 1.35, 0.638, 0.036, 0x153b60);
+  box(0.39, 1.186, 0, 0.071, 0.252, 0.098, brass, 2);
+  box(0.39, 1.389, 0, 0.563, 0.345, 0.069, black);
+  box(-0.41, 1.077, 0.03, 0.355, 0.034, 0.24, 0xe9e8d9);
+  signage.add(f, 0, 0.589, 0.352, 1.33, 0.297, "POLICÍA LOCAL", "#153b60", "#fff6db");
   f.place();
   // Flush baseboard rings around the public aisle's inlaid brass compass.
   for (const [r, w] of [

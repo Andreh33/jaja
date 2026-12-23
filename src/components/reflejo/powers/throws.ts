@@ -24,7 +24,7 @@ type Shot={
 const {sin,cos,hypot,min,max,abs,atan2,PI}=Math
 const up=new T.Vector3(0,1,0)
 const impact=new T.Vector3(),direction=new T.Vector3(),nearest=new T.Vector3(),temp=new T.Vector3()
-const solid=(o:Piece)=>!o.dead&&!o.part.fixed&&o.part.motion===undefined&&o.part.carrier===undefined
+const solid=(o:Piece)=>!o.dead&&(!o.part.fixed||o.part.group==='vega-casa')&&o.part.motion===undefined&&o.part.carrier===undefined
 const structure=(o:Piece)=>solid(o)&&o.part.solid!==false&&o.part.h>.52&&o.part.w+o.part.d>.84
 type Toolset=ReturnType<typeof workshop>
 type Sound=ReturnType<typeof instrument>
@@ -82,6 +82,7 @@ export function oddities(scene:T.Scene,ground:Ground,tools:Toolset,sound:Sound){
   sound.hit(key==='05-maquinaria'?'steel':'swoop',0,.49,key==='granja-orea'?1.54:.89)
  }
  function hit(at:T.Vector3,r:number,power:number,piece?:Piece){
+  if(piece&&tools.strikeWall){tools.strikeWall(at,min(1.95,r),power,piece);return}
   tools.detonate(at,r,power,piece)
  }
  function acquire(o:Shot,body:Body){
@@ -170,6 +171,11 @@ export function oddities(scene:T.Scene,ground:Ground,tools:Toolset,sound:Sound){
     const edge=ground.ray(temp.copy(p).addScaledVector(up,dy),direction,travel+.71,'aim',solid)
     if(edge.item){collision=edge.item;step.point.copy(edge.point);break}
    }
+  }
+  if(o.cooldown<=0&&tools.hitPeople?.(p,direction,min(travel,step.length),v.length(),rad*.8)){
+   fragments.burst(p,wheel?'steel':fridge?'ice':fruit?'melon':'bread',2.4)
+   sound.hit(fridge||wheel?'steel':'rubber',0,.66,.85)
+   return false
   }
   p.addScaledVector(v,dt)
   const level=ground.footHeight(p.x,p.z,p.y-rad)

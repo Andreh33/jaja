@@ -1,8 +1,9 @@
-import { landmarks, entry, portals, containsShop } from './access';
+import { landmarks, entry, portals, containsShop, exposed } from './access';
 import { golpesMuebles } from './hogar';
 import { Vector3 } from 'three';
 import { FIRST_HOUSE } from '../network/wire';
-import { failure, holes, lots, partition } from './fracture';
+import { failure, holes, lots, partition, rangeSq } from './fracture';
+import type { Part } from '../city';
 import type { Scar, Dust, ruins } from './remains';
 import type { Valley, Shell } from './data';
 import type { Masking } from './masking';
@@ -89,6 +90,24 @@ export function demolition(
     }
     return result;
   }
+  function strike(part: Part, point: Vector3, radius: number, energy: number) {
+    const target = fixtures.wallTarget(part);
+    if (!target || radius <= 0 || energy <= 0 ||
+      !Number.isFinite(point.x + point.y + point.z + radius + energy)) return [];
+    const { row, face } = target;
+    const old = scars.get(row[4]);
+    const plan = old?.plan ?? partition(row, index.starts[row[4]]);
+    // Measure against solid jambs and lintels, never the gap of an open
+    // doorway. Only a genuine loss of support can take the roof down.
+    const reach = min(1.16, max(.15, radius * (.46 + min(1, energy) * .28)));
+    const ids: number[] = [];
+    for (const cell of plan.cells) {
+      if (cell.face !== face || old?.state.gone.has(cell.key)) continue;
+      if (exposed(row, cell).some(p => rangeSq(p, point) <= reach * reach)) ids.push(cell.key);
+    }
+    if (ids.length) change(row, new Set([...(old?.hits ?? []), ...ids]), point);
+    return ids;
+  }
   function sync(damage: ReadonlySet<number>, quiet: boolean) {
     const requests = new Map<Shell, Set<number>>();
     for (const key of damage) {
@@ -149,6 +168,7 @@ export function demolition(
     mount,
     unload,
     damage,
+    strike,
     sync,
     restore,
     listen(fn: Dust) {

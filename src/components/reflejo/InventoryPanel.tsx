@@ -1,3 +1,4 @@
+import {gamePrice} from './vehicles/account';
 import {useEffect,useRef,useState} from 'react';
 import {ArrowRightLeft,Backpack,BadgeCheck,CircleDot,Crosshair,Fish,FishingRod,KeyRound,Plus,Rabbit,Radio,Spool,X} from 'lucide-react';
 import type {Inventory} from './inventory';
@@ -18,7 +19,7 @@ export default function InventoryPanel({inventory,close}:{inventory:Inventory;cl
  const [slot,select]=useState(-1);
  const [choice,choose]=useState<number>();
  const [type,category]=useState<keyof FishingGear>('method');
- const [confirm,ask]=useState(false);
+ const [confirm,ask]=useState<boolean|'game'>(false);
  const {gear,levels,balance,slots,fish,wornFish,free,store,bag,pending}=data;
  const catchOfDay=fish.find(f=>f.id===choice);
  const total=fish.reduce((n,f)=>n+f.price,0);
@@ -38,6 +39,10 @@ export default function InventoryPanel({inventory,close}:{inventory:Inventory;cl
  function sell(id?:number){
   const value=inventory.sell(id);
   clear();refresh(value?'Venta · +'+euros(value):'No se ha podido vender');
+ }
+ function sellMeat(all=false){
+  const amount=inventory.sellGame(all);
+  clear();refresh(amount?'Venta de carne · +'+euros(amount):'No se ha podido vender');
  }
  const kit=[
   {id:'gun',label:'Escopeta',Icon:Crosshair},{id:'rod',label:rods[gear.rod].name,Icon:FishingRod},
@@ -96,14 +101,17 @@ export default function InventoryPanel({inventory,close}:{inventory:Inventory;cl
        <strong>{catchOfDay?catchOfDay.name+' · '+euros(catchOfDay.price):bag+' piezas de caza'}</strong>
        <p>{catchOfDay?stats(catchOfDay):'Para llevarlas al maletero, detén el coche y pulsa Guardar.'}</p>
        {store&&catchOfDay&&<button className={css.main} onClick={()=>sell(catchOfDay.id)}>Vender · {euros(catchOfDay.price)}</button>}
+       {store&&choice===0&&bag>0&&<button className={css.main} onClick={()=>sellMeat()}>Vender una pieza · {euros(gamePrice)}</button>}
        <button onClick={()=>{if(!confirm){ask(true);return}inventory.release(choice!);clear();refresh('Has soltado una pieza')}}>{confirm?'Confirmar':'Soltar una pieza'}</button>
        <button onClick={clear}>Volver</button>
       </>:<>
-       <h3>{store?'Venta de pescado':'Inventario'}</h3>
+       <h3>{store?'Pescado y carne de caza':'Inventario'}</h3>
        <strong>{fish.length} peces · {bag} piezas de caza</strong>
        <p>Elige un hueco del personaje y después el objeto que quieras llevar. Puedes intercambiarlos.</p>
        {total>0&&<p>{store?'Selecciona un pez para venderlo por separado.':'Vende en las tiendas del Distrito desde el botón de mochila.'}</p>}
-       {store&&total>0&&<button className={css.main} onClick={()=>confirm?sell():ask(true)}>{confirm?'Confirmar venta':'Vender todos'} · {euros(total)}</button>}
+       {store&&total>0&&<button className={css.main} onClick={()=>confirm===true?sell():ask(true)}>{confirm===true?'Confirmar venta':'Vender pescado'} · {euros(total)}</button>}
+       {store&&bag>0&&<button className={css.main} onClick={()=>confirm==='game'?sellMeat(true):ask('game')}>{confirm==='game'?'Confirmar venta':'Vender carne'} · {euros(bag*gamePrice)}</button>}
+       {!store&&bag>0&&<p>Vende la caza en el mercado. Puedes localizarlo en Pausa → Trabajos.</p>}
        {pending>0&&<button disabled={!free} onClick={()=>refresh('Recogidas · '+inventory.claim())}>Recoger premio · {pending} pendientes</button>}
        {!!data.keys.length&&<p>Llaves · {data.keys.map(i=>models[i]).join(', ')}</p>}
        <button onClick={()=>setTab('gear')}><ArrowRightLeft/>Cambiar aparejo</button>

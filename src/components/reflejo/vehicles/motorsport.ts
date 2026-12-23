@@ -18,10 +18,10 @@ function sign(text:string,bg:string,ink:string){
  texture.colorSpace=T.SRGBColorSpace;
  return new T.MeshBasicMaterial({map:texture});
 }
-export function beacon(root:T.Group,movingDoor=false){
- const board=sign('GUARDIA CIVIL','#09513b','#ffffff');
+export function beacon(root:T.Group,movingDoor=false,local=false){
+ const board=sign(local?'POLICÍA LOCAL':'GUARDIA CIVIL',local?'#173785':'#09513b','#ffffff');
  const dark=new T.MeshStandardMaterial({color:0x142832});
- const green=new T.MeshStandardMaterial({color:0x086647});
+ const green=new T.MeshStandardMaterial({color:local?0x163581:0x086647});
  const blue=[0,1].map(()=>new T.MeshBasicMaterial({color:0x329dff}));
  const box=new T.BoxGeometry();
  const labels:T.Mesh[]=[];
@@ -62,7 +62,7 @@ export function beacon(root:T.Group,movingDoor=false){
     for(const label of labels)label.scale.x=Math.abs(label.scale.x)*side;
    }
   },
-  pulse(t:number){for(let i=0;i<2;i++)blue[i].color.setHex(Math.floor(t*5)%2===i?0x77deff:0x0038bc)},
+  pulse(t:number,lit=true){for(let i=0;i<2;i++)blue[i].color.setHex(!lit?0x142954:Math.floor(t*5)%2===i?0x77deff:0x0038bc)},
   dispose(){box.dispose();board.map?.dispose();for(const m of [board,green,dark,...blue])m.dispose()},
  };
 }

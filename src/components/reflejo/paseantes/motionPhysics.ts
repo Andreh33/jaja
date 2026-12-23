@@ -7,6 +7,7 @@ import {sea,type Ground,type Piece} from '../ground';
 import {rest} from './rig';
 import {bound,type Pose} from './motionPose';
 import type {WallHit} from './crossings';
+import {flightTime,type CrowdContact} from './chain';
 
 const {min,max,sqrt,sin,cos}=Math;
 const radii=[
@@ -63,11 +64,13 @@ const contact:Contact={x:0,z:0,depth:0};
 const separation=new Vector3();
 const up=new Vector3(0,1,0);
 const timestep=1/120;
+const strikingJoints=[0,20,2,10,13,11,14];
 
 export class Particles {
  private readonly mass=radii.map((_,i)=>new Mass(i));
  private readonly nearby:Piece[]=[];
  private wall?:WallHit;
+ private crowd?:CrowdContact;
  private collision?:{point:Vector3;piece:Piece;closing:number};
  private scale=1;
  private remainder=0;
@@ -81,8 +84,9 @@ export class Particles {
  low=0;
  constructor(private ground:Ground){}
 
- throw(pose:Pose,incoming:Vector3,point:Vector3,id:number,again:boolean,wall?:WallHit){
+ throw(pose:Pose,incoming:Vector3,point:Vector3,id:number,again:boolean,wall?:WallHit,crowd?:CrowdContact){
   this.wall=wall;
+  this.crowd=crowd;
   this.collision=undefined;
   this.scale=pose.scale;
   this.age=this.quiet=this.remainder=this.impact=0;
@@ -257,6 +261,22 @@ export class Particles {
   this.age+=dt;
   this.quiet=this.grounded&&energy<.29*this.mass.length?this.quiet+dt:0;
  }
+ private strike(){
+  if(!this.crowd)return;
+  if(this.collision||this.age>flightTime||this.swimming){this.crowd=undefined;return}
+  // Use trunk velocity for the momentum, even when a foot makes first
+  // contact. A spinning limb cannot keep a chain going on its own.
+  velocity.lerpVectors(this.mass[0].v,this.mass[20].v,.4);
+  if(velocity.x**2+velocity.z**2<3.5**2)return;
+  for(const i of strikingJoints){
+   const node=this.mass[i];
+   const impulse=this.crowd(node.prev,node.p,velocity,radii[i]*this.scale);
+   if(!impulse)continue;
+   this.repel(-impulse.x,-impulse.z);
+   this.crowd=undefined;
+   break;
+  }
+ }
  tick(dt:number){
   this.impact=0;
   this.remainder+=min(max(dt,0),.199);
@@ -270,7 +290,10 @@ export class Particles {
     for(const node of this.mass)rate=max(rate,node.v.lengthSq()/radii[node.index]**2);
     passes=Math.ceil(1+max(0,sqrt(rate)*timestep/this.scale-1));
    }
-   for(let i=0;i<passes;i++)this.integrate(timestep/passes);
+   for(let i=0;i<passes;i++){
+    this.integrate(timestep/passes);
+    if(this.crowd)this.strike();
+   }
    // A break can replace every hull in the current block. Never edit
    // Ground halfway through the contact and constraint passes above.
    if(this.wall&&this.collision){

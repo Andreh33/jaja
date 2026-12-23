@@ -88,7 +88,7 @@ function stand(c:Casting){
  c.block([-.431,.019,.286],[.089,.018,.062],dark,0)
 }
 
-function tank(c:Casting){
+function tank(c:Casting,pearl:string){
  c.loft([[-.318,.766,0,.007,.04],[-.257,.771,0,.077,.124],[-.144,.802,0,.132,.178],[-.016,.822,0,.153,.212],[.172,.846,0,.153,.212],[.283,.863,0,.1,.152],[.374,.876,0,.042,.071],[.378,.874,0,.004,.005]],pearl,20,3)
  c.pipe([.133,.997,0],.061,.011,steel)
  c.pipe([.133,1.004,0],.044,.009,nickel)
@@ -114,7 +114,7 @@ function tank(c:Casting){
 }
 
 // Arched mudguards retain a constant radial clearance over the tyres.
-function mudguard(c:Casting,s:number){
+function mudguard(c:Casting,s:number,pearl:string){
   const x=s*.703
   const f=(t:number,v:number):Vec=>{
    const a=(s>0?.433:.904)+t*(s>0?2.379:1.524)
@@ -160,10 +160,10 @@ function bar(c:Casting){
  }
 }
 
-export function roadMotorcycle(section?:'moto-frame'|'moto-fork'|'moto-stand'){
+export function roadMotorcycle(section?:'moto-frame'|'moto-fork'|'moto-stand',paint=pearl){
  const c=new Casting()
- if(!section||section==='moto-frame'){chassis(c);tank(c);mudguard(c,-1)}
- if(!section||section==='moto-fork'){bar(c);mudguard(c,1)}
+ if(!section||section==='moto-frame'){chassis(c);tank(c,paint);mudguard(c,-1,paint)}
+ if(!section||section==='moto-fork'){bar(c);mudguard(c,1,paint)}
  if(!section||section==='moto-stand')stand(c)
  const g=c.finish()
  if(!section)return g

@@ -9,6 +9,7 @@ export function inventory(wallet:ReturnType<typeof account>,atStore:()=>boolean)
  return {read,wear:wallet.equipSlot,claim:wallet.collect,
   release:(id:number)=>id?wallet.dropFish(id):wallet.drop(),
   sell:(id?:number)=>atStore()?wallet.sellFish(id):0,
+  sellGame:(all=false)=>atStore()?wallet.sellGame(all):0,
   tackle:(type:keyof FishingGear,index:number)=>index<=wallet.levels[type]?wallet.equip(type,index):
    index===wallet.levels[type]+1&&wallet.upgrade(type),
  };

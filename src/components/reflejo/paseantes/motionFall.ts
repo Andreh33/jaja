@@ -3,6 +3,7 @@ import {bodyAt,type Ground} from '../ground';
 import type {Person} from './rig';
 import {Particles} from './motionPhysics';
 import type {WallHit} from './crossings';
+import type {CrowdContact} from './chain';
 import {Pose,ease,lengths} from './motionPose';
 
 const right=new Vector3(),up=new Vector3(),facing=new Vector3(),goal=new Vector3(),pole=new Vector3();
@@ -112,11 +113,11 @@ export function falling(ground:Ground,person:Person){
  const fallen=new Pose(),braced=new Pose(),standing=new Pose();
  const destination=bodyAt(),launchPoint=bodyAt();
  let recovering=false,stood=false,elapsed=0,lastImpact=-1,from=0;
- function launch(pose:Pose,velocity:Vector3,point:Vector3,wall?:WallHit){
+ function launch(pose:Pose,velocity:Vector3,point:Vector3,wall?:WallHit,contact?:CrowdContact){
   const again=person.stunned&&!recovering;
   if(!person.stunned)Object.assign(launchPoint,person.body);
   recovering=false;elapsed=0;lastImpact=-1;
-  particles.throw(pose,velocity,point,person.id,again,wall);
+  particles.throw(pose,velocity,point,person.id,again,wall,contact);
   person.stunned=true;
   person.speed=person.talk=person.look=0;
   person.body.grounded=false;

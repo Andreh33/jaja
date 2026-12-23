@@ -17,8 +17,10 @@ export function validTurns(val:unknown):val is Turn[]{
     if(e?.kind==='hunt'){if(!isHunt(e))return false;continue}
     if(!e||![e.x,e.y,e.z,e.power].every(Number.isFinite)||e.power<0||e.power>1)return false;
     if('to' in e){
-      if(!['punch','grab','throw','drop'].includes(e.kind)||typeof e.to!=='string'||!/^[a-f0-9]{24}$/.test(e.to)||
-        Object.keys(e).length!==6||Math.hypot(e.x,e.y,e.z)>1.05)return false;
+      const bumped=e.kind==='bump';
+      if(bumped&&(!Array.isArray(e.contact)||e.contact.length!==3||!e.contact.every((n:number)=>Number.isFinite(n)&&Math.abs(n)<50000)))return false;
+      if(!['punch','grab','throw','drop','bump'].includes(e.kind)||typeof e.to!=='string'||!/^[a-f0-9]{24}$/.test(e.to)||
+        Object.keys(e).length!==(bumped?7:6)||Math.hypot(e.x,e.y,e.z)>1.05)return false;
     }else{
       if(!['join','leave','hit','point'].includes(e.kind)||Object.keys(e).length!==9||
         !Number.isInteger(e.n)||e.n<0||e.n>100000||![e.a,e.b].every(k=>Number.isInteger(k)&&k>=0&&k<=99)||

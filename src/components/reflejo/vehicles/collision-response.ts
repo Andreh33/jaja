@@ -2,6 +2,22 @@ import type {Hull} from '../contact';
 
 type Body = {x:number; z:number; w:number; l:number; s:number; c:number};
 
+// Sliding tyres dissipate energy with distance. Use the same deceleration
+// and vector cap for stopped traffic and unoccupied cars, in either gear.
+export const slideDeceleration=12, maxSlideSpeed=18;
+export function slideRatio(speed:number,seconds:number){
+  return speed>0?Math.max(0,1-slideDeceleration*seconds/speed):0;
+}
+
+export function blockedSlide(ground:import('../ground').Ground,x:number,z:number,y:number,s:number,c:number,w:number,d:number){
+  const extension=ground.extension;
+  if(extension&&x>350)for(let i=-1;i<=1;i++){
+    const a=x+i*s*d,b=z+i*c*d;
+    if(extension.blocked(a+c*w,b-s*w,y+.19)||extension.blocked(a-c*w,b+s*w,y+.19))return true;
+  }
+  return false;
+}
+
 // Mass in kg and inverse yaw inertia for rectangular footprints. Only use
 // dimensions already present on each vehicle, including custom traffic.
 function mass(w:number,l:number) {

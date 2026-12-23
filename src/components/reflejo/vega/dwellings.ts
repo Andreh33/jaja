@@ -1,4 +1,5 @@
 import { cafes, taberna } from './hosteleria';
+import { oficinaDe, interiorOficina } from './oficinas-modelos';
 import { chinaHao, donoso } from './bazar-interior';
 import { frontage } from './geometry';
 import type * as T from 'three';
@@ -65,7 +66,7 @@ export function dwellings(
         continue;
       }
       const live = active.get(row);
-      const full = dist < (live?.full ? 12 : 9) || row[4]===donoso || cafes.some((p) => p.id === row[4]);
+      const full = dist < (live?.full ? 12 : 9) || row[4]===donoso || !!oficinaDe(row[4]) || cafes.some((p) => p.id === row[4]);
       if (live?.full !== full) queue.push({ row, dist, full });
     }
     queue.sort((a, b) => a.dist - b.dist);
@@ -82,8 +83,10 @@ export function dwellings(
       soffit(b, plan);
       const cafe = cafes.find((p) => p.id === row[4]);
       const shop = row[4] === donoso;
-      const face = (cafe || shop) && frontage([row], data).find((f) => f.edgeId === (shop ? 4 : cafe?.face));
-      const business = face ? (shop ? chinaHao(face,mobile) : taberna(face, mobile)) : undefined;
+      const office = oficinaDe(row[4]);
+      const face = (cafe || shop || office) && frontage([row], data).find((f) => f.edgeId === (shop ? 4 : office?.face ?? cafe?.face));
+      const business = face ? (office ? interiorOficina(face, office, mobile)
+        : shop ? chinaHao(face,mobile) : taberna(face, mobile)) : undefined;
       if (business) root.add(business.group);
       if (!business || shop) hogar(plan, untouched, mobile, data, b, !full);
       const mesh = b.build(main);

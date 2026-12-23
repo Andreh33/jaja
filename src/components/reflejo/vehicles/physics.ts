@@ -7,7 +7,7 @@ import {clamp,type Ground,type Piece} from '../ground'
 import {supportTop,rampOffset} from '../city/pavement'
 import {footprint,planarContact,type Contact} from '../contact'
 import {movingCars} from './moving-cars'
-import {resolveImpact} from './collision-response'
+import {blockedSlide,maxSlideSpeed,resolveImpact,slideRatio} from './collision-response'
 import {rollover} from './rollover'
 import {isPatrol} from './pursuit'
 import {cushionNear,cushionLevel,type Cushion} from './speed-cushions'
@@ -72,14 +72,23 @@ export function vehiclePhysics(ground: Ground, spec: VehicleSpec, turbo=false,sm
  let nitro=0,wear=0,skid=0,drift=0,slipSpin=0,grade=0,crossGrade=0,burnout=false
  let velocity:((id:number)=>VehiclePose|undefined)|undefined
  let transfer:((id:number,vx:number,vz:number,yawRate:number)=>void)|undefined
- let sideSpeed=0,spinRate=0
+ let sideSpeed=0,spinRate=0,unoccupied=false
  const contacts=new Map<number,number>()
- function impulse(p:VehiclePose,vx:number,vz:number,rate:number){
+ function impulse(p:VehiclePose,vx:number,vz:number,rate:number,parked=false){
+  if(!Number.isFinite(vx)||!Number.isFinite(vz)||!Number.isFinite(rate))return
   const c=cos(p.yaw),s=sin(p.yaw)
   const kick=vx*c-vz*s
   if(touring)flip.strike(kick)
-  p.speed=clamp(p.speed+vx*s+vz*c,bike?-1.65:bus?-5.15:-8.6,bike?34:bus?22.1:turbo?54:100/3.6)
-  sideSpeed=clamp(sideSpeed+kick,-13,13)
+  unoccupied ||= parked
+  const along=p.speed+vx*s+vz*c
+  if(unoccupied){
+   const cap=bus?7:maxSlideSpeed,ratio=cap/max(cap,hypot(along,sideSpeed+kick))
+   p.speed=along*ratio;sideSpeed=(sideSpeed+kick)*ratio
+   p.steer=0
+  }else{
+   p.speed=clamp(along,bike?-1.65:bus?-5.15:-8.6,bike?34:bus?22.1:turbo?54:100/3.6)
+   sideSpeed=clamp(sideSpeed+kick,-13,13)
+  }
   spinRate=clamp(spinRate+rate,-3.9,3.9)
   rollRate=clamp(rollRate+kick*.17,-2.3,2.3)
  }
@@ -292,7 +301,8 @@ export function vehiclePhysics(ground: Ground, spec: VehicleSpec, turbo=false,sm
   const rolling=touring&&(abs(throttle)<.04||brake||lock)
   const drag=rolling?(brake||lock?.29:1.04)+.0031*v*v:
     (abs(throttle)>.04?.261:1.04)+(turbo?.0052:bus?.0071:bike?.0077:.0117)*v*v
-  const speed=clamp(coast(start,h*drag),bike?-1.65:bus?-5.15:wear>=1?-3.2:-8.6,boost?100/3.6:bike?34:bus?22.1:wear>=1?4.6:turbo?54:27.5)
+  const remaining=unoccupied?slideRatio(hypot(v,sideSpeed),h):1
+  const speed=unoccupied?v*remaining:clamp(coast(start,h*drag),bike?-1.65:bus?-5.15:wear>=1?-3.2:-8.6,boost?100/3.6:bike?34:bus?22.1:wear>=1?4.6:turbo?54:27.5)
   if(touring&&brake&&!lock&&speed===0){shiftTime=.157;shiftDirection=Math.sign(throttle)}
   pose.speed=speed
   const distance=(v+speed)*.5*h
@@ -308,9 +318,13 @@ export function vehiclePhysics(ground: Ground, spec: VehicleSpec, turbo=false,sm
   skid=clamp((skid-(loose?yawStep:0))*exp(-h*(loose?2.45:9)),-.71,.71)
   const yaw=pose.yaw+yawStep
   const s=sin(yaw),c=cos(yaw)
-  const forward=pose.yaw+yawStep*.5+skid
-  const sweep=steerStep*axle*(lock?.397:.915)+sideSpeed*h-donut*axle*.83
-  sideSpeed=coast(sideSpeed*exp(-h*1.35),h*5.7*rubber)
+  const forward=unoccupied?pose.yaw:pose.yaw+yawStep*.5+skid
+  const sweep=unoccupied?sideSpeed*h*(1+remaining)*.5:steerStep*axle*(lock?.397:.915)+sideSpeed*h-donut*axle*.83
+  if(unoccupied){
+   // Keep the momentum in world axes while the struck body spins.
+   pose.speed=speed*cos(yawStep)+sideSpeed*remaining*sin(yawStep)
+   sideSpeed=sideSpeed*remaining*cos(yawStep)-speed*sin(yawStep)
+  }else sideSpeed=coast(sideSpeed*exp(-h*1.35),h*5.7*rubber)
   spinRate=coast(spinRate*exp(-h*2.65),h*.58*rubber)
   const dx=distance*sin(forward)+sweep*cos(forward),dz=distance*cos(forward)-sweep*sin(forward)
   let x=pose.x+dx,z=pose.z+dz
@@ -340,7 +354,7 @@ export function vehiclePhysics(ground: Ground, spec: VehicleSpec, turbo=false,sm
    const inward=max(0,-(dx*nx+dz*nz))
    if(n===0){
     const normal=clamp(inward/max(.00001,hypot(dx,dz)),0,1)
-    let closing=abs(speed)*normal
+    let closing=unoccupied?inward/h:abs(speed)*normal
     let response:ReturnType<typeof resolveImpact>
     let separated=false
     if(obstacle?.part.automobile){
@@ -366,7 +380,12 @@ export function vehiclePhysics(ground: Ground, spec: VehicleSpec, turbo=false,sm
     }
     const through=crash(pose,closing,obstacle)
     note(closing,obstacle)
-    if(closing>0&&!response&&!separated)pose.speed*=max(through,1-normal*normal-.045)
+    if(closing>0&&!response&&!separated){
+     if(unoccupied){
+      pose.speed+=(nx*s+nz*c)*closing*remaining
+      sideSpeed+=(nx*c-nz*s)*closing*remaining
+     }else pose.speed*=max(through,1-normal*normal-.045)
+    }
     if(closing>2)nitro=0
     hit=true
     if(through>0)continue
@@ -375,7 +394,7 @@ export function vehiclePhysics(ground: Ground, spec: VehicleSpec, turbo=false,sm
    x+=nx*(penetration+.00012)
    z+=nz*(penetration+.00012)
   }
-  const altitude=accepted&&!edge(x,z,s,c)?terrain(x,z,pose.y,s,c):NaN
+  const altitude=accepted&&!edge(x,z,s,c)&&!(unoccupied&&blockedSlide(ground,x,z,pose.y,s,c,car.w,car.l))?terrain(x,z,pose.y,s,c):NaN
   if(!Number.isFinite(altitude)){
    roadPitch=previousPitch;roadRoll=previousRoll;twist=previousTwist
    if(!hit)note(abs(speed))
@@ -414,7 +433,7 @@ export function vehiclePhysics(ground: Ground, spec: VehicleSpec, turbo=false,sm
   throttle=clamp(throttle,-1,1)
   const braking=handbrake||pose.speed*throttle<-.01||(shiftTime>0&&throttle*shiftDirection>0)
   pose.lights=(pose.lights&5)|(braking?2:0)|(handbrake?8:0)
-  const count=Math.ceil(dt*max(90,(abs(pose.speed)+1)/.157))
+  const count=Math.ceil(dt*max(90,(abs(pose.speed)+abs(sideSpeed)+1)/.157))
   const h=dt/count
   for(let j=0;j<count;j++)move(pose,h,throttle,steering,handbrake)
   if(abs(pose.speed)<.005){pitchLoad*=exp(-dt*12);rollLoad*=exp(-dt*14)}

@@ -2,7 +2,7 @@ import {molinoLevel,roadGrade} from './molino-bridge';
 import type {TrafficSound} from '../road-audio';
 import * as T from 'three';
 import { buildCommuterCars, commutersCars } from '../traffic/cars';
-import { recoil } from '../traffic/recoil';
+import { recoil,overlapsCar } from '../traffic/recoil';
 import { complaints } from '../traffic/complaints';
 import { buildFleet, fleet } from '../transit';
 import { commuterBase, wear, terminal, type Target } from '../vehicles/force-impact';
@@ -340,13 +340,23 @@ export function rush(scene: T.Scene, ground: Ground, data: Valley, mobile: boole
       const delta = jump ? 0 : dt;
       const {recoil:r}=u;
       const previousLag=u.lag;
+      const entrySpeed=p.speed*u.pace;
       u.pace = r.pace(min(goal, u.pace + 0.52 * delta),u.pace,delta);
       u.lag = max(0, u.lag + (1 - u.pace) * delta);
       const arc = p.arc,
         velocity = p.speed;
       const dx=r.x, dz=r.z;
       sample(trip,t-u.lag,p);
-      if (!r.advance(ground,group.position,group.rotation.y,p,delta)) {
+      const from=r.active?{x:group.position.x,y:group.position.y-r.flip.lift,z:group.position.z}:group.position;
+      const occupied=r.active?(x:number,z:number,yaw:number)=>{
+        const s=sin(yaw),c=cos(yaw);
+        for(const v of active.values()){
+          if(v===u||abs(v.group.position.y-v.recoil.flip.lift-from.y)>1.6)continue;
+          if(overlapsCar(x-v.p.x,z-v.p.z,s,c,u.w,u.d,v.c,-v.s,v.w,v.d))return true;
+        }
+        return false;
+      }:undefined;
+      if (!r.advance(ground,from,group.rotation.y,p,delta,entrySpeed,occupied)) {
         u.lag=previousLag+delta;
         u.pace=0;
         sample(trip, t - u.lag, p);
