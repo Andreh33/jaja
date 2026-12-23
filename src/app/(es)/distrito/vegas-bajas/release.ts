@@ -1,10 +1,10 @@
 // Actualizar juntos después de verificar el instalador definitivo de esta versión.
 // Cero o una huella vacía mantienen cerrados tanto el enlace como la redirección.
-export const bytes: number = 671496647;
-export const sha256: string = '249A63801F5F8B820C9753DD3D6EED638D88F6C7072E17D8C29FCE5CB646C870';
+export const bytes: number = 672925569;
+export const sha256: string = 'E2A4CA44616CBB855A1ABE7EB7A9EEEB82EEF5190814A31BFF0BB814AC9B1D14';
 
-export const version = '0.2.0-prueba';
-export const downloadPath = '/descargas/vegas-bajas/VegasBajas-Instalar-0.2.0-prueba.exe';
+export const version = '0.3.0-prueba';
+export const downloadPath = '/descargas/vegas-bajas/VegasBajas-Instalar-0.3.0-prueba.exe';
 
 export function validInstaller(size: number, digest: string) {
   return Number.isSafeInteger(size) && size > 0 && typeof digest === 'string' &&

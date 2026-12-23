@@ -42,7 +42,7 @@ export default function VegasPage() {
         <section>
           <p className={css.label}>Vegas Bajas · Unreal Engine 5.9</p>
           <h2>Destapa todo el potencial</h2>
-          <p>La primera prueba para PC recorre la calle Colón al volante de un cupé. El juego se ejecuta en tu dispositivo.</p>
+          <p>Recorre Colón al volante de un cupé o baja a pie con E. Pulsa V para cambiar de cámara y H para consultar los controles. El juego se ejecuta en tu PC.</p>
           <Platforms links={links}>
             <div className={css.release}>
               <p><b>Prueba anticipada {version} · Windows de 64 bits</b></p>
