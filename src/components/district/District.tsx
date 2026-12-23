@@ -732,25 +732,30 @@ export default function District({ compact = false }: { compact?: boolean }) {
         </div>
       )}
       {!compact && !opening && !near && !tour && (
-        <a
-          className={css.portal}
-          aria-label="Jugar a Reflejo en 3D"
-          href={'/distrito/reflejo?origen=' + current.id + (phase === 'Noche' ? '&luz=noche' : '') + (rain ? '&lluvia=1' : '')}
-          onClick={(event) => {
-            if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button) return;
-            event.preventDefault();
-            if (crossing) return;
-            const href = event.currentTarget.href;
-            setCrossing(true);
-            window.setTimeout(() => {
-              location.assign(href);
-              window.setTimeout(() => setCrossing(false), 900);
-            }, 550);
-          }}
-        >
-          <Gamepad2 size={21} />
-          Jugar <span>en 3D</span>
-        </a>
+        <nav className={css.portal} aria-label="Juegos del Distrito">
+          <a
+            className={css.reflejo}
+            aria-label="Jugar a Reflejo en 3D"
+            href={'/distrito/reflejo?origen=' + current.id + (phase === 'Noche' ? '&luz=noche' : '') + (rain ? '&lluvia=1' : '')}
+            onClick={(event) => {
+              if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button) return;
+              event.preventDefault();
+              if (crossing) return;
+              const href = event.currentTarget.href;
+              setCrossing(true);
+              window.setTimeout(() => {
+                location.assign(href);
+                window.setTimeout(() => setCrossing(false), 900);
+              }, 550);
+            }}
+          >
+            <Gamepad2 size={21} />
+            <span>Jugar a</span> Reflejo
+          </a>
+          <Link className={css.vegas} href="/distrito/vegas-bajas" prefetch={false} aria-label="Vegas Bajas El Juego">
+            <CarFront size={20} aria-hidden /> Vegas Bajas <span>El Juego</span>
+          </Link>
+        </nav>
       )}
       {crossing && <div className={css.wake} aria-hidden="true"><i /><i /><i /></div>}
       {opening && <div className={css.preparing}>Encendiendo escaparates…</div>}

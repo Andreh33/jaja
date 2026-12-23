@@ -1,0 +1,64 @@
+import type { Metadata, Viewport } from 'next';
+import Image from 'next/image';
+import Link from 'next/link';
+import { ArrowDown, ArrowLeft, ArrowUpRight } from 'lucide-react';
+import { Film, Platforms } from './Controls';
+import { approvedUrl } from './platforms';
+import css from './Vegas.module.css';
+
+const title = 'Vegas Bajas El Juego';
+const description = 'Primer recorrido en coche por la calle Colón de Montijo. Descubre el nuevo juego de Latech en Unreal Engine y juega a Reflejo en el navegador.';
+const path = '/distrito/vegas-bajas';
+const cover = '/district/vegas-bajas/colon.webp';
+export const viewport: Viewport = { themeColor: '#171716', viewportFit: 'cover' };
+export const metadata: Metadata = {
+  title, description, alternates: { canonical: path },
+  openGraph: { title, description, url: path, images: [cover] },
+  twitter: { card: 'summary_large_image', title, description, images: [cover] },
+};
+
+export default function VegasPage() {
+  const links = {
+    Windows: approvedUrl('Windows', process.env.VEGAS_WINDOWS_URL, process.env.VEGAS_WINDOWS_APPROVED_URL),
+    iOS: approvedUrl('iOS', process.env.VEGAS_IOS_URL, process.env.VEGAS_IOS_APPROVED_URL),
+    Android: approvedUrl('Android', process.env.VEGAS_ANDROID_URL, process.env.VEGAS_ANDROID_APPROVED_URL),
+  };
+  return (
+    <main className={css.page} id="main-content" tabIndex={-1}>
+      <header className={css.hero}>
+        <Image src={cover} alt="Cupé rojo frente a los balcones de la calle Colón, en Montijo" fill unoptimized decoding="sync" fetchPriority="high" loading="eager" />
+        <div className={css.bar}>
+          <Link href="/distrito" prefetch={false}><ArrowLeft size={17} aria-hidden /> Distrito Latech</Link>
+          <a href="#plataformas">Plataformas <ArrowDown size={16} aria-hidden /></a>
+        </div>
+        <h1>Vegas Bajas <span>El Juego</span></h1>
+        <div className={css.bar}>
+          <p>Montijo <span> / </span> Calle Colón</p>
+          <Film />
+        </div>
+      </header>
+      <div className={css.options} id="plataformas">
+        <section>
+          <p className={css.label}>Vegas Bajas · Unreal Engine 5.9</p>
+          <h2>Destapa todo el potencial</h2>
+          <p>La primera prueba para PC recorre la calle Colón al volante de un cupé. El juego se ejecuta en tu dispositivo.</p>
+          <Platforms links={links} />
+        </section>
+        <section>
+          <p className={css.label}>Reflejo · Disponible ahora</p>
+          <h2>Juega en nuestra web sin descargar nada</h2>
+          <p>Entra en Reflejo, el juego original del Distrito. Para continuar tu partida, usa el mismo navegador y dispositivo de siempre.</p>
+          <Link href="/distrito/reflejo" prefetch={false} className={css.play}>Jugar a Reflejo <ArrowUpRight aria-hidden /></Link>
+          <p className={css.note}>La versión web de Vegas Bajas sigue en desarrollo.</p>
+        </section>
+      </div>
+      <footer className={css.credits}>
+        <details>
+          <summary>Créditos de las capturas y el vídeo</summary>
+          <p>Prueba de Windows. Los interiores y parte del paisaje son ficticios. El vehículo adapta <a href="https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept">Car Concept</a> de Eric Chadwick, © 2024 Darmstadt Graphics Group GmbH, bajo <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Latech modificó ruedas, volante, luces, matrícula y materiales para Unreal Engine. Vegetación y materiales de <a href="https://polyhaven.com/license">Poly Haven, CC0</a>.</p>
+          <p>Cartografía adaptada por Latech. Obra derivada de IGR-RT 2026, BDLJE, MDT05-cob1, MDT25-cob1 y MDSNE 2008–2015, <a href="https://www.scne.es/">SCNE</a> e <a href="https://www.ign.es/">IGN</a>, CC BY 4.0. Dirección General del Catastro, Ministerio de Hacienda, autora y titular de la información original de edificios de 21 de agosto de 2026. Recreación sin validez oficial.</p>
+        </details>
+      </footer>
+    </main>
+  );
+}
