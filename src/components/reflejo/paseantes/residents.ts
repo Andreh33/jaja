@@ -1,3 +1,4 @@
+import {phone} from './model-limbs';
 import {Pattern} from './model-pattern';
 import {joint,type Detail} from './rig';
 import {ivanOutfit,luisOutfit} from './ivan-outfit';
@@ -11,6 +12,7 @@ export const wardrobeAtlas='/district/reflejo/tertulia-v1.webp';
 export function residentModel(who:Resident,detail:Detail){
  const m=new Pattern(detail);
  outfits[who](m);
+ if(!m.far&&(who==='andres'||who==='luis')){m.joint=joint.rightHand;phone(m)}
  plazaHead(m,who);
  const geometry=m.bake();
  const {joint:bone,finish,uv,position:p}=geometry.attributes;

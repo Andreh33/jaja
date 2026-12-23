@@ -6,7 +6,7 @@ const binding=tint(1,0xc0b8ad),cuff=tint(2,0xbfb8ab);
 const darkLeather=fixed(0x302724,3),gum=fixed(0x997655,6),edge=fixed(0xd0c8b7,6);
 const glass=fixed(0x152931,5),nickel=fixed(0xa6a6a2,4);
 
-function phone(m:Pattern){
+export function phone(m:Pattern){
  m.cut(darkLeather,[[-.153,.0047,.032,-.024,-.004],[-.148,.0055,.0365,-.024,-.004],
   [-.01,.0055,.0365,-.024,-.004],[-.005,.0047,.032,-.024,-.004]],m.near?8:4,.22);
  if(!m.near)return;
