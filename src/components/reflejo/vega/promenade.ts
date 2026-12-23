@@ -10,6 +10,7 @@ type Point = { x: number; z: number };
 export type Stroll = Point & {
   key: string; dx: number; dz: number; length: number; yaw: number; side: number;
   phase: number; speed: number; pause: number; bag: boolean; y: number; rank: number;
+  meeting?:boolean;
 };
 type Range = [number, number];
 const wide = /Avenida|Ronda|Paseo|Bulevar/;
@@ -154,9 +155,49 @@ export function walksNear(data: Valley, ground: Ground, at: Point, radius: numbe
   return result;
 }
 
+// Use two of the existing street slots, both on the same validated stretch
+// of pavement. A continuing route keeps its original marks when tiles reload.
+export function streetMeetings(paths:Stroll[],at:Point,capacity:number,previous:ReadonlyMap<number,Stroll>){
+  const chosen:Stroll[]=[];
+  const kept=new Map(Array.from(previous.values(),p=>[p.key,p]));
+  let pairs=0;
+  for(const path of paths){
+    if(chosen.length>=capacity)break;
+    // Keep distinct keys for a walker and for the two people meeting on
+    // that path. Otherwise a single spare slot can leave one of them frozen.
+    const lead=path.key+'/meet',mate=path.key+'/reply';
+    const existing=kept.get(lead),other=kept.get(mate);
+    if(pairs<2&&chosen.length+2<=capacity&&path.speed<2&&path.length>5&&
+       !path.key.startsWith('market/')&&!path.key.startsWith('arcade/')){
+      if(existing&&other&&hypot(at.x-existing.x,at.z-existing.z)<34){
+        chosen.push(existing,other);pairs++;
+        continue;
+      }
+      const projection=(at.x-path.x)*path.dx+(at.z-path.z)*path.dz;
+      const center=max(1.42,min(path.length-1.42,projection+(projection<path.length/2?6:-6)));
+      const x=path.x+center*path.dx,z=path.z+center*path.dz;
+      if(hypot(x-at.x,z-at.z)<30&&!chosen.some(p=>p.meeting&&hypot(x-p.x,z-p.z)<10)){
+        for(const side of [-1,1])chosen.push({...path,key:side<0?lead:mate,meeting:true,
+          x:x+side*.735*path.dx,z:z+side*.735*path.dz,
+          yaw:path.yaw+(side>0?PI:0)+side*.13,bag:side<0&&path.bag});
+        pairs++;continue;
+      }
+    }
+    chosen.push(path);
+  }
+  return chosen;
+}
+
 // Ease feet to a stop before turning to inspect a window. Start from different
 // points in the cycle so a whole block never turns or stops at once.
 export function stroll(p: Stroll, seconds: number, person: Person) {
+  if(p.meeting){
+    person.body.x=p.x;person.body.z=p.z;person.body.y=p.y;
+    person.speed=person.talk=0;
+    person.yaw=p.yaw;
+    person.look=.12*sin(seconds*.71+person.id);
+    return;
+  }
   const ramp = .55;
   const span = p.length / p.speed + ramp;
   const half = span + p.pause;

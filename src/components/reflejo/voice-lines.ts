@@ -13,6 +13,9 @@ export const scenes = {
   grab: 'Te levantan en el aire',
   question: 'Charla entre dos vecinos',
   answer: 'Respuesta del otro vecino',
+  fish: 'Acabas de sacar un pez',
+  pursuit: 'La patrulla viene a por ti',
+  arrest: 'Te acaba de detener la Guardia Civil',
 } as const;
 
 export type VoiceCue = keyof typeof scenes;
@@ -149,18 +152,60 @@ const script: [string, VoiceCue, string, string][] = [
   ['L15','answer','¡Le he pedío un taxi y ha puesto la sirena!','Responde a K15 a voces, ya desesperado.'],
 ];
 
-export const voiceLines = script.map(([id,cue,text,direction]) => ({id,cue,scene:scenes[cue],text,direction}));
+const additions: typeof script = [
+  ['A11','danger','¡Que el muñeco del semáforo soy yo!','Avísale a la carrera. Remata señalándote.'],
+  ['B11','escape','¡Se ha llevao el aire de la bolsa!','Mira la compra y suelta una risilla nerviosa.'],
+  ['C11','impact','¡Ay!… Al final sí que llego al tren.','Arranca dolorido y acaba sorprendido de lo lejos que has ido.'],
+  ['D10','horn','¡Pita en morse, que así no te entiendo!','Contesta muy educado, como si fallase la cobertura.'],
+  ['E09','drift','¡Ni se te ocurra firmar eso, que es mi calle!','Señala los trazos de goma como si fueran un garabato.'],
+  ['F21','street','He salío a por hielo. Ya traigo agua.','Sacude una bolsa imaginaria, muerto de calor.'],
+  ['G12','hello','¡Hombre, cuánto tiempo!… Desde la otra esquina.','Abrazo de reencuentro y un final muy seco.'],
+  ['H08','rain','¡La ropa! ¡La ropa!… Anda, si no he lavao.','Pánico dos veces y un suspiro de alivio.'],
+  ['I09','night','Me he venío andando pa despejarme. ¿Esto es Puebla?','Medio dormido. Al final te asustas de verdad.'],
+  ['J08','grab','¡Ya que me llevas, en Correos me bajas!','Pídeselo como al conductor del autobús.'],
+  ['K16','question','¿Tú por qué saludas a ese radar?','Pregunta bajito, sin querer ofender. Otra persona graba L16.'],
+  ['L16','answer','Hombre, con las fotos que me ha hecho, ya hay confianza.','Responde a K16 como si fuera de la familia.'],
+  ['M01','fish','¡Hazme la foto antes de que encoja!','Con el pez en las manos, mete prisa al fotógrafo.'],
+  ['M02','fish','¡Quieto, que sales movío en todas!','Pídele al pez que se esté quieto con mucha paciencia.'],
+  ['M03','fish','¿Tú otra vez? ¡Si te solté el jueves!','Reconoces a un viejo conocido del Guadiana.'],
+  ['M04','fish','¡Mamá, ve quitando las croquetas!','Grita hacia la otra orilla, orgulloso de la cena.'],
+  ['M05','fish','Ponte tú delante, que así pareces más grande.','Susúrrale al pez un truco para la foto.'],
+  ['M06','fish','¡Ha picao!… Justo cuando iba a recoger.','Primero alegría y luego fastidio porque ya te ibas.'],
+  ['M07','fish','Hasta aquí pesaba un kilo. Al bar llega con nueve.','Calcula despacio. Termina con mucha seguridad.'],
+  ['M08','fish','A ver, abre la boca… ¿Y mi cucharilla de ayer?','Interroga al pez como un dentista muy desconfiado.'],
+  ['M09','fish','¡Que alguien sujete la caña, que le doy la mano!','Felicita a un rival digno, todavía sin aliento.'],
+  ['M10','fish','¡Por fin saco algo del Guadiana sin cordones!','Agradece que esta vez no sea una zapatilla.'],
+  ['N01','pursuit','¿Esa sirena viene a por mí?… Sí, sí, viene.','Comprueba dos veces el retrovisor. Baja la voz al final.'],
+  ['N02','pursuit','¡Anda, si llevamos la misma ruta!','Alégrate un instante antes de entender lo que pasa.'],
+  ['N03','pursuit','¡Ahora sí me acuerdo de dónde puse el carné!','Te acaba de venir a la cabeza, demasiado tarde.'],
+  ['N04','pursuit','¡No saludes, que esos no son amigos míos!','Habla por lo bajo con quien va de copiloto.'],
+  ['N05','pursuit','¡Apaga la radio!… Uy, pues sigue sonando.','La sirena sigue ahí. Haz una pausa corta para escuchar.'],
+  ['N06','pursuit','¡Y yo pensando que me hacían escolta!','Pasa del orgullo al agobio al mirar atrás.'],
+  ['N07','pursuit','¡La de vueltas que vamos a dar por Colón!','Dilo como quien empieza una excursión larguísima.'],
+  ['N08','pursuit','¡Me está llamando mi madre! ¿Cómo se ha enterao ya?','Mira el móvil de reojo, más asustado por la llamada.'],
+  ['N09','pursuit','¡Qué bien se ven las luces con el cristal limpito!','Intenta tranquilizarte hablando de cualquier cosa.'],
+  ['N10','pursuit','¡En Ágora esto lo hacíamos con conos!','Recuerda la clase de conducir, ya sin aire.'],
+  ['O01','arrest','Agente, ¿me deja quitar el pan del asiento?','Pide un último favor con toda la educación del mundo.'],
+  ['O02','arrest','¿Y si hacemos como que era un simulacro?','Negocia bajito, con muy poca esperanza.'],
+  ['O03','arrest','Cien euros… ¿Y si le pago en barbos?','Haz cuentas y ofrece el trato muy serio.'],
+  ['O04','arrest','¿Me tapa un poquito? Que esa es mi tía.','Susurra al agente al reconocer a alguien en la acera.'],
+  ['O05','arrest','Ya que vamos juntos, ¿me acercáis a casa?','Con la naturalidad de quien comparte coche.'],
+  ['O06','arrest','¿Otra vez usted? ¿Qué tal el chico?','Saluda con confianza y pregunta por la familia.'],
+  ['O07','arrest','Ponga que he parao yo, por lo menos.','Resignado. Intenta salvar algo de dignidad.'],
+  ['O08','arrest','¿La multa llega por Correos? Es que reparto yo.','Te acabas de imaginar entregándote la carta.'],
+  ['O09','arrest','¿Me guarda el sitio? Que vuelvo andando.','Mira el aparcamiento con mucha pena.'],
+  ['O10','arrest','¡Ni una foto, por favor!… Bueno, de este lao.','Primero molesto y luego posando para la foto.'],
+];
+
+export const voiceLines = [...script,...additions].map(([id,cue,text,direction]) => ({id,cue,scene:scenes[cue],text,direction}));
 export type VoiceLine = typeof voiceLines[number];
 
 // Existing recordings keep their codes even when the script is extended.
-export const newLines = new Set<string>([
-  'A09','A10','B09','B10','C09','C10','D08','D09','E07','E08',
-  'F16','F17','F18','F19','F20','G10','G11','H07','I08','J07',
-  'K11','L11','K12','L12','K13','L13','K14','L14','K15','L15',
-]);
+export const newLines = new Set(additions.map(([id]) => id));
 export const sharedLines = new Set<string>([
   'A01','A02','A03','A05','A06','A07','A08','B01','B02','B05','B06',
   'C01','C05','C06','C08','D01','D03','D06','E04','E06',
   'A09','A10','B10','C09','D08','E07','G10','G11','H07','I08',
   'F03','F08','G01','G04','G06','G08','H02','H04','H05','I05','J02','J04',
+  ...newLines,
 ]);

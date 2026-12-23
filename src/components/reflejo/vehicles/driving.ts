@@ -192,6 +192,7 @@ export function driving({scene,ground,mobile,body,driver,wallet,sound,notify,pro
    const reason=reports.inspect(car,wallet.licensed,driver,guards.wanted);
    if(reason&&car&&!arrest){
     guards.begin(car,police.patrol(car));
+    sound.voices?.event('pursuit');
     notify('Guardia Civil de Tráfico · '+reason);
    }
    const outcome=guards.step(dt,body,car,driver.vehicleLength,driver.vehicleWidth,(amount,patrol)=>{
@@ -202,6 +203,7 @@ export function driving({scene,ground,mobile,body,driver,wallet,sound,notify,pro
     arrest=2.2;ign.clear();endRace();others.length=0;
     driver.impound(outcome.id,outcome.officer);wallet.fine(outcome.id);car=undefined;
     sound.radio(-1);sound.hit('steel',0,.8);
+    sound.voices?.event('arrest');
     notify('Detención · Vehículo inmovilizado y 100 € de multa');
    }else if(outcome?.type==='lost')notify('Has despistado a la Guardia Civil');
    else if(outcome?.type==='backup')notify('Llegan refuerzos · '+guards.count+' patrullas');

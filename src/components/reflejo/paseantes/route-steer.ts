@@ -46,7 +46,8 @@ export function steer(w:Walker,others:Walker[],observer:{x:number;y:number;z:num
   const ahead=rx*fx+rz*fz,across=rz*fx-rx*fz;
   if(ahead<-.15||Math.abs(across)>1.12)continue;
   if(other&&!w.bypass&&!other.bypass&&w.quiet<=0&&other.quiet<=0&&!other.wait&&!road&&!crossing(other)&&
-   r2<2.8&&r2>1.3&&ahead>.85&&!other.person.stunned&&random(w)<.24){
+   r2<4.2&&r2>1.3&&ahead>.85&&!other.person.stunned&&
+   Math.abs(q.y-p.y)<.45&&!other.alarm&&!w.alarm&&random(w)<.32){
    conversation(w,other,4+random(w)*6);
    goal.yaw=w.facing;goal.pace=goal.look=0;
    return;

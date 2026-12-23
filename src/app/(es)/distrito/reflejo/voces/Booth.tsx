@@ -8,9 +8,12 @@ import css from './Booth.module.css';
 
 const scripts = {
   Todas: voiceLines,
+  Nuevas: voiceLines.filter(line => newLines.has(line.id)),
+  Pesca: voiceLines.filter(line => line.cue === 'fish'),
+  Persecución: voiceLines.filter(line => line.cue === 'pursuit'),
+  Detención: voiceLines.filter(line => line.cue === 'arrest'),
   'Varias voces': voiceLines.filter(line => sharedLines.has(line.id)),
   Diálogos: voiceLines.filter(line => line.cue === 'question' || line.cue === 'answer'),
-  Nuevas: voiceLines.filter(line => newLines.has(line.id)),
 };
 type Filter = keyof typeof scripts;
 const filters = (Object.keys(scripts) as Filter[]).filter(key => scripts[key].length);

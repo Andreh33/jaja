@@ -23,7 +23,7 @@ export function conversation(a:Walker,b:Walker,seconds:number){
  a.facing=yaw-open;b.facing=yaw+Math.PI+open;
  a.wait=b.wait=seconds;
  a.partner=b;b.partner=a;
- a.quiet=b.quiet=seconds+18+random(b)*25;
+ a.quiet=b.quiet=seconds+12+random(b)*13;
 }
 
 function birth(id:number,stops:Stop[]):Walker{
@@ -31,7 +31,7 @@ function birth(id:number,stops:Stop[]):Walker{
  const w:Walker={person,stops,to:1,dir:1,pace:1,wait:0,facing:0,quiet:0,stalled:0,retry:0,checking:false,alarm:0,seed:Math.imul(id+1,0x9e3779b9)};
  person.scale=.93+.16*random(w);
  w.pace=(1.03+.57*random(w))*person.scale;
- w.quiet=2+15*random(w);
+ w.quiet=1+9*random(w);
  return w;
 }
 

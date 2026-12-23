@@ -32,11 +32,16 @@ function street(people=[who()],world=new Ground([]),roll=0,lines=full,valid=true
 }
 
 test('El guion tiene códigos únicos para todas las escenas y diálogos emparejados',()=>{
-  assert.equal(voiceLines.length,130);
-  assert.equal(newLines.size,30);
-  assert.ok(sharedLines.size>=42);
-  assert.equal(voiceLines.filter(l=>l.cue==='question').length,15);
-  assert.ok(newLines.has('K15') && newLines.has('L15'));
+  assert.equal(voiceLines.length,172);
+  assert.equal(newLines.size,42);
+  assert.ok(sharedLines.size>=84);
+  assert.equal(voiceLines.filter(l=>l.cue==='question').length,16);
+  assert.ok(newLines.has('K16') && newLines.has('L16'));
+  for(const cue of Object.keys(scenes)){
+    const extra=voiceLines.filter(line=>line.cue===cue&&newLines.has(line.id));
+    assert.equal(extra.length,['fish','pursuit','arrest'].includes(cue)?10:1);
+    for(const line of extra)assert.ok(sharedLines.has(line.id));
+  }
   for(const id of [...sharedLines,...newLines])assert.ok(text(id));
   assert.equal(voiceLines.length,new Set(voiceLines.map(l=>l.id)).size);
   assert.deepEqual(new Set(voiceLines.map(l=>l.cue)),new Set(Object.keys(scenes)));

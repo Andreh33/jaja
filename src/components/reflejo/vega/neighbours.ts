@@ -16,7 +16,7 @@ import type { Crossings, WallHit } from '../paseantes/crossings';
 import { chainReactions, type CrowdContact } from '../paseantes/chain';
 import type { Person, Detail } from '../paseantes/rig';
 import { valleyReady } from './data';
-import { avoidCars, stroll, walksNear, type Stroll } from './promenade';
+import { avoidCars, streetMeetings, stroll, walksNear, type Stroll } from './promenade';
 import { shoppingBags } from './shopping-bags';
 import { portals } from './access';
 import { customers, inTraffic, shoppingTrip } from './shopper';
@@ -380,7 +380,7 @@ export function neighbours(scene: T.Scene, ground: Ground, mobile: boolean, soun
     }
     centerX = viewer.x;
     centerZ = viewer.z;
-    const chosen = walksNear(data, ground, viewer, far).slice(0, capacity);
+    const chosen = streetMeetings(walksNear(data, ground, viewer, far), viewer, capacity, routes);
     const keep = new Set(chosen.map(p => p.key));
     for (const [id, route] of routes) {
       if (keep.delete(route.key)||cast[id].stunned||grasp.carries(cast[id])) continue;
@@ -534,7 +534,7 @@ export function neighbours(scene: T.Scene, ground: Ground, mobile: boolean, soun
         const forward = dx * sin(person.yaw) + dz * cos(person.yaw);
         if (forward > -.4) {
           person.look += T.MathUtils.clamp(atan2(side, forward), -.82, .82);
-          if (path && id % 4 === 1) person.talk = .31 * (1 + sin(seconds * 3.7));
+          if (path && !path.meeting && id % 4 === 1) person.talk = .31 * (1 + sin(seconds * 3.7));
         }
       } else if (dodge) person.look -= Math.sign(dodge) * .54;
       if(d<37&&ground.safe(body))active.push(person);

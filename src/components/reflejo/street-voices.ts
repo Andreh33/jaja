@@ -5,31 +5,36 @@ import type {VoiceCue} from './voice-lines';
 import type {PreviewTake} from './voice-preview';
 import {voiceBank,voiceChannel} from './voice-bank';
 
-type Speaker = {person:Person;cue:VoiceCue;end:number;mouth:number};
-type Reply = {person:Person;id?:string;other?:string;cue:'escape'|'answer';at:number};
+type Speaker = {person?:Person;cue:VoiceCue;end:number;mouth:number};
+type Reply = {person:Person;from?:Person;id?:string;other?:string;cue:'escape'|'answer';at:number};
 type Signal = 'hello'|'horn'|'drift';
+type PlayerEvent = 'fish'|'pursuit'|'arrest';
 const priority:Record<VoiceCue,number>={
   street:0,rain:0,night:0,question:0,answer:0,
   hello:1,horn:1,drift:1,grab:2,escape:2,danger:3,impact:4,
+  fish:1,pursuit:2,arrest:4,
 };
 
 export function streetVoices(ground:Ground,random=Math.random) {
   const bank=voiceBank(random),channel=voiceChannel(bank);
   const listener=new Vector3(),right=new Vector3(),delta=new Vector3();
-  let time=0,live=false,town=false,ambientAt=0,spatialAt=0,nextUrgent=0;
+  const forward=new Vector3(),origin=new Vector3();
+  const range=24,replyRange=31;
+  let time=0,live=false,town=false,ambientAt=0,dialogueAt=0,spatialAt=0,nextUrgent=0;
   let speaker:Speaker|undefined,reply:Reply|undefined;
+  let pending:PlayerEvent|undefined;
   let people:readonly Person[]=[];
   const cooldown=new Map<Person,number>();
   const signals:Record<Signal,number>={hello:0,horn:0,drift:0};
   let subtitle='';
   function end(){
-    if(speaker)speaker.person.voicing=0;
+    if(speaker?.person)speaker.person.voicing=0;
     speaker=undefined;subtitle='';
     channel.stop();
   }
   function silence(){
     if(speaker)end();
-    reply=undefined;live=false;
+    reply=undefined;pending=undefined;live=false;
   }
   function distance(p:Person) {
     delta.set(p.body.x,p.body.y+1.46*p.scale,p.body.z).sub(listener);
@@ -45,27 +50,31 @@ export function streetVoices(ground:Ground,random=Math.random) {
   }
   function spatial(p:Person) {
     const d=distance(p);
-    channel.position(.93/(1+(d/8)**1.68),Math.max(-1,Math.min(1,delta.dot(right)/Math.max(1,d))));
+    const reach=speaker?.cue==='question'||speaker?.cue==='answer'?13:8;
+    channel.position(.93/(1+(d/reach)**1.68),Math.max(-1,Math.min(1,delta.dot(right)/Math.max(1,d))));
     spatialAt=time+.06;
   }
-  function start(person:Person,cue:VoiceCue,id?:string,other?:string,partner?:Person){
-    const choice=bank.select(cue,person.id+(town?256:0),id,other);
+  function start(person:Person|undefined,cue:VoiceCue,id?:string,other?:string,partner?:Person){
+    const choice=bank.select(cue,person?person.id+(town?256:0):512,id,other);
     if(!choice||!channel.enabled)return false;
     end();reply=undefined;
     // Reserve the channel during the short download window. Captions, lip
     // motion and replies wait until the browser has actually started audio.
     const speaking:Speaker={person,cue,end:time+.9,mouth:0};
     speaker=speaking;
-    spatial(person);
+    if(person)spatial(person);
+    else channel.position(.93,0);
     channel.play(choice,duration=>{
       if(speaker!==speaking)return;
       subtitle=choice.line.text;
       const length=cue==='danger'?1.1:Math.min(1.8,Math.max(1.75,.65+subtitle.length*.059));
-      cooldown.set(person,time+(priority[cue]?6:32));
-      ambientAt=time+12+random()*11;
+      const dialogue=cue==='question'||cue==='answer';
+      if(person)cooldown.set(person,time+(priority[cue]?6:dialogue?16:23));
+      ambientAt=time+duration+8+random()*5;
+      dialogueAt=time+duration+(dialogue?5+random()*3:priority[cue]?5:1.75);
       speaking.mouth=time+duration;
       speaking.end=time+Math.max(duration+.08,length);
-      if(partner)reply={cue:'answer',at:time+.4,person:partner,id:'L'+choice.line.id.slice(1),other:choice.clip.voice};
+      if(partner)reply={cue:'answer',at:time+duration+.17,person:partner,from:person,id:'L'+choice.line.id.slice(1),other:choice.clip.voice};
     });
     return true;
   }
@@ -82,12 +91,11 @@ export function streetVoices(ground:Ground,random=Math.random) {
     if(!follow && (time<nextUrgent || (speaker && priority[speaker.cue]>=priority[cue])))return;
     if(start(person,cue))nextUrgent=time+1.6;
   }
-  function neighbour(max:number,aside?:Person,casual=false) {
+  function neighbour(max:number,casual=false) {
     let candidate:Person|undefined;
     for(const person of people){
-      if(person===aside||person.stunned||person.body.swimming||
+      if(person.stunned||person.body.swimming||
           (casual && (cooldown.get(person)??0)>time))continue;
-      if(aside && Math.hypot(person.body.x-aside.body.x,person.body.z-aside.body.z)>4.4)continue;
       const d=distance(person);
       if(d<max && clear(person,max)){candidate=person;max=d}
     }
@@ -101,15 +109,59 @@ export function streetVoices(ground:Ground,random=Math.random) {
     signals[cue]=time+(cue==='drift'?14:4);
     start(person,cue);
   }
+  function event(cue:PlayerEvent){
+    if(!live||!channel.enabled||!bank.has(cue)||speaker?.cue===cue)return;
+    // Let an existing take finish even if the new clip fails to load.
+    // A subsequent arrest supersedes a pursuit still waiting to play.
+    if(speaker||reply){
+      if(!pending||priority[cue]>=priority[pending])pending=cue;
+    }else start(undefined,cue);
+  }
+  function canTalk(p:Person){
+    return !p.stunned&&!p.body.swimming&&p.body.grounded&&p.speed<2.2;
+  }
+  function withinEarshot(a:Person,b:Person,limit:number){
+    const p=a.body,q=b.body;
+    if(Math.abs(p.y-q.y)>1.24)return false;
+    origin.set(p.x,p.y+1.46*a.scale,p.z);
+    delta.set(q.x,q.y+1.46*b.scale,q.z).sub(origin);
+    const d=delta.length();
+    return d<limit&&(d<.4||ground.ray(origin,delta.multiplyScalar(1/d),d-.23,'camera',
+      o=>o.part.solid!==false&&o.part.carrier===undefined).length>=d-.24);
+  }
+  // A passer-by at the player's elbow must not hide a conversation across
+  // the square. Score nearby pairs first and ray-test only viable matches.
+  function conversation(){
+    dialogueAt=time+.55;
+    if(!bank.has('question')||!bank.has('answer'))return false;
+    const near=people.filter(p=>canTalk(p)&&(cooldown.get(p)??0)<=time&&distance(p)<range);
+    let best=Infinity,first:Person|undefined,second:Person|undefined;
+    for(let i=0;i<near.length;i++){
+      const a=near[i],p=a.body,da=distance(a);
+      const ahead=delta.dot(forward)/Math.max(1,da);
+      for(let j=i+1;j<near.length;j++){
+        const b=near[j],q=b.body;
+        const gap=Math.hypot(p.x-q.x,p.z-q.z);
+        if(gap>5.6||gap<.62)continue;
+        const db=distance(b);
+        const inView=Math.min(ahead,delta.dot(forward)/Math.max(1,db));
+        const standing=a.speed<.18&&b.speed<.18;
+        const score=Math.max(da,db)+gap*2.1+Math.max(0,.62-inView)*9-
+          (standing?4:0)-(gap<2.3&&(a.talk>0||b.talk>0)?5:0);
+        if(score>=best||!clear(a,range)||!clear(b,range)||!withinEarshot(a,b,5.8))continue;
+        best=score;
+        first=a.talk>b.talk||a.talk===b.talk&&da<=db?a:b;
+        second=first===a?b:a;
+      }
+    }
+    return !!first&&!!second&&start(first,'question',undefined,undefined,second);
+  }
   function chatter(rain:boolean,dark:boolean){
     ambientAt=time+1;
-    const person=neighbour(8,undefined,true);
+    const person=neighbour(11,true);
     if(!person)return;
-    const partner=neighbour(8,person,true);
     const special=rain&&bank.has('rain')?'rain':dark&&bank.has('night')?'night':undefined;
     const general=bank.has('street');
-    if(partner && bank.has('question') && ((!general&&!special)||random()<.38) &&
-       start(person,'question',undefined,undefined,partner))return;
     if(special&&(!general||random()<.53))start(person,special);
     else if(general)start(person,'street');
   }
@@ -117,15 +169,17 @@ export function streetVoices(ground:Ground,random=Math.random) {
                   inTown:boolean,rain:boolean,dark:boolean,slow:boolean){
     if(!channel.enabled){if(live)silence();return}
     if(!live || town!==inTown || listener.distanceToSquared(eye)>35**2){
-      silence();ambientAt=now+3;town=inTown;
+      if(town!==inTown||listener.distanceToSquared(eye)>35**2)cooldown.clear();
+      silence();dialogueAt=now+.8;ambientAt=now+2.5;town=inTown;
     }
     live=true;time=now;people=roster;
     listener.copy(eye);right.set(-direction.z,0,direction.x).normalize();
+    forward.set(direction.x,0,direction.z).normalize();
     if(speaker){
       const p=speaker.person;
-      if(!roster.includes(p)||distance(p)>32){end();reply=undefined}
+      if(p&&(!roster.includes(p)||distance(p)>32)){end();reply=undefined}
       else if(time>=speaker.end)end();
-      else {
+      else if(p){
         p.voicing=time<speaker.mouth ? .91 : 0;
         if(time>=spatialAt)spatial(p);
       }
@@ -135,12 +189,23 @@ export function streetVoices(ground:Ground,random=Math.random) {
       if(time<reply.at)return;
       const item=reply;reply=undefined;
       const p=item.person;
-      if(roster.includes(p)&&clear(p,item.cue==='answer'?10:20)&&
-        (item.cue==='escape'||!p.stunned))start(p,item.cue,item.id,item.other);
-    }else if(slow && time>=ambientAt)chatter(rain,dark);
+      if(!roster.includes(p))return;
+      if(item.cue==='answer'){
+        const a=item.from;
+        if(!a||!roster.includes(a)||!canTalk(a)||!canTalk(p)||!clear(p,replyRange)||
+           !withinEarshot(a,p,11))return;
+      }else if(!clear(p,20))return;
+      start(p,item.cue,item.id,item.other);
+    }else if(pending){
+      const cue=pending;pending=undefined;
+      start(undefined,cue);
+    }else if(slow){
+      if(time>=dialogueAt&&conversation())return;
+      if(time>=ambientAt)chatter(rain,dark);
+    }
   }
   return {
-    update,signal,react,silence,channel,
+    update,signal,event,react,silence,channel,
     preview(takes:readonly PreviewTake[]){silence();bank.preview(takes);channel.warm()},
     get subtitle(){return channel.enabled?subtitle:''},
   };

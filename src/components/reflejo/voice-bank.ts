@@ -1,6 +1,7 @@
 import manifest from '../../../public/district/reflejo/voces/index.json';
 import {sharedLines,voiceLines, type VoiceCue, type VoiceLine} from './voice-lines';
 import type {PreviewTake} from './voice-preview';
+import {voiceGain} from './voice-gain';
 
 type Clip = {line:string; voice:string; file:string; bytes?:Uint8Array<ArrayBuffer>};
 type Choice = {line:VoiceLine; clip:Clip};
@@ -104,17 +105,19 @@ export function voiceChannel(bank:ReturnType<typeof voiceBank>){
   let volume=0, serial=0;
   let source:AudioBufferSourceNode|undefined;
   let pan:StereoPannerNode|undefined, distance:GainNode|undefined;
+  let publishedFile:string|undefined;
   let gain=0, balance=0;
   function stop(){
     serial++;
     if(source){source.stop();source.disconnect()}
     distance?.disconnect();pan?.disconnect();
     source=distance=pan=undefined;
+    publishedFile=undefined;
   }
   function position(level:number,stereo:number){
     gain=level;balance=stereo;
     if(ctx && pan && distance){
-      distance.gain.setTargetAtTime(gain,ctx.currentTime,.055);
+      distance.gain.setTargetAtTime(voiceGain(publishedFile,gain),ctx.currentTime,.055);
       pan.pan.setTargetAtTime(balance,ctx.currentTime,.055);
     }
   }
@@ -140,11 +143,12 @@ export function voiceChannel(bank:ReturnType<typeof voiceBank>){
             performance.now()-time>(choice.line.cue==='danger'?300:850))return;
         const player=c.createBufferSource(), level=c.createGain(), stereo=c.createStereoPanner();
         player.buffer=buffer;
-        level.gain.value=gain;stereo.pan.value=balance;
+        publishedFile=choice.clip.bytes?undefined:choice.clip.file;
+        level.gain.value=voiceGain(publishedFile,gain);stereo.pan.value=balance;
         player.connect(level);level.connect(stereo);stereo.connect(out);
         player.onended=()=>{
           player.disconnect();level.disconnect();stereo.disconnect();
-          if(source===player)source=distance=pan=undefined;
+          if(source===player){source=distance=pan=undefined;publishedFile=undefined}
         };
         source=player;distance=level;pan=stereo;
         player.start();started(buffer.duration);

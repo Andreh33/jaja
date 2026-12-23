@@ -281,7 +281,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  const canoe=canoas(scene,ground,mobile,sound,()=>player,camera);
  const fishing=pesca(scene,ground,mobile,sound,{
   gear:()=>wallet.gear,boat:()=>canoe.active?canoe.eye:undefined,
-  catch(fish){landing=fish;stamp=0},
+  catch(fish){landing=fish;stamp=0;sound.voices.event('fish')},
  });
  function resolveFish(keep:boolean){
   if(!landing||view!=='play')return;
@@ -1589,7 +1589,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   bridge.update(ground.opening,elapsed,camera.position,body,people);
   if(playing&&!war&&!passenger.active&&!hunt.active&&!fare.travelling){
    const town=body.x>350;
-   sound.voices.update(now*.001,town?visitors.people:crowd.people,camera.position,direction,town,rain,night,!flying&&driver.speed<3);
+   sound.voices.update(now*.001,town?visitors.people:crowd.people,camera.position,direction,town,rain,night,!flying&&Math.abs(driver.speed)<7);
   }else sound.voices.silence();
   crowd.update(playing||room||view==='cover'?dt:0,elapsed,camera,blocks.sunset.value,blocks.wet.value,!!war,people);
   sparks.update(dt,elapsed);
