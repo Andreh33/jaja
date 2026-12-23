@@ -1,6 +1,6 @@
 import type { Sky, Volley } from './street';
 import type { SquadEvent, SquadPacket, SquadState } from '../war/protocol';
-import type { Avatar, Change, Cranes, Strike, Player, Pose, Vehicle, VehiclePose } from './types';
+import type { Avatar, Boarding, Change, Cranes, Strike, Player, Pose, Vehicle, VehiclePose } from './types';
 
 export const ROOM_VERSION = 'reflejo3' as const;
 export const DRIVE_GRACE_MS = 7000;
@@ -30,7 +30,7 @@ export type Trace = { at: number; frames: PoseKey[] };
 export const MAX_TRACE = 10;
 export type Signal = { type: 'offer' | 'answer'; call: string; to: string; sdp: string };
 export type Peer = Player & { turns?:import('./arena').Turn[]; connection: string; rtc: boolean; frame: number; trace?: Trace; signal?: Signal };
-export type Drive = { kind: 'take' | 'drive' | 'park'; car: VehiclePose; tick: number; repaired?: true };
+export type Drive = { kind: 'take' | 'drive' | 'park'; car: VehiclePose; places?:number; tick: number; repaired?: true };
 export type FleetState = Vehicle & { tick: number; lease: number };
 export type Credentials = { id: string; connection: string };
 export type SquadInput = {
@@ -48,6 +48,8 @@ export type Sync = Credentials & {
   pose?: Pose;
   trace?: Trace;
   drive?: Drive;
+  vote?: import('./show').Vote;
+  cabin?: Boarding | null;
   avatar?: Avatar;
   command?: { seq: number; changes: Change[] };
   signals?: Record<string, Signal>;
@@ -72,6 +74,7 @@ export type RoomReply = {
   revision: number;
   seq: number;
   peers: Peer[];
+  showcase?: import('./show').Showcase;
   vehicles?: FleetState[];
   squad?: SquadPacket;
   snapshot?: { sky?: Sky; volleys?: Volley[]; impacts?: Strike[]; damage: number[]; houses?: number[]; bridge: number; bridgePosition?: number; cranes?: Cranes; author?: string };

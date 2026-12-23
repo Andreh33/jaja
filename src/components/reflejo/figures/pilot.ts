@@ -100,14 +100,14 @@ export function drivingPose(c:Chassis,seat:number){
    shoe.rotateX(-.09)
   }
  }
- return function pilot(dt:number,steer:number,time:number,model:Interior['model']|'motorcycle'='school',age=1){
+ return function pilot(dt:number,steer:number,time:number,model:Interior['model']|'motorcycle'='school',age=1,passenger=false){
   if(model==='motorcycle'){ride(steer,time);return}
   const d=cabins[model]
   const turn=helmAngle(Number.isFinite(steer)?steer:0)
   const t=(Number.isFinite(time)?time:0)+seat*.847
   glance=MathUtils.damp(glance,turn,8,MathUtils.clamp(dt,0,.12))
   const breath=.003*sin(t*2.18)
-  const sit=1-smoothstep(age,0,.382),pull=1-smoothstep(age,.153,.488)
+  const sit=passenger?0:1-smoothstep(age,0,.382),pull=passenger?0:1-smoothstep(age,.153,.488)
   hips.rotation.set(0,0,0)
   chest.rotation.set((model==='kuga'?.242:.165)+breath-.323*sit,-.044*glance+.127*pull,.02*glance+.111*sit)
   chest.position.z=0
@@ -119,13 +119,20 @@ export function drivingPose(c:Chassis,seat:number){
   hips.position.y-=.063*sit
   hips.position.z-=.105*sit
   parent.copy(chest.quaternion).invert()
-  for(const limb of arms)grip(limb,d,turn,pull)
+  for(const limb of arms){
+   if(!passenger)grip(limb,d,turn,pull)
+   else{
+    // Rest both hands on the lap. Keep each elbow close to its own seat.
+    target.set(limb.s*.109,-.538+breath,-.302)
+    reachTarget(limb,0)
+   }
+  }
   for(const {thigh,calf,shoe,s} of legs){
    // Rest the left boot on the footrest and extend the accelerator ankle.
-   const pedal=s>0?.021*cos(t*2.28):0
+   const pedal=!passenger&&s>0?.021*cos(t*2.28):0
    const tuck=s<0?1-smoothstep(age,.058,.413):0
    const thighAngle=1.733+(s>0?.015:.049)+tuck*.161
-   const shin=s>0?.727:.633-.432*tuck
+   const shin=passenger?.258:s>0?.727:.633-.432*tuck
    thigh.rotation.set(thighAngle,-s*.098+tuck*.297,s*.018,'YXZ')
    calf.rotation.set(shin-thighAngle,0,0)
    shoe.rotation.set(-shin+(s>0?.15:.12)+pedal,0,0)

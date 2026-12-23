@@ -96,6 +96,7 @@ export function roadTraffic(
       pilot(u, false);
     }
     Object.assign(u.pos, p);
+    u.pos.plate=p.plate;
     u.spin = spin;
     u.rearSpin = rearSpin;
     u.suspension = suspension;
@@ -130,7 +131,7 @@ export function roadTraffic(
       if (delay < 30000 && Math.hypot(u.pos.x - x, u.pos.z - z) < 15) continue;
       u.lag = delay;
       Object.assign(u.pos, { x, z, yaw, y: ground.surfaceHeight(x, z, 0), speed: state.velocity, steer: 0, lights: 0, damage: 0 });
-      delete u.pos.tuning;
+      delete u.pos.tuning;delete u.pos.plate;
       u.spin = state.s * u.lane.spin;
       u.door = state.door;
       pilot(u, true);
@@ -145,7 +146,7 @@ export function roadTraffic(
     for (const u of units) {
       Object.assign(u, empty());
       u.pos.damage = 0;
-      delete u.pos.tuning;
+      delete u.pos.tuning;delete u.pos.plate;
       pilot(u, true);
     }
     advance(0, { x: 0, y: -11, z: 0 }, [], false);
@@ -248,6 +249,8 @@ export function roadTraffic(
       u.open = state.door > 0;
     }
   }
+  let mud:(id:number)=>number=()=>0,rain=()=>false;
+  function dressing(get:(id:number)=>number,wet:()=>boolean){mud=get;rain=wet}
   function draw(camera: T.Camera, night: number) {
     const eye = camera.position;
     root.visible = eye.y > -0.6;
@@ -270,6 +273,7 @@ export function roadTraffic(
           u.rig.tune(decodeStyle(p.tuning, u.model));
           u.finish = p.tuning ?? '';
         }
+        u.rig.personalize(p.plate??'',u.claimed?mud(p.id):0,rain()&&d<26&&(u.claimed?p.id===driver||Math.abs(p.speed)>.1:true)?performance.now()*.001:0);
         u.rig.update(
           spin,
           p.steer,
@@ -290,6 +294,7 @@ export function roadTraffic(
   }
   reset();
   return {
+    dressing,
     cockpit,
     returnToRoute,
     motion,

@@ -12,7 +12,7 @@ type PlayerEvent = 'fish'|'pursuit'|'arrest'|'garage'|'station'|'officerStop'|'o
 const priority:Record<VoiceCue,number>={
   street:0,rain:0,night:0,question:0,answer:0,
   hello:1,horn:1,drift:1,grab:2,escape:2,danger:3,impact:4,
-  ivan:1,andres:1,cristian:1,luis:1,garage:1,station:0,officerStop:2,officerFine:4,officerBackup:2,
+  dog:0,cat:0,cavy:0,ivan:1,andres:1,cristian:1,luis:1,garage:1,station:0,officerStop:2,officerFine:4,officerBackup:2,
   fish:1,pursuit:2,arrest:4,
 };
 
@@ -28,6 +28,7 @@ export function streetVoices(ground:Ground,random=Math.random) {
   const cooldown=new Map<Person,number>();
   const signals:Record<Signal,number>={hello:0,horn:0,drift:0};
   let subtitle='';
+  const grudges=new WeakMap<Person,number>();
   function end(){
     if(speaker?.person)speaker.person.voicing=0;
     speaker=undefined;subtitle='';
@@ -67,7 +68,7 @@ export function streetVoices(ground:Ground,random=Math.random) {
     else channel.position(.93,0);
     channel.play(choice,duration=>{
       if(speaker!==speaking)return;
-      subtitle=choice.line.text;
+      subtitle=['dog','cat','cavy'].includes(cue)?'['+choice.line.text+']':choice.line.text;
       const length=cue==='danger'?1.1:Math.min(1.8,Math.max(1.75,.65+subtitle.length*.059));
       const dialogue=cue==='question'||cue==='answer';
       if(person)cooldown.set(person,time+(cue===person.resident?24:priority[cue]?6:dialogue?16:23));
@@ -80,6 +81,7 @@ export function streetVoices(ground:Ground,random=Math.random) {
     return true;
   }
   function react(person:Person,cue:'danger'|'impact'|'grab'|'escape'){
+    if(cue==='impact'||cue==='grab')grudges.set(person,time+85);
     if(!live||!clear(person,cue==='danger'?29:23))return;
     if(cue==='escape'){
       // A real collision supersedes a successful-dodge reaction.
@@ -109,6 +111,7 @@ export function streetVoices(ground:Ground,random=Math.random) {
     if(!person)return;
     signals[cue]=time+(cue==='drift'?14:4);
     const role=person.resident;
+    if(cue==='hello'&&(grudges.get(person)??0)>time&&bank.has('escape')){start(person,'escape');return}
     start(person,cue==='hello'&&role&&bank.has(role)?role:cue);
   }
   function event(cue:PlayerEvent){
@@ -205,7 +208,7 @@ export function streetVoices(ground:Ground,random=Math.random) {
       start(undefined,pending.shift()!);
     }else if(slow){
       if(time>=ambientAt){
-        const friend=people.find(p=>p.resident&&canTalk(p)&&(cooldown.get(p)??0)<=time&&distance(p)<8&&bank.has(p.resident)&&clear(p,8));
+        const friend=people.find(p=>p.resident&&(grudges.get(p)??0)<=time&&canTalk(p)&&(cooldown.get(p)??0)<=time&&distance(p)<8&&bank.has(p.resident)&&clear(p,8));
         if(friend?.resident&&start(friend,friend.resident))return;
       }
       if(time>=dialogueAt&&conversation())return;
@@ -214,6 +217,12 @@ export function streetVoices(ground:Ground,random=Math.random) {
   }
   return {
     update,signal,event,react,silence,channel,
+    pet(cue:'dog'|'cat'|'cavy',x:number,z:number){
+      if(!live||speaker||pending.length||reply||!bank.has(cue))return;
+      delta.set(x-listener.x,0,z-listener.z);
+      const d=delta.length();
+      if(d<9&&start(undefined,cue))channel.position(.61/(1+(d/4)**2),delta.dot(right)/Math.max(1,d));
+    },
     preview(takes:readonly PreviewTake[]){silence();bank.preview(takes);channel.warm()},
     get subtitle(){return channel.enabled?subtitle:''},
   };

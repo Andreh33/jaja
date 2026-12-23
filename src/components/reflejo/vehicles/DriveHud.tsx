@@ -3,6 +3,7 @@
 import { ArrowUp, Backpack, ChevronDown, ChevronUp, Disc3, Flag, Fuel, Gauge, Lightbulb, Power, Radio, Siren, Timer, Zap } from 'lucide-react';
 import type { Dashboard } from './cruise';
 import type { DriveAction, RoadStatus } from './driving';
+import { bail } from './inspection';
 import css from './Driving.module.css';
 
 type Props = { road: RoadStatus; car?: Dashboard; command: (action: DriveAction) => void };
@@ -24,14 +25,20 @@ function Race({ race,field }: { race: NonNullable<RoadStatus['race']>;field:numb
 
 export function DriveHud({ road, car, command }: Props) {
   const { race, drift, pursuit, car: touring, stopped, bag, capacity, cargo, wins, station, cooldown } = road;
+  const check=road.inspection;
   const tyres = Math.round(100 * (1 - (car?.tyres ?? 0)));
   const nitro = car?.nitro ?? 0;
   const boost = wins < 10 ? wins + '/10' : nitro > 0 ? Math.ceil(nitro) + ' s' : cooldown ? cooldown + ' s' : 'Listo';
   const trunk = touring && car && car.speed <= 1 && !race && !drift && (bag > 0 || cargo > 0);
   if (road.arrest > 0) return (
-    <div className={css.detained} role="alert">
+    <div className={css.detained} data-custody={!!road.office} role="alert">
       <Siren />
-      <div><strong>Vehículo inmovilizado</strong><span>Multa de 100 €</span></div>
+      <div><strong>{road.office||'Vehículo inmovilizado'}</strong>
+        <span>Multa de 100 €{road.office&&' · En libertad en '+Math.ceil(road.arrest)+' s'}</span>
+      </div>
+      {road.office&&<button type="button" className={css.papers} aria-keyshortcuts="R" onClick={()=>command('bail')} disabled={road.balance<bail}>
+        Fianza · {bail} € <kbd>R</kbd>
+      </button>}
     </div>
   );
   return (
@@ -69,8 +76,20 @@ export function DriveHud({ road, car, command }: Props) {
           </div>
         )}
       </div>}
+      {road.allTerrain&&!race&&!drift&&!car?.broken&&<div className={css.trunk}>
+        <button type="button" aria-keyshortcuts="1" aria-pressed={road.allTerrain.low} onClick={()=>command('crawl')}>
+          <kbd>1</kbd>{road.allTerrain.low?'4L · Reductora':'4×4 · Reductora'}
+        </button>
+        <button type="button" aria-keyshortcuts="2" aria-pressed={!!road.allTerrain.mode} onClick={()=>command('winch')}>
+          <kbd>2</kbd>{road.allTerrain.mode==='tow'?'Soltar remolque':road.allTerrain.mode?'Soltar cable':'Cabrestante'}
+        </button>
+      </div>}
       {road.checkpoint&&!race&&!drift&&!pursuit&&<div className={css.route}>
-        <Siren/>Control · {road.checkpoint.street} <b>{road.checkpoint.distance} m</b><span>{road.checkpoint.seconds} s</span>
+        <Siren/>{check ? <>
+          {check.result ? <strong>{check.result==='clear'?'Todo en orden':check.result==='speed'?check.reading+' km/h · Multa de 100 €':check.result==='missed'?'Control omitido · 100 €':'Sin carnet · 100 €'}</strong>
+          :check.ready ? <button className={css.papers} type="button" aria-keyshortcuts="T" onClick={()=>command('papers')}>Mostrar documentación <kbd>T</kbd></button>
+          :<><strong>{road.checkpoint.distance>15?'Acércate y para':'Detén el vehículo'}</strong><b>{road.checkpoint.distance} m</b></>}
+        </> : <>Control · {road.checkpoint.street} <b>{road.checkpoint.distance} m</b><span>50 km/h</span></>}
       </div>}
       {race && <Race race={race} field={road.field}/>}
       {drift && <div className={css.route} aria-label="Puntuación de derrape">
@@ -81,6 +100,7 @@ export function DriveHud({ road, car, command }: Props) {
       {pursuit && <div className={css.chase}>
         <Siren /> <span>Guardia Civil</span>
         <strong>{pursuit.arrest ? 'Detención' : pursuit.returning ? 'Vuelve a la patrulla' : pursuit.foot ? 'Agente a pie' : pursuit.hidden > 0 ? 'Sin contacto visual' : pursuit.count > 1 ? pursuit.count+' patrullas' : 'En persecución'}</strong>
+        {pursuit.air&&<b>Apoyo aéreo</b>}
         {pursuit.distance !== undefined && <b>{pursuit.distance} m</b>}
         <i style={{transform: 'scaleX(' + pursuit.arrest + ')'}} />
       </div>}

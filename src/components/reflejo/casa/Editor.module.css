@@ -1,0 +1,320 @@
+.editor {
+  position: absolute;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  background: radial-gradient(ellipse at 32% 40%, #23434b, #0d1b20 76%);
+  color: #fff9ed;
+  font: 500 14px/1.35 system-ui;
+  text-align: left;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+  --gold: #ffce80;
+  --line: #ffffff1a;
+  --teal: #96ecde;
+  pointer-events: auto;
+}
+.editor * {
+  box-sizing: border-box;
+}
+.editor.editor button,
+.editor select,
+.editor input {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 37px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  padding: 7px 10px;
+  background: #ffffff0b;
+  font: 600 13px/1.25 system-ui;
+  color: inherit;
+  cursor: pointer;
+  box-shadow: none;
+  text-transform: none;
+  letter-spacing: normal;
+  white-space: normal;
+  margin: 0;
+  min-width: 0;
+  touch-action: manipulation;
+}
+.editor.editor button:not(:disabled):hover {
+  background-color: #ffffff20;
+}
+.editor.editor button:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+.editor.editor button[aria-pressed='true'] {
+  color: var(--teal);
+  background-color: #64ebd316;
+  border-color: #76dfcc73;
+}
+.editor button svg,
+.editor header > svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+.editor header,
+.editor .row,
+.editor form,
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  justify-content: space-between;
+}
+.editor header {
+  padding: 14px 24px;
+  gap: 18px;
+  border-bottom: 1px solid var(--line);
+  background: #101f24aa;
+}
+.editor header > svg {
+  color: var(--gold);
+  width: 28px;
+  height: 28px;
+}
+.editor header b {
+  font-size: 17px;
+}
+.editor header span {
+  font-variant-numeric: tabular-nums;
+  color: var(--teal);
+  text-align: right;
+  font-size: 16px;
+}
+.editor small,
+.editor p {
+  display: block;
+  color: #a7c0c1;
+  font-size: 12px;
+  line-height: 1.55;
+  font-weight: 450;
+}
+.editor select,
+.editor input {
+  background: #20363a;
+  width: 100%;
+  margin: 6px 0;
+}
+.editor .place {
+  margin-right: auto;
+  max-width: 40%;
+}
+.editor main {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1fr clamp(310px, 29%, 410px);
+  min-height: 0;
+}
+.editor section {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  min-height: 0;
+  padding: 16px;
+  background-image: radial-gradient(#ffffff12 0.8px, transparent 1px);
+  background-size: 18px 18px;
+}
+.bar {
+  background: #0b1c21ae;
+  padding: 4px;
+  border-radius: 13px;
+  gap: 4px;
+}
+.scene {
+  position: relative;
+  width: 100%;
+  min-height: 0;
+  flex: 1;
+}
+.scene > svg,
+.scene canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: crosshair;
+}
+.scene canvas {
+  cursor: grab;
+}
+.scene aside {
+  position: absolute;
+  right: 4%;
+  bottom: 3%;
+  display: flex;
+  gap: 6px;
+}
+.note {
+  font-size: 13px;
+  color: #c4d9d9;
+  text-align: center;
+  padding: 6px;
+  background: #101f24b0;
+  border-radius: 6px;
+}
+.note[data-warning='true'] {
+  color: var(--gold);
+}
+.side {
+  background: #0d1e22f0;
+  border-left: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.side nav {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  padding: 10px 6px;
+  border-bottom: 1px solid var(--line);
+}
+.editor.editor nav button {
+  flex-direction: column;
+  font-size: 11px;
+  padding: 10px 1px;
+}
+.scroller {
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  padding: 10px 18px;
+  scrollbar-color: #4c6a68 transparent;
+  scrollbar-width: thin;
+  flex: 1;
+}
+.editor.editor .item,
+.editor.editor .sample {
+  width: 100%;
+  justify-content: space-between;
+  margin: 3px 0;
+  text-align: left;
+  padding: 11px 13px;
+}
+.editor.editor .sample {
+  color: var(--gold);
+  border-color: #ffce8044;
+}
+.item b {
+  color: var(--gold);
+  font-size: 12px;
+}
+.selected,
+.editor article {
+  display: grid;
+  gap: 7px;
+  background: #1a3035;
+  padding: 10px;
+  border-radius: 14px;
+  margin-bottom: 8px;
+}
+.colors,
+.tools {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 6px;
+  margin: 9px 0;
+}
+.tools {
+  grid-template-columns: repeat(2, 1fr);
+  margin-bottom: 15px;
+}
+.editor.editor .colors button {
+  padding: 0;
+  min-height: 28px;
+  color: white;
+}
+.editor.editor .colors button[aria-pressed='true'] {
+  outline: 2px solid white;
+  outline-offset: 1px;
+}
+.colors svg {
+  filter: drop-shadow(0 1px 2px #000);
+}
+.side footer {
+  display: grid;
+  gap: 9px;
+  padding: 15px 20px;
+  border-top: 1px solid var(--line);
+}
+.editor.editor .buy,
+.editor.editor .buy:hover:not(:disabled) {
+  background: var(--gold);
+  color: #12272d;
+  min-height: 44px;
+}
+@media (max-height: 570px), (max-width: 820px) {
+  .editor main {
+    grid-template-columns: minmax(0, 1fr) clamp(238px, 34%, 296px);
+  }
+  .editor header {
+    padding: 3px 10px;
+    gap: 8px;
+  }
+  .editor header b,
+  .editor header span {
+    font-size: 13px;
+  }
+  .editor header small {
+    display: none;
+  }
+  .editor section {
+    padding: 3px;
+  }
+  .editor.editor button,
+  .editor select,
+  .editor input {
+    font-size: 11px;
+    min-height: 30px;
+    padding: 4px 6px;
+  }
+  .editor .place select {
+    margin: 0;
+  }
+  .editor.editor nav button {
+    padding: 3px;
+    font-size: 10px;
+    gap: 2px;
+  }
+  .side nav,
+  .scroller,
+  .side footer {
+    padding: 4px 8px;
+    gap: 4px;
+  }
+  .editor.editor .buy {
+    min-height: 32px;
+  }
+  .note,
+  .editor small {
+    font-size: 10px;
+    padding: 2px;
+  }
+  .editor.editor .item,
+  .editor.editor .sample {
+    padding: 5px 8px;
+  }
+}
+@media (orientation: portrait) and (max-width: 680px) {
+  .editor main {
+    grid-template-columns: 100%;
+    grid-template-rows: 48% 52%;
+  }
+  .editor header > svg {
+    display: none;
+  }
+  .editor header b {
+    font-size: 11px;
+  }
+  .editor .place {
+    max-width: 34%;
+  }
+}

@@ -1,10 +1,7 @@
 import * as T from 'three';
 import { mechanic } from './mechanic';
 type Position = { x: number; y: number; z: number };
-const branch = [
-  { x: 37.62, z: 14.69, y: 0.05, yaw: 0 },
-  { x: 3043.8, z: -706.57, y: 0.072, yaw: Math.PI + 0.80306 },
-];
+import {branches as branch} from '../../network/show';
 export function distanceToShop(p: Position) {
   if (Math.abs(p.y) > 2.7) return Infinity;
   const place = branch[p.x > 350 ? 1 : 0];

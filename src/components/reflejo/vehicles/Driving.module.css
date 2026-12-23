@@ -295,3 +295,22 @@
   .shade .answers button { padding: 5px 10px; font-size: 13px; }
   .shade .exam footer button { min-height: 44px; }
 }
+
+.road .papers, .detained .papers {
+  pointer-events: auto;
+  touch-action: manipulation;
+  font: inherit;
+  color: #0c3034;
+  background: #b6efda;
+  padding: 10px 12px;
+  min-height: 38px;
+  border-radius: 8px;
+}
+.papers kbd { border: 1px solid currentColor; padding: 1px 5px; border-radius: 4px; margin-inline-start: 4px; }
+.papers:disabled { opacity: .5; }
+.detained[data-custody=true] { flex-wrap: wrap; max-width: min(calc(100% - 32px),560px); width: fit-content; justify-content: center; top: 24%; }
+@media (pointer:coarse) {
+  .papers kbd { display: none; }
+}
+
+.road .trunk button[aria-pressed=true] { color:#b6efda; background:#12694d; }

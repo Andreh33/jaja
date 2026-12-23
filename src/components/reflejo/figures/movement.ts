@@ -101,7 +101,7 @@ export function movement(c:Chassis,mechanism:ReturnType<typeof skull>,cast:Cast,
  const bounds=cast.root.getObjectByName('Traje') as import('three').SkinnedMesh
  const standing=bounds.boundingSphere!.clone()
  let seated=false,seatAge=0,airLead=1,brace=0,load=0,loadAge=1
- function pilot(dt:number,steer:number,time:number,model?:Interior['model']|'motorcycle'){
+ function pilot(dt:number,steer:number,time:number,model?:Interior['model']|'motorcycle',passenger=false){
   if(!seated){
    seated=true
    low=prone=0
@@ -118,7 +118,7 @@ export function movement(c:Chassis,mechanism:ReturnType<typeof skull>,cast:Cast,
    signal.value=.085
   }
   seatAge=Math.min(1,seatAge+clamp(dt,0,.12))
-  sit(dt,steer,time,model,seatAge)
+  sit(dt,steer,time,model,seatAge,passenger)
   update(time,dt,0,0,0,0,0)
  }
  function animate(dt:number,m:Motion){

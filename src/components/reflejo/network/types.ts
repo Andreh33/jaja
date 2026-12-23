@@ -10,8 +10,11 @@ export type VehiclePose = {
   /** 1 is broken. Only the current driver can reset damage to 0. */
   damage?: number;
   tuning?: string;
+  plate?: string; lockedBy?: string;
 };
-export type Vehicle = VehiclePose & { driver: string | null };
+export type Boarding = {car:number; driver:string; places:number};
+export type Occupant = {id:string; seat:number};
+export type Vehicle = VehiclePose & { driver: string | null; passengers?:Occupant[] };
 export type CraneId = 'oeste' | 'este';
 /** Send load on every update while the magnet holds a piece. Omit it on release. */
 export type CranePosition = { turn: number; hoist: number; load?: number; throw?: boolean; spin?: number };
@@ -39,7 +42,10 @@ export type RoomClient = SquadLink & {
   readonly playerId: string;
   readonly inviteUrl: string;
   readonly driving: number | null;
-  takeVehicle(pose: VehiclePose): Promise<Vehicle | null>;
+  showcase?(): import('./show').Showcase | undefined;
+  vote?(choice:import('./show').Vote):void;
+  board?(reservation: Boarding | null): Promise<number>;
+  takeVehicle(pose: VehiclePose, places?:number): Promise<Vehicle | null>;
   drive(pose: VehiclePose): void;
   park(pose: VehiclePose): void;
   vehicles(now: number): Vehicle[];

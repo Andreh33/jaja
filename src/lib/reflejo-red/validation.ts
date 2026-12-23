@@ -35,6 +35,7 @@ const travel = z.number().min(-1).max(1);
 const drive = z.strictObject({
   kind: z.enum(['take', 'drive', 'park']),
   repaired: z.literal(true).optional(),
+  places: z.int().min(1).max(4).optional(),
   tick: counter,
   car: z.strictObject({
     id: z.int().min(0).max(MAX_PARTS - 1),
@@ -42,6 +43,8 @@ const drive = z.strictObject({
     speed: z.number().min(-22).max(72), steer: travel, lights: z.int().min(0).max(15),
       damage: z.number().min(0).max(1).optional(),
       tuning: z.string().regex(tuningCode).optional(),
+      plate: z.string().regex(/^[A-Z0-9]{1,8}$/).optional(),
+      lockedBy: z.string().regex(/^[a-f0-9]{24}$/).optional(),
   }).refine(mapped),
 });
 const strike = z.strictObject({
@@ -97,7 +100,9 @@ export const roomRequest = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('leave'), ...seat, drive: drive.optional(), frame: counter.min(1).optional(), command: frame.command }),
   z.strictObject({ action: z.literal('pause'), ...frame }),
   z.strictObject({
-    action: z.literal('sync'), ...frame, turns:z.custom<Turn[]>(validTurns).optional(), squad: z.custom<SquadInput>(validSquad).optional(), revision: counter, trace: trace.optional(),
+    action: z.literal('sync'), ...frame,
+    vote: z.strictObject({round:counter,car:z.int().min(0).max(MAX_PARTS-1),owner:token}).optional(),
+    cabin: z.strictObject({car:z.int().min(0).max(MAX_PARTS - 1),driver:token,places:z.int().min(1).max(4)}).nullable().optional(), turns:z.custom<Turn[]>(validTurns).optional(), squad: z.custom<SquadInput>(validSquad).optional(), revision: counter, trace: trace.optional(),
     signals: z.record(token, signal).refine(map => Object.keys(map).length < MAX_SEATS).optional(),
   }),
 ]);

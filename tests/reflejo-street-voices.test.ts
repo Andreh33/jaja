@@ -4,7 +4,7 @@ import {Vector3} from 'three';
 import {Ground,bodyAt} from '../src/components/reflejo/ground';
 import type {Person} from '../src/components/reflejo/paseantes/rig';
 import {traffic} from '../src/components/reflejo/paseantes/traffic';
-import {voiceLines,scenes,newLines,previousLines,sharedLines} from '../src/components/reflejo/voice-lines';
+import {voiceLines,scenes,newLines,animalLines,previousLines,sharedLines} from '../src/components/reflejo/voice-lines';
 import {voiceBank,voiceChannel} from '../src/components/reflejo/voice-bank';
 import {streetVoices} from '../src/components/reflejo/street-voices';
 
@@ -32,19 +32,20 @@ function street(people=[who()],world=new Ground([]),roll=0,lines=full,valid=true
 }
 
 test('El guion tiene códigos únicos para todas las escenas y diálogos emparejados',()=>{
-  assert.equal(voiceLines.length,272);
+  assert.equal(voiceLines.length,284);
   assert.equal(previousLines.size,42);
   assert.ok(sharedLines.size>=84);
   assert.equal(voiceLines.filter(l=>l.cue==='question').length,31);
   assert.ok(previousLines.has('K16') && previousLines.has('L16'));
   assert.equal(newLines.size,100);
+  assert.equal(animalLines.size,12);
   const normalize=(text:string)=>text.toLowerCase().replace(/[^a-záéíóúñ]/g,'');
   const old=new Set(voiceLines.filter(l=>!newLines.has(l.id)).map(l=>normalize(l.text)));
   for(const line of voiceLines.filter(l=>newLines.has(l.id))){
     assert.ok(!old.has(normalize(line.text)),line.id);
     old.add(normalize(line.text));
   }
-  for(const cue of new Set(voiceLines.filter(l=>!newLines.has(l.id)).map(l=>l.cue))){
+  for(const cue of new Set(voiceLines.filter(l=>!newLines.has(l.id)&&!animalLines.has(l.id)).map(l=>l.cue))){
     const extra=voiceLines.filter(line=>line.cue===cue&&previousLines.has(line.id));
     assert.equal(extra.length,['fish','pursuit','arrest'].includes(cue)?10:1);
     for(const line of extra)assert.ok(sharedLines.has(line.id));

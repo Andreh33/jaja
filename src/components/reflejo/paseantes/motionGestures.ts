@@ -37,7 +37,10 @@ export function gestures(pose:Pose,person:Person,time:number,phase:number,walk:n
  const emphasis=.5+.5*cos(clock*4.85+.451*cos(clock*1.9));
  const speaking=talk*(.47+.53*emphasis);
  const nod=(.058*sin(clock*7.61)+.033*sin(clock*3.645))*talk;
- const device=style===3||style===7;
+ const resident=person.resident;
+ const device=resident?resident==='andres'||resident==='luis':style===3||style===7;
+ const relaxed=resident?still*(1-speaking)*(1-ovation):0;
+ const shift=relaxed*(resident==='ivan'?-.044:resident==='cristian'?.045:.032)*(.68+.32*sin(clock*.81));
  const agenda=(time+Math.floor(id/8)*3.95+(style===3?3:12.61))%23.4;
  const free=device?(1-ovation)*(1-run)*(1-ease(talk*1.65)):0;
  const call=free*pulse(agenda,0,8.47,.66,.72);
@@ -48,28 +51,28 @@ export function gestures(pose:Pose,person:Person,time:number,phase:number,walk:n
  // turn to keep a stable gaze on the path or the other person's face.
  const twist=-.107*swing+.184*glance+.063*sin(clock*2.39)*speaking;
  pose.attach(1);
- pose.absolute(1,tilt,bearing+twist+.086*corner,.15*corner-.031*sin(beat)*walk-.009*breath+.028*speaking);
+ pose.absolute(1,tilt,bearing+twist+.086*corner,.15*corner-.031*sin(beat)*walk-.009*breath+.028*speaking+shift);
  pose.attach(2);
  pose.absolute(2,-.019+.013*breath+.017*cos(beat*2)*walk+nod-.366*read+(person.admire??0)*ovation,
   bearing+bound(glance+.19*corner,-.895,.895)*(1-read*.69)-.197*read-.031*swing,
   .044*speaking*sin(clock*3.79)-.097*call+.021*still*cos(clock*1.721));
  for(let arm=3;arm<=6;arm+=3){
   const side=arm===3?-1:1;
-  const drive=-side*(.379+.276*run)*cos(beat-.172)*walk;
+  const drive=-side*((resident==='cristian'?.322:resident==='ivan'?.405:.379)+.276*run)*cos(beat-.172)*walk;
   const active=.5+.5*side*sin(clock*2.22+1.41);
   const explain=speaking*(.41+.59*active);
   const lift=still*pulse(clock%13.83,6.12,8.761,.42,.48)*(1-talk);
   const resting=arm===3?lift:0;
   const extension=explain*(.54+.15*cos(clock*4.755));
-  const abduction=.089+.083*Math.abs(corner)+.043*Math.abs(acceleration)+.013*sin(clock*.826)+.215*explain+.169*resting+.036*run;
+  const abduction=.089+(resident?.032:0)+side*shift*.55+.083*Math.abs(corner)+.043*Math.abs(acceleration)+.013*sin(clock*.826)+.215*explain+.169*resting+.036*run;
   const pitch=drive-.111-.296*run+.018*sin(clock*1.112)+extension-.197*resting;
   pose.local(arm,pitch,side*.074,side*abduction);
-  const elbow=.193+.127*walk+1.006*run+explain*(.88+.187*emphasis)+.911*resting;
+  const elbow=.193+relaxed*(side===1?.1:.027)+.127*walk+1.006*run+explain*(.88+.187*emphasis)+.911*resting;
   pose.local(arm+1,elbow,side*(.094+.432*explain+.348*resting),-.037*side);
   pose.local(arm+2,.029+.126*explain*cos(clock*5.572),side*(.13+.47*explain),
    side*(.034+.21*sin(clock*4.73)*explain));
  }
- if(style===4){
+ if(!resident&&style===4){
   const grip=(1-run)*(1-.94*talk)*pulse(clock%17.9,1.42,11.98,.823,.559);
   if(grip>.0001){
    target.set(-.142,.149,-.169).multiplyScalar(pose.scale).applyQuaternion(pose.rotation[1]).add(pose.point[1]);

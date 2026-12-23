@@ -6,8 +6,8 @@ import css from './JobsPanel.module.css';
 
 const roles=[
  {title:'Correos',Icon:Bike,short:'500 € por envío',start:'Reparto en moto',text:'Recoge la moto en la oficina. Sigue la ruta del minimapa, aparca cerca del destino y entrega el paquete a pie.',offices:['correosMontijo','correosPuebla']},
- {title:'Policía Local',Icon:Siren,short:'Patrulla urbana',start:'Persecución en la ciudad',text:'Golpea cinco veces el coche señalado. Cuando el fugitivo escape a pie, intercéptalo con la patrulla o baja y usa la porra con el botón de pulso.',offices:['policiaMontijo','policiaPuebla']},
- {title:'Guardia Civil',Icon:Shield,short:'Coche patrulla',start:'Servicio en Montijo',text:'Sal del cuartel en el vehículo de servicio. Separa el coche entre impactos. Al quinto, sigue al enmascarado a pie y usa el pulso a corta distancia.',offices:['guardiaCivil']},
+ {title:'Policía Local',Icon:Siren,short:'Patrulla urbana',start:'Control de velocidad',text:'Aparca en los dos puntos del mapa y monta el radar a pie. Quédate junto al trípode hasta terminar la lectura. Cobras 400 € por control y hasta 150 € más según el tráfico.',offices:['policiaMontijo','policiaPuebla']},
+ {title:'Guardia Civil',Icon:Shield,short:'1.250 € por captura',start:'Persecución en Montijo',text:'Sal del cuartel en el vehículo de servicio. Separa el coche entre impactos. Al quinto, sigue al enmascarado a pie y usa el pulso a corta distancia.',offices:['guardiaCivil']},
  {title:'Mercados',Icon:Fish,short:'Pescado y carne',start:'Venta en la plaza',text:'Abre la mochila junto al mostrador. Recibirás 120 € por pieza de caza. El precio del pescado depende de la especie, el tamaño y la rareza.',offices:['mercadoMontijo','mercadoPuebla']},
 ] as const;
 type Props={active?:JobPanel;close():void;choose(site:Site|'finish'):Promise<string|undefined>};

@@ -8,6 +8,9 @@ import css from './Booth.module.css';
 
 const scripts = {
   Nuevas: voiceLines.filter(line => newLines.has(line.id)),
+  Perro: voiceLines.filter(line => line.cue === 'dog'),
+  Gato: voiceLines.filter(line => line.cue === 'cat'),
+  Cobaya: voiceLines.filter(line => line.cue === 'cavy'),
   Cristian: voiceLines.filter(line => line.cue === 'cristian'),
   Iván: voiceLines.filter(line => line.cue === 'ivan'),
   Andrés: voiceLines.filter(line => line.cue === 'andres'),
@@ -136,7 +139,7 @@ export default function Booth() {
       <div className={css.hero}>
         <div>
           <h1>Cabina de voces</h1>
-          <p>Pasad el móvil y poned voz a los vecinos de Montijo y Puebla.</p>
+          <p>100 frases nuevas y 12 sonidos para las mascotas. Elegid vuestro papel y grabad por turnos.</p>
         </div>
         <Tape label={line.id} moving={recording || !!playing}/>
       </div>

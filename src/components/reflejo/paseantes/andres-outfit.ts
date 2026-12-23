@@ -25,9 +25,9 @@ export function sweatshirt(m: Pattern, pullover: boolean) {
   const rows=m.near?seams:(m.far?[0,3,11,14]:[0,2,6,9,11,12,14]).map(i=>seams[i]);
   function fold(a: number, y: number) {
     const gather=max(0,1-abs(y+.036)*6);
-    return .002*sin(6*a+8*y)+gather*.004*sin(9*a+13*y);
+    return .002*sin(6*a+8*y)+gather*.005*sin(9*a+13*y)+.0023*sin(13*a+19*y)+.003*gather*sin(7*a+43*y);
   }
-  m.cut(black,rows,m.count(20,12,7),.93,(p,a,k) => {
+  m.cut(black,rows,m.count(21,12,7),.93,(p,a,k) => {
     if(m.near) p[2]-=fold(a,p[1])*cos(a);
     return (k===0?.73:.97)-.16*sin(a)**6+.036*sin(6*a);
   });
@@ -134,8 +134,8 @@ export function longSleeve(m: Pattern, s: number, pullover: boolean) {
   const upper: Section[]=[
     [-.331,.065,.07],[-.303,.063,.071,0,.006],[-.275,.068,.074],
     [-.248,.064,.071],[-.216,.069,.077],[-.125,.069,.081],
-    [-.049,.074,.082,-.003*s],[-.004,.064,.072,-.018*s],
-    [.018,.052,.059,-.041*s],[.036,.036,.042,-.067*s],
+    [-.049,.073,.082,-.005*s],[-.004,.063,.072,-.018*s],
+    [.018,.052,.059,-.041*s],[.027,.049,.048,-.057*s],[.032,.032,.039,-.069*s],
   ];
   const hem=pullover && s<0 ? -.198 : -.246;
   const lower: Section[]=[
@@ -144,7 +144,7 @@ export function longSleeve(m: Pattern, s: number, pullover: boolean) {
     [-.078,.056,.063],[-.056,.063,.066],[.036,.063,.071],
   ];
   const rows=m.near?articulated(m.joint,lower.slice(0,-1),upper)
-    :(m.far?[0,7]:[0,4,6,8]).map(i=>upper[i]);
+    :(m.far?[0,7]:[0,4,6,9]).map(i=>upper[i]);
   m.cut(black,rows,m.count(11,7,4),.94,(p,a,k)=>{
     const ripple=sin(a*5+19*p[1]);
     if(m.near){

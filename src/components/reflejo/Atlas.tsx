@@ -98,10 +98,10 @@ export default function Atlas({ places: district, frame, go, back, shop, waypoin
       ].filter((p): p is Place => !!p),
     [home, valley],
   );
-  const all = useMemo(() => [...district, ...valley, ...(frame.myCars??[])], [district, valley, frame.myCars]);
+  const all = useMemo(() => [...district, ...valley, ...(frame.homes??[]), ...(frame.myCars??[])], [district, valley, frame.homes, frame.myCars]);
   const byRelevance = useMemo(() => {
     const rank = (p: Place) =>
-      p.zone==='Mis coches' ? -1 : centres.includes(p) ? 0 : p.project ? 1 : p.id.startsWith('vega-calle-') ? 3 : 2;
+      p.id.startsWith('vega-villa-') ? -2 : p.zone==='Mis coches' ? -1 : centres.includes(p) ? 0 : p.project ? 1 : p.id.startsWith('vega-calle-') ? 3 : 2;
     return all.slice().sort((a, b) => rank(a) - rank(b) || label(a).localeCompare(label(b), 'es'));
   }, [all, centres]);
   const available = (p: Place) =>

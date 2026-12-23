@@ -188,9 +188,9 @@ test('unique equipment requires earned credentials and keys follow the last purc
   const b = account();
   assert.deepEqual(b.slots, a.slots);
   b.fine(0);
-  assert.equal(b.slots[0], null);
+  assert.equal(b.slots[0], 'keys');
   assert.equal(b.slots[1], 'license');
-  assert.deepEqual(account().keys, []);
+  assert.deepEqual(account().keys, [5]);
 });
 
 test('restore validates gear levels, fish values and duplicate slot keys before any transaction', t => {

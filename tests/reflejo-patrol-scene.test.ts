@@ -59,6 +59,7 @@ for (const hz of [20, 60, 120]) test(`Patrulla a ${hz} Hz · primero la avería,
   });
   const road = driving({
     scene, ground, mobile, body, driver, wallet, sound: sound as Sound,
+    custody: hz===60 ? station=>station.id.startsWith('vega-oficina-policia') : undefined,
     notify() {}, ambient: () => [], withdraw: () => undefined, focus() {},
   });
   t.after(() => { road.dispose(); driver.dispose(); car.dispose(); });
@@ -118,5 +119,13 @@ for (const hz of [20, 60, 120]) test(`Patrulla a ${hz} Hz · primero la avería,
   assert.deepEqual(fine.mock.calls[0].arguments, [vehicle.id]);
   assert.ok(driver.parking().impounded?.includes(vehicle.id));
   assert.equal(driver.enter(), false);
+  if(hz===60){
+    assert.ok(road.panel().office);
+    assert.ok(road.detained);
+    road.command('bail');
+    road.command('bail');
+    assert.equal(road.detained,false);
+    assert.equal(wallet.balance,balance-350);
+  }
   assert.ok(ground.safe(body, true));
 });

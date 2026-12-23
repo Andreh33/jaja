@@ -57,8 +57,20 @@ export const applyPrint=`
      float lid=length((vec2(abs(q.x),q.y)-vec2(.032,.119))/vec2(.018,.0078));
      float blink=vTailor.w*(1.-smoothstep(.65,1.15,lid));
      tone=mix(tone,vec3(.54,.249,.136)*(.72+smoothstep(.116,.123,q.y)*.28),blink);
-     float merge=smoothstep(.04,.081,-p.z);
-     linen=mix(linen,tone,merge);
+     float faceEdge=1.-smoothstep(.042,.063,abs(q.x));
+     float cheekMask=smoothstep(.012,.036,q.y)*(1.-smoothstep(.15,.179,q.y));
+     float merge=smoothstep(.023,.055,-p.z)*mix(.08,1.,faceEdge)*cheekMask;
+     // Keep the shadows under the chin and hairline independent from direct sun.
+     float jaw=smoothstep(.009,.049,q.y);
+     float hairShade=1.-.26*smoothstep(.127,.165,q.y);
+     tone=mix(tone,vec3(dot(tone,vec3(.27,.58,.15))),.079);
+     tone*=vec3(1.,.992,1.016);
+     float beard=(1.-smoothstep(.034,.082,q.y)) * smoothstep(.032,.049,abs(q.x));
+     linen*=1.-beard*.52;
+     float eyes=1.-smoothstep(.52,1.09,lid);
+     tone+=eyes*(1.-blink)*vec3(.036,.031,.029);
+     linen*=.65+.35*jaw;
+     linen=mix(linen,tone,merge)*hairShade;
    }else if(mark<14.5){
      finishType=0.;
      if(mark<11.5){

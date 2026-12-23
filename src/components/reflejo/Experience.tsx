@@ -1,4 +1,8 @@
 'use client';
+import {lazy,Suspense} from 'react';
+import {House, FerrisWheel} from 'lucide-react';
+import {feriaPlace} from './fiesta/site';
+const BuildHouse=lazy(()=>import('./casa/Editor'));
 import {DriveHud} from './vehicles/DriveHud';
 import NightPanel from './vehicles/NightPanel';
 import {BriefcaseBusiness} from 'lucide-react';
@@ -31,6 +35,9 @@ import {glazes,figurines} from './figures/catalog';
 import { canResumeRoom, inviteFromHash, createRoom,joinRoom,resumeRoom,type World,type RoomHandlers } from './network/client';
 import { Salon,type Choice } from './Salon';
 import Postcard from './Postcard';
+import { Trophy as MeetIcon } from 'lucide-react';
+import {showroom} from './network/show';
+import Showroom from './vehicles/Showroom';
 import Atlas from './Atlas';
 import {getValley,addresses,localKey,towns,townKeys,riverStops,valleyReady} from './vega/data';
 import {coordinate} from './vega/atlas';
@@ -77,6 +84,7 @@ export default function Experience(){
  const [bookmark,saved]=useState(0);
  const [current,store]=useState<Exhibit|null>(null);
  const [destination,setDestination]=useState<Place|null>(null);
+ const [homeApi,setHomeApi]=useState<Engine>();
  const [inventory,setInventory]=useState<Engine['inventory']>();
  const [view,setView]=useState<View>('cover');
  const [player,setPlayer]=useState<Avatar>(initial);
@@ -103,6 +111,7 @@ export default function Experience(){
  }
  const graphicsButton=useRef<HTMLButtonElement>(null);
  const [graphicsOpen,setGraphicsOpen]=useState(false);
+ const [showOpen,setShowOpen]=useState(false);
  const [racesOpen,setRacesOpen]=useState(false);
  const [jobsOpen,setJobsOpen]=useState(false);
  const [graphicsSaved,setGraphicsSaved]=useState(true);
@@ -171,6 +180,7 @@ export default function Experience(){
   return ()=>cancelAnimationFrame(tick);
  },[arrived,waypoint,notify]);
  function panel(next:View){
+  setShowOpen(false);
   setJobsOpen(false);
   setRacesOpen(false);
   setGraphicsOpen(false);
@@ -198,6 +208,7 @@ export default function Experience(){
   function key(e:KeyboardEvent){
    if(root.current?.querySelector('dialog[open],[data-jobs],[data-graphics],[data-night-race],[data-exam],[data-inventory]'))return;
    if(e.key==='Escape'&&!waiting.current&&mode.current!=='play'&&mode.current!=='cover'&&!document.pointerLockElement){
+    if(mode.current==='house')return;
     if(mode.current==='pause'||mode.current==='garage'||mode.current==='boutique'){panel('play');e.stopImmediatePropagation()}
     else panel(entered.current?'pause':'cover');
    }
@@ -275,7 +286,7 @@ export default function Experience(){
       setReady(true);
      }
     });
-    setInventory(api.current.inventory);
+    setInventory(api.current.inventory);setHomeApi(api.current);
     const args=new URL(location.href).searchParams;
     if(args.get('luz')==='noche')changeLight();
     if(args.get('lluvia')==='1'){api.current.rain(true);setRain(true)}
@@ -484,10 +495,11 @@ export default function Experience(){
    <button className={css.location} aria-label="Abrir mapa" onClick={()=>panel('map')}>
     {!war&&frame?.place.project?<Logo id={frame.place.project}/>:<Paper/>}<span><small style={frame?.place.railTime?{letterSpacing:'.03em',fontVariantNumeric:'tabular-nums'}:undefined}>{frame?.place.railTime??frame?.place.zone??'Distrito'}</small><strong>{frame?.place.name??'Reflejo'}</strong></span>
    </button>
-   {frame?.station&&!frame.landing&&<button className={css.contextButton} title={frame.station} aria-label={frame.station} onClick={()=>api.current?.action('lever')}>{frame.station.includes('tren')?<><TicketIcon/><span>{frame.station}</span>{!touch&&<kbd>E</kbd>}</>:frame.activity||/^(Aceptar caza|Salir de caza|Jugar |Sentarse |Pescar|Pedir |Robar |Coger canoa)/.test(frame.station)?<><span>{frame.station}</span>{!touch&&<kbd>E</kbd>}</>:frame.station==='Conducir'?<><CarFront/>Conducir</>:frame.station==='Bajar'?<><DoorOpen/>Bajar</>:frame.station.includes('billete')||frame.station.includes('Regresar')?<TicketIcon/>:frame.station==='Entrar'||frame.station==='Salir'?<><DoorOpen/><span className={css.doorLabel}>{frame.station}</span></>:frame.crane?<Unplug/>:frame.station==='Operar grúa'?<Magnet/>:<Hand/>}</button>}
+   {frame?.station&&!frame.landing&&<button className={css.contextButton} title={frame.station} aria-label={frame.station} onClick={()=>api.current?.action('lever')}>{frame.station.includes('tren')?<><TicketIcon/><span>{frame.station}</span>{!touch&&<kbd>E</kbd>}</>:frame.activity||/^(Construir|Encender |Apagar |Tomar |Entrar al |Tumbarse|Llamar a |Poner |Acariciar |Abrir |Cambiar de ropa|Leer |Ducharse|Cocinar|Asar|Lavarse |Aceptar caza|Salir de caza|Jugar |Sentarse |Pescar|Pedir |Robar |Coger canoa)/.test(frame.station)?<><span>{frame.station}</span>{!touch&&<kbd>E</kbd>}</>:frame.station.startsWith('Subir ')||frame.station.startsWith('Bajar ·')?<><CarFront/><span>{frame.station}</span>{!touch&&<kbd>E</kbd>}</>:frame.station==='Conducir'?<><CarFront/>Conducir</>:frame.station==='Bajar'?<><DoorOpen/>Bajar</>:frame.station.includes('billete')||frame.station.includes('Regresar')?<TicketIcon/>:frame.station==='Entrar'||frame.station==='Salir'?<><DoorOpen/><span className={css.doorLabel}>{frame.station}</span></>:frame.crane?<Unplug/>:frame.station==='Operar grúa'?<Magnet/>:<Hand/>}</button>}
    {frame?.workshop&&<button className={css.contextButton+' '+css.workshop} aria-label={frame.workshop} title={frame.workshop+' · Y'} onClick={()=>api.current?.workshop()}><Wrench/><span>{frame.workshop}</span>{!touch&&<kbd>Y</kbd>}</button>}
    </div>
    <div className={css.tools}>
+    {connected&&!war&&dark&&frame&&showroom(frame.pose)>=0&&<button aria-label="Encuentro de Autos RS" title="Encuentro de Autos RS" onClick={()=>{panel('pause');setShowOpen(true)}}><MeetIcon/></button>}
     {inRoom&&<button aria-label="Ver sala" onClick={()=>panel('social')}><UsersRound/>{members.filter(p=>p.online).length}</button>}
     {!war&&<button aria-label="Abrir mochila" title="Mochila · Tab" onClick={()=>panel('pack')}><Backpack/></button>}
     <button aria-label="Pausa" onClick={()=>panel('pause')}><Pause fill="currentColor"/></button>
@@ -547,6 +559,7 @@ export default function Experience(){
   </div>}
   {hint&&!frame?.hunt&&!frame?.court&&!frame?.activity&&!frame?.hero&&!perk&&!war&&!frame?.driving&&!frame?.crane&&!touch&&<div className={css.guide}><span><kbd>WASD</kbd> Moverte</span><span><kbd>Clic</kbd> Pulso</span><span><kbd>R</kbd> Reparar</span><span><kbd>M</kbd> Mapa</span><span><kbd>G</kbd> Volar</span><span><kbd>Esc</kbd> Menú</span></div>}
  </>}
+ {view==='pause'&&showOpen&&connected&&!war&&frame&&<Showroom room={connected} pose={frame.pose} night={dark} close={()=>setShowOpen(false)} darken={changeLight} camera={()=>panel('postcard')} drive={go}/>}
  {view==='pause'&&racesOpen&&frame?.road&&<NightPanel road={frame.road} car={frame.road.car?frame.driving?.name:undefined}
    close={()=>setRacesOpen(false)} dealer={()=>api.current?.shop('autos-rs-montijo')}
    launch={async choice=>{
@@ -561,7 +574,7 @@ export default function Experience(){
    if(!problem&&mode.current==='pause'){setWaypoint(undefined);go()}
    return problem;
  }}/>}
- {view==='pause'&&!jobsOpen&&!graphicsOpen&&!(racesOpen&&frame?.road)&&<section className={css.sheet}>
+ {view==='pause'&&!(showOpen&&connected&&!war&&frame)&&!jobsOpen&&!graphicsOpen&&!(racesOpen&&frame?.road)&&<section className={css.sheet}>
   <div className={css.pane}>
    <header>{exit}{tools}</header>
    <div className={css.middle}>
@@ -576,12 +589,15 @@ export default function Experience(){
     {perk&&ability&&<button className={css.light} onClick={()=>{go();api.current?.action('unequip')}}>Quitar poder · {ability.action}</button>}
     <div className={css.commands}>
      <button ref={graphicsButton} disabled={!quality} onClick={()=>setGraphicsOpen(true)}><SlidersHorizontal/>Gráficos</button>
+     {!war&&<button onClick={()=>panel('house')}><House/>Casa y garaje</button>}
+     {!war&&!frame?.road?.pursuit&&<button onClick={()=>{api.current?.move(feriaPlace);go()}}><FerrisWheel/>Feria</button>}
      {!war&&<button onClick={()=>setJobsOpen(true)}><BriefcaseBusiness/>Trabajos</button>}
+     {!war&&inRoom&&frame&&<button onClick={()=>setShowOpen(true)}><MeetIcon/>Encuentro Autos RS</button>}
      {!war&&frame?.road&&<button onClick={()=>setRacesOpen(true)}><Flag/>Noches de carreras</button>}
      {landscape.forced&&<button onClick={landscape.reset}><RotateCw/>Giro automático</button>}
      <button onClick={()=>panel('map')}><Paper/>Mapa</button>{(!war||inRoom)&&<button onClick={()=>panel('social')}><UsersRound/>{inRoom?'Mi sala':'Invitar'}</button>}{!war&&<>
      <button onClick={()=>panel('pack')}><Backpack/>Mochila</button>
-     <button onClick={()=>panel('fitting')}><Orbit/>Avatar</button><button onClick={()=>panel('postcard')}><Camera/>Foto</button>
+     <button onClick={()=>panel('fitting')}><Orbit/>Avatar</button><button onClick={()=>panel('postcard')}><Camera/>Foto y vídeo</button>
      <button onClick={()=>panel('help')}><Keyboard/>Controles</button><button onClick={()=>{go();api.current?.action('focus')}}><ArrowUp/>Cámara</button></>}
     </div>
     {!war&&!frame?.road?.pursuit&&!frame?.road?.arrest&&<section className={css.bookmark} aria-label="Viaje rápido">
@@ -640,19 +656,20 @@ export default function Experience(){
  </section>}
  {view==='help'&&<section className={css.sheet}><div className={css.pane}>
  <header><h2>Controles</h2><button aria-label="Cerrar controles" onClick={resume}><X/></button></header>
- <p>En modo libre, apunta a un amigo. Usa Coger para sujetarlo y Lanzar para soltarlo con fuerza. La energía se recupera al descansar. En Zona Sport, entrad los dos en la pista y golpead la pelota tras el saque.</p>
+ <p>En sala, acércate al coche parado de un amigo y elige Subir. En el Sierra cabéis los cinco. En modo libre, apunta a un amigo. Usa Coger para sujetarlo y Lanzar para soltarlo con fuerza. La energía se recupera al descansar. En Zona Sport, entrad los dos en la pista y golpead la pelota tras el saque.</p>
  <p>Mantén el pulso para cargarlo. Coge una pieza y usa el pulso para lanzarla. Apunta al hueco para reconstruir.</p>
  {touch?<><p>Muévete con el joystick. Desliza el otro pulgar para mirar. Puedes apuntar mientras cargas. Toca el ala para volar. Avanza y mira arriba para ganar altura. Para conducir una moto, un coche o un autobús, acércate, mira al vehículo y toca Conducir. Si lo lleva un personaje del juego, busca la opción Robar coche junto a la puerta del conductor. Gira con el joystick y mantén pulsado Gas o Atrás. Si dañas el motor, detente y toca la llave inglesa.</p>
  <button className={css.light} onClick={()=>setSouthpaw(v=>!v)}>Joystick a la {southpaw?'izquierda':'derecha'}</button></>:null}
  <dl className={css.instructions}>{keys.map(([label,action])=><div key={label}><dt>{label}</dt><dd>{action}</dd></div>)}</dl>
  <button className={css.gold} onClick={resume}>Entendido <Check/></button>
  </div></section>}
+ {view==='house'&&homeApi&&<Suspense fallback={<div className={css.sheet}>Abriendo plano…</div>}><BuildHouse api={homeApi} close={go}/></Suspense>}
  {view==='garage'&&custom&&<Garage balance={custom.balance} owned={custom.owned} key={custom.model} model={custom.model} style={custom.style} choose={custom.id===null?m=>api.current?.chooseCar(m):undefined} preview={style=>api.current?.preview(style)} turn={(dx,zoom)=>api.current?.turnCar(dx,zoom)} cancel={go} save={style=>api.current?.finishCar(style)}/>}
  {view==='boutique'&&current&&<Boutique key={current.id} current={current} api={api} back={go} map={()=>panel('map')} notify={notify}/>}
  {view==='map'&&frame&&<Atlas shop={id=>{if(war){const place=places.find(p=>p.project===id);if(place)api.current?.move(place);go()}else api.current?.shop(id)}} places={places} frame={frame} go={p=>{api.current?.move(p);go()}} back={resume}
    waypoint={waypoint} route={route} mark={point=>{setWaypoint(point);go();notify(point?'Ruta · '+point.name:'Ruta eliminada')}}/>}
  {view==='social'&&<Salon host={host} fighting={!!war} start={startWar} stop={stopWar} meet={meet} room={connected} players={members} invite={!!invite} recover={canResume} busy={busy} message={network} close={inRoom?go:resume} enter={enter} leave={leave} solo={solo} notify={notify}/>}
- {(view==='postcard'||view==='print')&&<Postcard print={view==='print'} api={api} notify={notify} back={resume}/>}
+ {(view==='postcard'||view==='print')&&<Postcard canvas={canvas} print={view==='print'} api={api} notify={notify} back={resume}/>}
  </>}
  {event&&<div className={css.toast} role="status">{event}</div>}
  </div></div></div>

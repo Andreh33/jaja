@@ -1,3 +1,7 @@
+import type {account} from './account';
+import {handover,offRoad,type CarService,type DeliveryPoint} from './recovery';
+import {valleyReady} from '../vega/data';
+import {passengerEyes,passengerName,passengerSeats} from './passengers';
 import {Euler,Vector3,MathUtils} from 'three';
 import type {PerspectiveCamera} from 'three';
 import {clamp,dist,type Body,type Ground} from '../ground';
@@ -6,6 +10,8 @@ import type {instrument} from '../sound';
 import type {structures} from '../materials';
 import type {figure} from '../figures';
 import {board} from '../figures/pilot';
+import {winch} from './winch';
+import {washing,inTunnel} from './wash';
 import {motorpool} from './motorpool';
 import {dutyVehicle,dutyStart,type Duty,type DutyStart} from './duty';
 import {bikeLean} from './motorcycles';
@@ -36,6 +42,7 @@ export const motorSpeed=(v:number,gas:number)=>{
  return {rpm,gear:v<-.1?'R':speed<.1?'N':String(ratio+1)};
 };
 export type Ride={
+ dressing?(get:(id:number)=>number,wet:()=>boolean):void;
  impact?(id:number,vx:number,vz:number,yawRate:number):void;
  cockpit?(id?:number,rpm?:number):void;
  returnToRoute?(id:number):void;
@@ -68,6 +75,13 @@ export function cruise({ground,blocks,body,sound,notify,room,active,changed,scen
  const impounded=new Set<number>();
  const stolenCars=new Set<number>();
  const tanks=new Map<number,number>();
+ const dust=new Map<number,number>();
+ let wallet:ReturnType<typeof account>|undefined,wet=()=>false;
+ let surfaceAt=0,unpaved=false;
+ function configureGarage(account:ReturnType<typeof import('./account').account>,raining:()=>boolean){
+  wallet=account;wet=raining;
+  ride?.dressing?.(id=>dust.get(id)??wallet?.title(id)?.mud??0,wet);
+ }
  let last:Vehicle|undefined;
  const level=(p:VehiclePose)=>tanks.get(p.id)??tankSize;
  let carHits=0,pedestrianHits=0;
@@ -94,8 +108,42 @@ export function cruise({ground,blocks,body,sound,notify,room,active,changed,scen
   else if(e.index===undefined)pool.apply(pose,pitch,roll,e.spin,driven,open,rear,local?.suspension,flat);
   else ride?.pose(pose,pitch,roll,e.spin,driven,open,rear,local?.suspension,flat);
  }
+ // A passenger never owns a physics controller or a steering lease.
+ const riders=new Map<string,{entry:Vehicle;seat:number}>();
+ let aboard:{entry:Vehicle;seat:number;owner:string;session:RoomClient}|undefined;
  let mine:Driver|undefined,request=0,waiting=false,exterior=false;
  const pushed=new Map<Vehicle,ReturnType<typeof vehiclePhysics>>();
+ const wash=washing(scene,mobile),cable=winch<Vehicle>(ground,scene);
+ function towable(e:Vehicle){
+  return !room()&&!e.driver&&!e.remote&&!e.bus&&!e.spec.motorcycle&&!impounded.has(e.car.id)&&
+   !ground.pieces[e.car.id].dead&&!autonomous(e)&&e!==duty?.entry;
+ }
+ function pull(e:Vehicle,x:number,z:number,yaw:number){
+  if(e===mine){mine.physics.impulse(e.car,x,z,yaw);return}
+  const physics=pushed.get(e)??vehiclePhysics(ground,e.spec);
+  physics.impulse(e.car,x,z,yaw,true);pushed.set(e,physics);
+ }
+ function offroad(action:'crawl'|'winch'){
+  if(!mine?.spec.handling?.awd||transfer)return;
+  const {physics,car}=mine;
+  if(action==='winch'&&cable.mode){cable.reset();notify('Cable recogido');return}
+  if(racing||physics.stalled||physics.rolling||physics.tyres>=1||!level(car)||(car.damage??0)>=1){
+   notify('Rescate no disponible');return;
+  }
+  if(Math.abs(car.speed)>.5||physics.nitro>0){notify('Detén el 4×4');return}
+  if(action==='crawl'){
+   if(physics.toggleLowRange(car)){
+    cable.reset();
+    notify(physics.lowRange?'Reductora · Máximo 21 km/h':'Transmisión normal');
+   }
+   return;
+  }
+  const link=cable.connect(mine,lot.values(),towable);
+  if(!link){notify(room()?'Apunta a un soporte sólido con el morro':'Acerca la trasera a un coche parado o apunta el morro a un soporte');return}
+  if(!physics.lowRange)physics.toggleLowRange(car);
+  sound.hit('steel',0,.52);
+  notify(link==='tow'?'Remolque enganchado · Acelera despacio':'Cabrestante activo · Pulsa de nuevo para soltar');
+ }
  function transferImpact(id:number,vx:number,vz:number,yawRate:number){
   const e=lot.get(id);
   if(!e||e===mine||e.remote||e.driver||impounded.has(id)||ground.pieces[id].dead)return;
@@ -126,14 +174,15 @@ export function cruise({ground,blocks,body,sound,notify,room,active,changed,scen
  let brake=false,accelerator=0,gas=0,slip=0,horn=0,impact=0;
  let pan=0,tilt=0,settle=0,chase=0;
  const vec=new Vector3(),target=new Vector3(),seatPoint=new Vector3(),offset=new Vector3(),start=new Vector3(),rotate=new Euler();
- const driverSeat=(car:VehiclePose,point:Vector3)=>{
+ const driverSeat=(car:VehiclePose,point:Vector3,seat=0)=>{
   const index=lot.get(car.id)?.index;
   const s=duty?.entry.car.id===car.id?duty.seat:index===undefined?pool.rig.seat(car.id):trafficSeat(index);
   const local=mine?.car.id===car.id?mine.physics:null;
   const lean=local?.roll??(lot.get(car.id)?.spec.motorcycle?bikeLean(car.speed,car.steer):0);
   rotate.set(local?.pitch??0,car.yaw,lean,'YXZ');
   const suspension=index!==undefined&&index>=5?rideHeight(car.tuning):0;
-  return point.set(s.x,s.y+suspension,s.z).applyEuler(rotate).add(vec.set(car.x,car.y+(local?.lift??0),car.z));
+  const eye=seat?passengerEyes(model(lot.get(car.id)),seat,s.x,s.z):s;
+  return point.set(eye.x,s.y+suspension,eye.z).applyEuler(rotate).add(vec.set(car.x,car.y+(local?.lift??0),car.z));
  };
  function onFoot(car:VehiclePose,side:number,z:number){
   const c=cos(car.yaw),s=sin(car.yaw);
@@ -155,7 +204,7 @@ export function cruise({ground,blocks,body,sound,notify,room,active,changed,scen
   return spare;
  }
  function find(facing?:number):Candidate|undefined{
-  if(mine||body.swimming||!body.grounded||ground.mounting(body))return;
+  if(mine||aboard||body.swimming||!body.grounded||ground.mounting(body))return;
   if(duty){
    const entry=duty.entry,p=entry.car;
    if(dist(body,p)<3.7&&abs(body.y-p.y)<1.07){
@@ -204,9 +253,71 @@ export function cruise({ground,blocks,body,sound,notify,room,active,changed,scen
   }
   return found;
  }
+ function closed(entry:Vehicle){
+  const session=room();
+  if(session)return !!entry.car.lockedBy&&entry.car.lockedBy!==session.playerId;
+  return !autonomous(entry)&&!!wallet?.title(entry.car.id)?.locked;
+ }
+ const places=(entry:Vehicle)=>entry.bus||entry.spec.motorcycle?0:passengerSeats(model(entry));
+ function freeSeat(entry:Vehicle){
+  const count=places(entry);
+  if(!entry.driver||closed(entry)||!count||!room()?.board)return 0;
+  let occupied=0;
+  for(const seat of riders.values())if(seat.entry===entry)occupied|=1<<seat.seat;
+  for(let i=1;i<=count;i++)if(!(occupied&(1<<i)))return i;
+  return 0;
+ }
+ function followCar(){
+  if(!aboard)return;
+  const {entry,seat}=aboard;
+  driverSeat(entry.car,seatPoint,seat);
+  body.x=seatPoint.x;body.y=entry.car.y;body.z=seatPoint.z;
+  body.vx=body.vy=body.vz=0;body.grounded=true;body.swimming=false;
+ }
+ async function boardCar(entry:Vehicle){
+  const session=room(),owner=entry.driver;
+  if(!session?.board||!owner||!freeSeat(entry)){notify(closed(entry)?'El coche está cerrado':'No quedan plazas libres');return}
+  const id=++request;
+  waiting=true;
+  const seat=await session.board({car:entry.car.id,driver:owner,places:places(entry)}).catch(()=>0);
+  if(id===request)waiting=false;
+  if(!seat){if(id===request)notify('Pide al conductor que pare y abra el coche');return}
+  if(id!==request||session!==room()||!active()||mine||aboard||owner!==entry.driver||
+    ground.pieces[entry.car.id].dead||dist(body,entry.car)>6||seat>places(entry)){
+    if(!waiting&&!aboard&&session===room())void session.board(null);
+    return;
+  }
+  aboard={entry,seat,owner,session};
+  followCar();chase=pan=0;tilt=-.081;exterior=false;
+  changed(wrap(entry.car.yaw+PI),tilt);
+  sound.emit('door',undefined,.4);
+  notify(passengerName(seat)+' · Puedes mirar alrededor');
+ }
+ function leaveCar(forced:boolean){
+  if(!aboard)return;
+  const {entry,seat,session}=aboard;
+  const p=entry.car;
+  if(!forced&&abs(p.speed)>2){notify('Espera a que pare el coche');return}
+  const side=seat===3?1.77:-1.77;
+  const z=seat===4?-1.92:seat===1?.37:-1.01;
+  const safe=onFoot(p,side,z)??onFoot(p,-side,z)??onFoot(p,0,-3.18)??onFoot(p,0,3.18);
+  if(!forced&&!safe){notify('No hay espacio junto al coche');return}
+  aboard=undefined;
+  riders.delete(session.playerId);
+  void session.board?.(null);
+  sound.motor();ride?.cockpit?.();
+  ground.recover(body,safe??p);
+  changed(wrap(p.yaw+PI),-.1);
+  if(!forced)sound.emit('door',undefined,.41,1.14);
+ }
  function prompt(facing?:number){
   const entry=find(facing);
-  if(!entry||entry.driver)return;
+  if(!entry)return;
+  if(entry.driver){
+   const seat=freeSeat(entry);
+   return seat===1?'Subir de copiloto':seat?'Subir detrás':undefined;
+  }
+  if(closed(entry))return room()?'Coche cerrado':'Abrir con llaves';
   return autonomous(entry)?'Robar coche':'Conducir';
  }
  function place(){
@@ -217,6 +328,7 @@ export function cruise({ground,blocks,body,sound,notify,room,active,changed,scen
   body.vx=body.vy=body.vz=0;body.grounded=true;body.swimming=false;
  }
  function mount(entry:Vehicle,path?:ReturnType<typeof approach>){
+  cable.reset();wash.stop();surfaceAt=0;
   pushed.delete(entry);
   const p=entry.car;
   if(path)stolenCars.add(p.id);
@@ -255,7 +367,7 @@ export function cruise({ground,blocks,body,sound,notify,room,active,changed,scen
  }
  const up=new Vector3(0,1,0);
  function startDuty(kind:Duty,start: DutyStart=dutyStart(kind,body)){
-  if(mine||duty||waiting||transfer||racing||pursuing||body.swimming)return false;
+  if(mine||aboard||duty||waiting||transfer||racing||pursuing||body.swimming)return false;
   const traffic=Array.from(ambient?.ambient()??[]);
   const peers=room()?.sample(performance.now())??[];
   duty=dutyVehicle(ground,scene,kind,start,(x,z)=>
@@ -276,10 +388,10 @@ export function cruise({ground,blocks,body,sound,notify,room,active,changed,scen
   const session=room(),id=++request;
   if(!session){mount(entry,path);return}
   waiting=true;
-  const result=await session.takeVehicle({...entry.car,speed:0}).catch(()=>null);
+  const result=await session.takeVehicle({...entry.car,speed:0},places(entry)).catch(()=>null);
   if(id===request)waiting=false;
   if(!result||result.id!==entry.car.id||result.driver!==session.playerId||session.driving!==result.id){
-   if(id===request)notify('Este coche ya está ocupado');return;
+   if(id===request)notify(closed(entry)?'Coche cerrado · Pide las llaves a su propietario':'Este coche ya está ocupado');return;
   }
   if(id!==request||session!==room()||!active()||impounded.has(result.id)||ground.pieces[result.id].dead||!power&&dist(body,result)>(entry.bus?8.5:entry.index===undefined?4.4:6)){
    session.park(result);return;
@@ -293,14 +405,17 @@ export function cruise({ground,blocks,body,sound,notify,room,active,changed,scen
     if(!path){session.park(result);notify('Puerta del conductor bloqueada');return}
    }
   }
-  Object.assign(entry.car,result);mount(entry,path);
+  Object.assign(entry.car,result,{plate:result.plate,lockedBy:result.lockedBy});mount(entry,path);
  }
  function enter(facing?:number){
   if(waiting||transfer)return true;
   const entry=find(facing);
   if(!entry)return false;
+  if(closed(entry)&&!room()){
+   wallet?.setLock(entry.car.id,false);sound.hit('bell');notify('Abierto · Llaves de tu coche');return true;
+  }
   if(entry===duty?.entry){special=false;mount(entry);return true}
-  if(entry.driver){notify('Este coche ya está ocupado');return true}
+  if(entry.driver){void boardCar(entry);return true}
   if(!scene||!autonomous(entry)){void reserve(entry);return true}
   const path=approach(ground,body,entry.car,entry.spec);
   if(!path){notify('Puerta del conductor bloqueada');return true}
@@ -321,11 +436,14 @@ export function cruise({ground,blocks,body,sound,notify,room,active,changed,scen
   if(waiting){request++;waiting=false}
  }
  function exit(forced=false,officer?:Position){
+  if(aboard){leaveCar(forced);return}
   if((transfer||mine?.physics.rolling)&&!forced)return;
   transfer?.dispose();transfer=undefined;
   release();
   if(!mine)return;
+  cable.reset();wash.stop();
   const old=mine,p=old.car;
+  if(dust.has(p.id))wallet?.mud(p.id,dust.get(p.id)!,true);
   repair=0;
   const side=old.spec.motorcycle?.99:1.72;
   const step=old.bus?undefined:onFoot(p,side,-.29);
@@ -349,9 +467,10 @@ export function cruise({ground,blocks,body,sound,notify,room,active,changed,scen
   changed(wrap(p.yaw+PI),-.1);
  }
  function reset(){
+  riders.clear();
   endDuty();
   pushed.clear();
-  last=undefined;tanks.clear();
+  last=undefined;tanks.clear();dust.clear();surfaceAt=0;
   stolenCars.clear();recentHits.clear();carHits=pedestrianHits=0;
   wear.clear();impounded.clear();rivals=[];racing=pursuing=false;cushions?.racing(false);
   exit(true);owned.clear();lastModel=0;special=false;pool.reset();ride?.reset();effects?.clear();
@@ -376,6 +495,35 @@ export function cruise({ground,blocks,body,sound,notify,room,active,changed,scen
   const onDuty=mine===duty?.entry;
   const diesel=!onDuty&&!mine.bus&&!mine.spec.motorcycle;
   if(diesel&&level(p)<=0)gas=0;
+  if(diesel&&mine.index!==undefined){
+   surfaceAt-=dt;
+   if(surfaceAt<=0){
+    unpaved=offRoad(valleyReady(),ground,p.x,p.z,p.y);
+    surfaceAt=.14;
+   }
+   const rainy=wet(),inside=inTunnel(p);
+   if(!inside)wash.stop();
+   physics.surface(unpaved,rainy,dt);
+   if(inside){
+    const result=wash.step(p,dt,dust.get(p.id)??wallet?.title(p.id)?.mud??0);
+    if(result){
+     dust.set(p.id,result.mud);wallet?.mud(p.id,result.mud,!result.mud);
+     if(!result.mud){sound.hit('bell',0,.42);notify('Lavado terminado')}
+     else if(result.start){sound.hit('water',0,.64);notify('Lavado en curso · Mantén menos de 10 km/h')}
+    }
+   }else if(unpaved&&abs(p.speed)>.2){
+    const value=min(1,(dust.get(p.id)??wallet?.title(p.id)?.mud??0)+abs(p.speed)*min(dt,.1)*(rainy?.005:.0012));
+    dust.set(p.id,value);
+    wallet?.mud(p.id,value,false);
+   }
+  }
+  if(cable.mode){
+   if(racing||!level(p)||before>=1||physics.stalled||repair||physics.rolling)cable.reset();
+   else {
+    const message=cable.step(mine,dt,towable,pull);
+    if(message)notify(message);
+   }
+  }
   const rubber=physics.tyres,hot=physics.burning;
   physics.traffic(p,p.x>350?ambient?.ambient():undefined,onDuty&&duty?duty.collide(rivals):rivals);
   physics.step(p,dt,gas*reverse,clamp(steer,-1,1)*reverse,keyBrake||brake||repair>0,pursuing);
@@ -423,12 +571,17 @@ export function cruise({ground,blocks,body,sound,notify,room,active,changed,scen
   if(mine&&mine!==duty?.entry&&(ground.pieces[mine.car.id].dead||session&&session.driving!==mine.car.id)){
    exit(true);notify('Has salido del vehículo');
   }
+  riders.clear();
   for(const next of session?.vehicles(now)??[]){
    const entry=lot.get(next.id);
-   if(!entry||entry===mine)continue;
+   if(!entry)continue;
+   if(next.driver)for(const {id,seat} of next.passengers??[]){
+    if(id!==next.driver&&seat>=1&&seat<=places(entry))riders.set(id,{entry,seat});
+   }
+   if(entry===mine)continue;
    if(next.driver===session?.playerId&&session?.driving===next.id){
-    if(!waiting&&active()&&!mine&&!impounded.has(next.id)&&!ground.pieces[next.id].dead){
-     Object.assign(entry.car,next);mount(entry);
+    if(!waiting&&active()&&!mine&&!aboard&&!impounded.has(next.id)&&!ground.pieces[next.id].dead){
+     Object.assign(entry.car,next,{plate:next.plate,lockedBy:next.lockedBy});mount(entry);
     }else if(!waiting)session.park(next);
     continue;
    }
@@ -441,7 +594,7 @@ export function cruise({ground,blocks,body,sound,notify,room,active,changed,scen
     effects?.hit(vec.set(next.x+sin(next.yaw)*nose,next.y+.6,next.z+cos(next.yaw)*nose),min(1,(next.damage!-(p.damage??0))*3));
    }
    entry.remote=true;entry.driver=next.driver;
-   Object.assign(p,next);p.damage=next.damage??0;
+   Object.assign(p,next);p.damage=next.damage??0;p.plate=next.plate;p.lockedBy=next.lockedBy;
   }
   for(const e of lot.values()){
    if(e===mine||!e.remote&&e.timer<=0)continue;
@@ -449,9 +602,16 @@ export function cruise({ground,blocks,body,sound,notify,room,active,changed,scen
    apply(e,0,e.spec.motorcycle?bikeLean(e.car.speed,e.car.steer):0,!!e.driver,door(e));
    if(!e.driver&&e.timer===0)e.remote=false;
   }
+  if(aboard){
+   const {entry,owner,seat}=aboard;
+   const granted=session&&riders.get(session.playerId);
+   if(granted?.entry!==entry||granted.seat!==seat||entry.driver!==owner||ground.pieces[entry.car.id].dead){
+    leaveCar(true);notify('Fin del viaje compartido');
+   }else followCar();
+  }
   for(const id of impounded){
    const e=lot.get(id)!;
-   if(dist(body,e.car)<=180)continue;
+   if(dist(body,e.car)<=180||!session&&wallet?.title(id)?.depot)continue;
    impounded.delete(id);
    // The server retains one authoritative pose per vehicle in a room.
    // Never respawn a local copy of a parked or newly occupied shared car.
@@ -480,6 +640,12 @@ export function cruise({ground,blocks,body,sound,notify,room,active,changed,scen
     if(damage>.283&&!piece.dead&&dist(p,body)<69)effects.smoke(damage===p.damage?p:{...p,damage},e.bus,dt);
    }
   }
+  if(aboard){
+   const p=aboard.entry.car;
+   if(playing&&(p.damage??0)<1)sound.motor({exterior,rpm:motorSpeed(p.speed,0).rpm,speed:p.speed,gas:min(1,abs(p.speed)/20),slip:0,car:2});
+   else sound.motor();
+   return {yaw:wrap(p.yaw+PI+pan),pitch:tilt};
+  }
   if(!mine)return;
   const {car:p,physics,kind}=mine;
   if(playing&&!transfer&&physics.drift>.42)sound.voices?.signal('drift');
@@ -504,10 +670,16 @@ export function cruise({ground,blocks,body,sound,notify,room,active,changed,scen
   return {yaw:wrap(p.yaw+PI+pan),pitch:tilt};
  }
  function pilot(model:ReturnType<typeof figure>,dt:number,time:number,id?:string){
-  const entry=id?[...lot.values()].find(e=>e.driver===id&&e!==mine):mine;
+  const rider=id?riders.get(id):aboard;
+  const entry=rider?.entry??(id?[...lot.values()].find(e=>e.driver===id&&e!==mine):mine);
   if(!entry||entry!==duty?.entry&&ground.pieces[entry.car.id].dead)return false;
   const p=entry.car;
-  driverSeat(p,model.root.position);
+  driverSeat(p,model.root.position,rider?.seat);
+  if(rider){
+   model.root.rotation.set(-rotate.x,p.yaw+PI,-rotate.z,'YXZ');
+   model.pilot(dt,p.steer,time,entry.kind,true);
+   return true;
+  }
   if(entry.spec.motorcycle){
    model.root.rotation.set(-rotate.x,p.yaw+PI,-rotate.z,'YXZ');
    model.pilot(dt,p.steer,time,'motorcycle');
@@ -519,15 +691,17 @@ export function cruise({ground,blocks,body,sound,notify,room,active,changed,scen
   return true;
  }
  function cameraView(camera:PerspectiveCamera,here:Vector3,right:Vector3,dt:number,photo:boolean,angle:number){
-  if(!mine)return false;
-  const {car:p,physics}=mine;
+  const mounted=mine??aboard?.entry;
+  if(!mounted)return false;
+  const p=mounted.car;
+  const physics=mine?.physics??{rolling:false,grade:0,pitch:0,roll:0,crossGrade:0};
   const around=photo||exterior||physics.rolling;
-  const custom=model(mine)!==-1;
+  const custom=model(mounted)!==-1;
   const yaw=p.yaw+PI+pan+(photo?angle:0);
   camera.fov=around?65:74+min(5,abs(p.speed)*.23);
   camera.near=around?.055:.031;
   right.set(cos(yaw),0,-sin(yaw));
-  driverSeat(p,here);
+  driverSeat(p,here,aboard?.seat);
   if(transfer){
    const visible=transfer.camera(camera,right);
    ride?.cockpit?.(visible?undefined:p.id);
@@ -536,17 +710,17 @@ export function cruise({ground,blocks,body,sound,notify,room,active,changed,scen
   if(!around){
    if(custom)ride?.cockpit?.(p.id,revs(p));
    camera.rotation.set(tilt-(physics.pitch+physics.grade)*.74-(custom?.069:0),yaw,-(physics.roll+physics.crossGrade)*.54,'YXZ');
-   board(camera,start,here,mine.timer);
+   if(aboard)camera.position.copy(here);else board(camera,start,here,mounted.timer);
    return false;
   }
   // Start the spring arm over the car. Ignore only parts of our own chassis.
-  target.set(p.x,p.y+(mine.bus?2.36:1.29),p.z);
+  target.set(p.x,p.y+(mounted.bus?2.36:1.29),p.z);
   const tiltOut=clamp(tilt-physics.grade,-.95,.49);
-  const reach=(mine.bus?5.06:mine.spec.motorcycle?-1.94:0)+(photo?6.72:6.11+abs(p.speed)*.044);
+  const reach=(mounted.bus?5.06:mounted.spec.motorcycle?-1.94:0)+(photo?6.72:6.11+abs(p.speed)*.044);
   offset.set(sin(yaw)*cos(tiltOut),-sin(tiltOut)+.258,cos(yaw)*cos(tiltOut)).normalize();
   const wall=ground.ray(target,offset,reach+.18,'camera',o=>o.id!==p.id&&o.part.carrier!==p.id).length-.18;
   chase=chase===0?min(reach,wall):min(wall,MathUtils.damp(chase,reach,5.9,dt));
-  if(chase<(mine.bus?5.43:mine.spec.motorcycle?1.39:2.34)){
+  if(chase<(mounted.bus?5.43:mounted.spec.motorcycle?1.39:2.34)){
    if(custom)ride?.cockpit?.(p.id,revs(p));
    camera.position.copy(here);camera.rotation.set(tilt-(custom?.069:0),yaw,0,'YXZ');
    camera.near=.031;return false;
@@ -576,6 +750,41 @@ export function cruise({ground,blocks,body,sound,notify,room,active,changed,scen
   }
   return false;
  }
+ function manageCar(id:number,action:CarService,value='',slot?:DeliveryPoint):string|undefined {
+  const title=wallet?.title(id),e=lot.get(id),session=room();
+  if(!wallet||!title||!e||model(e)!==title.model)return 'Ese coche no está registrado a tu nombre';
+  if(waiting||transfer||pursuing||racing)return 'Espera a que termine la maniobra o la persecución';
+  if(action==='deliver'){
+   if(session)return 'La grúa está disponible en partida individual';
+   if(mine||aboard||e.driver||e.remote)return 'Baja del vehículo antes de llamar a la grúa';
+   const destination=handover(ground,body,e.spec,ambient?.ambient()??[],slot);
+   if(!destination)return slot?'Deja libre la plaza y su acceso':'Busca espacio libre a pie de calle';
+   const recovering=ground.pieces[id].dead||(e.car.damage??0)>=1||title.depot;
+   pushed.delete(e);impounded.delete(id);stolenCars.delete(id);
+   e.car={...destination,id,damage:recovering?0:e.car.damage??0,plate:title.plate,tuning:title.style,lights:0,speed:0,steer:0};
+   if(recovering){wear.delete(id);ground.pieces[id].handDamage=0;ground.set(id,false)}
+   if(level(e.car)<2)tanks.set(id,2);
+   e.timer=0;e.spin=0;
+   apply(e,0,0,false,0);
+   last=e;lastModel=title.model;
+   owned.delete(title.model);owned.set(title.model,id);
+   wallet.recover(id);
+   return;
+  }
+  if(session&&mine!==e)return 'En sala, hazlo al volante de tu coche';
+  if(action==='lock'){
+   const lock=session?e.car.lockedBy!==session.playerId:!title.locked;
+   wallet.setLock(id,lock);
+   if(session)e.car.lockedBy=lock?session.playerId:undefined;
+  }else if(action==='plate'){
+   if(!wallet.setPlate(id,value))return 'Usa de 1 a 8 letras o números, sin repetir matrícula';
+   e.car.plate=title.plate;
+  }else if(action==='wash'){
+   dust.delete(id);wallet.mud(id,0,true);
+  }else return 'Servicio no disponible';
+  if(!autonomous(e)&&!ground.pieces[id].dead)apply(e,0,0,e===mine,door(e));
+  session?.drive(e.car);
+ }
  function pickup(m:number,preferred?:number){
   if(!Number.isInteger(m)||!models[m])return;
   const id=preferred??owned.get(m);
@@ -585,12 +794,15 @@ export function cruise({ground,blocks,body,sound,notify,room,active,changed,scen
  }
  function tune(m:number,style:Tuning,expected:number|null,preferred?:number){
   if(!Number.isInteger(m)||!models[m]||transfer||waiting||expected!==(mine?.car.id??null))return false;
+  if(preferred!==undefined&&wallet?.title(preferred)?.depot)return false;
   const e=mine??(!room()?pickup(m,preferred):undefined);
   if(!e||model(e)!==m||ground.pieces[e.car.id].dead)return false;
   if(mine&&preferred!==undefined&&mine.car.id!==preferred)return false;
   if(!mine&&!delivery(e,0))return false;
   if(!mine&&e.car.id!==preferred)Object.assign(e.car,{damage:0,lights:0});
   e.car.tuning=encodeStyle(style);
+  e.car.plate=wallet?.title(e.car.id)?.plate;
+  if(room()&&wallet?.title(e.car.id)?.locked)e.car.lockedBy=room()?.playerId;
   stolenCars.delete(e.car.id);
   if(!mine){special=false;mount(e)}
   e.car.speed=0;
@@ -649,7 +861,8 @@ export function cruise({ground,blocks,body,sound,notify,room,active,changed,scen
    const e=lot.get(p.id);
    if(!e)continue;
    e.car={...compactCar(p),speed:0,lights:p.lights&1};
-   if(data.impounded?.includes(p.id))impounded.add(p.id);
+   if(wallet?.title(p.id))e.car.plate=wallet.title(p.id)?.plate;
+   if(data.impounded?.includes(p.id)||wallet?.title(p.id)?.depot)impounded.add(p.id);
    else if(model(e)>=0)owned.set(model(e),e.car.id);
    apply(e,0,0,false,0);
   }
@@ -699,9 +912,9 @@ export function cruise({ground,blocks,body,sound,notify,room,active,changed,scen
   get model(){return transfer?-1:model(mine)},
   get taking(){return !!transfer},
   get selected(){return mine?model(mine):lastModel},
-  get speed(){return abs(mine?.car.speed??0)},
+  get speed(){return abs(mine?.car.speed??aboard?.entry.car.speed??0)},
   style(m:number){return decodeStyle((mine??(!room()?pickup(m):undefined))?.car.tuning,m)},
-  tune,impound,damageFromPatrol,parking,loadGarage,
+  configureGarage,manageCar,tune,impound,damageFromPatrol,parking,loadGarage,
   stage(start:{x:number;z:number;yaw:number}){
    if(!mine||mine===duty?.entry||mine.bus||mine.spec.motorcycle||transfer||repair>0||mine.physics.tyres>=1||!level(mine.car))return false;
    const yaw=wrap(start.yaw+PI),s=sin(yaw),c=cos(yaw);
@@ -729,14 +942,15 @@ export function cruise({ground,blocks,body,sound,notify,room,active,changed,scen
    room()?.drive(mine.car);
    return true;
   },
-  dispose(){endDuty();release();if(transfer)exit(true);effects?.dispose();cushions?.dispose()},
+  dispose(){cable.dispose();wash.dispose();endDuty();release();if(transfer||aboard)exit(true);effects?.dispose();cushions?.dispose()},
+  offroad,get allTerrain(){return mine?.spec.handling?.awd?{low:mine.physics.lowRange,mode:cable.mode}:undefined},
   get vehicle(){return mine?.car},
   get vehicleLength(){return mine?.spec.length},
   get vehicleWidth(){return mine?.spec.width},
   get carOnly(){return !!mine&&mine!==duty?.entry&&!mine.bus&&!mine.spec.motorcycle&&!transfer},
   get stalled(){return mine?.physics.stalled??false},
   triggerNitro(){return !!mine&&!!level(mine.car)&&!transfer&&mine.timer<=.36&&repair===0&&mine.physics.triggerNitro(mine.car)},
-  setRacing(active:boolean){racing=active;mine?.physics.setRacing(active);cushions?.racing(active)},
+  setRacing(active:boolean){if(active)cable.reset();racing=active;mine?.physics.setRacing(active);cushions?.racing(active)},
   setStalled(active:boolean){mine?.physics.setStalled(active);if(active&&mine){mine.car.speed=0;release();sound.motor()}},
   opponents(poses:readonly VehiclePose[],pursuit=false){
    rivals=poses;pursuing=pursuit;
@@ -745,9 +959,10 @@ export function cruise({ground,blocks,body,sound,notify,room,active,changed,scen
    }
   },
   get drivingId(){return mine?.car.id},
-  get driving(){return !!mine},
+  get driving(){return !!mine||!!aboard},
+  get passenger(){return aboard&&passengerName(aboard.seat)},
   summon(kind:Model){
-   if(transfer)return;
+   if(transfer||aboard)return;
    const e=[...lot.values()].find(c=>c.kind===kind&&!impounded.has(c.car.id));
    if(!e||ground.pieces[e.car.id].dead){notify('Repara el coche antes de conducir');return}
    if(e.driver||waiting){notify('Este coche está ocupado');return}
@@ -756,6 +971,11 @@ export function cruise({ground,blocks,body,sound,notify,room,active,changed,scen
   find,prompt,enter,exit,release,reset,network,step,frame,pilot,cameraView,
   look(x:number,y:number){if(transfer)return;pan=wrap(pan+x);tilt=clamp(tilt+y,-1.06,.78);settle=1.04},
   control(key:string,down:boolean){
+   if(aboard){
+    if(down&&key==='lever')leaveCar(false);
+    if(down&&key==='focus'){exterior=!exterior;pan=0;tilt=-.1;chase=0}
+    return;
+   }
    if(!mine||transfer)return;
    if(key==='leap'){brake=down;return}
    if(key==='gas'||key==='reverse'){accelerator=down?(key==='gas'?1:-1):0;return}
@@ -786,6 +1006,7 @@ export function cruise({ground,blocks,body,sound,notify,room,active,changed,scen
    const {nitro,tyres,drift,burning,stalled}=mine.physics;
    gears.rpm=revs(p);
    if(!gears.rpm)gears.gear='N';
+   else if(mine.physics.lowRange)gears.gear=p.speed<0?'R':'4L';
    else if(mine.physics.burnout)gears.gear='1';
    const service=duty&&mine===duty.entry?duty.label:undefined;
    return {fuel:service||mine.bus||mine.spec.motorcycle?undefined:level(p),damage,broken,repair,repairBlocked:nearPatrol(p),nitro,tyres,drift,burning,stalled,name:service??(mine.bus?'Línea '+services[mine.index!][0]:mine.index!==undefined?models[model(mine)]:special?(mine.kind==='school'?'Ágora · Invertido':'Kuga · Turbo'):names[mine.kind]),speed:Math.round(abs(p.speed)*3.6),...gears,lights:!!(p.lights&1),brake:!!(p.lights&10),exterior};

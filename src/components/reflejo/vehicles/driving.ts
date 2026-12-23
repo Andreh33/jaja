@@ -9,23 +9,35 @@ import { motorsport } from './motorsport';
 import { ignition } from './pursuit';
 import { dispatch,offences } from './dispatch';
 import { courseAt,sprint } from './sprint';
+import { oficinas } from '../vega/oficinas';
+import { airPatrol } from './air-patrol';
+import { bail, inspection } from './inspection';
 import { checkpoints } from './checkpoints';
 import { stations } from './radio';
 import { highBeams,rivalAt } from './challenge';
 import { nightSprint,driftRun,driftMarkers } from './night-events';
 import { nightRoutes,driftZones } from './night-routes';
 
-export type DriveAction='race'|'nitro'|'startEngine'|'radio'|'stow'|'retrieve'|'flash';
+export type DriveAction='race'|'nitro'|'startEngine'|'radio'|'stow'|'retrieve'|'flash'|'papers'|'bail'|'crawl'|'winch';
 export type NightStart={kind:'route'|'drift';index:number;stake:number};
-export const driveKeys:Record<string,DriveAction>={KeyJ:'race',KeyN:'nitro',KeyK:'startEngine',KeyO:'radio',KeyU:'stow',KeyZ:'retrieve'};
+export const driveKeys:Record<string,DriveAction>={Digit1:'crawl',Digit2:'winch',KeyJ:'race',KeyN:'nitro',KeyK:'startEngine',KeyO:'radio',KeyU:'stow',KeyZ:'retrieve'};
 type Host={
+ custody?:(office:typeof oficinas.policiaMontijo)=>boolean;
  withdraw:(id:number)=>Omit<VehiclePose,'id'>|undefined;
  focus:(x:number,z:number)=>void;
  ambient:()=>Iterable<import('./force-impact').Target>;scene:Scene;ground:Ground;mobile:boolean;body:Body;driver:ReturnType<typeof cruise>;
  wallet:ReturnType<typeof account>;sound:ReturnType<typeof instrument>;notify:(text:string)=>void;probe?:CubeTexture;
 };
-export function driving({scene,ground,mobile,body,driver,wallet,sound,notify,probe,ambient,withdraw,focus}:Host){
+export function driving({scene,ground,mobile,body,driver,wallet,sound,notify,probe,ambient,withdraw,focus,custody}:Host){
  const police=checkpoints(scene,ground,mobile,probe,ambient);
+ const aircraft=airPatrol(scene,ground,mobile);
+ const papers=inspection((reason,speed)=>{
+  if(reason!=='clear'){wallet.fine();sound.voices?.event('officerFine')}
+  sound.hit(reason==='clear'?'bell':'steel',0,.46);
+  notify(reason==='clear'?'Documentación en orden · Buen viaje':
+   (reason==='speed'?speed+' km/h en zona de 50':reason==='unlicensed'?'Sin carnet':'Control omitido')+' · Multa de 100 €');
+ });
+ let office='';
  const display=motorsport(scene,ground,mobile,probe),ign=ignition();
  const start=new Vector3(),ray=new Vector3();
  const others:VehiclePose[]=[];
@@ -44,6 +56,7 @@ export function driving({scene,ground,mobile,body,driver,wallet,sound,notify,pro
  let lampTime=-Infinity,eventName='',stake=0;
  let settle:ReturnType<typeof wallet.enterEvent>;
  let driftId:number|undefined;
+ let bulletin=0,nextNews=0;
  let channel=-1,cooldown=0,time=0,arrest=0;
  function visible(a:Pick<VehiclePose,'x'|'y'|'z'>,b:Pick<VehiclePose,'x'|'y'|'z'>){
   start.set(a.x,a.y+1,a.z);ray.set(b.x-a.x,b.y-a.y,b.z-a.z);
@@ -58,7 +71,8 @@ export function driving({scene,ground,mobile,body,driver,wallet,sound,notify,pro
  }
  function reset(){
   beams.clear();lampTime=-Infinity;
-  police.reset();guards.reset();reports.reset();ign.clear();arrest=0;endRace();sound.radio(-1);sound.siren();
+  papers.clear();aircraft.reset();office='';
+  police.reset();guards.reset();reports.reset();ign.clear();arrest=0;endRace();sound.radio(-1);sound.siren();sound.rotor?.();
   driver.opponents([]);display.draw([],undefined,body,0,0);
  }
  function launch({kind,index,stake:amount}:NightStart){
@@ -107,8 +121,15 @@ export function driving({scene,ground,mobile,body,driver,wallet,sound,notify,pro
   endRace();
  }
  function command(name:DriveAction){
+  if(name==='bail'){
+   if(!office||arrest<=0)return;
+   if(!wallet.payBail(bail)){notify('Saldo insuficiente. Espera la puesta en libertad.');return}
+   office='';arrest=0;notify('Fianza abonada · En libertad');return;
+  }
   const car=driver.vehicle;
   if(!car||driver.taking||arrest>0)return;
+  if(name==='crawl'||name==='winch'){driver.offroad(name);return}
+  if(name==='papers'){papers.show(car,wallet.licensed);return}
   if(name==='radio'){
    channel=channel===stations.length-1?-1:channel+1;
    sound.radio(channel);notify(stations[channel]??'Radio apagada');return;
@@ -160,11 +181,22 @@ export function driving({scene,ground,mobile,body,driver,wallet,sound,notify,pro
    sound.hit('bell',0,.48);notify('Pasa los controles en orden y cruza la meta primero');
   }
  }
- function update(dt:number,playing:boolean,epoch:number){
+ function update(dt:number,playing:boolean,epoch:number,raining=false,dark=false){
   sound.radio(playing&&driver.driving?channel:-1);
-  if(!playing){sound.siren();return}
+  if(playing&&channel>=0&&driver.driving){
+   const signal=guards.wanted?4:race||drift?3:raining?2:dark?1:0;
+   if(signal!==bulletin&&time>=nextNews){
+    bulletin=signal;nextNews=time+17;
+    if(signal){
+     sound.hit('bell',0,.14,1.42);
+     notify(stations[channel]+' · '+['','Encuentro nocturno en Autos RS','Lluvia en la comarca. Modera la velocidad','Motor en directo. Carrera en curso','Aviso de tráfico. Patrullas en la zona'][signal]);
+    }
+   }
+  }
+  if(!playing){sound.siren();sound.rotor?.();return}
   time+=dt;cooldown=Math.max(0,cooldown-dt);
   arrest=Math.max(0,arrest-dt);
+  if(office&&!arrest){office='';notify('Fin de la detención · En libertad')}
   let car=driver.taking?undefined:driver.vehicle;
   beams.tick(dt,car);
   const duty=driver.duty;
@@ -200,8 +232,12 @@ export function driving({scene,ground,mobile,body,driver,wallet,sound,notify,pro
     if((car?.damage??0)>=1)notify('Motor averiado · La patrulla se ha detenido');
    });
    if(outcome?.type==='caught'){
-    arrest=2.2;ign.clear();endRace();others.length=0;
+    ign.clear();endRace();others.length=0;
     driver.impound(outcome.id,outcome.officer);wallet.fine(outcome.id);car=undefined;
+    const distance=(p:typeof oficinas.policiaMontijo)=>Math.hypot(body.x-p.x,body.z-p.z);
+    const station=distance(oficinas.policiaMontijo)<distance(oficinas.policiaPuebla)?oficinas.policiaMontijo:oficinas.policiaPuebla;
+    office=custody?.(station)?station.name:'';
+    arrest=office?20:2.2;
     sound.radio(-1);sound.hit('steel',0,.8);
     sound.voices?.event('arrest');
     notify('Detención · Vehículo inmovilizado y 100 € de multa');
@@ -210,7 +246,12 @@ export function driving({scene,ground,mobile,body,driver,wallet,sound,notify,pro
   }
   sound.siren(duty==='guardia'||duty==='local'?3:guards.sirenDistance(car??body));
   const idle=!guards.wanted&&!guards.units.length;
-  police.update(epoch,car??body,idle&&!race&&!drift&&!arrest);
+  const helicopterDistance=aircraft.update(dt,car??body,guards.wanted,!!guards.nearest(car??body)?.hidden);
+  sound.rotor?.(helicopterDistance);
+  police.update(epoch,car??body,idle&&!race&&!drift&&!arrest&&!driver.dutyPosition,papers.active);
+  const inspecting=papers.active;
+  papers.update(dt,police.near(),duty?undefined:car);
+  if(!inspecting&&papers.active)sound.voices?.event('officerStop');
   for(const p of others)p.y=ground.surfaceHeight(p.x,p.z,0);
   others.push(...guards.units);
   if(others.length||race||displayed)display.draw(others,race,body,dt,time,guards.officers);
@@ -233,11 +274,11 @@ export function driving({scene,ground,mobile,body,driver,wallet,sound,notify,pro
    capacity:car&&driver.carOnly?trunkCapacity(driver.model):0,cargo:car?wallet.cargo(car.id):0,
    station:stations[channel] as string|undefined,engine:ign.seconds,stopped:ign.stalled,car:driver.carOnly,
    cooldown:Math.ceil(cooldown),race:car?race?.status(car):undefined,arrest,
-   checkpoint:car?police.near():undefined,
-   pursuit:guard?{count:guards.count,hidden:guard.hidden,distance:patrol&&guard.deployed?Math.round(Math.hypot(body.x-patrol.x,body.z-patrol.z)):undefined,
+   allTerrain:driver.allTerrain,office,inspection:papers.status(),checkpoint:car&&!driver.duty?police.near():undefined,
+   pursuit:guard?{air:aircraft.active,count:guards.count,hidden:guard.hidden,distance:patrol&&guard.deployed?Math.round(Math.hypot(body.x-patrol.x,body.z-patrol.z)):undefined,
     foot:!!guard.officer,returning:guard.returning,arrest:guard.arrest}:undefined,
   };
  }
- return {get detained(){return arrest>0},get wanted(){return guards.wanted},command,lamp,launch,update,panel,reset,dispose(){beams.clear();markers.dispose();police.dispose();display.dispose();sound.radio(-1);sound.siren()}};
+ return {get checking(){return papers.active},get detained(){return arrest>0},get wanted(){return guards.wanted},command,lamp,launch,update,panel,reset,dispose(){aircraft.dispose();beams.clear();markers.dispose();police.dispose();display.dispose();sound.radio(-1);sound.siren();sound.rotor?.()}};
 }
 export type RoadStatus=ReturnType<ReturnType<typeof driving>['panel']>;

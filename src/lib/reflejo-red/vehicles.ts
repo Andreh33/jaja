@@ -1,16 +1,19 @@
 import type { InStatement, Row } from '@libsql/client';
+import {presence} from './squad';
 import type { VehiclePose } from '../../components/reflejo/network/types';
 import { DRIVE_GRACE_MS, MAX_VEHICLES, ROOM_GRACE_MS, type Drive, type FleetState } from '../../components/reflejo/network/wire';
 
 type Owner = { id: string; version: string; credential: string; player: string; connection: string; now: number };
-type Stored = { car: VehiclePose; player: string | null; tick: number; seen: number };
+type Stored = { trip?:string; places?:number; car: VehiclePose; player: string | null; tick: number; seen: number };
 type Garage = Record<string, Stored>;
 
 /** Every driver has a short independent lease. Keep the final stopped pose in
  * the room even if a browser disappears and its player seat is recycled. */
 export function vehicleCommand(user: Owner, frame: number, drive: Drive): InStatement {
   const { player, id, now, credential, connection, version } = user;
-  const { car, kind, tick } = drive;
+  const { kind, tick } = drive;
+  // Never allow a driver to fabricate a lock belonging to another player.
+  const car=drive.car.lockedBy?{...drive.car,lockedBy:player}:drive.car;
   const path = "'$.\"" + car.id + "\"'";
   const entry = `json_extract(vehicles,${path})`;
   const previous = `json_extract(${entry},'$.player')`;
@@ -28,14 +31,16 @@ export function vehicleCommand(user: Owner, frame: number, drive: Drive): InStat
       sql: `UPDATE reflejo_motion SET vehicles=json_set(vehicles,${path},json_object(
         'car',json_set(json(COALESCE(json_extract(${entry},'$.car'),?)),
           '$.speed',0,'$.lights',COALESCE(json_extract(${entry},'$.car.lights'),?)&1),
-        'player',?,'seen',?,'tick',?))
+        'player',?,'seen',?,'tick',?,'trip',hex(randomblob(8)),'places',?))
         WHERE room=? AND ${seated} AND ${active}
         AND (${entry} IS NOT NULL OR (SELECT COUNT(*) FROM json_each(vehicles))<?)
         AND (${previous} IS NULL OR ${age}<=?)
+        AND NOT EXISTS(SELECT 1 FROM reflejo_seats
+          WHERE room=? AND player=json_extract(${entry},'$.car.lockedBy') AND player<>? AND seen>?)
         AND NOT EXISTS(SELECT 1 FROM json_each(vehicles)
           WHERE json_extract(value,'$.player')=? AND json_extract(value,'$.seen')>?)`,
-      args: [JSON.stringify({ ...car, speed: 0, lights: car.lights & 1 }), car.lights, player, now, tick,
-        ...auth, MAX_VEHICLES, lease, player, lease],
+      args: [JSON.stringify({ ...car, speed: 0, lights: car.lights & 1 }), car.lights, player, now, tick, drive.places??0,
+        ...auth, MAX_VEHICLES, lease, id, player, now - ROOM_GRACE_MS, player, lease],
     };
   }
   const parked = kind === 'park';
@@ -51,8 +56,9 @@ export function vehicleCommand(user: Owner, frame: number, drive: Drive): InStat
     : car.damage === 0 || drive.repaired
       ? 'json(?)'
       : `json_set(json(?),'$.car.damage',max(coalesce(${damage},0),?))`;
+  const persisted=parked?record:`json_set(${record},'$.trip',json_extract(${entry},'$.trip'),'$.places',json_extract(${entry},'$.places'))`;
   return {
-    sql: `UPDATE reflejo_motion SET vehicles=json_set(vehicles,${path},${record})
+    sql: `UPDATE reflejo_motion SET vehicles=json_set(vehicles,${path},${persisted})
       WHERE room=? AND ${seated} AND ${active} AND ${held}`,
     args: [JSON.stringify(stored), ...(car.damage && !drive.repaired ? [car.damage] : []), ...auth, player, lease],
   };
@@ -76,11 +82,18 @@ export function fleetState(raw: Row['vehicles'], seats: Row[], now: number) {
   if (!raw || raw === '{}') return undefined;
   const garage: Garage = JSON.parse(String(raw));
   const result: FleetState[] = [];
-  for (const { player, car, seen, tick } of Object.values(garage)) {
+  const riders=seats.filter(s=>!s.paused && Number(s.seen)>now-presence && s.pose).map(s=>({
+    id:String(s.player),cabin:JSON.parse(String(s.pose)).cabin as {car:number;driver:string;trip:string;seat:number}|null|undefined
+  }));
+  for (const { player, car, seen, tick, trip, places } of Object.values(garage)) {
     const lease = Math.max(0, Math.min(DRIVE_GRACE_MS, seen + DRIVE_GRACE_MS - now));
     const owner = player && lease ? seats.find(s => s.player === player) : undefined;
     const stopped = !owner || !!owner.paused;
+    const passengers=owner&&trip&&places?riders.flatMap(({id,cabin})=>
+      cabin&&cabin.trip===trip&&cabin.driver===player&&cabin.car===car.id&&cabin.seat<=places
+      ?[{id,seat:cabin.seat}]:[]):[];
     result.push({
+      ...(passengers.length?{passengers}:{}),
       ...car, speed: stopped ? 0 : car.speed, lights: stopped ? car.lights & 1 : car.lights,
       tick, lease: owner ? lease : 0, driver: owner ? player : null,
     });

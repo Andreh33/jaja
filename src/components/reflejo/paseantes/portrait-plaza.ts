@@ -12,7 +12,7 @@ const ridge=(x:number,y:number,a:number,b:number,w:number,h:number)=>fall((abs(x
 // Cross sections in mm, before the rig's head scaling. The lens of the
 // close-up should not determine jaw width or the depth of the nasal bridge.
 const slices=[
- [16,17,17,-57],[20,28,26,-52],[26,37,35,-46],[32,45,43,-38],
+ [13,11,14,-56],[17,22,22,-52],[23,32,31,-46],[31,41,41,-38],
  [38,51,50,-30],[43,55,55,-24],[48,58,60,-21],[52,60,63,-19],
  [55,61,64,-17],[58,62,66,-16],[62,63,69,-14],[67,65,72,-12],
  [72,66,76,-9],[76,68,79,-6],[79,69,81,-4],[82,69,82,-3],
@@ -26,10 +26,10 @@ function sculpture(m:Pattern,who:Resident){
  const select=m.near?slices:slices.filter((_,k)=>(m.far?[1,7,15,22,28,31]:[0,3,7,11,13,15,17,20,22,25,27,29,31,33]).includes(k));
  const profile:Section[]=select.map(([y,w,d,z])=>{
   const chin=fall((y-39)/38);
-  const width=ivan?1+.026*chin:andres?.963-.04*chin:luis?1.005+.049*chin:1.027;
+  const width=ivan?1-.016*chin:andres?.962-.093*chin:luis?1.015+.054*chin:1.027;
   return [y*.001,w*.001*width,d*.001,0,(z+(andres?1.65:luis?-1.35:0)*chin)*.001];
  });
- m.cut(fixed(0xce936f,7),profile,m.count(68,28,10),.94,(p,a)=>{
+ m.cut(fixed(0xce936f,7),profile,m.count(84,32,10),.972,(p,a)=>{
   const x=p[0]*1000,y=p[1]*1000,f=max(0,cos(a)),front=f*f;
   const orbital=ridge(x,y,31,121,22,13);
   const brow=ridge(x,y,30,137,23,9);
@@ -38,12 +38,15 @@ function sculpture(m:Pattern,who:Resident){
   const tip=ridge(x,y,0,83,ivan?12:10,9);
   const wing=ridge(x,y,12,80,6,6);
   const lip=ridge(x,y,0,55,25,10);
-  const sculpt=6.9*orbital-3.1*brow-5.8*cheek-10*bridge-(luis?21:andres?19:17)*tip-8*wing-
-    5.2*lip+1.6*ridge(x,y,0,55,23,1.8)-4.5*ridge(x,y,0,30,31,10);
+  const eyelid=ridge(x,y,31,121,13,5.4);
+  const furrow=ridge(x,y,22+(78-y)*.34,68,4,14);
+  const cupid=ridge(x,y,0,68,3,7);
+  const sculpt=5.1*orbital-2.6*eyelid-3.2*brow-4.1*cheek-8.6*bridge-(luis?21:andres?19:17)*tip-8*wing-
+    4.1*lip+1.05*furrow+1.18*cupid+1.2*ridge(x,y,0,55,23,1.8)-4.5*ridge(x,y,0,30,31,10);
   p[2]+=front*sculpt*.001;
   // Leave the upper lip anchored. Lower lip and chin follow the syllable.
   m.expression=-Math.min(1,max(0,(55-y)/6))*fall(x/36)*front;
-  return .98-.09*orbital*front-.14*fall((y-14)/13);
+  return .99-.05*orbital*front-.25*fall((y-14)/12);
  });
  m.expression=0;
 }
@@ -72,6 +75,6 @@ export function plazaHead(m:Pattern,who:Resident){
   if(s<0&&!m.far)hoop(m,w-.003,.066,-.002,who==='ivan'?.0075:.0059,.9,who==='ivan');
   if(s<0&&m.near&&who==='ivan')m.cord(fixed(0x35312b,4),[[w-.003,.06,-.002],[w-.003,.038,-.003]],.001,5);
  }
- if(who==='andres'&&m.near)hoop(m,-.015,.079,-.096,.0057,.75);
+ if(who==='andres'&&m.near)hoop(m,-.015,.079,-.105,.0057,.75);
  haircut(m,who);
 }

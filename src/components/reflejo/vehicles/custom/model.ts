@@ -1,3 +1,4 @@
+import {numberPlates} from './owner';
 import {trafficWrap} from './trafico';
 import * as T from 'three';
 import { models, decodeStyle, encodeStyle, rideHeight, type Tuning } from './catalog';
@@ -74,6 +75,14 @@ export function customCar(model: number, mobile: boolean, probe?: T.CubeTexture,
   let wheelPack: ReturnType<typeof acquire> | undefined;
   let optionPack: ReturnType<typeof acquire> | undefined;
   let disposed = false;
+  let registration='',labels:ReturnType<typeof numberPlates>|undefined;
+  function personalize(plate:string,mud:number,rainClock=0){
+    material.weatherYard.set(T.MathUtils.clamp(mud,0,1),rainClock);
+    if(plate===registration||disposed)return;
+    labels?.dispose();
+    registration=plate;
+    labels=plate?numberPlates(body,l,plate):undefined;
+  }
   const pivot = l.wall(l.doorB, l.belt, 1);
   hinge.position.set(pivot[0], 0, pivot[2]);
   door.position.copy(hinge.position).negate();
@@ -348,11 +357,12 @@ export function customCar(model: number, mobile: boolean, probe?: T.CubeTexture,
     clearTyres();
     tyres.dispose();
     pads.dispose();
+    labels?.dispose();
     wrap?.texture.dispose();
     material.surface.dispose();
     material.glass.dispose();
     halo.dispose();
     root.clear();
   }
-  return { root, tune, update, dispose };
+  return { root, tune, update, dispose, personalize };
 }

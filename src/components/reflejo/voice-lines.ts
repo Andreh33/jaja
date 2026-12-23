@@ -3,6 +3,9 @@ import {session} from './voice-session';
 // Stable IDs are shared by the recording booth, subtitles and the offline importer.
 // A change of wording needs a new ID once a recording has been published.
 export const scenes = {
+  dog:'Perro · Graba el sonido del animal',
+  cat:'Gato · Graba el sonido del animal',
+  cavy:'Cobaya · Graba el sonido del animal',
   ivan: 'Iván · Avenida de Colón',
   andres: 'Andrés · Avenida de Carmen Amigo',
   cristian: 'Cristian · Plaza de Montijo',
@@ -208,7 +211,22 @@ const additions: typeof script = [
   ['O10','arrest','¡Ni una foto, por favor!… Bueno, de este lao.','Primero molesto y luego posando para la foto.'],
 ];
 
-export const voiceLines = [...script,...additions,...session].map(([id,cue,text,direction]) => ({id,cue,scene:scenes[cue],text,direction}));
+const animals:[string,VoiceCue,string,string][]=[
+  ['Y01','dog','Un ladrido corto','Un solo ladrido natural, desde cierta distancia.'],
+  ['Y02','dog','Dos ladridos de saludo','Graba una bienvenida espontánea.'],
+  ['Y03','dog','Jadeo después de jugar','Dos o tres segundos de respiración.'],
+  ['Y04','dog','Un resoplido de sueño','Espera a que esté tranquilo.'],
+  ['Y05','cat','Maullido corto','Un maullido natural, sin hablar por encima.'],
+  ['Y06','cat','Ronroneo suave','Unos segundos sin ruidos de fondo.'],
+  ['Y07','cat','Maullido de bienvenida','Captura cómo te saluda al verte.'],
+  ['Y08','cat','Trino curioso','Un sonido breve, sin forzarlo.'],
+  ['Y09','cavy','Silbido de cobaya','Un silbido espontáneo a la hora de comer.'],
+  ['Y10','cavy','Dos chillidos suaves','Deja que suene con naturalidad.'],
+  ['Y11','cavy','Masticando heno','Graba el crujido durante dos segundos.'],
+  ['Y12','cavy','Murmullo al explorar','Capta el parloteo mientras pasea.'],
+];
+export const animalLines=new Set(animals.map(([id])=>id));
+export const voiceLines = [...script,...additions,...session,...animals].map(([id,cue,text,direction]) => ({id,cue,scene:scenes[cue],text,direction}));
 export type VoiceLine = typeof voiceLines[number];
 
 // Existing recordings keep their codes even when the script is extended.

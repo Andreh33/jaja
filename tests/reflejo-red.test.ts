@@ -686,3 +686,21 @@ test('Reflejo · a pending time change never undoes a remote shower, transient l
   restored.restore(queue.save(),0);
   assert.deepEqual(restored.command(0)?.changes,[{kind:'sky',sky:{night:true,rain:false}}]);
 });
+
+test('Reflejo · las llaves solo bloquean para terceros mientras el propietario siga en sala', async t=>{
+  const {connect,sync}=fixture(t);
+  const {id,playerId}=await connect(1,'create');
+  const b=await connect(2);
+  const car={id:21,x:7,y:1.1,z:8,yaw:.1,speed:0,steer:0,lights:0};
+  const action=(kind:string,tick:number,patch={})=>({drive:{kind,tick,car:{...car,...patch}}});
+  await sync(id,1,1,action('take',1));
+  const parked=await sync(id,1,2,action('park',2,{lockedBy:b.playerId,plate:'ANDRES'}));
+  assert.equal(parked.vehicles![0].lockedBy,playerId);
+  const locked=await sync(id,2,1,action('take',1));
+  assert.equal(locked.vehicles![0].driver,null);
+  assert.equal(locked.vehicles![0].plate,'ANDRES');
+  assert.equal((await sync(id,1,3,action('take',3))).vehicles![0].driver,playerId);
+  await sync(id,1,4,action('park',4,{plate:'ANDRES'}));
+  assert.equal((await sync(id,2,2,action('take',2))).vehicles![0].driver,b.playerId);
+  await fails(sync(id,2,3,action('drive',3,{plate:'XXXXYYYYZZ'})),400);
+});

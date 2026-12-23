@@ -11,6 +11,8 @@ export function compactCar(v: VehiclePose): VehiclePose {
   return {
     id: v.id, x: round(v.x), y: round(v.y), z: round(v.z), yaw: round(wrap(v.yaw)),
     steer: Math.round(v.steer * 100) / 100, speed: Math.round(v.speed * 10) / 10, lights: v.lights,
+    ...(v.lockedBy ? { lockedBy:v.lockedBy } : {}),
+    ...(v.plate ? { plate:v.plate } : {}),
     ...(v.tuning===undefined?{}:{tuning:v.tuning}),
     ...(v.damage === undefined ? {} : { damage: v.damage }),
   };
@@ -19,6 +21,8 @@ export function compactCar(v: VehiclePose): VehiclePose {
 export function validCar(v: VehiclePose) {
   return !!v && Number.isInteger(v.id) && v.id >= 0 && v.id < MAX_PARTS &&
     (v.tuning===undefined||typeof v.tuning==='string'&&tuningCode.test(v.tuning))&&
+    (v.lockedBy===undefined||typeof v.lockedBy==='string'&&/^[a-f0-9]{24}$/.test(v.lockedBy))&&
+    (v.plate===undefined||typeof v.plate==='string'&&/^[A-Z0-9]{1,8}$/.test(v.plate))&&
     onMap(v.x,v.z) &&
     Number.isFinite(v.y) && Math.abs(v.y) <= VERTICAL_LIMIT &&
     Number.isFinite(v.yaw) && Math.abs(v.yaw) <= full &&
@@ -30,7 +34,7 @@ export function validCar(v: VehiclePose) {
 
 function differs(v: VehiclePose, b: VehiclePose) {
   return v.id !== b.id || v.x !== b.x || v.z !== b.z || v.y !== b.y || v.yaw !== b.yaw ||
-    v.speed !== b.speed || v.steer !== b.steer || v.lights !== b.lights || v.damage !== b.damage||v.tuning!==b.tuning;
+    v.speed !== b.speed || v.steer !== b.steer || v.lights !== b.lights || v.damage !== b.damage||v.tuning!==b.tuning||v.lockedBy!==b.lockedBy||v.plate!==b.plate;
 }
 
 // Older final-pose packets may lack the field. Only a deliberate zero is
@@ -48,6 +52,7 @@ function stopped(v: VehiclePose): VehiclePose {
 
 type Entry = {
   source?: string;
+  passengers?: Vehicle['passengers'];
   driver: string | null;
   car: VehiclePose;
   shown: VehiclePose;
@@ -83,19 +88,20 @@ function sample(e: Entry, now: number): Vehicle {
     speed, lights: owner ? latest.lights : latest.lights & 1,
   };
   if (!owner && Math.hypot(d.x - x, d.y - latest.y, d.z - z) < .001) e.shown = stopped(latest);
-  return { ...e.shown, driver: owner };
+  return { ...e.shown, driver: owner, ...(owner && e.passengers?.length ? {passengers:e.passengers} : {}) };
 }
 
 /** The server grants seats. A datagram may update only that exact car and driver. */
 export class Fleet {
   private entries = new Map<number, Entry>();
-  private acquiring?: { car: VehiclePose; resolve: (value: Vehicle | null) => void; expires: number };
+  private acquiring?: { car: VehiclePose; places?:number; resolve: (value: Vehicle | null) => void; expires: number };
   private parking?: VehiclePose;
   private mine?: VehiclePose;
   private until = 0;
   private last = -Infinity;
   private dirty = false;
   private damageDirty = false;
+  private stoppedForPickup=false;
   private repaired = false;
 
   constructor(private readonly self: string, private wake: () => void) {}
@@ -112,19 +118,19 @@ export class Fleet {
   private expire(now: number) {
     if (this.mine && this.until <= now) {
       this.mine = undefined;
-      this.dirty = this.damageDirty = this.repaired = false;
+      this.dirty = this.damageDirty = this.stoppedForPickup = this.repaired = false;
     }
     if (this.acquiring && this.acquiring.expires <= now) this.cancel();
   }
 
-  take(value: VehiclePose) {
+  take(value: VehiclePose, places?:number) {
     const car = compactCar(value);
     this.expire(performance.now());
     if (this.mine || this.immediate || !validCar(car)) return Promise.resolve(null);
     const current = this.entries.get(car.id);
     if (current?.driver && current.expires > performance.now()) return Promise.resolve(null);
     return new Promise<Vehicle | null>(resolve => {
-      this.acquiring = { car, resolve, expires: performance.now() + 5500 };
+      this.acquiring = { car, places, resolve, expires: performance.now() + 5500 };
       this.wake();
     });
   }
@@ -137,11 +143,14 @@ export class Fleet {
     const car = progress(this.mine, compact);
     if (!differs(this.mine, car)) return;
     if (this.mine.damage && car.damage === 0) this.repaired = true;
-    const report = !this.damageDirty && (car.damage !== this.mine.damage||car.tuning!==this.mine.tuning);
+    const report = !this.damageDirty && (car.damage !== this.mine.damage||car.tuning!==this.mine.tuning||car.lockedBy!==this.mine.lockedBy||car.plate!==this.mine.plate);
     if (report) this.damageDirty = true;
+    // Stop updates must reach the database even while peers exchange motion directly.
+    const stopped = Math.abs(car.speed)<=1 && Math.abs(this.mine.speed)>1;
+    if(stopped)this.stoppedForPickup=true;
     this.mine = car;
     this.dirty = true;
-    if (report) this.wake();
+    if (report||stopped) this.wake();
   }
 
   park(value: VehiclePose) {
@@ -149,7 +158,7 @@ export class Fleet {
     const compact = compactCar(value);
     this.parking = stopped(validCar(compact) ? progress(this.mine, compact) : this.mine);
     this.mine = undefined;
-    this.dirty = this.damageDirty = false;
+    this.dirty = this.damageDirty = this.stoppedForPickup = false;
     this.wake();
   }
 
@@ -164,10 +173,10 @@ export class Fleet {
     // resurrect the former damage when the two poses are coalesced.
     const repair = this.repaired ? { repaired: true as const } : {};
     if (this.parking) return { kind: 'park', car: this.parking, tick, ...repair };
-    if (this.acquiring && !closing) return { kind: 'take', car: this.acquiring.car, tick };
+    if (this.acquiring && !closing) return { kind: 'take', car: this.acquiring.car, ...(this.acquiring.places ? {places:this.acquiring.places}:{}), tick };
     if (!this.mine) return;
     if (closing === 'leave') return { kind: 'park', car: stopped(this.mine), tick, ...repair };
-    if (closing || this.damageDirty || now - this.last > 2100 || (http && this.dirty)) {
+    if (closing || this.damageDirty || this.stoppedForPickup || now - this.last > 2100 || (http && this.dirty)) {
       return { kind: 'drive', car: this.mine, tick, ...repair };
     }
   }
@@ -182,11 +191,12 @@ export class Fleet {
       const expires = now + car.lease - latency;
       if (!current || current.driver !== car.driver || current.source !== source) {
         this.entries.set(car.id, {
-          source, driver: car.driver, tick: car.tick, car: compactCar(car), shown: compactCar(car),
+          source, passengers:car.passengers, driver: car.driver, tick: car.tick, car: compactCar(car), shown: compactCar(car),
           sampled: now, arrival: now, direct: -Infinity, expires,
         });
       } else {
         current.expires = expires;
+        current.passengers=car.passengers;
         if (car.tick >= current.tick && now - current.direct > 400) {
           if (car.tick > current.tick || differs(current.car, car)) current.arrival = now;
           current.car = compactCar(car);
@@ -197,7 +207,7 @@ export class Fleet {
     const owned = list.find(v => v.driver === this.self);
     if (!owned || owned.lease <= latency) {
       this.mine = undefined;
-      this.dirty = this.damageDirty = false;
+      this.dirty = this.damageDirty = this.stoppedForPickup = false;
       if (!this.parking) this.repaired = false;
     } else {
       this.until = now + owned.lease - latency;
@@ -210,7 +220,9 @@ export class Fleet {
       this.last = now;
       if (sent.kind === 'park' && sent.car === this.parking) { this.parking = undefined; this.repaired = false; }
       if (sent.kind === 'drive' && sent.car === this.mine) this.dirty = false;
-      if (sent.kind === 'drive' && sent.car.id === this.mine?.id && sent.car.damage === this.mine.damage && sent.car.tuning===this.mine.tuning) {
+      if (sent.kind === 'drive' && sent.car.id===this.mine?.id && Math.abs(sent.car.speed)<=1 &&
+          Math.hypot(sent.car.x-this.mine.x,sent.car.z-this.mine.z)<1)this.stoppedForPickup=false;
+      if (sent.kind === 'drive' && sent.car.id === this.mine?.id && sent.car.damage === this.mine.damage && sent.car.tuning===this.mine.tuning&&sent.car.lockedBy===this.mine.lockedBy&&sent.car.plate===this.mine.plate) {
         this.damageDirty = this.repaired = false;
       }
       if (sent.kind === 'take' && sent.car === this.acquiring?.car) {
@@ -232,6 +244,8 @@ export class Fleet {
     const entry = this.entries.get(car.id);
     if (!entry || entry.driver !== id || entry.source !== source || entry.tick >= tick || entry.expires <= now) return;
     if (!validCar(car)) return;
+    // Occupancy comes only from the room response, never from direct motion.
+    car=compactCar(car);
     if(!car.tuning&&entry.car.tuning)car={...car,tuning:entry.car.tuning};
     entry.car = car.damage === undefined && entry.car.damage !== undefined ? { ...car, damage: entry.car.damage } : car;
     entry.direct = entry.arrival = now;
@@ -241,7 +255,7 @@ export class Fleet {
   vehicles(now: number): Vehicle[] {
     this.expire(now);
     return Array.from(this.entries.values(), entry => {
-      if (this.mine?.id === entry.car.id) return { ...this.mine, driver: this.self };
+      if (this.mine?.id === entry.car.id) return { ...this.mine, driver: this.self, ...(entry.passengers?.length ? {passengers:entry.passengers} : {}) };
       if (this.parking?.id === entry.car.id) return { ...this.parking, driver: null };
       return sample(entry, now);
     });

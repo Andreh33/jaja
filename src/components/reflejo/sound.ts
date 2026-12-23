@@ -26,10 +26,10 @@ export function instrument(ground:Ground){
  let values=defaultMix,paused=false;
  let music:ReturnType<typeof sesion>|undefined;
  let radio:ReturnType<typeof carRadio>|undefined;
- let patrol:ReturnType<typeof patrolSiren>|undefined;
+ let patrol:ReturnType<typeof patrolSiren>|undefined,rotor:ReturnType<typeof patrolSiren>|undefined;
  let lastDrive=0,driving=false,onboard=false;
  function levels(){
-  if(!active||muted||paused)patrol?.stop();
+  if(!active||muted||paused){patrol?.stop();rotor?.stop()}
   if(!context||!orchestra)return;
   master.gain.setTargetAtTime(active&&!muted?.86*(values.main/100)**1.43:0,context.currentTime,.018);
   dialogue.channel.level(active&&!muted&&!paused&&values.main?(values.voice/100)**1.43:0);
@@ -125,6 +125,10 @@ export function instrument(ground:Ground){
  }
  return {
   set,hit,balcony,stopBalcony,voices:dialogue,
+  rotor(distance?:number){
+   if(!active||!context||muted||paused||distance===undefined){rotor?.stop();return}
+   (rotor??=patrolSiren(context,bus,true)).update(distance);
+  },
   siren(distance?:number){
    if(!active||!context||muted||paused||distance===undefined){patrol?.stop();return}
    (patrol??=patrolSiren(context,bus)).update(distance);
@@ -188,6 +192,6 @@ export function instrument(ground:Ground){
   },
   note(index:number,pan:number){const notes=[-12,-10,-8,-5,-3,0,2,4,7];hit('bell',pan,.93,2**(notes[index]/12))},
   hush(hidden:boolean){muted=hidden;if(hidden)dialogue.silence();levels()},
-  dispose(){patrol?.stop();dialogue.channel.dispose();radio?.dispose();stopBalcony();orchestra?.dispose();orchestra=undefined;soles.clear();if(context)void context.close().catch(()=>{});context=undefined}
+  dispose(){rotor?.stop();patrol?.stop();dialogue.channel.dispose();radio?.dispose();stopBalcony();orchestra?.dispose();orchestra=undefined;soles.clear();if(context)void context.close().catch(()=>{});context=undefined}
  };
 }

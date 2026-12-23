@@ -43,7 +43,7 @@ export const checkpointSites=[
  ]
 ];
 type Site=typeof checkpointSites[number][number];
-type Nearby={distance:number;street:string;town:string;seconds:number};
+type Nearby={distance:number;street:string;town:string;seconds:number;onRoad:boolean};
 const mod=(n:number,d:number)=>((n%d)+d)%d;
 export function checkpointAt(town:0|1,epochMs:number){
  const rows=checkpointSites[town];
@@ -155,16 +155,18 @@ function available(ground:Ground,b:Site,y:number){
 export function checkpoints(scene:Scene,ground:Ground,mobile:boolean,probe?:CubeTexture,traffic?:()=>Iterable<Target>){
  const clock=checkpointClock();
  let post:ReturnType<typeof patrolModel>|undefined;
+ let held:ReturnType<typeof clock.tick>;
  let nearby:Nearby|undefined,seen:Site|undefined,allowed=false,last=NaN;
  let units:Unit[]|undefined;
  function reset(){
-  clock.reset();nearby=undefined;seen=undefined;last=NaN;
+  clock.reset();held=undefined;nearby=undefined;seen=undefined;last=NaN;
   if(post)post.car.root.visible=false;
   for(const u of units??[]){u.visible=false;if(u.view)u.view.car.root.visible=false}
  }
- function update(ms:number,player:Position,enabled:boolean){
+ function update(ms:number,player:Position,enabled:boolean,hold=false){
   if(!enabled||!Number.isFinite(ms)){reset();return}
-  const here=clock.tick(ms,player,true);
+  const here=hold&&held?{...held,d:distance(held.point,player)}:clock.tick(ms,player,true);
+  held=here;
   nearby=undefined;
   if(post)post.car.root.visible=false;
   if(here){
@@ -180,7 +182,9 @@ export function checkpoints(scene:Scene,ground:Ground,mobile:boolean,probe?:Cube
    }
    if(allowed&&post){
     post.car.root.visible=true;post.car.update(0,0,1,0,true,0,d);post.livery.pulse(ms*.001);
-    nearby={distance:Math.round(d),street:p.street,town:towns[town],seconds};
+    const [x,z,u,v]=p.axis;
+    const lateral=abs((player.x-x*.01)*(v-z)-(player.z-z*.01)*(u-x))/hypot(u-x,v-z);
+    nearby={distance:Math.round(d),street:p.street,town:towns[town],seconds,onRoad:lateral<p.width*.005+1.6};
    }
   }else seen=undefined;
   if(!units){

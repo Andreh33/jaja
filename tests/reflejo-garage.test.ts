@@ -508,7 +508,8 @@ test('an arrest after fleeing only confiscates the physical car involved, even w
   assert.equal(api.parking().cars.length, 2);
   assert.deepEqual(api.parking().impounded, [1, 0]);
   assert.deepEqual(api.parking().recent, []);
-  assert.equal(wallet.owns(m), false);
+  assert.equal(wallet.owns(m), true);
+  assert.ok(wallet.title(0)?.depot);
   assert.equal(wallet.balance, 600);
 });
 
@@ -650,4 +651,38 @@ test('joining a room prevents solo imports and unclaimed workshop requests', (t)
   assert.equal(online.tune(1, decodeStyle(), null), false);
   assert.equal(parked.size, 0);
   assert.deepEqual(online.parking().cars, []);
+});
+
+test('La grúa entrega el coche exacto sin desplazar a otro y recupera incluso un siniestro', t=>{
+  const {api,body,ground,parked}=street(t,[32,5]);
+  const wallet=account();
+  api.configureGarage(wallet,()=>true);
+  const style={...decodeStyle(undefined,10),paint:5};
+  wallet.buy(10,style,0,true);
+  assert.equal(api.manageCar(0,'plate','ANDRES'),undefined);
+  assert.ok(api.manageCar(1,'deliver'));
+  const slot={x:7,y:0,z:13,yaw:0};
+  assert.ok(api.manageCar(0,'deliver','',{...slot,x:body.x,z:body.z}));
+  assert.equal(api.manageCar(0,'deliver','',slot),undefined);
+  const delivered=parked.get(0)!;
+  assert.equal(delivered.x,7);assert.equal(delivered.z,13);
+  assert.equal(delivered.plate,'ANDRES');
+  assert.equal(delivered.tuning,encodeStyle(style));
+  assert.equal(api.manageCar(0,'lock'),undefined);
+  Object.assign(body,{x:slot.x+1.79,z:slot.z});
+  assert.equal(api.prompt(),'Abrir con llaves');
+  assert.ok(api.enter());assert.equal(api.driving,false);
+  assert.ok(api.enter());assert.equal(api.drivingId,0);
+  api.impound(0);wallet.fine(0);
+  assert.ok(wallet.title(0)?.depot);
+  assert.equal(api.locate(0,10),undefined);
+  ground.set(0,true);
+  assert.equal(api.manageCar(0,'deliver'),undefined);
+  assert.equal(ground.pieces[0].dead,false);
+  assert.equal(api.locate(0,10)?.plate,'ANDRES');
+  assert.equal(api.locate(0,10)?.damage,0);
+  assert.equal(!!wallet.title(0)?.depot,false);
+  wallet.mud(0,.5,true);
+  assert.equal(api.manageCar(0,'wash'),undefined);
+  assert.equal(wallet.title(0)?.mud,0);
 });

@@ -19,10 +19,29 @@ export function sirenTone() {
   return sample;
 }
 
+// A two-second loop with four blades, engine harmonics and band-limited
+// turbulence. Integer frequencies keep the tone continuous at wraparound.
+export function rotorTone() {
+  const sample=new Float32Array(rate*2);
+  let seed=13, low=0;
+  for(let i=0;i<sample.length;i++){
+    const t=i*2*Math.PI/rate;
+    seed=Math.imul(seed,1664525)+1013904223|0;
+    low+=(seed/2147483648-low)*.19;
+    const phase=t*16+.18*Math.sin(t*2);
+    const pulse=.18+.82*(.5+.5*Math.cos(phase))**4;
+    const motor=.056*Math.sin(t*382+.74*Math.sin(t*3))+.09*Math.sin(t*91);
+    const flap=.36*Math.sin(phase*3)+.21*Math.sin(phase*5)+.47*low;
+    const seam=Math.min(1,i/76,(sample.length-1-i)/76);
+    sample[i]=seam*(motor+flap*pulse);
+  }
+  return sample;
+}
+
 // One loop follows the nearest pursuing car. Web Audio, rather than the
 // render clock, drives the cadence even if mobile frame times fluctuate.
-export function patrolSiren(context: AudioContext, effects: AudioNode) {
-  const samples = sirenTone();
+export function patrolSiren(context: AudioContext, effects: AudioNode,air=false) {
+  const samples = air?rotorTone():sirenTone();
   const buffer = context.createBuffer(1, samples.length, rate);
   buffer.getChannelData(0).set(samples);
   let source: AudioBufferSourceNode | undefined;
@@ -50,7 +69,7 @@ export function patrolSiren(context: AudioContext, effects: AudioNode) {
       source = node;
       level = gain;
     }
-    const volume = .32 / (1 + Math.max(0, distance - 5) / 25);
+    const volume = air?.21/(1+Math.max(0,distance-18)/35):.32 / (1 + Math.max(0, distance - 5) / 25);
     if (Math.abs(volume - previous) > .001) {
       level.gain.setTargetAtTime(volume, context.currentTime, .052);
       previous = volume;

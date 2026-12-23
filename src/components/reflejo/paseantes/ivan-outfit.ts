@@ -17,8 +17,8 @@ export function articulated(j: number, lower: Section[], upper: Section[]) {
 export function bareNeck(m: Pattern) {
   m.joint = joint.head;
   m.cut(skin, [[-.067,.062,.061,0,.011], [.012,.052,.055,0,.009],
-    [.079,.054,.054,0,.009]], m.count(15,8,5), 1,
-    (_,a,k) => .93-.11*cos(a)-.045*k, false);
+    [.053,.052,.056,0,.008],[.079,.056,.055,0,.009]], m.count(15,8,5), 1,
+    (_,a,k) => .96-.17*cos(a)-.125*k, false);
 }
 
 // Alternating facets pick up small silver highlights without modelling
@@ -55,16 +55,16 @@ export function bareHand(m: Pattern, s: number) {
 function shirt(m: Pattern, light: boolean) {
   m.joint = joint.chest;
   const seams: Section[] = [
-    [-.145,.187,.134],[-.129,.187,.134],[-.125,.184,.131],[-.097,.188,.132],
-    [-.057,.18,.126],[-.025,.183,.126],[.037,.172,.12,0,.002],[.123,.171,.12],
+    [-.145,.18,.13],[-.129,.187,.134],[-.125,.184,.131],[-.097,.188,.132],
+    [-.057,.18,.126],[-.025,.183,.126],[.012,.165,.122],[.05,.164,.119,0,.002],[.123,.171,.12],
     [.194,.18,.127,0,-.004],[.241,.185,.126,0,-.005],[.289,.195,.112],
     [.313,.197,.104,0,.004],[.34,.17,.092,0,.007],[.363,.11,.08,0,.009],
     [.372,.075,.069,0,.011],
   ];
-  const rows=m.near ? seams : (m.far ? [0,8,11,14] : [0,4,7,9,11,12,14]).map(i=>seams[i]);
-  m.cut(light?cream:navy,rows,m.count(22,12,7),.918,(p,a,k) => {
+  const rows=m.near ? seams : (m.far ? [0,9,12,15] : [0,4,7,10,12,13,15]).map(i=>seams[i]);
+  m.cut(light?cream:navy,rows,m.count(24,12,7),.918,(p,a,k) => {
     const y=p[1], gather=max(0,1-abs(y+.054)*8), side=abs(sin(a));
-    const wave=sin(7*a+4*y)+gather*sin(9*a-18*y);
+    const wave=sin(7*a+4*y)+gather*sin(9*a-18*y)+.73*sin(13*a+8*y)+gather*sin(6*a+55*y);
     if(light) {
       p[0]*=.966;
       p[1]+=.019*max(0,1-y*5);
@@ -74,7 +74,7 @@ function shirt(m: Pattern, light: boolean) {
       p[2]-=(.0032*wave+.0044*gather*sin(3*a+33*y))*cos(a);
       if (y<.036) p[1]+=.004*sin(3*a)+.0065*side*sin(4*a+26*y);
     }
-    return (k===0?.73:.97)-.16*side**5+.05*wave;
+    return (k===0?.73:.97)-.18*side**5+.055*wave-.22*max(0,(y-.32)*18)*max(0,cos(a));
   });
   if (m.far) return;
   m.cut(light?cotton:rib, [[.362,.094,.079,0,.01],[.367,.085,.077,0,.01],
@@ -102,10 +102,10 @@ function arm(m: Pattern, s: number, light: boolean) {
   m.joint=s<0?joint.leftArm:joint.rightArm;
   const sleeve: Section[]=[
     [-.238,.073,.083,.005*s],[-.224,.073,.083,.005*s],[-.219,.071,.081,.005*s],
-    [-.133,.069,.078],[-.071,.071,.079],[-.028,.07,.078,-.004*s],
-    [.006,.061,.068,-.017*s],[.025,.047,.052,-.038*s],[.037,.03,.037,-.063*s],
+    [-.133,.069,.078],[-.071,.066,.079],[-.028,.065,.078,-.006*s],
+    [.002,.058,.068,-.017*s],[.023,.048,.052,-.038*s],[.03,.034,.04,-.055*s],[.033,.022,.031,-.072*s],
   ];
-  m.cut(light?cream:navy,m.near?sleeve:(m.far?[0,6]:[0,3,5,7]).map(i=>sleeve[i]),m.count(12,8,4),.943,
+  m.cut(light?cream:navy,m.near?sleeve:(m.far?[0,6]:[0,3,5,8]).map(i=>sleeve[i]),m.count(13,8,4),.943,
     (p,a,k) => {
       const pleat=sin(6*a-p[1]*9);
       if (light && p[1]<0) p[1]*=.823;
@@ -187,7 +187,7 @@ function leg(m: Pattern, s: number, who: Outfit) {
   const rows=m.near ? articulated(m.joint,calf.slice(0,-1),top)
     : (m.far?[0,8]:[0,4,6,8]).map(i=>top[i]);
   m.cut(cloth,rows,m.count(12,7,4),.892,(p,a,k) => {
-    const fold=sin(5*a+11*p[1]);
+    const fold=sin(5*a+11*p[1])+.57*sin(9*a+24*p[1]);
     // Let the inside seams reach the rise, then taper into the thigh.
     const rise=Math.min(1,max(0,(p[1]+.164)/.116))*max(0,-s*sin(a));
     p[0]-=.016*s*rise;

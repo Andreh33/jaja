@@ -3,6 +3,7 @@ import type { Place } from '../city';
 import type { VehiclePose } from '../network/types';
 import { mercados, oficinas } from '../vega/oficinas';
 import { deliveryFee, type account } from '../vehicles/account';
+import {patrolRoute,type radar} from './radar';
 import type { chase } from './chase';
 
 export const sites={...oficinas,mercadoMontijo:mercados[0],mercadoPuebla:mercados[1]};
@@ -37,10 +38,12 @@ export function deliveries(origin:Place,places:Place[],random=Math.random){
   return stops;
 }
 
-export function shift(body:Position,driver:Driver,wallet:Pick<ReturnType<typeof account>,'completeDelivery'>,pursuit:Chase,notify:(s:string)=>void,openMarket:()=>void){
+export function shift(body:Position,driver:Driver,wallet:Pick<ReturnType<typeof account>,'completeDelivery'|'rewardService'>,pursuit:Chase,notify:(s:string)=>void,openMarket:()=>void,station?:ReturnType<typeof radar>){
   let site:Site|undefined,uniform:Service|undefined,route:Place[]=[],sent=0;
   let objective:Place|undefined,sign=0,clock=0;
+  let monitoring=false;
   function finish(){
+    monitoring=false;station?.reset();
     if(uniform){
       pursuit.reset();
       driver.endDuty();
@@ -49,7 +52,7 @@ export function shift(body:Position,driver:Driver,wallet:Pick<ReturnType<typeof 
   }
   function select(key:Site,places:Place[]){
     if(site||!Object.hasOwn(sites,key))return false;
-    const stops=key.startsWith('correos')?deliveries(sites[key],places):[];
+    const stops=service(key)==='local'?patrolRoute(sites[key]):key.startsWith('correos')?deliveries(sites[key],places):[];
     if(key.startsWith('correos')&&!stops.length)return false;
     site=key;objective=sites[key];route=stops;return true;
   }
@@ -68,12 +71,18 @@ export function shift(body:Position,driver:Driver,wallet:Pick<ReturnType<typeof 
     if(!uniform){
       const role=service(site);
       if(!driver.startDuty(role)){notify('Deja espacio para el vehículo e inténtalo de nuevo.');return true}
-      if(role!=='correos'&&!pursuit.start(body)){
+      if(role==='guardia'&&!pursuit.start(body)){
         driver.endDuty();notify('No hay un recorrido libre. Vuelve a iniciar el turno.');return true;
       }
       uniform=role;
-      objective=role==='correos'?route[0]:undefined;
-      notify(role==='correos'?'Reparto en marcha. Sigue la ruta del minimapa.':'Localiza el coche señalado en el minimapa.');
+      objective=role!=='guardia'?route[0]:undefined;
+      notify(role==='local'?'Aparca y monta el radar en dos avenidas. Sigue el minimapa.':role==='correos'?'Reparto en marcha. Sigue la ruta del minimapa.':'Localiza el coche señalado en el minimapa.');
+      return true;
+    }
+    if(uniform==='local'&&parked()){
+      if(monitoring)return true;
+      monitoring=true;clock=0;
+      notify('Radar activo · Mantente junto al trípode');
       return true;
     }
     if(uniform!=='correos'||!parked())return false;
@@ -91,9 +100,30 @@ export function shift(body:Position,driver:Driver,wallet:Pick<ReturnType<typeof 
     clock+=dt;
     if(!driver.dutyPosition){finish();notify('Vehículo fuera de servicio. Vuelve a la oficina.');return}
     if(uniform==='correos')return;
+    if(uniform==='local'){
+      if(!monitoring||!objective)return;
+      if(driver.driving||!parked()||!near()){
+        monitoring=false;station?.reset();
+        notify('Control interrumpido · Vuelve a montar el radar');return;
+      }
+      station?.tick(dt,objective);
+      const vehicles=station?.status().count??0;
+      // A quiet street can still be checked. Never require a particular
+      // traffic schedule or a moving vehicle in a demolished neighbourhood.
+      if(clock>=14||clock>=5&&vehicles>=3){
+        const pay=400+Math.min(3,vehicles)*50;
+        wallet.rewardService(pay);
+        station?.reset();monitoring=false;
+        objective=route[++sent];
+        notify((objective?'Siguiente control':'Turno completado')+' · '+vehicles+' vehículos · +'+pay+' €');
+        if(!objective)finish();
+      }
+      return;
+    }
     pursuit.update(dt,body,driver.duty?driver.dutyPosition:undefined);
     if(pursuit.phase==='caught'||pursuit.phase==='idle'){
-      notify(pursuit.phase==='caught'?'Detención completada · Turno terminado':'Fin de la persecución');
+      if(pursuit.phase==='caught')wallet.rewardService(1250);
+      notify(pursuit.phase==='caught'?'Detención completada · +1.250 €':'Fin de la persecución');
       finish();return;
     }
     const p=pursuit.target;
@@ -120,6 +150,13 @@ export function shift(body:Position,driver:Driver,wallet:Pick<ReturnType<typeof 
       return {...base,count:(sent+1)+'/'+route.length,
         hint:arrived?driver.driving?'Baja de la moto para entregar':!ready?'Acerca la moto al destino':'Entrega el paquete a pie':objective!.name+' · 500 €',
         button:arrived&&ready&&!driver.driving?'Entregar':undefined};
+    }
+    if(uniform==='local'){
+      const arrived=near(),ready=parked(),reading=station?.status();
+      return {...base,count:(sent+1)+'/'+route.length,
+        hint:monitoring?('Radar · '+(reading?.count??0)+' vehículos'+(reading?.speed?' · '+reading.speed+' km/h':'')+' · '+Math.ceil(14-clock)+' s'):
+          !arrived?objective!.name+' · Control de velocidad':driver.driving?'Aparca y baja de la patrulla':!ready?'Acerca la patrulla':'Monta el radar en el arcén',
+        button:!monitoring&&arrived&&ready&&!driver.driving?'Montar radar':undefined};
     }
     const chasing=pursuit.phase==='car';
     return {...base,count:Math.min(5,pursuit.hits)+'/5',hint:chasing?'Golpea el coche en fuga':pursuit.phase==='stunned'?'Fugitivo aturdido':driver.driving?'Intercepta al fugitivo o baja del coche':'Acércate y usa la porra'};

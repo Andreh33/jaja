@@ -4,10 +4,11 @@ import type {CranePanel} from './gantries';
 import type { Place } from './city';
 import type { Avatar, Player, Pose, RoomClient, World } from './network/types';
 
-export type View='cover'|'play'|'pause'|'map'|'help'|'fitting'|'social'|'postcard'|'print'|'pack'|'boutique'|'garage';
+export type View='cover'|'play'|'pause'|'map'|'help'|'fitting'|'social'|'postcard'|'print'|'pack'|'boutique'|'garage'|'house';
 export type CarEdit={model:number;style:Tuning;id:number|null;balance:number;owned:boolean};
 export type Action='power'|'unequip'|'gas'|'reverse'|'inspect'|'pulse'|'leap'|'repair'|'grab'|'lever'|'hello'|'focus'|'dash'|'flight'|'lower';
 export type Frame={
+ homes?:Place[];
  job?:import('./jobs/shift').JobPanel;
  subtitle?:string;
  hunt?:import('./hunt/game').HuntStatus;
@@ -38,6 +39,10 @@ export type Hooks={
  loaded(places:Place[]):void;
 }
 export type Engine={
+ residence():import('./casa/world').Housing;
+ furnish(plan:import('./casa/plan').Design):string;
+ serviceCar(id:number,action:import('./vehicles/recovery').CarService,value?:string,bay?:number):string|undefined;
+ goHome():Promise<string|undefined>;
  chooseJob(site:import('./jobs/shift').Site|'finish'):Promise<string|undefined>;
  jobAction():void;
  inventory:import('./inventory').Inventory;
@@ -58,6 +63,7 @@ export type Engine={
  mode(active:boolean):Promise<boolean>;combat(name:import('./war/rules').WarAction,down?:boolean):void;pose():Pose;meet(id?:string):boolean;
  connect(room:RoomClient|null,seat:number,initial?:Pose):void;
  sync(world:World,quiet:boolean):void;
+ orbit(film:boolean):void;
  picture():Promise<Blob>;print():Promise<Blob>;
  dispose():void;
 }

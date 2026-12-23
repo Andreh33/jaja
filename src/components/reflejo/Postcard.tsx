@@ -1,11 +1,41 @@
 import { useState,useEffect,useRef,type RefObject } from 'react';
-import { Camera, X, Download, Share2, RotateCcw } from 'lucide-react';
+import { clip, clipFormat } from './clip';
+import { Camera, Film, X, Download, Share2, RotateCcw } from 'lucide-react';
 import type { Engine } from './controls';
 import css from './Experience.module.css';
 
-export default function Postcard({api,back,notify,print=false}:{print?:boolean;api:RefObject<Engine|null>;back():void;notify(label:string):void}){
+export default function Postcard({canvas,api,back,notify,print=false}:{canvas:RefObject<HTMLCanvasElement|null>;print?:boolean;api:RefObject<Engine|null>;back():void;notify(label:string):void}){
  const [photo,setPhoto]=useState<File|null>(null);
  const [busy,working]=useState(false);
+ const [remaining,countdown]=useState(0);
+ const [format]=useState(()=>clipFormat(canvas.current));
+ const recording=useRef<AbortController|null>(null);
+ const video=useRef<HTMLVideoElement>(null);
+ const film=!!photo?.type.startsWith('video/');
+ useEffect(()=>()=>{recording.current?.abort()},[]);
+ useEffect(()=>{
+  if(!photo||!film||!video.current)return;
+  const url=URL.createObjectURL(photo);
+  const player=video.current;
+  player.src=url;
+  return ()=>{player.removeAttribute('src');URL.revokeObjectURL(url)};
+ },[photo,film]);
+ async function record(){
+  const engine=api.current,surface=canvas.current;
+  if(!engine||!surface||busy||recording.current)return;
+  const controller=recording.current=new AbortController();
+  working(true);countdown(8);engine.orbit(true);
+  try{
+   const file=await clip(surface,format,controller.signal,countdown);
+   if(controller.signal.aborted)return;
+   setPhoto(file);setShare(navigator.canShare?.({files:[file]})??false);
+  }catch{if(!controller.signal.aborted)notify('No se pudo grabar el vídeo')}
+  finally{
+   recording.current=null;
+   if(api.current===engine)engine.orbit(false);
+   if(!controller.signal.aborted){working(false);countdown(0)}
+  }
+ }
  const [share,setShare]=useState(false);
  const preview=useRef<HTMLCanvasElement>(null);
  useEffect(()=>{
@@ -47,7 +77,7 @@ export default function Postcard({api,back,notify,print=false}:{print?:boolean;a
  async function send(){
   if(!photo)return;
   try{await navigator.share({files:[photo],title:'Reflejo · Distrito Latech'})}
-  catch(e){if((e as Error).name!=='AbortError')notify('Puedes guardar la imagen en tu dispositivo')}
+  catch(e){if((e as Error).name!=='AbortError')notify('Puedes guardar el archivo en tu dispositivo')}
  }
  function save(){
   if(!photo)return;
@@ -56,13 +86,16 @@ export default function Postcard({api,back,notify,print=false}:{print?:boolean;a
   setTimeout(()=>URL.revokeObjectURL(url),4000);
  }
  return <div className={css.photo} data-print={print} data-shot={!!photo}>
- {photo&&<canvas className={css.preview} ref={preview} aria-label={print?'Plano recién impreso':'Foto tomada'}/>}
+ {photo&&film&&<video className={css.preview} ref={video} aria-label="Vídeo grabado" playsInline muted autoPlay loop/>}
+ {photo&&!film&&<canvas className={css.preview} ref={preview} aria-label={print?'Plano recién impreso':'Foto tomada'}/>}
 
  <button onClick={back} aria-label={print?'Volver al juego':'Salir de la cámara'}><X/></button>
  <div>
- {!photo?print?<span>Entintando…</span>:<><span>Arrastra para girar la cámara</span><button aria-label="Hacer foto" disabled={busy} onClick={snap}><Camera/></button></>:
- <>{!print&&<button onClick={()=>setPhoto(null)} aria-label="Repetir foto"><RotateCcw/></button>}<button className={css.gold} onClick={save}><Download/>{print?'Guardar plano':'Guardar foto'}</button>
- {share&&<button aria-label="Compartir foto" onClick={()=>void send()}><Share2/></button>}</>}
+ {!photo?print?<span>Entintando…</span>:<><span>{remaining?'Grabando · '+remaining+' s':'Arrastra para girar'}</span>
+ {format&&<button aria-label="Grabar vídeo orbital de 8 segundos" title="Grabar vídeo de 8 segundos" disabled={busy} onClick={()=>void record()}><Film/>8 s</button>}
+ <button aria-label="Hacer foto" disabled={busy} onClick={snap}><Camera/></button></>:
+ <>{!print&&<button onClick={()=>setPhoto(null)} aria-label={film?'Repetir vídeo':'Repetir foto'}><RotateCcw/></button>}<button className={css.gold} onClick={save}><Download/>{print?'Guardar plano':film?'Guardar vídeo':'Guardar foto'}</button>
+ {share&&<button aria-label={film?'Compartir vídeo':'Compartir foto'} onClick={()=>void send()}><Share2/></button>}</>}
  </div>
  </div>;
 }

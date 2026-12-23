@@ -30,6 +30,12 @@ export function liveRoom(initial: RoomReply, room: SavedRoom, handlers: RoomHand
   const offset = initial.now + transitMs - Date.now();
   const squad = new Squad(mine.seat, () => schedule(0), value => direct.squad(value));
   const fleet = new Fleet(playerId, () => schedule(0));
+  let vote:Sync['vote'],showcase:RoomReply['showcase'];
+  let boarding: {value:NonNullable<Sync['cabin']>|null;resolve:(seat:number)=>void}|undefined;
+  function cancelBoarding(){
+    boarding?.resolve(0);
+    boarding=undefined;
+  }
   const history = new PoseHistory();
   const changes = new Changes();
   changes.restore(room.pending, initial.seq);
@@ -106,6 +112,7 @@ export function liveRoom(initial: RoomReply, room: SavedRoom, handlers: RoomHand
   function stop() {
     if (stopped) return;
     stopped = true;
+    cancelBoarding();
     fleet.cancel();
     cancel();
     window.removeEventListener('pagehide', pause);
@@ -147,7 +154,7 @@ export function liveRoom(initial: RoomReply, room: SavedRoom, handlers: RoomHand
   }
 
   function cadence() {
-    if (avatar || direct.dirty || fleet.immediate) return 20;
+    if (avatar || vote || boarding || direct.dirty || fleet.immediate) return 20;
     if (squad.active || arena.active) return 190;
     if (direct.negotiating && performance.now() - lastRemote > 1400) return 275;
     if (!peers.some(p => p.online)) {
@@ -172,6 +179,7 @@ export function liveRoom(initial: RoomReply, room: SavedRoom, handlers: RoomHand
     const wasHttp = viaHttp();
     peers = reply.peers.filter(p => p.id !== playerId);
     for(const p of peers)if(p.turns)arena.receive(p,p.turns,reply===initial||!p.online);
+    showcase=reply.showcase;
     fleet.update(reply.vehicles, peers, now, latency, sent, reply === initial);
     if (motion.players(peers, playerId, now) || reply.vehicles?.some(v => Math.abs(v.speed) > .05)) lastRemote = now;
     direct.update(peers, playerId);
@@ -194,11 +202,13 @@ export function liveRoom(initial: RoomReply, room: SavedRoom, handlers: RoomHand
     const now = lastSent = performance.now();
     const start = Date.now();
     const changed = moved(pose, delivered) || fresh;
-    const sendPose = heartbeat || pose.hold?.id !== delivered.hold?.id ||
+    const sendPose = !!vote || !!boarding?.value || heartbeat || pose.hold?.id !== delivered.hold?.id ||
       (pose.hold ? (changed || now - lastPose > 380) && (viaHttp() || now - lastPose > 1100)
         : (changed || settle) && (viaHttp() || now - lastPose > 2400));
     const refreshing = refreshWorld;
+    const ticket=boarding;
     const input: Sync = {
+      vote,cabin:ticket?.value,
       action: 'sync', id, connection, revision: refreshing ? 0x7fffffff : revision, frame: ++frame,
       pose: sendPose ? pose : undefined,
       trace: sendPose ? history.trace(now) : undefined,
@@ -209,7 +219,7 @@ export function liveRoom(initial: RoomReply, room: SavedRoom, handlers: RoomHand
     // Defer bulky LAN negotiation to the next tick when a mass collapse
     // and a full combat frame happen together. Never drop either action.
     if (input.signals && JSON.stringify(input).length > 40 * 1024) input.signals = undefined;
-    const readOnly = !refreshing && !input.turns && !input.squad && !input.drive && !input.command && !input.signals && !input.pose && !input.avatar &&
+    const readOnly = !ticket && !refreshing && !input.turns && !input.squad && !input.drive && !input.command && !input.signals && !input.pose && !input.avatar &&
       !failures && now - lastWrite < 2500 && room.until - start > 37_000;
     try {
       const reply = await exchange(readOnly ? { action: 'peek', id, connection, revision } : input, token, active.signal);
@@ -259,9 +269,15 @@ export function liveRoom(initial: RoomReply, room: SavedRoom, handlers: RoomHand
         // Rehydrate from a fresh authoritative bitmap even at equal revision.
         baseline = undefined;
       }
+      if(input.vote===vote)vote=undefined;
       arena.ack(input.turns);
       squad.update(reply, input.squad);
       apply(reply, latency * .5, input.drive);
+      if(ticket&&ticket===boarding){
+        boarding=undefined;
+        const car=reply.vehicles?.find(v=>v.id===ticket.value?.car&&v.driver===ticket.value.driver);
+        ticket.resolve(car?.passengers?.find(p=>p.id===playerId)?.seat??0);
+      }
       if (refreshing) refreshWorld = false;
       announce(slow >= 3 ? 'slow' : 'live');
     } catch (error) {
@@ -286,6 +302,7 @@ export function liveRoom(initial: RoomReply, room: SavedRoom, handlers: RoomHand
     if (stopped || hidden) return;
     hidden = true;
     squad.pause();
+    cancelBoarding();
     fleet.cancel();
     history.reset();
     cancel();
@@ -353,7 +370,14 @@ export function liveRoom(initial: RoomReply, room: SavedRoom, handlers: RoomHand
     assist(value) { if (!stopped && !hidden) squad.assist(value); },
     sample: now => stopped ? [] : motion.sample(now),
     get driving() { return stopped ? null : fleet.driving; },
-    takeVehicle: value => stopped || hidden ? Promise.resolve(null) : fleet.take(value),
+    showcase:()=>showcase,
+    vote(choice){if(!stopped&&!hidden){vote=choice;schedule(0)}},
+    board(value) {
+      cancelBoarding();
+      if(stopped||hidden||value&&(fleet.immediate||fleet.driving!==null))return Promise.resolve(0);
+      return new Promise<number>(resolve=>{boarding={value,resolve};schedule(0)});
+    },
+    takeVehicle: (value,places) => stopped || hidden || boarding?.value ? Promise.resolve(null) : fleet.take(value,places),
     drive(value) {
       if (stopped || hidden) return;
       fleet.drive(value);

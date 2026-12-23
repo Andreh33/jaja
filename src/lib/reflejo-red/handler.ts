@@ -11,7 +11,7 @@ const headers = {
 };
 const response = (body: object, status = 200) => Response.json(body, { status, headers });
 
-async function read(request: Request) {
+export async function readRoomBody(request: Request) {
   const sizeLimit = 40 * 1024;
   if (Number(request.headers.get('content-length')) > sizeLimit) throw new RoomError(413, 'Solicitud demasiado grande.');
   const stream = request.body?.getReader();
@@ -56,7 +56,7 @@ export function createRoomHandler(client: Client, clock = Date.now) {
       if (!rateLimit('reflejo.sync:' + ip, { max: 1800, windowMs: 60_000 }).allowed) {
         throw new RoomError(429, 'Espera un momento antes de volver a sincronizar.');
       }
-      const input = await read(request);
+      const input = await readRoomBody(request);
       if (input?.action === 'create' || input?.action === 'join' || input?.action === 'resume') {
         if (!rateLimit('reflejo.enter:' + ip, { max: 48, windowMs: 60_000 }).allowed) {
           throw new RoomError(429, 'Espera un momento antes de volver a entrar.');

@@ -81,8 +81,9 @@ test('round awards, bag and separate trunks survive reload, transfer and the cor
   assert.equal(b.retrieve(1), 0);
   b.fine(2);
   const c = account();
-  assert.equal(c.cargo(2), 0);
-  assert.equal(c.owns(model), false);
+  assert.equal(c.cargo(2), 2);
+  assert.equal(c.owns(model), true);
+  assert.equal(c.title(2)?.depot, true);
   assert.equal(c.balance, 700);
   assert.equal(c.bag, 7);
 });
@@ -116,4 +117,34 @@ test('Registrar dos coches del mismo modelo conserva sus llaves y sus estilos', 
   assert.ok(!a.owns(10,703));
   assert.equal(a.titles.length,2);
   assert.equal(account().titles.length,2);
+});
+
+test('El abono se concede una sola vez y el depósito mantiene las matrículas de dos coches iguales', t=>{
+  memory(t);
+  const a=account();
+  assert.ok(a.welcomeCredit());
+  assert.equal(a.balance,32000);
+  assert.equal(account().welcomeCredit(),false);
+  assert.equal(a.spendHouse(-3),false);
+  assert.equal(a.spendHouse(32001),false);
+  assert.ok(a.spendHouse(1000));
+  a.rewardService(350);
+  a.rewardService(50000);
+  assert.equal(a.balance,31350);
+  for(const id of [3,4])assert.ok(a.buy(10,decodeStyle(undefined,10),id,true));
+  assert.ok(a.setPlate(3,'  andres  '));
+  assert.equal(a.setPlate(4,'ANDRES'),false);
+  assert.equal(a.setPlate(4,'BAD LINK'),false);
+  assert.ok(a.setPlate(4,'LA2026'));
+  a.mud(3,.65,true);a.setLock(3,true);a.fine(3);
+  const b=account();
+  assert.equal(b.title(3)?.depot,true);
+  assert.equal(!!b.title(4)?.depot,false);
+  assert.equal(b.title(4)?.plate,'LA2026');
+  assert.equal(b.title(3)?.mud,.65);
+  assert.equal(b.title(3)?.locked,true);
+  assert.equal(b.title(3)?.plate,'ANDRES');
+  assert.ok(b.recover(3));
+  assert.equal(!!account().title(3)?.depot,false);
+  assert.equal(account().title(3)?.plate,'ANDRES');
 });

@@ -1,3 +1,4 @@
+import {validPlan,cost,type Design} from '../casa/plan';
 import { decodeStyle, encodeStyle, models, prices, tuningCode, type Tuning } from './custom/catalog';
 import { fishFor, rods, lures, lines, reels, methods, type FishingGear, type Fish } from '../pesca-reglas';
 
@@ -22,7 +23,8 @@ export function trunkCapacity(model: number): number {
   return isModel(model) ? capacities[model] : 2;
 }
 
-type Purchase = { id: number; model: number; style: string };
+export type Purchase = { id: number; model: number; style: string; plate?: string; locked?: boolean; depot?: boolean; mud?: number };
+export const plateCode = /^[A-Z0-9]{1,8}$/;
 export type BagFish = Readonly<Fish & { id: number }>;
 
 function matchedGear(next: FishingGear, unlockedLure: number, changingMethod = false): FishingGear | undefined {
@@ -41,6 +43,8 @@ function matchedGear(next: FishingGear, unlockedLure: number, changingMethod = f
 // vehicle is owned. Another car of its model can still belong to traffic.
 export function account() {
   let balance = 2000, wins = 0, licensed = false, bag = 0;
+  let house:Design|undefined;
+  let creditReceived = false;
   let pending = 0, lastFish = 0, dieselChange = 0;
   let fish: readonly BagFish[] = Object.freeze([]);
   let wornFish: readonly BagFish[] = Object.freeze([]);
@@ -89,15 +93,18 @@ export function account() {
     try {
       localStorage.setItem(key, JSON.stringify({
         balance, wins, licensed, bag, cars: [...cars.values()], loads: [...loads], paid: [...paid],
-        pending, dieselChange, fish: [...fish, ...wornFish], lastFish, gear, levels, slots,
+        house, creditReceived, pending, dieselChange, fish: [...fish, ...wornFish], lastFish, gear, levels, slots,
       }));
-    } catch { /* The current session also works without persistent storage. */ }
+      return true;
+    } catch { return false }
   }
   try {
     const raw = localStorage.getItem(key);
     if (raw) {
       const data = JSON.parse(raw);
       if (valid(data?.balance)) balance = data.balance;
+      creditReceived = data?.creditReceived === true;
+      if(validPlan(data?.house))house=data.house;
       if (valid(data?.dieselChange) && data.dieselChange < 1000) dieselChange = data.dieselChange;
       if (valid(data?.wins)) wins = data.wins;
       if (valid(data?.lastFish) && data.lastFish < Number.MAX_SAFE_INTEGER) lastFish = data.lastFish;
@@ -105,7 +112,13 @@ export function account() {
       if (Array.isArray(data?.cars)) for (const car of data.cars) {
         if (!isModel(car?.model) || !valid(car.id) || typeof car.style !== 'string' || !tuningCode.test(car.style)) continue;
         if (cars.has(car.id)) continue;
-        cars.set(car.id, car);
+        const {id,model,style,plate,locked,depot,mud}=car;
+        cars.set(id, {id,model,style,
+          ...(typeof plate==='string' && plateCode.test(plate) ? {plate} : {}),
+          ...(locked===true ? {locked:true} : {}),
+          ...(depot===true ? {depot:true} : {}),
+          ...(typeof mud==='number' && mud>0 && mud<=1 ? {mud} : {}),
+        });
       }
       // Rebuild prices from the species and length rather than trusting a
       // saved price or applying the legendary multiplier twice on reload.
@@ -148,8 +161,40 @@ export function account() {
     }
   } catch { /* A missing or unreadable local save must not block playing. */ }
 
+  function spend(price:number) {
+    if(!valid(price)||price===0||price>balance)return false;
+    balance-=price;
+    save();
+    return true;
+  }
   return {
     get balance() { return balance; },
+    get plot(){return house?.plot??0},
+    get house(){return house?structuredClone(house):undefined},
+    furnish(design:Design){
+      if(!validPlan(design))return 'Plano no válido';
+      const total=cost(house,design);
+      if(total>balance)return 'Saldo insuficiente';
+      const old=house;
+      balance-=total;
+      house=structuredClone(design);
+      if(!save()){balance+=total;house=old;return 'No hay espacio para guardar. No se te ha cobrado'}
+      return '';
+    },
+    welcomeCredit() {
+      if(creditReceived||!valid(balance+30000))return false;
+      balance+=30000;
+      creditReceived=true;
+      save();
+      return true;
+    },
+    payBail:spend,
+    spendHouse:spend,
+    rewardService(amount:number) {
+      if(!valid(amount)||!amount||amount>2000||!valid(balance+amount))return;
+      balance+=amount;
+      save();
+    },
     // The rest of the economy uses whole euros. Carry the exact change to
     // the next fuel purchase, including across stops and reloads.
     payDiesel(mills: number) {
@@ -166,6 +211,35 @@ export function account() {
     get bag() { return bag; },
     get keys() { return [...new Set([...cars.values()].map(car => car.model))]; },
     get titles() { return [...cars.values()]; },
+    title(id:number) { return cars.get(id); },
+    setPlate(id:number,input:string) {
+      const title=cars.get(id),plate=input.trim().toUpperCase();
+      if(!title || (plate && !plateCode.test(plate)))return false;
+      if(plate && [...cars.values()].some(car=>car.id!==id&&car.plate===plate))return false;
+      title.plate=plate||undefined;
+      save();
+      return true;
+    },
+    setLock(id:number,locked:boolean) {
+      const title=cars.get(id);
+      if(!title)return false;
+      title.locked=locked;
+      save();
+      return true;
+    },
+    mud(id:number,value:number,persist:boolean) {
+      const title=cars.get(id);
+      if(!title||!Number.isFinite(value))return;
+      title.mud=Math.min(1,Math.max(0,value));
+      if(persist)save();
+    },
+    recover(id:number) {
+      const title=cars.get(id);
+      if(!title)return false;
+      delete title.depot;
+      save();
+      return true;
+    },
     get free() { return free(); },
     get pending() { return pending; },
     get fish() { return fish; },
@@ -213,9 +287,10 @@ export function account() {
     fine(id?: number) {
       balance = Math.max(0, balance - 100);
       if (id !== undefined) {
-        cars.delete(id);
-        if (!cars.size && slots.includes('keys')) slots = Object.freeze(slots.map(item => item === 'keys' ? null : item));
-        loads.delete(id);
+        // Keep the title and the contents of a personally registered car.
+        const title=cars.get(id);
+        if(title)title.depot=true;
+        else loads.delete(id);
       }
       save();
     },
@@ -240,9 +315,10 @@ export function account() {
         loads.set(id, count);
         addPieces(total - count);
       }
+      const existing = cars.get(id) ?? previous;
       if (previous) cars.delete(previous.id);
       cars.delete(id);
-      cars.set(id, { model, id, style: encodeStyle(style) });
+      cars.set(id, { ...existing, model, id, style: encodeStyle(style), depot:false });
       save();
       return true;
     },

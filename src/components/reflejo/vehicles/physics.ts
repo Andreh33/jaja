@@ -69,6 +69,7 @@ export function vehiclePhysics(ground: Ground, spec: VehicleSpec, turbo=false,sm
  const handling=spec.handling??{pull:7.34,cornering:9.75,braking:12}
  const moving=movingCars()
  let racing=false,stalled=false,pursuing=false,cushion:Cushion|undefined
+ let soil=0,wet=0,lowRange=false;
  let nitro=0,wear=0,skid=0,drift=0,slipSpin=0,grade=0,crossGrade=0,burnout=false
  let velocity:((id:number)=>VehiclePose|undefined)|undefined
  let transfer:((id:number,vx:number,vz:number,yawRate:number)=>void)|undefined
@@ -282,7 +283,7 @@ export function vehiclePhysics(ground: Ground, spec: VehicleSpec, turbo=false,sm
   // The tighter the bend, the less of the tyre's capacity remains for
   // braking. Preserve full-lock manoeuvres at walking pace and the separate
   // handbrake slide. A tall crossover reaches its limit before the coupé.
-  const rubber=1-.23*wear*wear
+  const rubber=(1-.23*wear*wear)*(1-.11*wet-soil*(handling.awd?.08+.05*wet:.19+.13*wet))
   const lateral=handling.cornering*rubber*(brake?1-.19*abs(throttle):1)
   const limit=bike?Math.min(1,Math.atan(8.45*spec.wheelbase/Math.max(1,v*v))/spec.steering):
     lock?max(.57,grip):bus?max(.154,grip):min(grip,Math.atan(lateral*spec.wheelbase/max(1,v*v))/spec.steering)
@@ -292,7 +293,7 @@ export function vehiclePhysics(ground: Ground, spec: VehicleSpec, turbo=false,sm
   // Keep enough torque in the low gear to back out of a crushed façade.
   const power=(1-.816*damage**1.46*(throttle<0?.16:1))*(wear>=1?.41:1)
   // Four driven wheels help the Sierra start on slopes, tapering to normal thrust at speed.
-  const traction=handling.awd?1+max(0,1-magnitude/12)*(.09+min(.17,max(0,-sin(grade)))):1
+  const traction=lowRange?1.38:handling.awd?1+max(0,1-magnitude/12)*(.09+min(.17,max(0,-sin(grade))))-.05*soil:1-soil*(.23+.14*wet)
   const pull=(throttle>0?(bike?9.8:bus?3.8:turbo?17.9:handling.pull*traction):bike?2.1:bus?2.91:4.83)*power
   const gravity=abs(v)>.04||throttle?9.81*sin(grade):0
   const load=touring&&brake?min(1,v*v*abs(tan(pose.steer*spec.steering))/(spec.wheelbase*handling.cornering)):0
@@ -304,7 +305,7 @@ export function vehiclePhysics(ground: Ground, spec: VehicleSpec, turbo=false,sm
   const drag=rolling?(brake||lock?.29:1.04)+.0031*v*v:
     (abs(throttle)>.04?.261:1.04)+(turbo?.0052:bus?.0071:bike?.0077:.0117)*v*v
   const remaining=unoccupied?slideRatio(hypot(v,sideSpeed),h):1
-  const speed=unoccupied?v*remaining:clamp(coast(start,h*drag),bike?-1.65:bus?-5.15:wear>=1?-3.2:-8.6,boost?100/3.6:bike?34:bus?22.1:wear>=1?4.6:turbo?54:27.5)
+  const speed=unoccupied?v*remaining:lowRange?clamp(coast(start,h*(drag+(throttle?0:3.1))),-3.1,5.9):clamp(coast(start,h*drag),bike?-1.65:bus?-5.15:wear>=1?-3.2:-8.6,boost?100/3.6:bike?34:bus?22.1:wear>=1?4.6:turbo?54:27.5)
   if(touring&&brake&&!lock&&speed===0){shiftTime=.157;shiftDirection=Math.sign(throttle)}
   pose.speed=speed
   const distance=(v+speed)*.5*h
@@ -464,15 +465,25 @@ export function vehiclePhysics(ground: Ground, spec: VehicleSpec, turbo=false,sm
  }
  return {step,free(x:number,z:number,yaw:number,y:number){return collision(x,z,sin(yaw),cos(yaw),y)===0&&Number.isFinite(terrain(x,z,y,sin(yaw),cos(yaw)))},get spin(){return spin},get pitch(){return pitch},get roll(){return roll+flip.angle},get lift(){return flip.lift},get rolling(){return flip.active},
   get suspension():readonly number[]|undefined{return touring?travel:undefined},
-  setRacing(active:boolean){racing=active},
+  setRacing(active:boolean){racing=active;if(active)lowRange=false},
   traffic:moving.update,
   velocities(read:(id:number)=>VehiclePose|undefined,send?:typeof transfer){velocity=read;transfer=send},
   impulse,get sliding(){return !!(sideSpeed||spinRate||flip.active)},
   setStalled(active:boolean){stalled=active;if(active)nitro=0},
   cutPower(){nitro=0},
+  get lowRange(){return lowRange},
+  toggleLowRange(pose:VehiclePose){
+   if(!handling.awd||racing||nitro>0||abs(pose.speed)>.5)return false;
+   lowRange=!lowRange;
+   return true;
+  },
   triggerNitro(pose:VehiclePose){
-   if(!touring||stalled||wear>=1||nitro>1e-8||pose.speed<0||pose.speed>=100/3.6||(pose.damage??0)>=1)return false
+   if(lowRange||!touring||stalled||wear>=1||nitro>1e-8||pose.speed<0||pose.speed>=100/3.6||(pose.damage??0)>=1)return false
    nitro=3;return true
+  },
+  surface(unpaved:boolean,raining:boolean,dt:number){
+   const k=1-exp(-min(.1,max(0,dt))*7);
+   soil+=(Number(unpaved)-soil)*k;wet+=(Number(raining)-wet)*k;
   },
   setWear(value:number){wear=clamp(value,0,1)},
   get rearSpin(){return spin+slipSpin},get grade(){return grade},get crossGrade(){return crossGrade},

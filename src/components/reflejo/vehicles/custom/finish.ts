@@ -1,3 +1,4 @@
+import {roadDirt,windscreen} from './owner';
 import * as T from 'three';
 import { paint, calipers, glowColors, glowIndex, layers, maxLayers, rimColors, vinylColor, widths, type Tuning } from './catalog';
 import {trafficPaint, type trafficWrap} from './trafico';
@@ -5,6 +6,7 @@ import { wear } from '../abrasion';
 
 const optics = `
 varying vec4 vTrimPanel;
+uniform vec2 weatherYard;
 #ifdef TRAFFIC_WRAP
  uniform sampler2D trafficAtlas;
  uniform float wrapMirror;
@@ -299,10 +301,11 @@ export function finish(probe?: T.CubeTexture, mobile = false, wrap?: ReturnType<
   const drive = new T.Vector3(),
     spec = new T.Vector4();
   const damage = { value: 0 };
+  const weatherYard = new T.Vector2();
   for (const mat of [surface, glass]) {
     const pane = mat === glass;
     mat.customProgramCacheKey = () =>
-      'vega-paint-11-' + Number(!!wrap) + '-' + Number(pane) + '-' + Number(mobile) + '-' + Number(!!probe) + '-' + Number(!!probe?.isRenderTargetTexture);
+      'vega-paint-12-' + Number(!!wrap) + '-' + Number(pane) + '-' + Number(mobile) + '-' + Number(!!probe) + '-' + Number(!!probe?.isRenderTargetTexture);
     mat.onBeforeCompile = (s) => {
       if(wrap&&!pane){
         s.defines={...s.defines,TRAFFIC_WRAP:1};
@@ -316,6 +319,7 @@ export function finish(probe?: T.CubeTexture, mobile = false, wrap?: ReturnType<
         s.uniforms.streetReflection = { value: probe };
       }
       Object.assign(s.uniforms, {
+        weatherYard: {value:weatherYard},
         colour: { value: colour },
         finish: { value: film },
         lightTone: { value: lamp },
@@ -338,7 +342,7 @@ export function finish(probe?: T.CubeTexture, mobile = false, wrap?: ReturnType<
         optics +
         s.fragmentShader.replace(
           '#include <normal_fragment_begin>',
-          pane ? glassFragment : panel + trafficPaint + reflection + '\nif(face==13.)totalEmissiveRadiance+=imageCar*(.518*skyCar);',
+          pane ? glassFragment + windscreen : panel + trafficPaint + roadDirt + reflection + '\nif(face==13.)totalEmissiveRadiance+=imageCar*(.518*skyCar);',
         );
       if (!pane) s.fragmentShader = s.fragmentShader.replace('#include <lights_physical_fragment>', polish);
     };
@@ -363,5 +367,5 @@ export function finish(probe?: T.CubeTexture, mobile = false, wrap?: ReturnType<
     alloy.setHex(t.rim ? rimColors[t.rim] : [0xaeb4bb, 0xab8856, 0x343a44, 0xaeb4bb, 0x343a44][t.wheels]);
     under.setHex(glowColors[glowIndex(t)]);
   }
-  return { surface, glass, tune, drive, damage, under };
+  return { surface, glass, tune, drive, damage, under, weatherYard };
 }
