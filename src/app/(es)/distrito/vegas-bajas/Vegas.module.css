@@ -68,6 +68,18 @@
 .devices li { padding-block:14px; gap:6px; flex-wrap:wrap; border-top:1px solid #fff4 }
 .devices small { margin-left:9px; font-size:12px }
 .devices span { font-size:14px }
+.options section { min-width:0 }
+.release { flex:0 0 100%; min-width:0; font-size:15px; line-height:1.55 }
+.release p { margin:6px 0 }
+.release summary { padding:10px 0; color:var(--sun) }
+.release code { display:block; font-size:13px; overflow-wrap:anywhere; user-select:all }
+.page .devices a.download {
+  display:block; padding:15px 20px; margin:4px 0 9px;
+  color:var(--ink); background:var(--sun); border-radius:12px;
+  font-weight:700; line-height:1.35; text-align:center;
+}
+.page .devices a.download:hover { background:var(--paper) }
+.page .devices a.download:focus-visible { outline-color:var(--paper) }
 .page .play {
   width:fit-content; gap:42px; margin:32px 0 16px; padding:16px 22px;
   background:var(--ink); color:var(--paper); border-radius:60px; font-weight:650;

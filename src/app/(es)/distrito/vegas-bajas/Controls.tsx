@@ -1,15 +1,16 @@
 'use client';
 
 import Image from 'next/image';
-import { useRef, useSyncExternalStore } from 'react';
+import { type ReactNode, useRef, useSyncExternalStore } from 'react';
 import { Play, X } from 'lucide-react';
 import { recommend, type Platform } from './platforms';
+import { version } from './release';
 import css from './Vegas.module.css';
 
 const subscribe = () => () => {};
 const snapshot = () => recommend(navigator.userAgent, navigator.maxTouchPoints);
 
-export function Platforms({ links }: { links: Record<Platform, string | null> }) {
+export function Platforms({ links, children }: { links: Record<Platform, string | null>, children: ReactNode }) {
   const match = useSyncExternalStore(subscribe, snapshot, () => null);
   return (
     <ul className={css.devices}>
@@ -18,8 +19,13 @@ export function Platforms({ links }: { links: Record<Platform, string | null> })
         return (
           <li key={system}>
             <strong>{system}{match === system && <small>Tu sistema</small>}</strong>
-            {url ? <a href={url}>{system === 'Windows' ? 'Descargar para Windows' : system === 'iOS' ? 'App Store' : 'Google Play'} ↗</a>
-              : <span>{system === 'Windows' ? 'Prueba privada' : 'En desarrollo'}</span>}
+            {system === 'Windows' ? (
+              <>
+                {!url && <span>Descarga en preparación</span>}
+                {children}
+                {url && <a className={css.download} href={url} referrerPolicy="no-referrer">Descargar prueba anticipada {version} para Windows ↓</a>}
+              </>
+            ) : url ? <a href={url}>{system === 'iOS' ? 'App Store' : 'Google Play'} ↗</a> : <span>En desarrollo</span>}
           </li>
         );
       })}

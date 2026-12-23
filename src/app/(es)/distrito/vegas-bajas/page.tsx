@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { ArrowDown, ArrowLeft, ArrowUpRight } from 'lucide-react';
 import { Film, Platforms } from './Controls';
 import { approvedUrl } from './platforms';
+import { bytes, downloadPath, sha256, version, windowsReady } from './release';
 import css from './Vegas.module.css';
 
 const title = 'Vegas Bajas El Juego';
@@ -19,7 +20,7 @@ export const metadata: Metadata = {
 
 export default function VegasPage() {
   const links = {
-    Windows: approvedUrl('Windows', process.env.VEGAS_WINDOWS_URL, process.env.VEGAS_WINDOWS_APPROVED_URL),
+    Windows: windowsReady ? downloadPath : null,
     iOS: approvedUrl('iOS', process.env.VEGAS_IOS_URL, process.env.VEGAS_IOS_APPROVED_URL),
     Android: approvedUrl('Android', process.env.VEGAS_ANDROID_URL, process.env.VEGAS_ANDROID_APPROVED_URL),
   };
@@ -42,7 +43,20 @@ export default function VegasPage() {
           <p className={css.label}>Vegas Bajas · Unreal Engine 5.9</p>
           <h2>Destapa todo el potencial</h2>
           <p>La primera prueba para PC recorre la calle Colón al volante de un cupé. El juego se ejecuta en tu dispositivo.</p>
-          <Platforms links={links} />
+          <Platforms links={links}>
+            <div className={css.release}>
+              <p><b>Prueba anticipada {version} · Windows de 64 bits</b></p>
+              <p>El mapa y las actividades siguen en desarrollo. Tu partida de Reflejo se conserva por separado. Esta prueba no incluye multijugador público.</p>
+              <p>El instalador no tiene firma de editor. Windows puede mostrar una advertencia de seguridad.</p>
+              {windowsReady && (
+                <details>
+                  <summary>Archivo de GitHub · {(bytes / 1_000_000).toLocaleString('es-ES', { maximumFractionDigits: 1 })} MB</summary>
+                  <p>{bytes.toLocaleString('es-ES')} bytes · SHA-256</p>
+                  <code>{sha256}</code>
+                </details>
+              )}
+            </div>
+          </Platforms>
         </section>
         <section>
           <p className={css.label}>Reflejo · Disponible ahora</p>
