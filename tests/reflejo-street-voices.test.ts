@@ -229,3 +229,18 @@ test('Las frases personales y la patrulla se oyen con sus respuestas',async()=>{
   script.event('arrest');tick(12);await settle();assert.equal(script.subtitle,text('V01'));
   tick(15);await settle();assert.equal(script.subtitle,text('O01'));
 });
+
+test('Cada interpretación conserva su subtítulo sin modificar el libreto ni el ensayo privado',()=>{
+  const bank=voiceBank(()=>0);
+  const script=text('Z77');
+  const first=bank.select('bellPrank',512,'Z77')!;
+  const next=bank.select('bellPrank',512,'Z77')!;
+  assert.ok(first.clip.subtitle && next.clip.subtitle);
+  assert.notEqual(first.clip.file,next.clip.file);
+  assert.equal(first.line.text,first.clip.subtitle);
+  assert.equal(next.line.text,next.clip.subtitle);
+  assert.notEqual(first.line.text,next.line.text);
+  assert.equal(text('Z77'),script);
+  bank.preview([take('Z77')]);
+  assert.equal(bank.select('bellPrank',512,'Z77')!.line.text,script);
+});

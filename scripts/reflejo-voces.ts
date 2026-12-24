@@ -10,7 +10,7 @@ import { extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { voiceLines } from '../src/components/reflejo/voice-lines';
 
-type Clip = { line: string; voice: string; file: string };
+type Clip = { line: string; voice: string; file: string; subtitle?: string };
 const formats: Record<string, string> = {
   m4a: 'mov', mp4: 'mov', aac: 'aac', mp3: 'mp3', wav: 'wav',
   ogg: 'ogg', opus: 'ogg', webm: 'matroska', weba: 'matroska',
@@ -107,6 +107,12 @@ export function importVoices(folder: string, destination: string) {
       const key = /^(v-[a-f0-9]{16}-)[a-f0-9]{16}\.mp3$/.exec(c.file)?.[1];
       return key && additions.has(key);
     });
+    // Keep an approved subtitle only when the exact same recording is reimported.
+    const subtitles = new Map(replaced.map(c => [c.file, c.subtitle]));
+    for (const clip of additions.values()) {
+      const subtitle = subtitles.get(clip.file);
+      if (subtitle) clip.subtitle = subtitle;
+    }
     const clips = previous.filter(c => !replaced.includes(c)).concat([...additions.values()]);
     mkdirSync(destination, { recursive: true });
     for (const { file } of additions.values()) {

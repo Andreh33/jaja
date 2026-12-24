@@ -4,7 +4,7 @@ import {sharedLines,voiceLines, type VoiceCue, type VoiceLine} from './voice-lin
 import type {PreviewTake} from './voice-preview';
 import {voiceGain} from './voice-gain';
 
-type Clip = {line:string; voice:string; file:string; bytes?:Uint8Array<ArrayBuffer>};
+type Clip = {line:string; voice:string; file:string; subtitle?:string; bytes?:Uint8Array<ArrayBuffer>};
 type Choice = {line:VoiceLine; clip:Clip};
 const library:Clip[] = manifest.clips;
 const byId = new Map(voiceLines.map(line=>[line.id,line]));
@@ -81,7 +81,9 @@ export function voiceBank(random = Math.random) {
     const clip=pick(tracks.length>1?tracks.filter(c=>c.file!==take.get(key)):tracks);
     speakers.set(line.id,{person,voice});
     take.set(key,clip.file);
-    return {line,clip};
+    // A take can be improvised. Keep the booth script and private previews intact.
+    const spoken = !clip.bytes && clip.subtitle ? {...line,text:clip.subtitle} : line;
+    return {line:spoken,clip};
   }
   function load(ctx:AudioContext, clip:Clip) {
     const existing = cache.get(clip.file);
