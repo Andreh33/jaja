@@ -4,7 +4,7 @@ import type { SquadLink } from '../war/protocol';
 export type Avatar = { kind: 0 | 1 | 2 | 3 | 4; color: number };
 export type Carry = { id: number; x: number; y: number; z: number; yaw: number };
 export type Pose = { x: number; y: number; z: number; yaw: number; pitch: number; action: number; hold?: Carry };
-export type Player = { id: string; seat: number; avatar: Avatar; pose: Pose; online: boolean };
+export type Player = { nickname?: string; id: string; seat: number; avatar: Avatar; pose: Pose; online: boolean };
 export type VehiclePose = {
   id: number; x: number; y: number; z: number; yaw: number; speed: number; steer: number; lights: number;
   /** 1 is broken. Only the current driver can reset damage to 0. */
@@ -40,6 +40,7 @@ export type RoomClient = SquadLink & {
   turns():import('./arena').Delivery[]|undefined;
   readonly id: string;
   readonly playerId: string;
+  readonly code?: string;
   readonly inviteUrl: string;
   readonly driving: number | null;
   showcase?(): import('./show').Showcase | undefined;

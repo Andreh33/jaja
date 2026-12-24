@@ -1,3 +1,4 @@
+import { privateKey, publicCode } from './invitations';
 import { ROOM_GRACE_MS, ROOM_VERSION } from './wire';
 import { roomLayout } from './layout';
 import type { PendingChanges } from './changes';
@@ -24,7 +25,7 @@ export function savedRoom(): SavedRoom | null {
     if (typeof saved?.id === 'string' && /^[a-f0-9]{64}$/.test(saved.id) &&
         typeof saved.connection === 'string' && /^[a-f0-9]{24}$/.test(saved.connection) &&
         typeof saved.token === 'string' && /^[a-f0-9]{64}$/.test(saved.token) &&
-        typeof saved.invite === 'string' && /^[a-f0-9]{48}$/.test(saved.invite) &&
+        typeof saved.invite === 'string' && (privateKey.test(saved.invite) || publicCode.test(saved.invite)) &&
         Number.isSafeInteger(saved.until) && saved.until > now && saved.until <= now + ROOM_GRACE_MS) return saved;
     sessionStorage.removeItem(key);
   } catch { /* Private browsing can disable session storage. */ }

@@ -391,7 +391,7 @@ export function Guide({
           .map((p) => (
             <i
               key={p.id}
-              title={'Jugador ' + (p.seat + 1)}
+              title={p.nickname || 'Jugador ' + (p.seat + 1)}
               className={styles.friend}
               style={{ ...loc(p.pose), borderColor: glazes[p.avatar.color]?.color }}
             >

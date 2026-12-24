@@ -1,3 +1,4 @@
+import { privateKey, publicCode } from './invitations';
 import type { Avatar, Pose, RoomClient, RoomHandlers } from './types';
 import { exchange, randomHex, RoomFailure } from './http';
 import { forgetRoom, savedRoom } from './session';
@@ -10,9 +11,7 @@ export type { Avatar, Pose, Vehicle, VehiclePose, CraneId, CranePosition, Cranes
 export { registerLayout } from './layout';
 export { canResumeRoom } from './session';
 
-export function inviteFromHash(hash: string): string | null {
-  return /^#sala=([a-f0-9]{48})$/.exec(hash)?.[1] ?? null;
-}
+export { inviteFromHash } from './invitations';
 
 async function enter(input: RequestData, token: string, invite: string, handlers: RoomHandlers, pending?: PendingChanges): Promise<RoomClient> {
   let start = Date.now();
@@ -24,31 +23,31 @@ async function enter(input: RequestData, token: string, invite: string, handlers
     return exchange(input, token);
   });
   return liveRoom(reply, {
-    id: reply.id, layout: reply.layout, invite, token, connection: input.connection,
+    id: reply.id, layout: reply.layout, invite: reply.listed ? reply.id.slice(0, 12) : invite, token, connection: input.connection,
     until: start + reply.heldUntil - reply.now, pending,
   }, handlers, (Date.now() - start) * .5);
 }
 
-export async function createRoom(avatar: Avatar, pose: Pose, handlers: RoomHandlers, sky?: import('./street').Sky): Promise<RoomClient> {
+export async function createRoom(avatar: Avatar, pose: Pose, handlers: RoomHandlers, sky?: import('./street').Sky, nickname?: string, listed?: boolean): Promise<RoomClient> {
   const invite = randomHex(24);
   return enter({
-    action: 'create', sky, avatar, pose: compactPose(pose), invite, rtc: directAvailable(), connection: randomHex(12),
+    action: 'create', nickname, listed, sky, avatar, pose: compactPose(pose), invite, rtc: directAvailable(), connection: randomHex(12),
   }, randomHex(32), invite, handlers);
 }
 
-export async function joinRoom(invite: string, avatar: Avatar, pose: Pose, handlers: RoomHandlers): Promise<RoomClient> {
-  if (!inviteFromHash('#sala=' + invite)) throw new Error('La invitación no es válida.');
+export async function joinRoom(invite: string, avatar: Avatar, pose: Pose, handlers: RoomHandlers, nickname?: string): Promise<RoomClient> {
+  if (!privateKey.test(invite) && !publicCode.test(invite)) throw new Error('La invitación no es válida.');
   return enter({
-    action: 'join', avatar, pose: compactPose(pose), invite, rtc: directAvailable(), connection: randomHex(12),
+    action: 'join', nickname, avatar, pose: compactPose(pose), invite, rtc: directAvailable(), connection: randomHex(12),
   }, randomHex(32), invite, handlers);
 }
 
-export async function resumeRoom(handlers: RoomHandlers): Promise<RoomClient> {
+export async function resumeRoom(handlers: RoomHandlers, nickname?: string): Promise<RoomClient> {
   const saved = savedRoom();
   if (!saved) throw new Error('La reserva de tu plaza ha caducado. Vuelve a entrar con la invitación.');
   try {
     return await enter({
-      action: 'resume', id: saved.id, connection: randomHex(12), previous: saved.connection, rtc: directAvailable(),
+      action: 'resume', nickname, id: saved.id, connection: randomHex(12), previous: saved.connection, rtc: directAvailable(),
     }, saved.token, saved.invite, handlers, saved.pending);
   } catch (error) {
     if (error instanceof RoomFailure && error.permanent) forgetRoom(saved.token);

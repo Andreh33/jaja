@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowRight, Check, Copy, DoorOpen, Link2, Share2, UsersRound, X } from 'lucide-react';
+import { ArrowRight, Check, Copy, DoorOpen, MessageCircle, Share2, UsersRound, X } from 'lucide-react';
 import type { Player,RoomClient } from './controls';
 import { figurines, glazes } from './figures/catalog';
+import { Lobby, type Admission } from './Lobby';
+import { formatCode } from './network/invitations';
+import styles from './Lobby.module.css';
 import css from './Experience.module.css';
 
 export type Choice='create'|'resume'|'join';
@@ -10,12 +13,12 @@ export function Salon({host,fighting,start,stop,meet,room,players,invite,recover
  meet(id:string):void;
  room:RoomClient|null;
  players:Player[];
- invite:boolean;
+ invite:string|null;
  recover:boolean;
  busy:boolean;
  message:string;
  close():void;
- enter(choice:Choice):void;
+ enter:Admission;
  leave():void;
  solo():void;
  notify(label:string):void
@@ -50,42 +53,34 @@ export function Salon({host,fighting,start,stop,meet,room,players,invite,recover
   catch(e){if((e as Error).name!=='AbortError')void copy()}
  }
  const connected=players.filter(p=>p.online).length;
- return <section className={css.sheet} aria-label="Sala de juego"><div className={css.pane}>
+ const name=(p:Player)=>p.nickname||figurines[p.avatar.kind].name;
+ return <section className={css.sheet} aria-label="Sala de juego"><div className={css.pane+" "+(room?styles.active:styles.panel)}>
  <header>
- <h2>{room?'Tu sala':invite?'Invitación':'Con amigos'}</h2>
+ <h2>{room?'Tu sala':invite?'Invitación':'Multijugador'}</h2>
  <button disabled={busy} onClick={close} aria-label="Cerrar sala"><X/></button>
  </header>
  {room?<div className={css.party}>
- <small><UsersRound/>{connected} de 5 en línea</small>
- <div className={css.tokens}>{Array.from({length:5},(_,i)=>{
+ <small><UsersRound/>{room.code?'Pública':'Privada'} · {connected} de 5 en línea</small>
+ <div className={css.tokens+' '+styles.members}>{Array.from({length:5},(_,i)=>{
  const p=players.find(player=>player.seat===i);
  const current=p?.id===room.playerId;
- return <div key={i} aria-label={p?(figurines[p.avatar.kind].name+(current?' · tú':'')+(p.online?'':' · fuera de línea')):'Plaza disponible'}>
- <span style={p?{backgroundColor:glazes[p.avatar.color].color,opacity:p.online?1:.5}:{}}>0{i+1}</span><small>{current?'Tú':!p?'Libre':p.online?figurines[p.avatar.kind].name:'Vuelve'}</small>
+ return <div key={i} title={p?name(p):undefined} aria-label={p?(name(p)+(current?' · tú':'')+(p.online?'':' · fuera de línea')):'Plaza disponible'}>
+ <span style={p?{backgroundColor:glazes[p.avatar.color].color,opacity:p.online?1:.5}:{}}>0{i+1}</span><small>{!p?'Libre':name(p)}</small>{p&&<em>{current?'Tú':!p.online?'Ausente':p.seat===room.squad().host?'Líder':''}</em>}
  </div>;
  })}</div>
  {host?<button className={css.warStart} disabled={busy} onClick={fighting?stop:start}>{busy?'Preparando…':fighting?'Volver al modo libre':'Guerra con amigos'} <ArrowRight/></button>:<p>{fighting?'Guerra en equipo · Compartís la vida y las bajas.':'El anfitrión puede iniciar Guerra para todos desde esta sala.'}</p>}
- {connected>1&&<div className={css.meet}>{players.filter(p=>p.online&&p.id!==room.playerId).map(p=><button key={p.id} onClick={()=>meet(p.id)} className={css.light}>Ir con 0{p.seat+1}<ArrowRight size={16}/></button>)}</div>}
- <canvas ref={qr} width={360} height={360} aria-label="Código QR de invitación a esta sala"/>
- <p>Enseña el QR o comparte el enlace en privado. Quien lo tenga puede entrar mientras haya plazas.</p>
- <div className={css.send}>
+ {connected>1&&<div className={css.meet}>{players.filter(p=>p.online&&p.id!==room.playerId).map(p=><button key={p.id} onClick={()=>meet(p.id)} className={css.light}>Ir con {name(p)}<ArrowRight size={16}/></button>)}</div>}
+ <div className={styles.invitation}><canvas ref={qr} width={360} height={360} aria-label="Código QR de invitación a esta sala"/>
+ <div><h3>Invitar a la sala</h3>{room.code?<p>Código público <b>{formatCode(room.code)}</b></p>:<p>Comparte el enlace o enseña el QR a quienes quieras invitar.</p>}
+ <div className={styles.actions}>
  <button onClick={()=>void copy()} className={css.light}>{copied?<Check/>:<Copy/>}{copied?'Copiado':'Copiar enlace'}</button>
+ <a href={"https://wa.me/?text="+encodeURIComponent("¿Jugamos a Reflejo? Entra en mi sala " +room.inviteUrl)} target="_blank" rel="noopener noreferrer" aria-label="Invitar por WhatsApp" title="Invitar por WhatsApp"><MessageCircle/>WhatsApp</a>
  {share&&<button onClick={()=>void send()} className={css.light} aria-label="Compartir invitación"><Share2/></button>}
  </div>
- {manual&&<input className={css.manual} aria-label="Enlace de invitación" readOnly onFocus={e=>e.target.select()} value={room.inviteUrl}/>}
+ {manual&&<input className={css.manual} aria-label="Enlace de invitación" readOnly onFocus={e=>e.target.select()} value={room.inviteUrl}/>}</div></div>
  {message&&<p role="status">{message}</p>}
  <button onClick={close} className={css.gold}>{fighting?'Volver a la partida':'Entrar al distrito'}<ArrowRight/></button>
  <button className={css.reset} onClick={()=>{if(confirm)leave();else setConfirm(true)}} disabled={busy}><DoorOpen/>{confirm?'Confirmar salida de la sala':'Salir de la sala'}</button>
- </div>:<div className={css.join}>
- <div className={css.badge}>{invite?<Link2 size={54}/>:<UsersRound size={54}/>}</div>
- <h3>{invite?'Te han invitado a jugar':'Un distrito para cinco'}</h3>
- <p>{invite?'Entra en la partida compartida con tu avatar. La plaza se reserva cuando confirmes la entrada.':'Crea una sala privada e invita hasta a cuatro personas desde el móvil o el ordenador. Puedes iniciar Guerra en equipo o explorar el mapa en modo libre.'}</p>
- <p className={css.note}>La partida empieza en su propio mapa. Compartís los daños y las reparaciones. En una red local puede haber conexión directa entre dispositivos y tu dirección IP puede ser visible para los demás.</p>
- {message&&<p className={css.issue} role="status">{message}</p>}
- {invite?<button className={css.gold} disabled={busy} onClick={()=>enter('join')}>{busy?'Conectando…':'Unirme a la sala'} <ArrowRight/></button>:
- recover?<button className={css.gold} disabled={busy} onClick={()=>enter('resume')}>{busy?'Conectando…':'Recuperar mi plaza'}<ArrowRight/></button>:null}
- <button className={invite||recover?css.light:css.gold} disabled={busy} onClick={()=>enter('create')}>{busy?'Conectando…':'Crear una sala'} <Link2/></button>
- <button disabled={busy} onClick={solo}>Jugar a solas</button>
- </div>}
+ </div>:<Lobby invite={invite} recover={recover} busy={busy} message={message} enter={enter} solo={solo}/>}
  </div></section>
 }

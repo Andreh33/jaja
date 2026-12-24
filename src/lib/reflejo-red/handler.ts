@@ -1,3 +1,4 @@
+import { createDirectory } from './directory';
 import type { Client } from '@libsql/client';
 import { getClientIp, rateLimit } from '../rate-limit';
 import { createRoomService } from './service';
@@ -37,6 +38,7 @@ export async function readRoomBody(request: Request) {
 
 export function createRoomHandler(client: Client, clock = Date.now) {
   const execute = createRoomService(client, clock);
+  const browse = createDirectory(client, clock);
   return async (request: Request): Promise<Response> => {
     try {
       const expected = new URL(request.url);
@@ -57,6 +59,12 @@ export function createRoomHandler(client: Client, clock = Date.now) {
         throw new RoomError(429, 'Espera un momento antes de volver a sincronizar.');
       }
       const input = await readRoomBody(request);
+      if (input?.action === 'browse' && Object.keys(input).length === 1) {
+        if (!rateLimit('reflejo.browse:' + ip, { max: 90, windowMs: 60_000 }).allowed) {
+          throw new RoomError(429, 'Espera un momento antes de actualizar la lista.');
+        }
+        return response(await browse(layout));
+      }
       if (input?.action === 'create' || input?.action === 'join' || input?.action === 'resume') {
         if (!rateLimit('reflejo.enter:' + ip, { max: 48, windowMs: 60_000 }).allowed) {
           throw new RoomError(429, 'Espera un momento antes de volver a entrar.');

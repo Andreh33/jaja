@@ -36,6 +36,7 @@ import type {Avatar,Engine,Frame,Place,Player,RoomClient,View} from './controls'
 import { keys } from './controls';
 import {glazes,figurines} from './figures/catalog';
 import { canResumeRoom, inviteFromHash, createRoom,joinRoom,resumeRoom,type World,type RoomHandlers } from './network/client';
+import { nicknameKey } from './network/invitations';
 import { Salon,type Choice } from './Salon';
 import Postcard from './Postcard';
 import { Trophy as MeetIcon } from 'lucide-react';
@@ -352,7 +353,7 @@ export default function Experience(){
   notify('Sigues jugando a solas');
   try{await old?.leave()}catch{old?.dispose()}
  }
- async function enter(choice:Choice){
+ async function enter(choice:Choice,nickname:string,key?:string,listed=false){
   if(waiting.current||!api.current)return;
   listen(sound);
   void landscape.request();
@@ -382,9 +383,12 @@ export default function Experience(){
   };
   try{
    const pose=api.current.pose();
-   const client=choice==='create'?await createRoom(player,pose,handlers,{night:night.current,rain}):choice==='resume'?await resumeRoom(handlers):await joinRoom(invite!,player,pose,handlers);
+   const client=choice==='create'
+     ? await createRoom(player,pose,handlers,{night:night.current,rain},nickname,listed)
+     : choice==='resume'?await resumeRoom(handlers,nickname):await joinRoom(key??'',player,pose,handlers,nickname);
    if(epoch.current!==id||!api.current){client.dispose();return}
    const mine=pending.players.find(p=>p.id===client.playerId);
+   try{localStorage.setItem(nicknameKey,nickname)}catch{}
    if(choice==='resume'&&mine)select(mine.avatar);
    if(pending.world)api.current.sync(pending.world,true);
    room.current=client;
@@ -466,6 +470,7 @@ export default function Experience(){
  const host=!inRoom||members.some(p=>p.id===connected.playerId&&p.seat===connected.squad().host);
  const startWar=()=>void combat(true);
  const stopWar=()=>void combat(false);
+ const displayName=(seat:number)=>members.find(p=>p.seat===seat)?.nickname??'J'+(seat+1);
  const readyToPlay=ready&&!error;
  const rotate=landscape.prompt&&readyToPlay;
  return <div ref={root} className={css.glass} data-rotate={landscape.forced}>
@@ -519,7 +524,7 @@ export default function Experience(){
   {frame?.hunt&&<div className={css.pastime}>
    <small>{frame.hunt.wait?'Salida en '+frame.hunt.wait+' s':frame.hunt.edge?'Vuelve al coto · '+frame.hunt.edge+' s':frame.hunt.seconds<=0?'Recuento':frame.hunt.seconds+' s · '+frame.hunt.score+' capturas'}</small>
    <strong>{frame.hunt.reload?'Recargando…':'Paralela · '+frame.hunt.ammo+'/2'}</strong>
-   <span>{frame.hunt.players>1?(frame.hunt.winning?'En cabeza':'Líder J'+(frame.hunt.leader.seat+1)+' · '+frame.hunt.leader.count)+' · Premio '+frame.hunt.total+' piezas':touch?'Toca Mira y arrastra para apuntar':'Derecho o F · Apuntar　Clic · Disparar　R · Recargar'}</span>
+   <span>{frame.hunt.players>1?(frame.hunt.winning?'En cabeza':'Líder '+displayName(frame.hunt.leader.seat)+' · '+frame.hunt.leader.count)+' · Premio '+frame.hunt.total+' piezas':touch?'Toca Mira y arrastra para apuntar':'Derecho o F · Apuntar　Clic · Disparar　R · Recargar'}</span>
    <button className={css.fieldButton} onClick={()=>api.current?.action('lower')}>{!touch&&'Ctrl · '}{frame.hunt.low?'Levantarte':'Agacharte'}</button>
   </div>}
   {frame?.landing&&<div className={css.catchCard}>
@@ -544,8 +549,8 @@ export default function Experience(){
   </div>}
   {frame&&!(frame.pose.x>350&&frame.pose.y< -2.5)&&<MiniMap frame={frame} places={places} route={route} destination={waypoint?.name} open={()=>panel('map')}/>}
   {war&&<BattleHud war={war} posture={posture} lobby={()=>panel('social')} replay={startWar} leave={stopWar} touch={touch} busy={busy}/>}
-  {inRoom&&!frame?.court&&!war?.dead&&frame?.signals?.filter(mark=>!war?.bonus||mark.y>39||Math.abs(mark.x-50)>20).map(mark=><span key={mark.id} className={css.companion} style={{left:mark.x+'%',top:mark.y+'%'}} data-side={mark.side}>
-    <i style={{backgroundColor:glazes[mark.colour]?.color}}/>0{mark.seat+1}<small>{mark.distance} m</small>
+  {inRoom&&!frame?.court&&!war?.dead&&frame?.signals?.filter(mark=>!war?.bonus||mark.y>39||Math.abs(mark.x-50)>20).map(mark=><span key={mark.id} className={css.companion} style={{left:mark.side?mark.x+'%':'clamp(min(16cqw,110px), '+mark.x+'%, 100% - min(16cqw,110px))',top:mark.y+'%'}} data-side={mark.side}>
+    <i style={{backgroundColor:glazes[mark.colour]?.color}}/><b>{displayName(mark.seat)}</b><small>{mark.distance} m</small>
    </span>)}
   {frame?.relief&&<div className={css.relief}><span>Maqueta · {frame.relief}</span>Pulso para romper · Reparar para reconstruir</div>}
   {frame?.ticket&&<RailPass pass={frame.ticket}/>}
@@ -707,7 +712,7 @@ export default function Experience(){
  {view==='boutique'&&current&&<Boutique key={current.id} current={current} api={api} back={go} map={()=>panel('map')} notify={notify}/>}
  {view==='map'&&frame&&<Atlas shop={id=>{if(war){const place=places.find(p=>p.project===id);if(place)api.current?.move(place);go()}else api.current?.shop(id)}} places={places} frame={frame} go={p=>{api.current?.move(p);go()}} back={resume}
    waypoint={waypoint} route={route} mark={point=>{setWaypoint(point);go();notify(point?'Ruta · '+point.name:'Ruta eliminada')}}/>}
- {view==='social'&&<Salon host={host} fighting={!!war} start={startWar} stop={stopWar} meet={meet} room={connected} players={members} invite={!!invite} recover={canResume} busy={busy} message={network} close={inRoom?go:resume} enter={enter} leave={leave} solo={solo} notify={notify}/>}
+ {view==='social'&&<Salon host={host} fighting={!!war} start={startWar} stop={stopWar} meet={meet} room={connected} players={members} invite={invite} recover={canResume} busy={busy} message={network} close={inRoom?go:resume} enter={enter} leave={leave} solo={solo} notify={notify}/>}
  {(view==='postcard'||view==='print')&&<Postcard canvas={canvas} print={view==='print'} api={api} notify={notify} back={resume}/>}
  </>}
  {event&&<div className={css.toast} role="status">{event}</div>}

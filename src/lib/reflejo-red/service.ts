@@ -1,3 +1,5 @@
+import { resolveCode } from './directory';
+import { publicCode } from '../../components/reflejo/network/invitations';
 import { HIT_LIFETIME, HOLD_LIFETIME, MAX_VOLLEYS, type Volley } from '../../components/reflejo/network/street';
 import type { Client, InStatement, Row } from '@libsql/client';
 import { createHash, createHmac, randomBytes } from 'node:crypto';
@@ -34,12 +36,12 @@ type Participant = {
   now: number;
 };
 
-function identify(input: Input, caller: Caller, now: number): Participant {
+function identify(input: Input, caller: Caller, now: number, publicId?: string): Participant {
   if (!/^[0-9a-f]{64}$/.test(caller.token)) throw new RoomError(401, 'Falta la llave del jugador.');
   const { layout } = caller;
   if (layout && !/^[0-9a-f]{16}$/.test(layout)) throw new RoomError(400, 'La huella del mapa no es válida.');
   const version = layout ? ROOM_VERSION + '.' + layout : ROOM_VERSION;
-  const id = 'invite' in input ? digest('room:' + input.invite) : input.id;
+  const id = publicId ?? ('invite' in input ? digest('room:' + input.invite) : input.id);
   const credential = digest('seat:' + id + ':' + caller.token);
   const player = digest('player:' + credential).slice(0, 24);
   // Only compare coarse network membership within one room, never persist raw addresses.
@@ -56,6 +58,7 @@ function enter(
 ): InStatement[] {
   const { id, now, credential, player, network, connection } = user;
   const statements: InStatement[] = [];
+  const byCode = input.action === 'join' && publicCode.test(input.invite);
   if (input.action === 'create') {
     const creator = createHmac('sha256', privacyKey)
       .update('reflejo:' + ip.slice(0, 80)).digest('hex');
@@ -84,6 +87,7 @@ function enter(
       SELECT r.id,slots.n,?,?,?,?,?,?,?,? FROM reflejo_rooms r CROSS JOIN slots
       WHERE r.id=? AND r.expires>? AND r.version=?
       AND ${input.action === 'create' ? 'changes()=1' :
+        byCode ? "EXISTS(SELECT 1 FROM reflejo_motion WHERE room=r.id AND json_extract(cranes,'$.listed')=1) AND EXISTS(SELECT 1 FROM reflejo_seats WHERE room=r.id AND paused=0 AND seen>?)" :
         'EXISTS(SELECT 1 FROM reflejo_seats WHERE room=r.id AND seen>?)'}
       AND NOT EXISTS(SELECT 1 FROM reflejo_seats WHERE room=r.id AND credential=?)
       AND NOT EXISTS(SELECT 1 FROM reflejo_seats WHERE room=r.id AND seat=slots.n AND seen>?)
@@ -93,15 +97,15 @@ function enter(
         connection=excluded.connection, avatar=excluded.avatar, pose=excluded.pose,
         seen=excluded.seen, frame=0, seq=0, rtc=excluded.rtc, paused=0, signals='{}', signaled=0`,
     args: [
-      player, credential, network, connection, JSON.stringify(input.avatar), JSON.stringify(input.pose), now, input.rtc,
-      id, now, user.version, ...(input.action === 'join' ? [now - ROOM_GRACE_MS] : []),
+      player, credential, network, connection, JSON.stringify({ ...input.avatar, nickname: input.nickname }), JSON.stringify(input.pose), now, input.rtc,
+      id, now, user.version, ...(input.action === 'join' ? [now - (byCode ? presence : ROOM_GRACE_MS)] : []),
       credential, now - ROOM_GRACE_MS,
     ],
   });
   if (input.action === 'create') {
     statements.push({
       sql: `INSERT OR IGNORE INTO reflejo_motion(room,cranes) SELECT id,? FROM reflejo_rooms WHERE id=? AND version=?`,
-      args: [JSON.stringify({sky: input.sky}),id, user.version],
+      args: [JSON.stringify({sky: input.sky, listed: input.listed || undefined}),id, user.version],
     });
   }
   return statements;
@@ -110,10 +114,10 @@ function enter(
 function recover(input: Extract<Input, { action: 'resume' }>, user: Participant): InStatement {
   const { id, now, credential, connection, network } = user;
   return {
-    sql: `UPDATE reflejo_seats SET connection=?, seen=?, network=?, pose=json_remove(pose,'$.trace','$.turns','$.played','$.hold','$.heldAt','$.cabin'), frame=0, rtc=?, paused=0, signals='{}', signaled=0
+    sql: `UPDATE reflejo_seats SET connection=?, seen=?, network=?, avatar=json_patch(avatar,?), pose=json_remove(pose,'$.trace','$.turns','$.played','$.hold','$.heldAt','$.cabin'), frame=0, rtc=?, paused=0, signals='{}', signaled=0
       WHERE room=? AND credential=? AND connection=? AND seen>?
       AND EXISTS(SELECT 1 FROM reflejo_rooms WHERE id=? AND expires>? AND version=?)`,
-    args: [connection, now, network, input.rtc, id, credential, input.previous, now - ROOM_GRACE_MS, id, now, user.version],
+    args: [connection, now, network, JSON.stringify({nickname: input.nickname}), input.rtc, id, credential, input.previous, now - ROOM_GRACE_MS, id, now, user.version],
   };
 }
 
@@ -260,14 +264,14 @@ function update(input: Sync, user: Participant, pause = false): InStatement[] {
   tasks.push({
     sql: `UPDATE reflejo_seats SET seen=MAX(?,seen), frame=?, network=?, paused=?,
       seq=seq+${input.command ? 'changes()' : '0'},
-      pose=json_patch(${currentPose},coalesce(?,'{}')), avatar=COALESCE(?,avatar),
+      pose=json_patch(${currentPose},coalesce(?,'{}')), avatar=CASE WHEN ? IS NULL THEN avatar ELSE json_patch(avatar,?) END,
       signals=CASE WHEN ? IS NOT NULL THEN ? WHEN signaled<=? OR network!=? THEN '{}' ELSE signals END,
       signaled=CASE WHEN ? IS NOT NULL THEN ? ELSE signaled END
       WHERE room=? AND credential=? AND connection=? AND seen>? AND frame<?
       AND (seen<=? OR paused=1 OR network!=? OR ? IS NOT NULL OR ? IS NOT NULL OR ? IS NOT NULL OR ?=1)
       AND EXISTS(SELECT 1 FROM reflejo_rooms WHERE id=? AND version=? AND expires>?)`,
     args: [
-      now, input.frame, network, pause, ...(currentPose==='pose'?[]:[now-presence]), pose, avatar, signals, signals, now - signalLifetime, network, signals, now,
+      now, input.frame, network, pause, ...(currentPose==='pose'?[]:[now-presence]), pose, avatar, avatar, signals, signals, now - signalLifetime, network, signals, now,
       id, credential, connection, now - ROOM_GRACE_MS, input.frame,
       now - 2500, network, signals, pose, avatar, input.command || input.drive || input.squad || input.cabin || input.vote ? 1 : 0,
       id, user.version, now,
@@ -281,8 +285,8 @@ function snapshot(user: Participant, knownRevision: number): InStatement[] {
   return [
     {
       sql: `SELECT revision, version, expires, bridge, author, bridge_from, bridge_started, vehicles,
-        json_extract(cranes,'$.squad') AS squad,
-        CASE WHEN revision != ? THEN json_remove(cranes,'$.squad','$.impacts','$.sky','$.volleys','$.houses') END AS cranes,
+        json_extract(cranes,'$.squad') AS squad, json_extract(cranes,'$.listed') AS listed,
+        CASE WHEN revision != ? THEN json_remove(cranes,'$.listed','$.squad','$.impacts','$.sky','$.volleys','$.houses') END AS cranes,
         CASE WHEN revision != ? THEN json_extract(cranes,'$.houses') END AS houses,
         json_extract(cranes,'$.sky') AS sky, json_extract(cranes,'$.volleys') AS volleys,
         json_extract(cranes,'$.impacts') AS impacts,
@@ -304,8 +308,10 @@ function snapshot(user: Participant, knownRevision: number): InStatement[] {
   ];
 }
 
-function asPeer(row: Row, user: Participant): Peer {
-  const direct = !!row.direct;
+function asPeer(row: Row, user: Participant, listed: boolean): Peer {
+  // Public lobbies always use the server, including when two strangers share a network.
+  const direct = !listed && !!row.direct;
+  const { nickname, ...avatar } = JSON.parse(String(row.avatar)) as Avatar & { nickname?: string };
   const { trace, turns, played, heldAt, ...pose } = JSON.parse(String(row.pose)) as Pose & { trace?: Trace; turns?: Peer['turns']; played?:number; heldAt?:number };
   Reflect.deleteProperty(pose,'cabin');
   Reflect.deleteProperty(pose,'vote');
@@ -314,7 +320,7 @@ function asPeer(row: Row, user: Participant): Peer {
   return {
     id: String(row.player), connection: String(row.connection), seat: Number(row.seat),
     frame: Number(row.frame), online: !row.paused && Number(row.seen) > user.now - presence,
-    avatar: JSON.parse(String(row.avatar)) as Avatar,
+    avatar, ...(nickname ? { nickname } : {}),
     pose, ...(!row.self && turns && played && user.now-played<3800 ? {turns}:{}), ...(trace && !row.self ? { trace } : {}),
     rtc: direct,
     ...(direct && signal?.to === user.connection ? { signal } : {}),
@@ -337,7 +343,7 @@ function reply(input: Input, user: Participant, room: Row | undefined, seats: Ro
     ? (JSON.parse(String(room.volleys)) as Volley[]).filter(v => v.by !== user.player && v.at >= user.now - HIT_LIFETIME)
     : [];
   const vehicles=fleetState(room.vehicles, seats, user.now);
-  const peers=seats.map(row=>asPeer(row,user));
+  const peers=seats.map(row=>asPeer(row, user, !!room.listed));
   const showcase=vehicles&&room.sky&&JSON.parse(String(room.sky)).night
     ? standings(user.now,vehicles,peers.map((peer,i)=>({...peer,vote:JSON.parse(String(seats[i].pose)).vote})),user.player)
     : undefined;
@@ -346,7 +352,7 @@ function reply(input: Input, user: Participant, room: Row | undefined, seats: Ro
   const travelled = Math.max(0, user.now - Number(room.bridge_started)) * BRIDGE_PER_MS;
   const bridgePosition = Math.abs(bridge - from) > travelled ? from + Math.sign(bridge - from) * travelled : undefined;
   return {
-    id: user.id, playerId: user.player, version: ROOM_VERSION, layout: user.layout || undefined, now: user.now, expires: Number(room.expires),
+    id: user.id, playerId: user.player, ...(room.listed ? { listed: true } : {}), version: ROOM_VERSION, layout: user.layout || undefined, now: user.now, expires: Number(room.expires),
     heldUntil: Math.min(Number(room.expires), Number(self.seen) + ROOM_GRACE_MS),
     revision: Number(room.revision), seq: Number(self.seq),
     peers, vehicles, ...(showcase?.entries.length?{showcase}:{}),
@@ -367,11 +373,13 @@ export function createRoomService(client: Client, clock = Date.now) {
   const setup = ensureTables(client);
   return async function execute(value: unknown, caller: Caller): Promise<PublicRoom> {
     const input = parseRequest(value);
-    const user = identify(input, caller, clock());
-    const { id, connection, credential } = user;
     // A previous deployment can still have invitation links in circulation
     // before anybody opens the first room with the new motion table.
     await setup();
+    const publicId = input.action === 'join' && publicCode.test(input.invite)
+      ? await resolveCode(client, input.invite) : undefined;
+    const user = identify(input, caller, clock(), publicId);
+    const { id, connection, credential } = user;
     if (input.action === 'leave') {
       const final = input.frame && (input.command || input.drive?.kind === 'park')
         ? update({ ...input, action: 'sync', revision: 0, frame: input.frame }, user)

@@ -608,8 +608,6 @@
  .game[data-touch=true] .hud .tools button{min-width:44px;min-height:44px;height:44px}
  .game[data-touch=true] .pad .secondary button{height:44px;width:44px}
  .game[data-touch=true] .pad .secondary{top:max(var(--safe-t),10px);right:calc(var(--margin) + 54px);left:auto}
- .game[data-touch=true] .hud:has(.tools>button:nth-child(2))~.pad .secondary{right:calc(var(--margin) + 118px)}
- .game[data-touch=true] .hud:has(.tools>button:nth-child(2)) .location{max-width:calc(100cqw - 359px)}
  .game .boutique .visitNext button{min-width:42px}
  .game .boutique .visitNext span{display:none}
  .game .boutique .shopLinks a{width:max-content}
@@ -644,7 +642,6 @@
 .reticle[hidden]{display:none}
 @container glass (max-height:430px){
  .game[data-touch=true] .hud .navigator{max-width:max(83px,calc(100cqw - 318px - var(--safe-l) - var(--safe-r)))}
- .game[data-touch=true] .hud:has(.tools>button:nth-child(2)) .navigator{max-width:max(83px,calc(100cqw - 385px - var(--safe-l) - var(--safe-r)))}
  .game[data-touch=true] .hud .contextButton{min-width:44px;padding-inline:8px}
 }
 
@@ -743,13 +740,14 @@
 @media(max-height:460px){.relief{top:calc(50% - 82px);padding-block:4px;font-size:10px}}
 
 .companion{display:flex;align-items:center;gap:4px;position:absolute;pointer-events:none;transform:translate(-50%,-100%);background:#0b1c22ed;color:white;border:1px solid #fff4;border-radius:20px;padding:4px 8px;white-space:nowrap;font:650 12px/1.1 system-ui;font-variant-numeric:tabular-nums;box-shadow:0 2px 6px #0003}
+.companion b{max-width:min(18cqw,136px);overflow:hidden;text-overflow:ellipsis;font-weight:650}
 .companion i{width:7px;height:7px;border-radius:50%;box-shadow:0 0 0 1px #fff8}
 .companion small{font-size:10px;font-weight:450;color:#d9ecee}
 .companion::after{content:'';position:absolute;left:calc(50% - 4px);top:100%;border:4px solid transparent;border-top:6px solid #fff}
 .companion[data-side="-1"]::after{left:-11px;top:calc(50% - 5px);transform:rotate(90deg)}
 .companion[data-side="1"]::after{left:100%;top:calc(50% - 5px);transform:rotate(-90deg)}
-.companion[data-side="-1"]{transform:translate(-32%,-50%)}
-.companion[data-side="1"]{transform:translate(-68%,-50%)}
+.companion[data-side="-1"]{transform:translate(-10%,-50%)}
+.companion[data-side="1"]{transform:translate(-90%,-50%)}
 .game .meet{display:flex;gap:5px;flex-wrap:wrap;justify-content:center;grid-column:1/-1}
 .game .meet button{padding:9px 14px;min-height:40px;font-size:13px;width:auto}
 @media(max-height:500px){.companion{font-size:10px;padding:3px 6px}.companion small{font-size:9px}}
@@ -817,7 +815,6 @@
 .after span{font-size:19px}
 .after>div:last-child{margin-top:15px}
 .game .ordnance{position:absolute;right:calc(var(--margin) + 54px);top:max(12px,var(--safe-t));display:flex;gap:5px;flex-direction:row}
-.game[data-touch=true] .hud:has(.tools>button:nth-child(2))~.pad .ordnance{right:calc(var(--margin) + 118px)}
 .game .ordnance button{position:relative;width:45px;height:45px;gap:1px;padding:2px}
 .game .ordnance span{position:absolute;right:-2px;bottom:0;background:#fcd276;color:#071619;width:17px;height:17px;border-radius:50%;font:700 11px/17px system-ui}
 .game .ordnance button:disabled{opacity:.64;cursor:default}
@@ -974,3 +971,17 @@
 }
 @keyframes enterStreet {from{transform:scaleX(0)}to{transform:scaleX(1)}}
 @keyframes revealStreet {from{opacity:1}to{opacity:0}}
+
+/* Keep room, backpack and pause clear of the horizontal touch actions. */
+.game[data-touch=true]{--tool-space:62px;--tool-edge:max(var(--edge),var(--safe-r))}
+.game[data-touch=true]:has(.hud .tools>button:nth-child(2)){--tool-space:128px}
+.game[data-touch=true]:has(.hud .tools>button:nth-child(3)){--tool-space:181px}
+.game[data-touch=true]:has(.hud .tools>button:nth-child(4)){--tool-space:234px}
+.game[data-touch=true] .hud:has(.tools>button)~.pad .ordnance{right:calc(var(--tool-edge) + var(--tool-space))}
+@container glass (max-height:510px) and (orientation:landscape){
+ .game[data-touch=true] .hud:has(.tools>button)~.pad .secondary{left:auto;right:calc(var(--tool-edge) + var(--tool-space))}
+ .game[data-touch=true] .hud:has(.tools>button) .navigator{max-width:max(90px,calc(100cqw - var(--tool-edge) - var(--tool-space) - 235px - var(--safe-l)))}
+}
+@container glass (max-width:670px) and (orientation:landscape){
+ .game[data-touch=true]{--tool-edge:max(15px,var(--safe-r))}
+}

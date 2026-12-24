@@ -87,7 +87,7 @@ type Track = {
 };
 
 export function visiblePlayer(peer: Peer): Player {
-  return { id: peer.id, seat: peer.seat, online: peer.online, pose: peer.pose, avatar: peer.avatar };
+  return { ...(peer.nickname ? { nickname: peer.nickname } : {}), id: peer.id, seat: peer.seat, online: peer.online, pose: peer.pose, avatar: peer.avatar };
 }
 
 function lerp(a: Pose, b: Pose, t: number): Pose {

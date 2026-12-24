@@ -56,14 +56,15 @@ export type Sync = Credentials & {
 };
 
 export type RequestData =
-  | { action: 'create' | 'join'; sky?: Sky; invite: string; connection: string; avatar: Avatar; pose: Pose; rtc: boolean }
-  | (Credentials & { action: 'resume'; previous: string; rtc: boolean })
+  | { action: 'create' | 'join'; nickname?: string; listed?: boolean; sky?: Sky; invite: string; connection: string; avatar: Avatar; pose: Pose; rtc: boolean }
+  | (Credentials & { action: 'resume'; nickname?: string; previous: string; rtc: boolean })
   | (Credentials & { action: 'peek'; revision: number })
   | Sync
   | (Credentials & { action: 'leave'; command?: Sync['command']; frame?: number; drive?: Drive })
   | (Pick<Sync, 'id' | 'connection' | 'frame' | 'pose' | 'avatar' | 'command' | 'drive'> & { action: 'pause' });
 
 export type RoomReply = {
+  listed?: true;
   id: string;
   playerId: string;
   version: typeof ROOM_VERSION;

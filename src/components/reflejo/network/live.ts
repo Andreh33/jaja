@@ -1,3 +1,4 @@
+import { publicCode } from './invitations';
 import {Arena} from './arena';
 import type { Avatar, Player, RoomClient, RoomHandlers, RoomStatus } from './types';
 import { ROOM_GRACE_MS, type Peer, type RoomReply, type Sync } from './wire';
@@ -13,7 +14,7 @@ function changed(list: Player[], peers: Peer[]) {
   if (list.length !== peers.length) return true;
   return peers.some((peer, i) => {
     const old = list[i];
-    return old.id !== peer.id || old.seat !== peer.seat || old.online !== peer.online ||
+    return old.id !== peer.id || old.nickname !== peer.nickname || old.seat !== peer.seat || old.online !== peer.online ||
       old.avatar.kind !== peer.avatar.kind || old.avatar.color !== peer.avatar.color;
   });
 }
@@ -357,7 +358,8 @@ export function liveRoom(initial: RoomReply, room: SavedRoom, handlers: RoomHand
   else schedule(Math.min(cadence(), changes.delay(performance.now())));
 
   return {
-    id, playerId, inviteUrl: location.origin + '/distrito/reflejo#sala=' + room.invite,
+    id, playerId, code: publicCode.test(room.invite) ? room.invite : undefined,
+    inviteUrl: location.origin + '/distrito/reflejo' + (publicCode.test(room.invite) ? '#abierta=' : '#sala=') + room.invite,
     serverTime:()=>Date.now()+offset,
     play(event){
       if(stopped||hidden)return;

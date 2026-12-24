@@ -1,3 +1,4 @@
+import { privateKey, publicCode, normalizeNickname, validNickname } from '../../components/reflejo/network/invitations';
 import {validTurns,type Turn} from '../../components/reflejo/network/arena';
 import { tuningCode } from '../../components/reflejo/vehicles/custom/catalog';
 import { MAX_HITS, validHit, validHold, validSky } from '../../components/reflejo/network/street';
@@ -84,8 +85,9 @@ const signal = z.strictObject({
   sdp: z.string().max(8000).refine(sdp => onlyLocal(sdp) === sdp),
 });
 
+const nickname = z.string().max(48).transform(normalizeNickname).refine(validNickname).optional();
 const enter = {
-  invite: z.string().regex(/^[0-9a-f]{48}$/), connection: token, avatar, pose, rtc: z.boolean(),
+  nickname, connection: token, avatar, pose, rtc: z.boolean(),
 };
 const seat = { id: hex64, connection: token };
 const frame = {
@@ -93,9 +95,9 @@ const frame = {
   command: z.strictObject({ seq: counter.min(1), changes }).optional(),
 };
 export const roomRequest = z.discriminatedUnion('action', [
-  z.strictObject({ action: z.literal('create'), sky: sky.optional(), ...enter }),
-  z.strictObject({ action: z.literal('join'), ...enter }),
-  z.strictObject({ action: z.literal('resume'), ...seat, previous: token, rtc: z.boolean() }),
+  z.strictObject({ action: z.literal('create'), invite: z.string().regex(privateKey), listed: z.boolean().optional(), sky: sky.optional(), ...enter }),
+  z.strictObject({ action: z.literal('join'), invite: z.string().refine(v => privateKey.test(v) || publicCode.test(v)), ...enter }),
+  z.strictObject({ action: z.literal('resume'), nickname, ...seat, previous: token, rtc: z.boolean() }),
   z.strictObject({ action: z.literal('peek'), ...seat, revision: counter }),
   z.strictObject({ action: z.literal('leave'), ...seat, drive: drive.optional(), frame: counter.min(1).optional(), command: frame.command }),
   z.strictObject({ action: z.literal('pause'), ...frame }),
