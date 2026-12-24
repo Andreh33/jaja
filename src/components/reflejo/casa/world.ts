@@ -135,7 +135,7 @@ export function homes(
         const pets = site.model.pets,
           pet = pets[Math.floor(epoch / 11000) % pets.length];
         const p = world(i, pet.root.position.x, pet.root.position.z);
-        if (Math.hypot(body.x - p.x, body.z - p.z) < 8) {
+        if (pet.root.visible && Math.hypot(body.x - p.x, body.z - p.z) < 8) {
           speak(pet.kind, p.x, p.z);
           nextPet = now + 10000 + Math.random() * 8000;
         }

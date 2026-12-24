@@ -112,6 +112,7 @@ test('Moving Sierra · a passenger follows the driver, sees the others and canno
     park(){controlled++},drive(){controlled++},takeVehicle(){controlled++},
     async board(request:Boarding|null){
       if(request){
+        if(request.trunk){state.passengers=[{id:'me',seat:5}];return 5}
         assert.deepEqual(request,{car:0,driver:'friend',places:4});
         state.passengers=[{id:'me',seat:1}];
         boardings++;
@@ -169,6 +170,20 @@ test('Moving Sierra · a passenger follows the driver, sees the others and canno
   assert.equal(api.passenger,undefined);
   assert.equal(api.driving,false);
   assert.equal(state.passengers?.length,0);
+  assert.equal(api.prankCar()?.trunk,true);
+  assert.equal(api.boardTrunk(),true);
+  await new Promise(resolve=>setImmediate(resolve));
+  api.network(1110,dt);
+  assert.equal(api.inTrunk,true);
+  assert.equal(api.passenger,'Maletero');
+  const stowaway={root:new Group()} as unknown as Parameters<typeof api.pilot>[0];
+  assert.ok(api.pilot(stowaway,dt,1));
+  assert.equal(stowaway.root.visible,false);
+  assert.equal(api.cameraView(camera,new Vector3(),new Vector3(),dt,false,0),false);
+  assert.ok(camera.position.distanceTo(body as unknown as Vector3)>2);
+  api.control('lever',true);
+  assert.equal(api.inTrunk,false);
+  assert.ok(body.z<state.z-3);
   assert.ok(api.enter());
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(api.passenger,'Copiloto');
@@ -271,4 +286,20 @@ test('The Autos RS night meet shares tally by branch, disallows self-votes, clos
   assert.equal(phase(closed.now).voting,false);
   assert.deepEqual(closed.showcase!.entries.map(e=>[e.id,e.votes]),[[14,1],[12,0]]);
   assert.equal(phase(closed.now+30000).round,vote.round+1);
+});
+
+test('The boot has one exclusive passenger and does not displace a front seat',async t=>{
+  const {connect,sync}=fixture(t);
+  const {id,playerId:driver}=await connect(1,'create');
+  const guests=await Promise.all([2,3,4].map(i=>connect(i)));
+  const cabin={car:12,driver,places:1,trunk:true};
+  await sync(id,1,1,{drive:{kind:'take',car,places:1,tick:1}});
+  await Promise.all([2,3].map(i=>sync(id,i,1,{cabin})));
+  const board=(await sync(id,4,1,{cabin:{car:12,driver,places:1}})).vehicles![0];
+  assert.deepEqual(board.passengers!.map(p=>p.seat).sort(),[1,5]);
+  assert.equal(board.passengers!.find(p=>p.seat===1)?.id,guests[2].playerId);
+  const parked=await sync(id,1,2,{drive:{kind:'park',car,tick:2}});
+  assert.equal(parked.vehicles![0].passengers,undefined);
+  await sync(id,1,3,{drive:{kind:'take',car,tick:3}});
+  assert.equal((await sync(id,2,2,{cabin})).vehicles![0].passengers,undefined);
 });

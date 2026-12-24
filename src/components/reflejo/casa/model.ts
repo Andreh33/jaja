@@ -403,6 +403,7 @@ function finishBatch(
   parts: Part[],
   lights: T.Vector3[],
 ) {
+  let screen:T.CanvasTexture|undefined;
   const cleanup: (() => void)[] = [];
   for (const [shape, items] of batches) {
     let map: T.CanvasTexture | undefined;
@@ -416,6 +417,7 @@ function finishBatch(
       c.fillStyle = '#fff';
       c.fillRect(0, 0, 256, 256);
       if (shape === 'screen') {
+        canvas.width=640;canvas.height=360;c.scale(640/256,360/256);
         const sky = c.createLinearGradient(0, 0, 0, 256);
         sky.addColorStop(0, '#1c4560');
         sky.addColorStop(0.63, '#f3a76a');
@@ -458,6 +460,7 @@ function finishBatch(
             c.fillRect(i, 37 + i * 0.67 + Math.sin(i * 0.049) * 9 + noise() * 4, 1, 1);
       }
       map = new T.CanvasTexture(canvas);
+      if(shape==='screen'){screen=map;c.resetTransform()}
       map.colorSpace = T.SRGBColorSpace;
       cleanup.push(() => map?.dispose());
     }
@@ -516,6 +519,7 @@ function finishBatch(
     root,
     parts,
     pets,
+    screen,
     effect: appliances.effect,
     tick: appliances.tick,
     dispose() {

@@ -1,8 +1,10 @@
+import {puebloScenes,puebloLines} from './verbena/guion';
 import {session} from './voice-session';
 
 // Stable IDs are shared by the recording booth, subtitles and the offline importer.
 // A change of wording needs a new ID once a recording has been published.
 export const scenes = {
+  ...puebloScenes,
   dog:'Perro · Graba el sonido del animal',
   cat:'Gato · Graba el sonido del animal',
   cavy:'Cobaya · Graba el sonido del animal',
@@ -226,7 +228,7 @@ const animals:[string,VoiceCue,string,string][]=[
   ['Y12','cavy','Murmullo al explorar','Capta el parloteo mientras pasea.'],
 ];
 export const animalLines=new Set(animals.map(([id])=>id));
-export const voiceLines = [...script,...additions,...session,...animals].map(([id,cue,text,direction]) => ({id,cue,scene:scenes[cue],text,direction}));
+export const voiceLines = [...script,...additions,...session,...animals,...puebloLines].map(([id,cue,text,direction]) => ({id,cue,scene:scenes[cue],text,direction}));
 export type VoiceLine = typeof voiceLines[number];
 
 // Existing recordings keep their codes even when the script is extended.
@@ -237,6 +239,7 @@ export const sharedLines = new Set<string>([
   'C01','C05','C06','C08','D01','D03','D06','E04','E06',
   'A09','A10','B10','C09','D08','E07','G10','G11','H07','I08',
   'F03','F08','G01','G04','G06','G08','H02','H04','H05','I05','J02','J04',
+  ...puebloLines.filter(([,cue])=>!['call','mask','meeting','chair'].includes(cue)).map(([id])=>id),
   ...previousLines,
   ...session.filter(([id])=>!/^[PQRS]/.test(id)).map(([id])=>id),
 ]);

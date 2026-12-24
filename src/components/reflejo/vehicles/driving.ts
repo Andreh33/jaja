@@ -233,14 +233,15 @@ export function driving({scene,ground,mobile,body,driver,wallet,sound,notify,pro
    });
    if(outcome?.type==='caught'){
     ign.clear();endRace();others.length=0;
-    driver.impound(outcome.id,outcome.officer);wallet.fine(outcome.id);car=undefined;
+    if(outcome.id===-14992)wallet.fine();
+    else {driver.impound(outcome.id,outcome.officer);wallet.fine(outcome.id);car=undefined;}
     const distance=(p:typeof oficinas.policiaMontijo)=>Math.hypot(body.x-p.x,body.z-p.z);
     const station=distance(oficinas.policiaMontijo)<distance(oficinas.policiaPuebla)?oficinas.policiaMontijo:oficinas.policiaPuebla;
     office=custody?.(station)?station.name:'';
     arrest=office?20:2.2;
     sound.radio(-1);sound.hit('steel',0,.8);
     sound.voices?.event('arrest');
-    notify('Detención · Vehículo inmovilizado y 100 € de multa');
+    notify(outcome.id===-14992?'Fiesta sin licencia · 100 € de multa':'Detención · Vehículo inmovilizado y 100 € de multa');
    }else if(outcome?.type==='lost')notify('Has despistado a la Guardia Civil');
    else if(outcome?.type==='backup'){sound.voices?.event('officerBackup');notify('Llegan refuerzos · '+guards.count+' patrullas')}
   }
@@ -279,6 +280,8 @@ export function driving({scene,ground,mobile,body,driver,wallet,sound,notify,pro
     foot:!!guard.officer,returning:guard.returning,arrest:guard.arrest}:undefined,
   };
  }
- return {get checking(){return papers.active},get detained(){return arrest>0},get wanted(){return guards.wanted},command,lamp,launch,update,panel,reset,dispose(){aircraft.dispose();beams.clear();markers.dispose();police.dispose();display.dispose();sound.radio(-1);sound.siren();sound.rotor?.()}};
+ return {stealRadar:police.stealRadar,
+  noise(){if(!guards.wanted&&!arrest&&!driver.duty&&!driver.driving)guards.begin({id:-14992,x:body.x,y:body.y,z:body.z,yaw:0,steer:0,lights:0,speed:0})},
+  get checking(){return papers.active},get detained(){return arrest>0},get wanted(){return guards.wanted},command,lamp,launch,update,panel,reset,dispose(){aircraft.dispose();beams.clear();markers.dispose();police.dispose();display.dispose();sound.radio(-1);sound.siren();sound.rotor?.()}};
 }
 export type RoadStatus=ReturnType<ReturnType<typeof driving>['panel']>;

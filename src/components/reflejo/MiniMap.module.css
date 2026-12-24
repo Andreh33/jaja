@@ -1,6 +1,6 @@
 .dial.dial {
   position: absolute;
-  right: max(22px, var(--safe-r));
+  left: max(22px, var(--safe-l));
   bottom: max(26px, var(--safe-b));
   width: clamp(174px, 26cqh, 248px);
   display: block;
@@ -67,10 +67,10 @@
   font-weight: 500;
 }
 @container glass (max-width: 1100px) {
-  .dial.dial { bottom: max(91px, calc(var(--safe-b) + 71px)); width: clamp(132px, 18cqw, 190px); }
+  .dial.dial { bottom: max(21px, var(--safe-b)); width: clamp(132px, 18cqw, 190px); }
 }
 @container glass (max-height: 510px) {
-  .dial.dial { width: clamp(102px, 29cqh, 140px); right: max(10px, var(--safe-r)); }
+  .dial.dial { width: clamp(102px, 29cqh, 140px); left: max(12px, var(--safe-l)); }
   .dial span { display: none; }
 }
 @container glass (max-width: 680px) {
@@ -79,29 +79,23 @@
 @container glass (max-width: 527px) {
   .dial.dial[data-crane] { display: none; }
 }
-/* Keep the touch actions and joystick usable on either side. Use the
-   lower right edge immediately above their outermost button. */
+/* Keep the lower left anchor in both layouts, just above the thumb controls. */
 [data-touch='true'] .dial.dial {
   width: clamp(114px, 22cqh, 184px);
-  bottom: calc(max(36px, var(--safe-b)) + 186px);
-  right: max(18px, var(--safe-r));
+  bottom: calc(max(36px, var(--safe-b)) + 137px);
+  left: max(18px, var(--safe-l));
 }
 [data-touch='true'][data-left='true'] .dial.dial {
-  bottom: calc(max(36px, var(--safe-b)) + 134px);
-}
-@container glass (min-height: 511px) and (max-height: 655px) {
-  [data-touch='true'][data-left='false'] .dial.dial:not([data-motor]):not([data-war]) {
-    right: calc(max(17px, var(--safe-r)) + 57px);
-  }
+  bottom: calc(max(36px, var(--safe-b)) + 191px);
 }
 @container glass (orientation: landscape) and (max-height: 510px) {
   [data-touch='true'] .dial.dial {
-    width: clamp(93px, 29cqh, 144px);
-    bottom: calc(max(12px, var(--safe-b)) + 166px);
-    right: max(12px, var(--safe-r));
+    width: clamp(92px, 28cqh, 142px);
+    bottom: calc(max(12px, var(--safe-b)) + 122px);
+    left: max(20px, var(--safe-l));
   }
   [data-touch='true'][data-left='true'] .dial.dial {
-    bottom: calc(max(12px, var(--safe-b)) + 134px);
+    bottom: calc(max(12px, var(--safe-b)) + 168px);
   }
 }
 @container glass (max-width: 900px) or (max-height: 660px) {

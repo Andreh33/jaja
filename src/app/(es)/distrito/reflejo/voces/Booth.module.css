@@ -53,6 +53,7 @@
   border-radius: 14px;
 }
 .filters button { padding: 0 15px; font-size: 15px; font-weight: 580; border-radius: 10px; white-space: nowrap }
+.filters button.catalogue { color:#ffca53; margin-left:auto; font-weight:700 }
 .filters button[aria-pressed=true] { color: var(--night); background: var(--paper); font-weight: 700 }
 .voices { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: -4px 0 14px }
 .voices button {

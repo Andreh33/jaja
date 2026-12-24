@@ -1,6 +1,7 @@
 import { catalog, local, world, plots, type Kind, type Design } from './plan';
 import type { build } from './model';
 import type { Body } from '../ground';
+import { playmates,type PlayHooks } from './playmates';
 import type { Pet } from './pets';
 type Site = { plan: Design; model?: ReturnType<typeof build> };
 type Point = { x: number; z: number };
@@ -50,7 +51,7 @@ const verbs: Partial<Record<Kind, string>> = {
 };
 const screens = new Set<Kind>(['tv', 'desk']);
 
-type Hooks = {
+type Hooks = PlayHooks & {
   save: (p: Design) => string;
   home: () => Design | undefined;
   owner: () => number;
@@ -82,6 +83,7 @@ function clear(p: Design, a: Point, b: Point) {
   return true;
 }
 export function living(sites: Map<number, Site>, body: Body, hooks: Hooks) {
+  const pals=playmates(sites,body,hooks);
   let seat: Spot | undefined,
     origin: Point = { x: 0, z: 0 },
     elapsed = 0;
@@ -101,8 +103,9 @@ export function living(sites: Map<number, Site>, body: Body, hooks: Hooks) {
           pet = c.layer === 3 ? site.model.pets.find((a) => a.kind === k) : undefined;
         const toggle = screens.has(k) || c.group === 'Luces';
         if (toggle && plot !== hooks.owner()) continue;
+        if(pet&&!pet.root.visible)continue;
         const label = pet
-          ? 'Acariciar a ' + (o.name?.trim() || c.name.toLowerCase())
+          ? pals.label(pet)??'Acariciar a ' + (o.name?.trim() || c.name.toLowerCase())
           : toggle
             ? (o.off ? 'Encender ' : 'Apagar ') + c.name.toLowerCase()
             : (verbs[k] ?? (seats.has(k) ? 'Sentarse en ' + c.name.toLowerCase() : ''));
@@ -138,6 +141,7 @@ export function living(sites: Map<number, Site>, body: Body, hooks: Hooks) {
     hooks.say(catalog[o.kind].name + ' · ' + (o.off ? 'Apagado' : 'Encendido'));
   }
   function start() {
+    if(pals.closeDog()){pals.dismiss();hooks.say('Tu perro vuelve a casa');return}
     const target = nearest();
     if (!target) return;
     const { plot, site, index, pet } = target,
@@ -149,6 +153,7 @@ export function living(sites: Map<number, Site>, body: Body, hooks: Hooks) {
       pet.pet(p.x, p.z);
       const pt = world(plot, pet.root.position.x, pet.root.position.z);
       hooks.pet(pet.kind, pt.x, pt.z);
+      if(pals.greet(pet,site,o,plot))return;
       hooks.say(
         (o.name?.trim() || c.name) +
           (k === 'dog' ? ' mueve la cola' : k === 'cat' ? ' ronronea' : ' se acurruca'),
@@ -233,20 +238,24 @@ export function living(sites: Map<number, Site>, body: Body, hooks: Hooks) {
     site.model?.effect(o);
   }
   function stop() {
+    pals.stop();
     seat = undefined;
   }
   function pulse(down: boolean) {
+    if(down&&pals.rc){stop();return}
     if (!down || !seat) return;
     if (seat.channel !== undefined) switchOn(seat.channel);
     else stop();
   }
   function update(dt: number) {
+    pals.update(dt);
     if (!seat) return;
     elapsed += dt;
     const o = sites.get(seat.plot)?.plan.objects[seat.index];
     if (o?.kind !== seat.kind || Math.hypot(body.x - origin.x, body.z - origin.z) > 0.58) stop();
   }
   function status() {
+    if(pals.rc)return pals.status();
     const screen = seat?.channel !== undefined;
     return {
       title: seat ? catalog[seat.kind].name : 'Casa',
@@ -267,23 +276,29 @@ export function living(sites: Map<number, Site>, body: Body, hooks: Hooks) {
   }
   return {
     guest,
+    steer:pals.steer,camera:pals.camera,
+    get rc(){return pals.rc},
     get active() {
-      return !!seat;
+      return !!seat||pals.rc;
     },
     get button() {
+      if(pals.rc)return 'Salir del coche';
       return seat?.channel !== undefined ? 'Pantalla' : 'Levantarse';
     },
     get placement() {
       return seat;
     },
     cue() {
-      return seat ? 'Levantarse' : nearest()?.name;
+      if(pals.rc)return 'Dejar el mando';
+      if(seat)return 'Levantarse';
+      const dog=pals.closeDog();
+      return dog?'Mandar a '+dog+' a casa':nearest()?.name;
     },
     start,
     stop,
     pulse,
     update,
     status,
-    dispose: stop,
+    dispose(){stop();pals.dispose()},
   };
 }

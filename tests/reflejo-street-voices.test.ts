@@ -1,3 +1,4 @@
+import {townIds} from '../src/components/reflejo/verbena/guion';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Vector3} from 'three';
@@ -32,7 +33,7 @@ function street(people=[who()],world=new Ground([]),roll=0,lines=full,valid=true
 }
 
 test('El guion tiene códigos únicos para todas las escenas y diálogos emparejados',()=>{
-  assert.equal(voiceLines.length,284);
+  assert.equal(voiceLines.length,284+townIds.size);
   assert.equal(previousLines.size,42);
   assert.ok(sharedLines.size>=84);
   assert.equal(voiceLines.filter(l=>l.cue==='question').length,31);
@@ -45,7 +46,7 @@ test('El guion tiene códigos únicos para todas las escenas y diálogos emparej
     assert.ok(!old.has(normalize(line.text)),line.id);
     old.add(normalize(line.text));
   }
-  for(const cue of new Set(voiceLines.filter(l=>!newLines.has(l.id)&&!animalLines.has(l.id)).map(l=>l.cue))){
+  for(const cue of new Set(voiceLines.filter(l=>!newLines.has(l.id)&&!animalLines.has(l.id)&&!townIds.has(l.id)).map(l=>l.cue))){
     const extra=voiceLines.filter(line=>line.cue===cue&&previousLines.has(line.id));
     assert.equal(extra.length,['fish','pursuit','arrest'].includes(cue)?10:1);
     for(const line of extra)assert.ok(sharedLines.has(line.id));

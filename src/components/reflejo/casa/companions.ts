@@ -2,7 +2,7 @@ import * as T from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Pet } from './pets';
 
-export function companion(kind: Pet, coat: string) {
+export function companion(kind: Pet, coat: string,gear=0) {
   const puppy = kind === 'dog',
     kitten = kind === 'cat',
     pig = kind === 'cavy';
@@ -254,6 +254,67 @@ export function companion(kind: Pet, coat: string) {
   const tip = puppy ? 0.745 : pig ? 0.582 : 0.598;
   oval(head, 0, -0.082, tip, puppy ? 0.105 : 0.072, puppy ? 0.068 : 0.044, 0.05, nose);
   oval(head, -0.022, -0.061, tip + 0.047, 0.02, 0.008, 0.005, puppy ? '#bdada1' : '#ffd2b8');
+  const gold = '#ffcb5c',ink = '#102331';
+  if(gear&1) {
+    // Interleaving links follow the collar and sag towards the pendant.
+    for(let i=0;i<24;i++){
+      const a=i*Math.PI/12;
+      const x=Math.sin(a)*(pig?.598:.537),z=.563+Math.cos(a)*.427;
+      add(body,new T.TorusGeometry(.062,.014,5,10),x,(pig?.038:.148)-.154*Math.cos(a),z,
+        1.27,.74,1,gold,i%2?1.17:0,0,a);
+    }
+    oval(body,0,pig?-.166:-.085,1.012,.087,.104,.031,gold);
+    oval(body,0,pig?-.166:-.085,1.043,.057,.068,.015,ink);
+  }
+  if(gear&2){
+    for(const side of [-1,1]){
+      const x=(pig?.406:kitten?.308:.267)*side,z=pig?.503:.63;
+      const r=pig?.168:.19;
+      add(head,new T.TorusGeometry(r,.024,6,24),x,.055,z,1.08,.91,1,gold,0,0,.32*side);
+      oval(head,x,.055,z,r*1.065,r*.915,.036,ink,0,0,.32*side);
+      oval(head,x-.052,.116,z+.043,.078,.016,.009,'#658494',0,-.29,.32*side);
+      curve(head,[[x+r*.94*side,.083,z-.06],[side*(w+.025),.092,.27],[side*w,.063,-.04]],.018,ink);
+    }
+    const bridge=pig?.254:.154;
+    curve(head,[[-bridge,.071,pig?.56:.68],[0,.128,pig?.587:.698],[bridge,.071,pig?.56:.68]],.021,gold);
+  }
+  if(gear&4){
+    const brim=pig?.42:kitten?.61:.51;
+    const hat=new T.Group();
+    head.add(hat);hat.position.set(.03,brim,-.04);hat.rotation.set(-.087,0,-.111);
+    oval(hat,0,0,0,.685,.055,.636,'#dca456');
+    add(hat,new T.CylinderGeometry(.375,.463,.34,22),0,.166,0,1,1,.96,'#edbb6b');
+    oval(hat,0,.322,0,.385,.066,.381,'#e5ac5c');
+    add(hat,new T.CylinderGeometry(.439,.461,.089,22),0,.091,0,1,1,.98,ink);
+    oval(hat,.223,.118,.398,.066,.058,.031,gold);
+  }
+  if(gear&8){
+    const width=pig?.59:kitten?.438:.502;
+    oval(body,0,.003,-.114,width,.556,.806,ink);
+    oval(body,0,.095,.284,width*.96,.44,.302,ink);
+    for(const side of [-1,1]){
+      oval(body,side*.267,-.216,.415,pig?.253:.192,.229,.241,ink);
+      oval(body,side*.267,-.317,.415,pig?.249:.17,.055,.231,'#52d7c6');
+    }
+    // Raised lettering, readable on the back of all three coats.
+    const strokes=[['00','06','46'],['06','20','46'],['14','34'],['00','40'],['20','26'],
+      ['40','00','06','46'],['03','33'],['40','00','06','46'],['06','00'],['46','40'],['03','43']];
+    const offsets=[0,5,5,10,10,15,15,20,25,25,25];
+    // Letter C has no middle bar.
+    const step=width/22.4;
+    strokes.forEach((path,j)=>{
+      const start=offsets[j];
+      for(let i=1;i<path.length;i++){
+        const point=(v:string)=>{
+          const x=(14.5-start-Number(v[0]))*step,z=(3-Number(v[1]))*step-.119;
+          return [x,.013+.556*Math.sqrt(1-(x/width)**2-((z+.114)/.806)**2),z];
+        };
+        const a=point(path[i-1]),b=point(path[i]),middle=a.map((n,k)=>(n+b[k])*.5);
+        middle[1]+=.004;
+        curve(body,[a,middle,b],.0115,j<3?'#57eec7':white);
+      }
+    });
+  }
   // A single draw per joint, including the fine facial details.
   const merged: T.BufferGeometry[] = [];
   for (const [parent, geos] of parts) {
@@ -265,7 +326,7 @@ export function companion(kind: Pet, coat: string) {
     mesh.receiveShadow = true;
     parent.add(mesh);
   }
-  function pose(time: number, walking: boolean, attention: number) {
+  function pose(time: number, walking: boolean, attention: number, gaze=0, paw=0) {
     const freq = puppy ? 9 : kitten ? 7.4 : 12,
       beat = time * freq;
     const phase = time % (puppy ? 4.7 : kitten ? 5.3 : 3.64);
@@ -274,7 +335,7 @@ export function companion(kind: Pet, coat: string) {
     body.position.y = h * (standing + 0.021 * Math.sin(walking ? 2 * beat : time * 3.4));
     head.rotation.set(
       (walking ? 0.048 * Math.sin(beat) : 0.074 * Math.sin(2 * time)) - 0.255 * attention,
-      0.153 * Math.sin(time * 1.42),
+      0.153 * Math.sin(time * 1.42)+gaze,
       (0.064 + 0.209 * attention) * Math.sin(time * 2.7),
     );
     tail.rotation.y = (0.416 + 0.51 * attention) * Math.sin(time * (puppy ? 9 : 3));
@@ -282,7 +343,7 @@ export function companion(kind: Pet, coat: string) {
       (g, i) => (g.rotation.z = (i === 0 ? 1 : -1) * (0.083 * Math.sin(time * 3 + i) + attention * 0.16)),
     );
     legs.forEach(
-      (leg, j) => (leg.rotation.x = walking ? Math.sin(beat) * (j === 0 || j === 3 ? 0.457 : -0.457) : 0),
+      (leg, j) => (leg.rotation.x = walking ? Math.sin(beat) * (j === 0 || j === 3 ? 0.457 : -0.457) : (j===3?-1.27*paw:0)),
     );
   }
   return {

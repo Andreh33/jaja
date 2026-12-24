@@ -1,3 +1,4 @@
+import {puebloScenes} from './verbena/guion';
 import manifest from '../../../public/district/reflejo/voces/index.json';
 import {sharedLines,voiceLines, type VoiceCue, type VoiceLine} from './voice-lines';
 import type {PreviewTake} from './voice-preview';
@@ -33,7 +34,7 @@ export function voiceBank(random = Math.random) {
       preferredPairs=duets;
     }
     // A named resident has a dedicated script. Keep the same performer for ordinary pedestrians.
-    if(!['ivan','andres','cristian','luis','question','answer','garage','officerStop','officerFine','officerBackup','station'].includes(cue)&&cast.length){
+    if(!(cue in puebloScenes)&&!['ivan','andres','cristian','luis','question','answer','garage','officerStop','officerFine','officerBackup','station'].includes(cue)&&cast.length){
       const actor=cast[person%cast.length];
       const personal=available.filter(c=>c.voice===actor);
       if(personal.length)available=personal;
@@ -112,6 +113,7 @@ export function voiceBank(random = Math.random) {
   }
   return {
     select,load,reset,
+    recorded(id:string){return clips.some(clip=>clip.line===id)},
     has(cue:VoiceCue){return clips.some(c=>byId.get(c.line)?.cue===cue)},
     preview(takes:readonly PreviewTake[]) {
       reset();

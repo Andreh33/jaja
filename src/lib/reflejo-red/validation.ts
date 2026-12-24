@@ -102,7 +102,7 @@ export const roomRequest = z.discriminatedUnion('action', [
   z.strictObject({
     action: z.literal('sync'), ...frame,
     vote: z.strictObject({round:counter,car:z.int().min(0).max(MAX_PARTS-1),owner:token}).optional(),
-    cabin: z.strictObject({car:z.int().min(0).max(MAX_PARTS - 1),driver:token,places:z.int().min(1).max(4)}).nullable().optional(), turns:z.custom<Turn[]>(validTurns).optional(), squad: z.custom<SquadInput>(validSquad).optional(), revision: counter, trace: trace.optional(),
+    cabin: z.strictObject({trunk:z.literal(true).optional(),car:z.int().min(0).max(MAX_PARTS - 1),driver:token,places:z.int().min(1).max(4)}).nullable().optional(), turns:z.custom<Turn[]>(validTurns).optional(), squad: z.custom<SquadInput>(validSquad).optional(), revision: counter, trace: trace.optional(),
     signals: z.record(token, signal).refine(map => Object.keys(map).length < MAX_SEATS).optional(),
   }),
 ]);

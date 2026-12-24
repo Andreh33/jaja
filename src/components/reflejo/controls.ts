@@ -4,10 +4,12 @@ import type {CranePanel} from './gantries';
 import type { Place } from './city';
 import type { Avatar, Player, Pose, RoomClient, World } from './network/types';
 
-export type View='cover'|'play'|'pause'|'map'|'help'|'fitting'|'social'|'postcard'|'print'|'pack'|'boutique'|'garage'|'house';
+export type View='cover'|'play'|'pause'|'map'|'help'|'fitting'|'social'|'postcard'|'print'|'pack'|'boutique'|'garage'|'house'|'pueblo';
 export type CarEdit={model:number;style:Tuning;id:number|null;balance:number;owned:boolean};
 export type Action='power'|'unequip'|'gas'|'reverse'|'inspect'|'pulse'|'leap'|'repair'|'grab'|'lever'|'hello'|'focus'|'dash'|'flight'|'lower';
 export type Frame={
+ bromas?:import('./bromas').PrankState;
+ pueblo?:import('./verbena/social').SocialState;
  homes?:Place[];
  job?:import('./jobs/shift').JobPanel;
  subtitle?:string;
@@ -39,6 +41,9 @@ export type Hooks={
  loaded(places:Place[]):void;
 }
 export type Engine={
+ broma(action:import('./bromas').PrankAction):void;
+ fiesta(action:import('./verbena/social').PartyAction,id?:string):Promise<string|undefined>;
+ readonly visiting:boolean;
  residence():import('./casa/world').Housing;
  furnish(plan:import('./casa/plan').Design):string;
  serviceCar(id:number,action:import('./vehicles/recovery').CarService,value?:string,bay?:number):string|undefined;

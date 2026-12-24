@@ -125,16 +125,34 @@ function patrolModel(scene:Scene,mobile:boolean,probe?:CubeTexture,stationary=fa
  car.tune({...decodeStyle(undefined,3),paint:3,kit:0,spoiler:0,stripe:0});
  scene.add(car.root);
  const cones=stationary?markers(mobile):undefined;
+ const camera=stationary?radarBox():undefined;
+ if(camera){
+  camera.position.set(.82,.94,-3.42);car.root.add(camera);
+ }
  if(cones)car.root.add(cones);
- return {car,livery,dispose(){
+ return {car,livery,camera,dispose(){
+  camera?.geometry.dispose();camera?.material.dispose();
   cones?.geometry.dispose();cones?.material.dispose();
   livery.dispose();car.dispose();
  }};
 }
 // +X is the road-facing edge. Each reflective cone remains beyond the
 // carriageway, including the square corners of its weighted rubber base.
+export function radarBox(){
+ const b=assembly();
+ b.box(0,0,0,.37,.229,.276,0x293841);
+ b.box(0,.122,0,.38,.032,.285,0xdaf44e);
+ b.bar([0,0,.11],[0,0,.18],.081,0x0b161a,16);
+ b.bar([0,0,.18],[0,0,.19],.06,0x4ea2be,16);
+ b.box(0,0,-.141,.267,.138,.016,0x537a83);
+ return b.mesh('Radar portátil',.31,.23);
+}
 function markers(mobile:boolean){
  const b=assembly(),n=mobile?8:13;
+ for(let i=0;i<3;i++){
+  const a=i*2*Math.PI/3;
+  b.bar([.82+.31*cos(a),.02,-3.42+.31*sin(a)],[.82,.825,-3.42],.03,0x747e83,7,.035);
+ }
  for(const z of [-4.3,-2.85,-1.45,0,1.45,2.85,4.3]){
   const x=abs(z)>4?.84:1.13;
   b.box(x,.018,z,.32,.036,.32,0x272c30);
@@ -155,7 +173,7 @@ function available(ground:Ground,b:Site,y:number){
 export function checkpoints(scene:Scene,ground:Ground,mobile:boolean,probe?:CubeTexture,traffic?:()=>Iterable<Target>){
  const clock=checkpointClock();
  let post:ReturnType<typeof patrolModel>|undefined;
- let held:ReturnType<typeof clock.tick>;
+ let held:ReturnType<typeof clock.tick>,stolen:number|undefined;
  let nearby:Nearby|undefined,seen:Site|undefined,allowed=false,last=NaN;
  let units:Unit[]|undefined;
  function reset(){
@@ -181,10 +199,11 @@ export function checkpoints(scene:Scene,ground:Ground,mobile:boolean,probe?:Cube
     }
    }
    if(allowed&&post){
+    if(post.camera)post.camera.visible=stolen!==here.slot;
     post.car.root.visible=true;post.car.update(0,0,1,0,true,0,d);post.livery.pulse(ms*.001);
     const [x,z,u,v]=p.axis;
     const lateral=abs((player.x-x*.01)*(v-z)-(player.z-z*.01)*(u-x))/hypot(u-x,v-z);
-    nearby={distance:Math.round(d),street:p.street,town:towns[town],seconds,onRoad:lateral<p.width*.005+1.6};
+    if(stolen!==here.slot)nearby={distance:Math.round(d),street:p.street,town:towns[town],seconds,onRoad:lateral<p.width*.005+1.6};
    }
   }else seen=undefined;
   if(!units){
@@ -216,7 +235,18 @@ export function checkpoints(scene:Scene,ground:Ground,mobile:boolean,probe?:Cube
   const {x,y,z,speed,steer,yaw,lights}=nearest.p;
   return {x,y,z,speed,steer,yaw,lights,id:-3};
  }
- return {update,patrol,near:()=>nearby,reset,dispose(){
+ function stealRadar(x:number,z:number){
+  if(!post?.camera?.visible||!post.car.root.visible||!held||!nearby)return;
+  const {point:p}=held,s=sin(p.yaw),c=cos(p.yaw);
+  const a=p.x+.82*c-3.42*s,b=p.z-.82*s-3.42*c;
+  const gap=hypot(a-x,b-z);
+  if(gap>12)return;
+  if(gap<.94){
+   stolen=held.slot;nearby=undefined;post.camera.visible=false;
+  }
+  return {x:a,z:b,taken:stolen===held.slot};
+ }
+ return {update,patrol,stealRadar,near:()=>nearby,reset,dispose(){
   reset();post?.dispose();post=undefined;
   for(const u of units??[])u.view?.dispose();
   units=undefined;

@@ -53,14 +53,15 @@ export function animal(plan: Design, o: Furnishing) {
   const kind = o.kind as Pet,
     dog = kind === 'dog',
     cat = kind === 'cat';
-  const model = companion(kind, swatches[o.color]),
+  const model = companion(kind, swatches[o.color],o.gear),
     root = model.root;
   const route = roaming(plan, o).route;
+  let controlled=false;
   root.position.set(o.x, 0.127, o.z);
   root.rotation.y = (o.angle * Math.PI) / 12;
   const n = route.length - 1,
     rate = dog ? 5.8 : cat ? 4.3 : 2.33;
-  const release = nameTag(root, o.name?.trim() || catalog[o.kind].name, dog ? 0.862 : cat ? 0.633 : 0.258);
+  const release = nameTag(root, o.name?.trim() || catalog[o.kind].name, (dog ? 0.862 : cat ? 0.633 : 0.258)+((o.gear??0)&4 ? (dog?.095:cat?.064:.041):0));
   let time = 0,
     until = -1,
     face = 0,
@@ -74,6 +75,7 @@ export function animal(plan: Design, o: Furnishing) {
     const dt = Math.max(0, Math.min(0.2, now - previous));
     previous = now;
     time = now;
+    if(controlled)return;
     const attention = Math.min(1, Math.max(0, (until - now) * 2));
     if (attention > 0) pause += dt;
     else pause = Math.max(0, pause - dt * 0.3);
@@ -99,6 +101,9 @@ export function animal(plan: Design, o: Furnishing) {
     tick,
     kind,
     pet,
+    pose:model.pose,
+    set controlled(value:boolean){controlled=value},
+    get controlled(){return controlled},
     dispose() {
       release?.();
       model.dispose();

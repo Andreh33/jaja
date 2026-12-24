@@ -16,8 +16,8 @@ export function boardSeat(session:Session, frame:number, request:Boarding, pose?
       FROM (SELECT json_extract(value,'$.trip') AS trip, json_extract(value,'$.places') AS places,
         json_extract(value,'$.car') AS vehicle FROM reflejo_motion, json_each(vehicles)
         WHERE room=? AND key=? AND json_extract(value,'$.player')=? AND json_extract(value,'$.seen')>?) AS v
-      CROSS JOIN (SELECT 1 n UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4) AS slots
-      WHERE v.trip IS NOT NULL AND slots.n<=min(v.places,?)
+      CROSS JOIN (${request.trunk?'SELECT 5 n':'SELECT 1 n UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4'}) AS slots
+      WHERE v.trip IS NOT NULL AND v.places>0 AND (slots.n=5 OR slots.n<=min(v.places,?))
       AND json_extract(v.vehicle,'$.lockedBy') IS NULL
       AND abs(json_extract(v.vehicle,'$.speed'))<=1
       AND abs(json_extract(v.vehicle,'$.y')-coalesce(?,json_extract(reflejo_seats.pose,'$.y')))<1.6

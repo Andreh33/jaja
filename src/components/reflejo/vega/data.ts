@@ -1,3 +1,4 @@
+import { rincones } from '../pueblo/sitios';
 import {feriaPlace} from '../fiesta/site';
 import { huntPlaces } from '../hunt/reserves';
 import { sueloPuebla } from './puebla-suelo';
@@ -229,7 +230,7 @@ export function addresses(data: Valley) {
     });
   }
   result.push(
-    feriaPlace, ...Object.values(oficinas), ...mercados,
+    ...rincones, feriaPlace, ...Object.values(oficinas), ...mercados,
     ...huntPlaces,
     riverStops.canoe,
     { id: 'vega-local-discoteca-montijo', zone: towns[0], name: 'Discoteca de Montijo', ...salaWorld(0,3.8), yaw:salaYaw, hint: 'Concepción Arenal · Pista y barra' },

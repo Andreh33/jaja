@@ -142,6 +142,7 @@ export type Furnishing = {
   color: number;
   off?: boolean;
   name?: string;
+  gear?: number;
 };
 export type Wall = { kind: 'wall' | 'window' | 'door' | 'glass' | 'arch'; color: number };
 export type Design = {
@@ -249,6 +250,7 @@ export function validPlan(p: Design): boolean {
       (o.off !== undefined && typeof o.off !== 'boolean')
     )
       return false;
+    if (o.gear !== undefined && (!num(o.gear,16) || catalog[o.kind].layer !== 3)) return false;
     if (o.name !== undefined && (!petName(o.name) || catalog[o.kind].layer !== 3)) return false;
     counts[o.kind] = (counts[o.kind] ?? 0) + 1;
     if (counts[o.kind]! > (p.stock[o.kind] ?? 0) || (catalog[o.kind].layer === 3 && counts[o.kind]! > 1))

@@ -2,19 +2,32 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { ArrowUpRight, AudioLines, Check, ChevronDown, ChevronLeft, ChevronRight, Download, Mic, Play, Square, Trash2, UserRoundPlus } from 'lucide-react';
+import { townIds, townGroup } from '@/components/reflejo/verbena/guion';
 import { newLines, sharedLines, voiceLines } from '@/components/reflejo/voice-lines';
 import { useRecorder } from './useRecorder';
 import css from './Booth.module.css';
 
 const scripts = {
+  Pueblo: voiceLines.filter(line => townIds.has(line.id)),
+  Abuelas: voiceLines.filter(line => townGroup(line.cue) === 'Abuela'),
+  Vecinos: voiceLines.filter(line => townGroup(line.cue) === 'Vecino'),
+  Borrachos: voiceLines.filter(line => townGroup(line.cue) === 'Borracho'),
+  Taxis: voiceLines.filter(line => townGroup(line.cue) === 'Taxi'),
+  Mercadillo: voiceLines.filter(line => townGroup(line.cue) === 'Mercadillo'),
+  Bromas: voiceLines.filter(line => 'Llaves Maletero Boda Nevera Fachada Timbre'.split(' ').includes(townGroup(line.cue))),
+  Compañeros: voiceLines.filter(line => 'Perro Gato Cobaya Mascotas'.split(' ').includes(townGroup(line.cue))),
+  Equipo: voiceLines.filter(line => 'Andrés Cristian Iván Luis Equipo'.split(' ').includes(townGroup(line.cue))),
+  Fiesta: voiceLines.filter(line => ['party','complaint','dance','decor'].includes(line.cue)),
+  Karaoke: voiceLines.filter(line => line.cue === 'karaoke'),
+  Informativo: voiceLines.filter(line => townGroup(line.cue) === 'Informativo'),
   Nuevas: voiceLines.filter(line => newLines.has(line.id)),
   Perro: voiceLines.filter(line => line.cue === 'dog'),
   Gato: voiceLines.filter(line => line.cue === 'cat'),
   Cobaya: voiceLines.filter(line => line.cue === 'cavy'),
-  Cristian: voiceLines.filter(line => line.cue === 'cristian'),
-  Iván: voiceLines.filter(line => line.cue === 'ivan'),
-  Andrés: voiceLines.filter(line => line.cue === 'andres'),
-  Luis: voiceLines.filter(line => line.cue === 'luis'),
+  Cristian: voiceLines.filter(line => line.cue === 'cristian' || line.cue === 'mask'),
+  Iván: voiceLines.filter(line => line.cue === 'ivan' || line.cue === 'chair'),
+  Andrés: voiceLines.filter(line => line.cue === 'andres' || line.cue === 'meeting'),
+  Luis: voiceLines.filter(line => line.cue === 'luis' || line.cue === 'call'),
   Patrulla: voiceLines.filter(line => line.cue.startsWith('officer')),
   'Charla A': voiceLines.filter(line => newLines.has(line.id) && line.cue === 'question'),
   'Charla B': voiceLines.filter(line => newLines.has(line.id) && line.cue === 'answer'),
@@ -59,7 +72,8 @@ export default function Booth() {
   const recorder = useRecorder();
   const { takes, playing, phase, elapsed, error } = recorder;
   const [alias, setAlias] = useState<string>();
-  const [filter, setFilter] = useState<Filter>('Nuevas');
+  const [expanded,expand]=useState(false);
+  const [filter, setFilter] = useState<Filter>('Pueblo');
   const [index, setIndex] = useState(0);
   const script = useRef<HTMLDivElement>(null);
   const nameInput = useRef<HTMLInputElement>(null);
@@ -139,13 +153,14 @@ export default function Booth() {
       <div className={css.hero}>
         <div>
           <h1>Cabina de voces</h1>
-          <p>100 frases nuevas y 12 sonidos para las mascotas. Elegid vuestro papel y grabad por turnos.</p>
+          <p>Cosas de pueblo · {townIds.size} frases nuevas. Elegid vuestro papel y grabad por turnos.</p>
         </div>
         <Tape label={line.id} moving={recording || !!playing}/>
       </div>
       <div className={css.filters} role="group" aria-label="Filtrar el guion">
-        {filters.map(key => <button key={key} disabled={busy} aria-pressed={key === filter}
+        {filters.filter((key,i)=>expanded||i<12||key===filter).map(key => <button key={key} disabled={busy} aria-pressed={key === filter}
           onClick={() => choose(Math.max(0, scripts[key].indexOf(line)), key)}>{key}</button>)}
+        <button type="button" className={css.catalogue} aria-expanded={expanded} onClick={()=>expand(!expanded)}>{expanded?'Menos filtros':'Todos los filtros'}</button>
       </div>
       <div className={css.layout}>
         <div className={css.console}>

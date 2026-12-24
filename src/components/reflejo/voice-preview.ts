@@ -3,8 +3,8 @@ import { voiceLines } from './voice-lines';
 export type PreviewTake = { line: string; voice: string; file: string; bytes: Uint8Array<ArrayBuffer> };
 
 const knownLines = new Set(voiceLines.map(line => line.id));
-const maxCount = 400, maxTake = 2 * 1024 * 1024, maxTotal = 20 * 1024 * 1024;
-const limit = `El límite es de ${maxCount} tomas y 20 MB en total.`;
+const maxCount = 640, maxTake = 2 * 1024 * 1024, maxTotal = 48 * 1024 * 1024;
+const limit = `El límite es de ${maxCount} tomas y 48 MB en total.`;
 const namePattern = /^([a-z]\d{2})(?:-([a-z][a-z0-9_]{0,23})(?:-([1-9]\d{0,3}))?)?\.(?:webm|weba|ogg|opus|m4a|mp4|wav|mp3|aac)$/i;
 
 class PreviewError extends Error {}

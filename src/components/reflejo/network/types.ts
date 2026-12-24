@@ -12,7 +12,7 @@ export type VehiclePose = {
   tuning?: string;
   plate?: string; lockedBy?: string;
 };
-export type Boarding = {car:number; driver:string; places:number};
+export type Boarding = {car:number; driver:string; places:number; trunk?:true};
 export type Occupant = {id:string; seat:number};
 export type Vehicle = VehiclePose & { driver: string | null; passengers?:Occupant[] };
 export type CraneId = 'oeste' | 'este';

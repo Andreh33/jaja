@@ -1,6 +1,8 @@
 'use client';
 import {lazy,Suspense} from 'react';
-import {House, FerrisWheel} from 'lucide-react';
+import Pueblo,{FakeCall} from './verbena/Pueblo';
+import {AvisoBroma} from './bromas/Bromas';
+import {PartyPopper,House, FerrisWheel} from 'lucide-react';
 import {feriaPlace} from './fiesta/site';
 const BuildHouse=lazy(()=>import('./casa/Editor'));
 import {DriveHud} from './vehicles/DriveHud';
@@ -476,6 +478,8 @@ export default function Experience(){
  </section>}
  {view==='pack'&&inventory&&<InventoryPanel inventory={inventory} close={go}/>}
  {view==='play'&&<>
+  {!war&&<AvisoBroma state={frame?.bromas}/>}
+  {!war&&frame?.pueblo?.phone&&<FakeCall/>}
   {frame?.job&&!war&&<JobHint job={frame.job} touch={touch} act={()=>api.current?.jobAction()}/>}
   {!!levels.captions&&!!frame?.subtitle&&!war&&<div className={css.neighbour} role="status"><AudioLines aria-hidden="true"/>{frame.subtitle}</div>}
   {frame?.road&&!war&&(frame.driving||frame.road.pursuit||frame.road.arrest>0)&&<DriveHud road={frame.road} car={frame.driving} command={action=>api.current?.driving(action)}/>}
@@ -495,7 +499,7 @@ export default function Experience(){
    <button className={css.location} aria-label="Abrir mapa" onClick={()=>panel('map')}>
     {!war&&frame?.place.project?<Logo id={frame.place.project}/>:<Paper/>}<span><small style={frame?.place.railTime?{letterSpacing:'.03em',fontVariantNumeric:'tabular-nums'}:undefined}>{frame?.place.railTime??frame?.place.zone??'Distrito'}</small><strong>{frame?.place.name??'Reflejo'}</strong></span>
    </button>
-   {frame?.station&&!frame.landing&&<button className={css.contextButton} title={frame.station} aria-label={frame.station} onClick={()=>api.current?.action('lever')}>{frame.station.includes('tren')?<><TicketIcon/><span>{frame.station}</span>{!touch&&<kbd>E</kbd>}</>:frame.activity||/^(Construir|Encender |Apagar |Tomar |Entrar al |Tumbarse|Llamar a |Poner |Acariciar |Abrir |Cambiar de ropa|Leer |Ducharse|Cocinar|Asar|Lavarse |Aceptar caza|Salir de caza|Jugar |Sentarse |Pescar|Pedir |Robar |Coger canoa)/.test(frame.station)?<><span>{frame.station}</span>{!touch&&<kbd>E</kbd>}</>:frame.station.startsWith('Subir ')||frame.station.startsWith('Bajar ·')?<><CarFront/><span>{frame.station}</span>{!touch&&<kbd>E</kbd>}</>:frame.station==='Conducir'?<><CarFront/>Conducir</>:frame.station==='Bajar'?<><DoorOpen/>Bajar</>:frame.station.includes('billete')||frame.station.includes('Regresar')?<TicketIcon/>:frame.station==='Entrar'||frame.station==='Salir'?<><DoorOpen/><span className={css.doorLabel}>{frame.station}</span></>:frame.crane?<Unplug/>:frame.station==='Operar grúa'?<Magnet/>:<Hand/>}</button>}
+   {frame?.station&&!frame.landing&&<button className={css.contextButton} title={frame.station} aria-label={frame.station} onClick={()=>api.current?.action('lever')}>{frame.station.includes('tren')?<><TicketIcon/><span>{frame.station}</span>{!touch&&<kbd>E</kbd>}</>:frame.activity||frame.pueblo?.village||/^(Quitar pasamontañas|Construir|Encender |Apagar |Tomar |Entrar al |Tumbarse|Llamar a |Poner |Acariciar |Abrir |Cambiar de ropa|Leer |Ducharse|Cocinar|Asar|Lavarse |Aceptar caza|Salir de caza|Jugar |Sentarse |Pescar|Pedir |Robar |Coger canoa)/.test(frame.station)?<><span>{frame.station}</span>{!touch&&<kbd>E</kbd>}</>:frame.station.startsWith('Subir ')||frame.station.startsWith('Bajar ·')?<><CarFront/><span>{frame.station}</span>{!touch&&<kbd>E</kbd>}</>:frame.station==='Conducir'?<><CarFront/>Conducir</>:frame.station==='Bajar'?<><DoorOpen/>Bajar</>:frame.station.includes('billete')||frame.station.includes('Regresar')?<TicketIcon/>:frame.station==='Entrar'||frame.station==='Salir'?<><DoorOpen/><span className={css.doorLabel}>{frame.station}</span></>:frame.crane?<Unplug/>:frame.station==='Operar grúa'?<Magnet/>:<Hand/>}</button>}
    {frame?.workshop&&<button className={css.contextButton+' '+css.workshop} aria-label={frame.workshop} title={frame.workshop+' · Y'} onClick={()=>api.current?.workshop()}><Wrench/><span>{frame.workshop}</span>{!touch&&<kbd>Y</kbd>}</button>}
    </div>
    <div className={css.tools}>
@@ -589,6 +593,7 @@ export default function Experience(){
     {perk&&ability&&<button className={css.light} onClick={()=>{go();api.current?.action('unequip')}}>Quitar poder · {ability.action}</button>}
     <div className={css.commands}>
      <button ref={graphicsButton} disabled={!quality} onClick={()=>setGraphicsOpen(true)}><SlidersHorizontal/>Gráficos</button>
+     {!war&&<button onClick={()=>panel('pueblo')}><PartyPopper/>Cosas de pueblo</button>}
      {!war&&<button onClick={()=>panel('house')}><House/>Casa y garaje</button>}
      {!war&&!frame?.road?.pursuit&&<button onClick={()=>{api.current?.move(feriaPlace);go()}}><FerrisWheel/>Feria</button>}
      {!war&&<button onClick={()=>setJobsOpen(true)}><BriefcaseBusiness/>Trabajos</button>}
@@ -663,7 +668,8 @@ export default function Experience(){
  <dl className={css.instructions}>{keys.map(([label,action])=><div key={label}><dt>{label}</dt><dd>{action}</dd></div>)}</dl>
  <button className={css.gold} onClick={resume}>Entendido <Check/></button>
  </div></section>}
- {view==='house'&&homeApi&&<Suspense fallback={<div className={css.sheet}>Abriendo plano…</div>}><BuildHouse api={homeApi} close={go}/></Suspense>}
+ {view==='pueblo'&&homeApi&&frame&&<Pueblo frame={frame} api={homeApi} go={go} back={()=>panel('pause')} home={()=>panel('house')} invite={()=>panel('social')}/>}
+ {view==='house'&&homeApi&&<Suspense fallback={<div className={css.sheet}>Abriendo plano…</div>}><BuildHouse visiting={homeApi.visiting} api={homeApi} close={go}/></Suspense>}
  {view==='garage'&&custom&&<Garage balance={custom.balance} owned={custom.owned} key={custom.model} model={custom.model} style={custom.style} choose={custom.id===null?m=>api.current?.chooseCar(m):undefined} preview={style=>api.current?.preview(style)} turn={(dx,zoom)=>api.current?.turnCar(dx,zoom)} cancel={go} save={style=>api.current?.finishCar(style)}/>}
  {view==='boutique'&&current&&<Boutique key={current.id} current={current} api={api} back={go} map={()=>panel('map')} notify={notify}/>}
  {view==='map'&&frame&&<Atlas shop={id=>{if(war){const place=places.find(p=>p.project===id);if(place)api.current?.move(place);go()}else api.current?.shop(id)}} places={places} frame={frame} go={p=>{api.current?.move(p);go()}} back={resume}

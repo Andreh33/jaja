@@ -40,12 +40,23 @@ import Preview from './Preview';
 import { Drawing } from './Drawing';
 import css from './Editor.module.css';
 
+function sameFurniture(before:Design,next:Design){
+  // Treat every field except a furniture pose as read-only, including
+  // stock, colours, pet names and whether a fixture is switched on.
+  if(before.objects.length!==next.objects.length)return false;
+  const objects=next.objects.map((o,i)=>{
+    const prior=before.objects[i];
+    return catalog[prior.kind].layer===3?o:{...o,x:prior.x,z:prior.z,angle:prior.angle};
+  });
+  return JSON.stringify({...next,objects})===JSON.stringify(before);
+}
+const accessories=['Cadena','Gafas','Sombrero','Camiseta Latech'];
 const money = (n: number) => n.toLocaleString('es-ES', { useGrouping: 'always' }) + ' €';
 const groups = [...new Set(kinds.map((k) => catalog[k].group))];
 const tabs = ['Muebles', 'Construir', 'Pintura', 'Coches'];
 const icons = [Sofa, BrickWall, PaintRoller, Car];
 type Stroke = { id: number; draft: Design; item: number; x: number; z: number };
-export default function Editor({ api, close }: { api: Engine; close: () => void }) {
+export default function Editor({ api, close, visiting = false }: { api: Engine; close: () => void; visiting?: boolean }) {
   const [info, refresh] = useState(() => api.residence()),
     before = info.design;
   const [plan, set] = useState(() => before ?? initial(info.plot));
@@ -97,6 +108,10 @@ export default function Editor({ api, close }: { api: Engine; close: () => void 
     return () => window.removeEventListener('keydown', esc, true);
   }, [busy, close, dirty, leaving]);
   function change(p: Design, issue = '') {
+    if(visiting && (!before || !sameFurniture(before, p))) {
+      tell('En una visita solo puedes mover y girar los muebles');
+      return;
+    }
     const error = issue || problems(p);
     if (error) {
       tell(error);
@@ -178,6 +193,10 @@ export default function Editor({ api, close }: { api: Engine; close: () => void 
       }
       if (!tab && idx < 0 && selected < 0) return;
       const item = tab ? -1 : idx >= 0 ? idx : selected;
+      if(visiting&&item>=0&&catalog[plan.objects[item].kind].layer===3){
+        tell('Solo el propietario puede cambiar las mascotas');
+        return;
+      }
       if (!tab) select(item);
       const source = plan.objects[item];
       stroke.current = {
@@ -210,11 +229,13 @@ export default function Editor({ api, close }: { api: Engine; close: () => void 
     if (s) change(s.draft);
   }
   function save() {
+    if(visiting&&(!before||!sameFurniture(before,plan)))return;
     const issue = api.furnish(plan);
     if (issue) {
       tell(issue);
       return;
     }
+    if(visiting){close();return}
     refresh(api.residence());
     clear();
     back([]);
@@ -258,11 +279,11 @@ export default function Editor({ api, close }: { api: Engine; close: () => void 
       <header>
         <House />
         <div>
-          <b>Casa y garaje</b>
+          <b>{visiting?'Casa de un amigo':'Casa y garaje'}</b>
           <small>80 m² · Patio · Dos plazas</small>
         </div>
         <div className={css.place}>
-          {info.online ? (
+          {visiting||info.online ? (
             <b>En sala · Parcela {plot + 1}</b>
           ) : (
             <select
@@ -278,10 +299,10 @@ export default function Editor({ api, close }: { api: Engine; close: () => void 
             </select>
           )}
         </div>
-        <span>
+        {!visiting&&<span>
           {money(info.credit)}
           <small>Saldo disponible</small>
-        </span>
+        </span>}
         <button aria-label="Cerrar" onClick={exit}>
           <X />
         </button>
@@ -345,7 +366,7 @@ export default function Editor({ api, close }: { api: Engine; close: () => void 
         </section>
         <div className={css.side}>
           <nav>
-            {tabs.map((name, i) => {
+            {(visiting?tabs.slice(0,1):tabs).map((name, i) => {
               const Icon = icons[i];
               return (
                 <button
@@ -383,12 +404,12 @@ export default function Editor({ api, close }: { api: Engine; close: () => void 
                       <button title="Girar a la derecha" onClick={() => rotate(-1)}>
                         <RotateCw />
                       </button>
-                      {current && (
+                      {current && !visiting && (
                         <button title="Guardar en almacén" onClick={store}>
                           <Package />
                         </button>
                       )}
-                      {current &&
+                      {current && !visiting &&
                         (current.kind === 'tv' ||
                           current.kind === 'desk' ||
                           catalog[current.kind].group === 'Luces') && (
@@ -401,7 +422,8 @@ export default function Editor({ api, close }: { api: Engine; close: () => void 
                           </button>
                         )}
                     </div>
-                    {current && catalog[current.kind].layer === 3 && (
+                    {current && !visiting && catalog[current.kind].layer === 3 && (
+                      <>
                       <label>
                         Nombre de tu mascota
                         <input
@@ -411,10 +433,24 @@ export default function Editor({ api, close }: { api: Engine; close: () => void 
                           onChange={(e) => rename(selected, e.target.value)}
                         />
                       </label>
+                      <div className={css.wardrobe} role="group" aria-label="Accesorios de mascota">
+                        {accessories.map((name,i)=>{
+                          const mask=1<<i,gear=current.gear??0,on=!!(gear&mask);
+                          return <button key={name} type="button" aria-pressed={on}
+                            onClick={()=>tweak({gear:gear^mask})}>{on&&<Check size={14}/>}{name}</button>;
+                        })}
+                      </div>
+                      <small>{current.kind==='dog'?'Acarícialo tres veces para salir a pasear. Busca un control de tráfico.':
+                        current.kind==='cat'?'Coloca una mesa cerca. Dale una caricia y mira sus patas.':'Acaríciala dos veces para pilotar su coche de radio control.'}</small>
+                      </>
                     )}
-                    {current && palette(current.color, (color) => tweak({ color }))}
+                    {current && !visiting && palette(current.color, (color) => tweak({ color }))}
                   </div>
                 )}
+                {visiting?<><p>Arrastra los muebles en el plano. Puedes girarlos y deshacer los cambios.</p>
+                  {plan.objects.map((item,i)=>catalog[item.kind].layer===3?null:
+                    <button key={i} className={css.item} aria-pressed={selected===i}
+                      onClick={()=>{select(i);show(0)}}>{catalog[item.kind].name}<small>Posición {item.x} · {item.z}</small></button>)}</>:<>
                 {!plan.objects.length && (
                   <button
                     className={css.sample}
@@ -488,6 +524,7 @@ export default function Editor({ api, close }: { api: Engine; close: () => void 
                       </button>
                     );
                   })}
+                </>}
               </>
             )}
             {(tab === 1 || tab === 2) && (
@@ -587,6 +624,9 @@ export default function Editor({ api, close }: { api: Engine; close: () => void 
               </>
             ) : (
               <>
+                {visiting?<button className={css.buy} onClick={dirty?save:exit}>
+                  {dirty?'Guardar distribución':'Terminar visita'} <Check />
+                </button>:<>
                 <div className={css.row}>
                   <small>{before ? 'Cambios' : 'Casa 12.500 € + extras'}</small>
                   <b>{money(price)}</b>
@@ -606,6 +646,7 @@ export default function Editor({ api, close }: { api: Engine; close: () => void 
                     <Check />
                   </button>
                 )}
+                </>}
               </>
             )}
           </footer>

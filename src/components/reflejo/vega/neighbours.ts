@@ -610,7 +610,7 @@ export function neighbours(scene: T.Scene, ground: Ground, mobile: boolean, soun
     reaction.dispose();
   }
   return { update, people:active, dispose, grasp, reset, remoteHit, onThrown:chain.onThrown, ...interaction,
-   onBat:reaction.onBat,onStrike:reaction.onStrike,stopPursuit:reaction.reset,
+   onBat:reaction.onBat,onStrike:reaction.onStrike,unmask:reaction.provoke,stopPursuit:reaction.reset,
    road(service:Crossings){crossing=service;},
    onHit(fn:typeof notify,owns:typeof authority,onCrash?:typeof report){notify=fn;authority=owns;report=onCrash;}
   };

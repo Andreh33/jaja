@@ -90,7 +90,7 @@ export function fleetState(raw: Row['vehicles'], seats: Row[], now: number) {
     const owner = player && lease ? seats.find(s => s.player === player) : undefined;
     const stopped = !owner || !!owner.paused;
     const passengers=owner&&trip&&places?riders.flatMap(({id,cabin})=>
-      cabin&&cabin.trip===trip&&cabin.driver===player&&cabin.car===car.id&&cabin.seat<=places
+      cabin&&cabin.trip===trip&&cabin.driver===player&&cabin.car===car.id&&(cabin.seat<=places||cabin.seat===5)
       ?[{id,seat:cabin.seat}]:[]):[];
     result.push({
       ...(passengers.length?{passengers}:{}),

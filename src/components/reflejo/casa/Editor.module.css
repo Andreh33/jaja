@@ -318,3 +318,22 @@
     max-width: 34%;
   }
 }
+
+.wardrobe {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+  margin: 8px 0;
+}
+.editor .wardrobe button {
+  min-height: 36px;
+  display: flex;
+  gap: 5px;
+  justify-content: center;
+  font-size: 12px;
+  padding-inline: 5px;
+}
+.editor .wardrobe button[aria-pressed=true] {
+  background: #d3f6e5;
+  color: #0e312b;
+}
