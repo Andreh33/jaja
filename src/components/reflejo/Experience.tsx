@@ -240,7 +240,7 @@ export default function Experience(){
     if(dead)return;
     api.current=open(surface,avatar,project,{
      preferences,graphics(values,pixels){if(!dead){setQuality(values);setResolution(pixels)}},
-     paint(f){if(mode.current==='play'||mode.current==='map'||mode.current==='pause'||mode.current==='social'||mode.current==='boutique'||mode.current==='cover'&&f.place.project)setFrame(f)},store,editCar,saved,
+     paint(f){if(mode.current==='play'||mode.current==='pueblo'||mode.current==='map'||mode.current==='pause'||mode.current==='social'||mode.current==='boutique'||mode.current==='cover'&&f.place.project)setFrame(f)},store,editCar,saved,
      weather(dark,wet){night.current=dark;setDark(dark);setRain(wet)},
      panel,notify,wardrobe(next){setPlayer(next);try{localStorage.setItem(keeper,JSON.stringify(next))}catch{}},switchLight:changeLight,fail:setError,
      progress(stage,fraction){if(!dead)setProgress({stage,fraction})},
