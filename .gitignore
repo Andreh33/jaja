@@ -87,3 +87,6 @@ contenido-curso/pdfs/
 # Backups de Turso (dump local antes de db:push)
 backups/
 # SÍ se versionan: contenido-curso/transcripciones/ y contenido-curso/preguntas/
+
+# Generated from the approved public MP3s by prebuild/predev
+/public/district/reflejo/voces/batches/

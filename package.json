@@ -6,7 +6,9 @@
     "node": "24.x"
   },
   "scripts": {
+    "predev": "node scripts/reflejo-voice-packs.mjs",
     "dev": "next dev",
+    "prebuild": "node scripts/reflejo-voice-packs.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",

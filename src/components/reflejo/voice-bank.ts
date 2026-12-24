@@ -1,3 +1,4 @@
+import {voicePacks,unpackVoices} from './voice-packs';
 import {puebloScenes} from './verbena/guion';
 import manifest from '../../../public/district/reflejo/voces/index.json';
 import {sharedLines,voiceLines, type VoiceCue, type VoiceLine} from './voice-lines';
@@ -110,12 +111,27 @@ export function voiceBank(random = Math.random) {
   async function preload(onProgress:(fraction:number)=>void, parallel=4) {
     const {signal}=loading;
     if(clips!==library||!library.length){onProgress(1);return}
+    const packs=voicePacks(library);
     let next=0,done=0;
     async function worker(){
-      while(!signal.aborted&&next<library.length){
-        const {file}=library[next++];
-        if(/^[a-z0-9_-]+\.mp3$/.test(file))await request(file,signal,true);
-        if(!signal.aborted)onProgress(++done/library.length);
+      while(!signal.aborted&&next<packs.length){
+        const {name,files}=packs[next++];
+        try{
+          const r=await fetch(base+'batches/'+name,{signal,priority:'low'});
+          if(!r.ok)throw Error();
+          const parts=unpackVoices(await r.arrayBuffer(),files);
+          if(signal.aborted)return;
+          files.forEach((file,i)=>encoded.set(file,Promise.resolve(parts[i])));
+          done+=files.length;
+          onProgress(done/library.length);
+        }catch{
+          // A single missing pack must not disable voice playback.
+          for(const file of files){
+            if(signal.aborted)return;
+            if(/^[a-z0-9_-]+\.mp3$/.test(file))await request(file,signal,true);
+            if(!signal.aborted)onProgress(++done/library.length);
+          }
+        }
       }
     }
     await Promise.all(Array.from({length:parallel},worker));
