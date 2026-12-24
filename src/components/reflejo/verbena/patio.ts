@@ -26,12 +26,14 @@ export function formation(plan?: Design) {
   for (const anchor of anchors) {
     let best = Infinity,
       spot = anchor;
-    for (let i = 0; i <= 24; i++)
+    for (let i = 0; i <= 26; i++)
       for (let j = 0; j <= 6; j++) {
         const x = 1 + i / 3,
           z = 1 + j / 3;
-        let cost = hypot(anchor.x - x, anchor.z - z);
-        for (const other of slots) cost += max(0, 1.66 - hypot(other.x - x, other.z - z)) * 18;
+        // Leave the central entrance and its sightline clear, even with a pool on one side.
+        const entrance = hypot(5.5 - x, 3.54 - z);
+        let cost = hypot(anchor.x - x, anchor.z - z) + max(0, 1.8 - entrance) * 24 + max(0, z - 2.2) * 2.6;
+        for (const other of slots) cost += max(0, 1.48 - hypot(other.x - x, other.z - z)) * 18;
         for (const item of solids) {
           const a = (item.angle * PI) / 12,
             c = cos(a),

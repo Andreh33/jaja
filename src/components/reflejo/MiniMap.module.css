@@ -91,7 +91,7 @@
 @container glass (orientation: landscape) and (max-height: 510px) {
   [data-touch='true'] .dial.dial {
     width: clamp(92px, 28cqh, 142px);
-    bottom: calc(max(12px, var(--safe-b)) + 122px);
+    bottom: calc(max(12px, var(--safe-b)) + 135px);
     left: max(20px, var(--safe-l));
   }
   [data-touch='true'][data-left='true'] .dial.dial {

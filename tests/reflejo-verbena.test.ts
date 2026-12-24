@@ -1,3 +1,5 @@
+import { formation } from '../src/components/reflejo/verbena/patio';
+import { furnishSample } from '../src/components/reflejo/casa/decorate';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Scene, Vector3 } from 'three';
@@ -175,4 +177,26 @@ test('El informativo limita las capturas a siete, se activa por sucesos y borra 
     if (old) Object.defineProperty(globalThis, 'document', old);
     else Reflect.deleteProperty(globalThis, 'document');
   }
+});
+
+test('La fiesta deja libre el acceso al patio de la casa amueblada', () => {
+  const plan = initial();
+  furnishSample(plan);
+  for (const p of formation(plan)) assert.ok(Math.hypot(p.x - 5.5, p.z - 3.54) > 1.65);
+});
+test('En karaoke se eligen las tomas disponibles y solo se envía el código del verso', () => {
+  const voices = streetVoices(new Ground([]));
+  voices.preview(
+    ['Y24', 'Y25'].map((line) => ({
+      line,
+      voice: 'andres',
+      file: line + '.webm',
+      bytes: new Uint8Array([0]),
+    })),
+  );
+  assert.deepEqual([voices.verse(), voices.verse(), voices.verse()], ['Y24', 'Y25', 'Y24']);
+  const e = { kind: 'vecinos', action: 'karaoke', line: 'Y24' };
+  assert.ok(validSocial(e));
+  assert.ok(!validSocial({ ...e, line: 'A01' }));
+  assert.ok(!validSocial({ ...e, bytes: [1] }));
 });
