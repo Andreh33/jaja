@@ -95,6 +95,31 @@ export function voiceBank(random = Math.random) {
     const spoken = !clip.bytes && clip.subtitle ? {...line,text:clip.subtitle} : line;
     return {line:spoken,clip};
   }
+  // Keep compressed public takes (about 9 MB for this cast). Decoding transfers
+  // its input buffer, so always hand Web Audio a copy. Never fetch preview files.
+  const encoded = new Map<string,Promise<ArrayBuffer|undefined>>();
+  function request(file:string, signal:AbortSignal, low=false) {
+    const present=encoded.get(file);
+    if(present)return present;
+    const job=fetch(base+file,{signal,priority:low?'low':'auto'})
+      .then(r=>r.ok?r.arrayBuffer():undefined).catch(()=>undefined);
+    encoded.set(file,job);
+    void job.then(data=>{if(!data?.byteLength&&encoded.get(file)===job)encoded.delete(file)});
+    return job;
+  }
+  async function preload(onProgress:(fraction:number)=>void, parallel=4) {
+    const {signal}=loading;
+    if(clips!==library||!library.length){onProgress(1);return}
+    let next=0,done=0;
+    async function worker(){
+      while(!signal.aborted&&next<library.length){
+        const {file}=library[next++];
+        if(/^[a-z0-9_-]+\.mp3$/.test(file))await request(file,signal,true);
+        if(!signal.aborted)onProgress(++done/library.length);
+      }
+    }
+    await Promise.all(Array.from({length:parallel},worker));
+  }
   function load(ctx:AudioContext, clip:Clip) {
     const existing = cache.get(clip.file);
     if(existing)return existing;
@@ -105,9 +130,9 @@ export function voiceBank(random = Math.random) {
         if(clip.bytes)data = clip.bytes.slice().buffer;
         else {
           if(!/^[a-z0-9_-]+\.mp3$/.test(clip.file))return;
-          const response = await fetch(base+clip.file,{signal});
-          if(!response.ok)return;
-          data=await response.arrayBuffer();
+          const bytes=await request(clip.file,signal);
+          if(!bytes||signal.aborted)return;
+          data=bytes.slice(0);
         }
         if(signal.aborted)return;
         const buffer=await ctx.decodeAudioData(data);
@@ -117,14 +142,15 @@ export function voiceBank(random = Math.random) {
     // Cap the decoded working set, including failed lookups, on long mobile sessions.
     if(cache.size>=12)cache.delete(cache.keys().next().value!);
     cache.set(clip.file,job);
+    void job.then(value=>{if(!value&&cache.get(clip.file)===job)cache.delete(clip.file)});
     return job;
   }
   function reset() {
     loading.abort();loading=new AbortController();
-    cache.clear();heard.clear();last.clear();take.clear();playedTakes.clear();speakers.clear();
+    encoded.clear();cache.clear();heard.clear();last.clear();take.clear();playedTakes.clear();speakers.clear();
   }
   return {
-    select,load,reset,
+    select,load,reset,preload,
     recorded(id:string){return clips.some(clip=>clip.line===id)},
     has(cue:VoiceCue){return clips.some(c=>byId.get(c.line)?.cue===cue)},
     preview(takes:readonly PreviewTake[]) {

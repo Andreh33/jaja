@@ -14,6 +14,7 @@ import {huntPlaces} from './hunt/reserves';
 import {Backpack,Fish,Rabbit,GraduationCap,Flag,Mic,AudioLines,Upload,Subtitles} from 'lucide-react';
 import Garage from './vehicles/custom/Garage';
 import Flight from './Flight';
+import {openingProgress,prepareModules} from './preload';
 import Title from './Title';
 import art from './Title.module.css';
 import {usePresence} from './presence';
@@ -79,6 +80,7 @@ export default function Experience(){
  const landscape=useLandscape(root,api);
  const mode=useRef<View>('cover');
  const entered=useRef(false);
+ const firstEntry=useRef(true);
  const status=useRef(0);
  const night=useRef(false);
  const room=useRef<RoomClient|null>(null);
@@ -182,6 +184,10 @@ export default function Experience(){
   return ()=>cancelAnimationFrame(tick);
  },[arrived,waypoint,notify]);
  function panel(next:View){
+  if(next==='play'&&firstEntry.current){
+   firstEntry.current=false;
+   next='arrival';
+  }
   setShowOpen(false);
   setJobsOpen(false);
   setRacesOpen(false);
@@ -208,6 +214,10 @@ export default function Experience(){
   const hash=()=>{setInvite(inviteFromHash(location.hash));setResume(canResumeRoom())};
   const fullScreen=()=>setFull(Boolean(document.fullscreenElement));
   function key(e:KeyboardEvent){
+   if(mode.current==='arrival'){
+    if(e.key==='Escape'){panel('pause');e.stopImmediatePropagation()}
+    return;
+   }
    if(root.current?.querySelector('dialog[open],[data-jobs],[data-graphics],[data-night-race],[data-exam],[data-inventory]'))return;
    if(e.key==='Escape'&&!waiting.current&&mode.current!=='play'&&mode.current!=='cover'&&!document.pointerLockElement){
     if(mode.current==='house')return;
@@ -215,6 +225,26 @@ export default function Experience(){
     else panel(entered.current?'pause':'cover');
    }
   }
+  const opening = performance.now();
+  const prefetch = new AbortController();
+  let scene=0,stage=0,voices=0,modules=0,located=false,shown=0;
+  let previous=-1,previousStage=-1;
+  function refreshOpening(){
+   if(dead)return;
+   const streets=located&&!!api.current?.surroundingsReady();
+   const {fraction,ready:open}=openingProgress(performance.now()-opening,located?1:Math.min(.98,scene),voices,modules,streets);
+   shown=Math.max(shown,Math.floor(fraction*100));
+   const phase=!located?Math.min(stage,3):!streets?4:voices<1?5:modules<1?6:7;
+   if(previous!==shown||phase!==previousStage){
+    setProgress({stage:phase,fraction:shown/100});
+    previous=shown;previousStage=phase;
+   }
+   if(open){
+    clearInterval(meter);
+    setReady(true);
+   }
+  }
+  const meter=window.setInterval(refreshOpening,120);
   const main=async()=>{
    try{
     hash();
@@ -228,22 +258,24 @@ export default function Experience(){
     const project=/^[a-z0-9-]{1,60}$/.test(refer)?refer:'';
     // Load the town in parallel with the engine so the first frame of a
     // new game already has the platform height and a safe spawn.
-    if(!project)void getValley().catch(()=>{});
+    void getValley().catch(()=>{});
     if(project)setLink('/distrito#'+project);
     setTouch(navigator.maxTouchPoints>0||window.matchMedia('(pointer:coarse)').matches);
     setWide(!!document.fullscreenEnabled);
     setPlayer(avatar);
     const {open}=await import('./engine');
     if(dead)return;
-    setProgress({stage:0,fraction:.08});
+    scene=.08;
+    void prepareModules(prefetch.signal,value=>{modules=value});
     await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
     if(dead)return;
     api.current=open(surface,avatar,project,{
      preferences,graphics(values,pixels){if(!dead){setQuality(values);setResolution(pixels)}},
      paint(f){if(mode.current==='play'||mode.current==='pueblo'||mode.current==='map'||mode.current==='pause'||mode.current==='social'||mode.current==='boutique'||mode.current==='cover'&&f.place.project)setFrame(f)},store,editCar,saved,
      weather(dark,wet){night.current=dark;setDark(dark);setRain(wet)},
-     panel,notify,wardrobe(next){setPlayer(next);try{localStorage.setItem(keeper,JSON.stringify(next))}catch{}},switchLight:changeLight,fail:setError,
-     progress(stage,fraction){if(!dead)setProgress({stage,fraction})},
+     panel,notify,wardrobe(next){setPlayer(next);try{localStorage.setItem(keeper,JSON.stringify(next))}catch{}},switchLight:changeLight,fail(message){clearInterval(meter);setError(message)},
+     progress(step,fraction){stage=step;scene=fraction},
+     voiceProgress(value){voices=value},
      loaded(places){
       if(dead)return;
       setResume(canResumeRoom());setPlaces(places);
@@ -281,25 +313,25 @@ export default function Experience(){
         const hall=rail||(params.get('lugar')==='puente'?list.find(p=>p.id==='vega-local-puente-cabrillas'):params.get('lugar')==='mercadona'&&town===0?list.find(p=>p.id==='vega-local-mercadona'):params.get('lugar')==='ayuntamiento'?list.find(p=>p.zone===towns[town]&&p.name.startsWith('Ayuntamiento de ')):undefined);
         api.current?.beginAt(shop??hall??list[town]);
         setDestination(shop??hall??{...list[town],name:towns[town]});
-       }).catch(()=>{if(!dead)notify('No se pudo cargar el pueblo. Reintenta desde el mapa.')}).finally(()=>{if(!dead)setReady(true)});
+       }).catch(()=>{if(!dead)notify('No se pudo cargar el pueblo. Reintenta desde el mapa.')}).finally(()=>{if(!dead)located=true});
        return;
       }
       if(params.get('visita')==='1')setDestination(places.find(p=>p.project===project)??null);
-      setReady(true);
+      located=true;
      }
     });
     setInventory(api.current.inventory);setHomeApi(api.current);
     const args=new URL(location.href).searchParams;
     if(args.get('luz')==='noche')changeLight();
     if(args.get('lluvia')==='1'){api.current.rain(true);setRain(true)}
-   }catch(e){if(!dead){console.error(e);setError('No se pudo iniciar el entorno 3D. Comprueba que tu navegador tiene WebGL 2 y vuelve a intentarlo.')}}
+   }catch(e){if(!dead){clearInterval(meter);console.error(e);setError('No se pudo iniciar el entorno 3D. Comprueba que tu navegador tiene WebGL 2 y vuelve a intentarlo.')}}
   };
   window.addEventListener('keydown',key,true);
   window.addEventListener('hashchange',hash);
   document.addEventListener('fullscreenchange',fullScreen);
   void main();
   return ()=>{
-    dead=true;epoch.current=Number.NEGATIVE_INFINITY;
+    dead=true;clearInterval(meter);prefetch.abort();epoch.current=Number.NEGATIVE_INFINITY;
     window.removeEventListener('keydown',key,true);
     window.removeEventListener('hashchange',hash);
     document.removeEventListener('fullscreenchange',fullScreen);
@@ -450,6 +482,7 @@ export default function Experience(){
  {error?<section className={css.failure} role="alert"><Mark/><h1>Reflejo</h1><p>{error}</p><button className={css.gold} onClick={()=>location.reload()}>Volver a intentar</button>{exit}</section>:
  <>
  {!ready&&<Flight {...progress}/>}
+ {view==='arrival'&&<div className={css.arrival} role="status"><span>Entrando en Reflejo</span><i/></div>}
  {graphicsOpen&&quality&&<GraphicsPanel resolution={resolution} settings={graphics} values={quality} saved={graphicsSaved} change={changeGraphics} close={closeGraphics}/>}
  {view==='cover'&&!graphicsOpen&&<section className={art.cover} data-live={live||!!destination} data-stage={ready?'open':'loading'}>
   <div className={art.artwork} aria-hidden="true" />

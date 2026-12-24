@@ -91,29 +91,32 @@ export function outerLanes(data: Valley, lines: number[][]) {
   }
 }
 export function getValley() {
-  if (typeof window !== 'undefined' && !pending) {
+  if (pending) return pending;
+  const extra = async (name: string) => {
+    const r = await fetch('/district/reflejo/vega/' + name + '-v1.json?v=' + edition, {
+      signal: AbortSignal.timeout?.(8000),
+    });
+    if (!r.ok) throw Error('Datos auxiliares no disponibles');
+    return r.json();
+  };
+  if (typeof window !== 'undefined') {
     void loadTerrain().catch(() => {});
     void loadRivers().catch(() => {});
   }
-  return (pending ??= fetch('/district/reflejo/vega/valle.json?v=' + edition, {
+  // Survey and road data have no dependency on the 4 MB geometry file.
+  const auxiliary = typeof window !== 'undefined'
+    ? Promise.allSettled([extra('alturas'), extra('vias')]) : undefined;
+  return (pending = fetch('/district/reflejo/vega/valle.json?v=' + edition, {
     signal: AbortSignal.timeout?.(25000),
   })
     .then(async (response) => {
       if (!response.ok) throw Error('Mapa no disponible');
       const data: Valley = await response.json();
       if (data.plazas?.length !== 3 || !data.tiles || !data.streets?.length) throw Error('Mapa incompleto');
-      if (typeof window !== 'undefined') {
-        const extra = async (name: string) => {
-          const r = await fetch('/district/reflejo/vega/' + name + '-v1.json?v=' + edition, {
-            signal: AbortSignal.timeout?.(8000),
-          });
-          if (!r.ok) throw Error('Datos auxiliares no disponibles');
-          return r.json();
-        };
-        await Promise.allSettled([
-          extra('alturas').then((v) => survey(data, v)),
-          extra('vias').then((v) => outerLanes(data, v)),
-        ]);
+      if (auxiliary) {
+        const [heights, roads] = await auxiliary;
+        if (heights.status === 'fulfilled') survey(data, heights.value);
+        if (roads.status === 'fulfilled') outerLanes(data, roads.value);
       }
       supplement(data);
       ready = data;

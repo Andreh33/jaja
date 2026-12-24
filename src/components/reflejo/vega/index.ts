@@ -87,7 +87,7 @@ function release(group: T.Group, common?: T.Texture) {
   for (const mat of materials) mat.dispose();
   group.userData.dispose?.();
 }
-type Patch = { body: T.Mesh; trees?: T.InstancedMesh; detail?: T.Group; shops?: T.Group[]; dist: number };
+type Patch = { body: T.Mesh; trees?: T.InstancedMesh; detail?: T.Group; shops?: T.Group[]; dist: number; staged?: boolean };
 
 // Tile distances are measured from the centre of an 80 m square. Even the
 // shortest range covers the corners, shop entrances and the 6 m update step.
@@ -257,6 +257,7 @@ function district(
   }
   let lastX = Infinity,
     lastZ = Infinity,
+    streetsReady = false,
     settled = false;
   // Keep the original tile lifetime for terrain, destruction and restoration.
   // Retain already built detail within its original eviction margin when a
@@ -267,11 +268,15 @@ function district(
   function applyDetail(patch: Patch, x: number, z: number) {
     if (patch.trees) patch.trees.visible = patch.dist <= ranges.trees;
     if (!patch.detail) return;
-    patch.detail.visible = ranges.fronts >= ultra.fronts || patch.dist < ranges.fronts;
+    // A prepared facade stays hidden until its normal visibility threshold.
+    if (patch.staged && patch.dist < ranges.fronts) patch.staged = false;
+    patch.detail.visible = !patch.staged && (ranges.fronts >= ultra.fronts || patch.dist < ranges.fronts);
     if (patch.shops) for (const shop of patch.shops) {
       shop.visible = Math.hypot(shop.position.x - x, shop.position.z - z) < ranges.shops;
     }
   }
+  let lastBuildX = Infinity, lastBuildZ = Infinity;
+  let travelX = 0, travelZ = 0;
   function update(
     x: number,
     z: number,
@@ -297,7 +302,7 @@ function district(
     const inside = insideHall(x, z, y);
     for (const [h, item] of chambers) item.group.visible = inside === h;
     root.visible = (x > 0 || x < -460 || Math.abs(z) > 800) && !inside;
-    if (inside) return;
+    if (inside) { streetsReady = true; return; }
     rain?.update(x, z);
     const start = performance.now(), budget = mobile ? 2.3 : 3.1;
     const current = sector(field(x), field(z));
@@ -316,7 +321,10 @@ function district(
         if (show) entry.group.userData.tick?.(elapsed, textures.sunset.value);
       }
     }
-    if (!arriving) {
+    // A failed search for nearby landmarks stays valid until the player moves.
+    // Always check the nearest unbuilt place, including after a map jump.
+    if (!arriving && (place || !streetsReady || Math.abs(x-lastBuildX)+Math.abs(z-lastBuildZ)>3)) {
+      lastBuildX=x; lastBuildZ=z;
       let next = -1;
       if (x > 1630 && x < 4100 && Math.abs(z) < 1900) {
         for (let i=0; i<streetBuilders.length; i++) {
@@ -338,30 +346,43 @@ function district(
         ringsLoaded = built = true;
       }
     }
+    streetsReady = !arriving && !built;
     for (const g of streets) {
       if (g.userData.familias) g.userData.familias.visible = !combat;
       const shell = g.userData.shellId;
-      g.visible = Math.hypot(g.position.x - x, g.position.z - z) < Math.min(g.userData.carmenRange ?? far, ranges.streets) &&
+      const dx=g.position.x-x, dz=g.position.z-z;
+      const limit=Math.min(g.userData.carmenRange ?? far, ranges.streets);
+      g.visible = dx*dx+dz*dz < limit*limit &&
         (shell === undefined || !masks.has(shell));
       if (g.visible) g.userData.tick?.(elapsed, textures.sunset.value);
     }
-    if (settled && Math.hypot(x - lastX, z - lastZ) < 6) return;
+    const moved = Math.hypot(x - lastX, z - lastZ);
+    if (settled && moved < 6) return;
+    if (moved >= 1) {
+      // Ignore teleports. Only spend spare time on blocks in the direction of travel.
+      const lead = moved < 45 && !onboard ? (mobile ? 12 : 20) / moved : 0;
+      travelX = lead ? (x-lastX)*lead : 0;
+      travelZ = lead ? (z-lastZ)*lead : 0;
+    }
     const near = ranges.fronts;
     lastX = x;
     lastZ = z;
     settled = true;
-    const queue: { id: number; dist: number }[] = [];
+    const queue: { id: number; dist: number; ahead?: boolean }[] = [];
     for (const p of visible.values()) p.dist = Infinity;
     if (x > 35 || x < -460 || Math.abs(z) > 800) {
       for (let i = field(x - far); i <= field(x + far); i++)
         for (let j = field(z - far); j <= field(z + far); j++) {
           const id = sector(i, j);
           if (!data.tiles[id]) continue;
-          const dist = Math.hypot((i + 0.5) * cellSize - x, (j + 0.5) * cellSize - z);
+          const dx=(i+0.5)*cellSize-x, dz=(j+0.5)*cellSize-z;
+          const dist = Math.sqrt(dx*dx+dz*dz);
           if (dist > far) continue;
           const p = visible.get(id);
           if (p) p.dist = dist;
           if (!p || (!p.detail && dist < near)) queue.push({ id, dist });
+          else if (!p.detail && dist <= near+20 && (travelX || travelZ) &&
+            (dx-travelX)**2+(dz-travelZ)**2 < near*near) queue.push({id,dist,ahead:true});
         }
     }
     for (const [id, p] of visible) {
@@ -380,8 +401,12 @@ function district(
         applyDetail(p, x, z);
       }
     }
-    queue.sort((a, b) => a.dist - b.dist);
-    for (const { id, dist } of queue) {
+    queue.sort((a, b) => Number(!!a.ahead)-Number(!!b.ahead) || a.dist - b.dist);
+    for (const { id, dist, ahead } of queue) {
+      if (ahead && (built || performance.now()-start > budget)) {
+        settled = false;
+        break;
+      }
       // The short bridge from the main district must be continuous from the
       // first frame. Elsewhere always mount the tile underfoot, then budget
       // facades separately so a teleport cannot request several whole blocks.
@@ -424,7 +449,8 @@ function district(
           break;
         }
       }
-      if (dist < near && !patch.detail) {
+      if ((dist < near || ahead) && !patch.detail) {
+        patch.staged = ahead;
         const offices: T.Group[] = [];
         const fronts = frontage(block[0], data).filter(f => {
           if (detailFront(f.shellId,f.edgeId) ||
@@ -563,6 +589,8 @@ function district(
     clubOpen:()=>!masks.has(7150),
     access,
     focus,
+    prepared: (x: number, z: number, y: number) => !!insideHall(x,z,y) ||
+      (settled && streetsReady && Math.hypot(x-lastX,z-lastZ)<6 && (x<350 || cars.ready()) && pavingMaps.ready()),
     street,
     facing,
     update,
@@ -717,6 +745,7 @@ export function extension(
       if (data) load(data);
       local?.focus(x, z, y);
     },
+    prepared: (x: number, z: number, y: number) => local?.prepared(x,z,y) ?? false,
     street(x: number, z: number) {
       return x > 222 || x < -460 || Math.abs(z) > 800 ? local?.street(x, z) : undefined;
     },

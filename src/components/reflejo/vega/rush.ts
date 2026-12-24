@@ -385,6 +385,7 @@ export function rush(scene: T.Scene, ground: Ground, data: Valley, mobile: boole
   }
   return {
     targets,
+    ready: () => ready,
     withdraw,
     bind(get: () => Set<number>) {
       state = get;

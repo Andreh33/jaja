@@ -264,7 +264,7 @@ export function streetVoices(ground:Ground,random=Math.random) {
       const list=available.length?available:puebloLines.filter(([,cue])=>cue==='karaoke');
       return list[verseIndex++%list.length][0];
     },
-    townLine,update,signal,event,react,silence,channel,
+    townLine,update,signal,event,react,silence,channel,preload:bank.preload,
     pet(cue:'dog'|'cat'|'cavy',x:number,z:number){
       if(!live||speaker||pending.length||reply||!bank.has(cue))return;
       delta.set(x-listener.x,0,z-listener.z);

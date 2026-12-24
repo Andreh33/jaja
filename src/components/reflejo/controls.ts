@@ -4,7 +4,7 @@ import type {CranePanel} from './gantries';
 import type { Place } from './city';
 import type { Avatar, Player, Pose, RoomClient, World } from './network/types';
 
-export type View='cover'|'play'|'pause'|'map'|'help'|'fitting'|'social'|'postcard'|'print'|'pack'|'boutique'|'garage'|'house'|'pueblo';
+export type View='arrival'|'cover'|'play'|'pause'|'map'|'help'|'fitting'|'social'|'postcard'|'print'|'pack'|'boutique'|'garage'|'house'|'pueblo';
 export type CarEdit={model:number;style:Tuning;id:number|null;balance:number;owned:boolean};
 export type Action='power'|'unequip'|'gas'|'reverse'|'inspect'|'pulse'|'leap'|'repair'|'grab'|'lever'|'hello'|'focus'|'dash'|'flight'|'lower';
 export type Frame={
@@ -37,10 +37,12 @@ export type Hooks={
  weather?(night:boolean,rain:boolean):void;
  wardrobe?(avatar:Avatar):void;switchLight():void;
  fail(reason:string):void;
+ voiceProgress?(fraction:number):void;
  progress?(stage:number,fraction:number):void;
  loaded(places:Place[]):void;
 }
 export type Engine={
+ surroundingsReady():boolean;
  broma(action:import('./bromas').PrankAction):void;
  fiesta(action:import('./verbena/social').PartyAction,id?:string):Promise<string|undefined>;
  readonly visiting:boolean;

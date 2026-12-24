@@ -17,6 +17,7 @@ export function paving() {
     granite = slot(),
     limeN = slot(),
     graniteN = slot();
+  let finished = 0;
   let started = false,
     disposed = false;
   const loader = new T.TextureLoader();
@@ -83,6 +84,7 @@ export function paving() {
         t.wrapS = t.wrapT = T.RepeatWrapping;
         t.colorSpace = normal ? T.NoColorSpace : T.SRGBColorSpace;
         t.anisotropy = filter;
+        finished++;
         maps.push(t);
         target.value = t;
         if (face) faces.value |= 1 << (i - 6);
@@ -93,7 +95,7 @@ export function paving() {
         // Stagger a single retry per failed file, even if the whole connection dropped.
         const timer = setTimeout(() => {
           retries.delete(timer);
-          if (!disposed) loader.load(url, accept);
+          if (!disposed) loader.load(url, accept, undefined, () => { finished++; });
         }, 650 + i * 80);
         retries.add(timer);
       });
@@ -103,6 +105,7 @@ export function paving() {
     cinema,
     graphics,
     stepFilter,
+    ready: () => !started || finished === 10,
     faces,
     lime,
     granite,

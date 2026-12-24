@@ -1,3 +1,4 @@
+import {entranceMs} from './preload';
 import {bromas} from './bromas';
 import {pueblo} from './pueblo';
 import {recycle as recycleChair} from './pistas-formas';
@@ -190,6 +191,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  const blocks=structures(scene,ground,renderer.capabilities.maxTextureSize,loading);
  coastLine.atlas(blocks.atlasSet,blocks.canopy);
  const sound=instrument(ground);
+ void sound.voices.preload(value=>hooks.voiceProgress?.(value),mobile?3:5);
  const valley=extension(scene,ground,mobile,blocks,sound);
  const carsAbove=cableway(scene,ground,blocks);
  const ornaments=mechanisms(ground,blocks);
@@ -432,7 +434,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   attemptAt=performance.now()+2200;
   void mode(true,state).then(ok=>{
    if(!ok||!room||war?.match!==state.match)return;
-   if(view!=='play')hooks.panel('play');
+   if(view!=='play'&&view!=='arrival')hooks.panel('play');
    hooks.notify('Guerra en equipo · Vida compartida');
   });
  }
@@ -480,6 +482,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  }
  let people:Player[]=[];
  let view:View='cover';
+ let entryAt=0, entryFrames=0;
  let inspect=0,boom=-1,shoulder=1,buoyancy=0;
  const streetInbox=new StreetInbox();
  const reportCrash=(id:number)=>{if(driver.drivingId===id)driver.reportPedestrian(id)};
@@ -999,7 +1002,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  let lockAt=-Infinity;
  function lookLock(){
   if(!touch&&document.pointerLockElement!==canvas&&canvas.requestPointerLock){
-   const fallback=()=>{if(view==='play'&&!document.pointerLockElement)try{void Promise.resolve(canvas.requestPointerLock()).catch(()=>{})}catch{}};
+   const fallback=()=>{if((view==='play'||view==='arrival')&&!document.pointerLockElement)try{void Promise.resolve(canvas.requestPointerLock()).catch(()=>{})}catch{}};
    try{
     void Promise.resolve(canvas.requestPointerLock({unadjustedMovement:true}))
      .catch(e=>{if(e?.name==='NotSupportedError')fallback()});
@@ -1107,8 +1110,10 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    view=next;
    battleFocus();
    sound.pause(next!=='play');
-   if(next!=='play'&&document.pointerLockElement===canvas)document.exitPointerLock();
-   if(next==='play'){
+   if(next!=='play'&&next!=='arrival'&&document.pointerLockElement===canvas)document.exitPointerLock();
+   if(next==='play'||next==='arrival'){
+    if(next==='arrival'){entryAt=performance.now();entryFrames=0;sound.voices.channel.warm()}
+    last=0;
     canvas.focus({preventScroll:true});
     lookLock();
    }
@@ -1169,7 +1174,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  },{signal});
  function suspend(){
   cancel();
-  if(view==='play'&&!war?.dead)hooks.panel('pause');
+  if((view==='play'||view==='arrival')&&!war?.dead)hooks.panel('pause');
  }
  window.addEventListener('blur',suspend,{signal});
  document.addEventListener('visibilitychange',()=>{
@@ -1179,7 +1184,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  },{signal});
  document.addEventListener('pointerlockchange',()=>{
   lockAt=performance.now();mouse.clear();pointer=null;aim.clear();
-  if(view==='play'&&!document.pointerLockElement)suspend();
+  if((view==='play'||view==='arrival')&&!document.pointerLockElement)suspend();
  },{signal});
  const readButtons=(e:MouseEvent)=>{
   // Pointer events only report the first button down and last button up.
@@ -1604,7 +1609,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    if(!firstPaint){firstPaint=true;report(3,.84);return}
   }
   const interval=last?(now-last)/1000:1/60;
-  if(last&&(view==='cover'?interval<.032:view!=='play'&&view!=='fitting'&&view!=='postcard'&&view!=='boutique'&&interval<.041))return;
+  if(last&&(view==='cover'?interval<.032:view!=='play'&&view!=='arrival'&&view!=='fitting'&&view!=='postcard'&&view!=='boutique'&&interval<.041))return;
   const dt=last?clamp(interval,.001,.1):1/60;
   last=now;elapsed+=dt;
   if(room)followBattle();
@@ -1678,7 +1683,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   if(room)room.sendPose(pose(),now);
   inspect=flying||body.swimming||!body.grounded||charge>=0||gesture>0||restore>0||Math.hypot(body.vx,body.vz)>=.375?0:Math.max(0,inspect-dt);
   diesel.frame(playing?dt:0,!war&&!flying&&!driver.driving&&!pastime()&&!hunt.active&&!road.detained&&!gantry.current&&!fare.travelling);
-  hands.update(dt,elapsed,playing&&!war&&!driver.driving&&!pastime()&&!hunt.active&&!local.root.visible,charge,flash,restore,diesel.holding||workshopView.carrying||!!duel.holding||!!heldCivilian(),gesture,flying,body.swimming,Math.hypot(body.vx,body.vz),!body.grounded,inspect>0,local.gait(),ground.ascent(body),drizzle.exposure(stance.x,stance.level,stance.z),gantry.hands);
+  hands.update(dt,elapsed,(playing||view==='arrival')&&!war&&!driver.driving&&!pastime()&&!hunt.active&&!local.root.visible,charge,flash,restore,diesel.holding||workshopView.carrying||!!duel.holding||!!heldCivilian(),gesture,flying,body.swimming,Math.hypot(body.vx,body.vz),!body.grounded,inspect>0,local.gait(),ground.ascent(body),drizzle.exposure(stance.x,stance.level,stance.z),gantry.hands);
   visit(dt,now);
   athletes.clear();
   for(const person of remote.values())athletes.set(person.seat,person.model);
@@ -1688,7 +1693,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   club.update(playing?dt:0,body,people);
   if(war){
    const alive=!war.dead;
-   war.update(playing||room?dt:0,yaw,view==='play');
+   war.update(playing||room?dt:0,yaw,view==='play'||view==='arrival');
    if(alive&&war.dead){cancel();battleFocus();stamp=0;if(document.pointerLockElement===canvas)document.exitPointerLock()}
   }
   trails.update(elapsed);
@@ -1744,6 +1749,13 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    // input time so a delayed first paint cannot advance a held key.
    started=true;last=0;report(4,1);hooks.loaded(city.places)
   }
+  if(view==='arrival'){
+   entryFrames++;
+   const age=performance.now()-entryAt;
+   if(age>=entranceMs&&entryFrames>=3&&(valley.prepared(body.x,body.z,body.y)||age>=entranceMs+2000)){
+    hooks.panel('play');
+   }
+  }
   if(playing&&!limited&&graphics.sample(interval)){
    if(pixelTarget===4320)resize();
    else applyGraphics();
@@ -1763,6 +1775,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  },{signal});
  frame=requestAnimationFrame(tick);
  return {
+  surroundingsReady:()=>started&&valley.prepared(body.x,body.z,body.y),
   broma(action){
    if(war||preparing||pastime()||hunt.active||courtSide||passenger.active||gantry.current||fare.travelling||flying){hooks.notify('Termina la actividad primero');return}
    pranks.act(action);stamp=0;

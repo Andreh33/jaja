@@ -7,7 +7,10 @@ const stages = [
   'Cargando materiales',
   'Preparando luces',
   'Montando la escena',
-  'Abriendo el mapa',
+  'Preparando calles y tráfico',
+  'Cargando las voces del barrio',
+  'Preparando actividades',
+  'Vista previa del distrito',
 ];
 
 const Valley = memo(function Valley() {
@@ -69,7 +72,7 @@ export default function Flight({ stage, fraction }: { stage: number; fraction: n
       <div className={css.status}>
         <span role="status">{stages[stage] ?? stages[0]}</span>
         <strong>
-          {Math.floor(value * 100)}
+          {Math.round(value * 100)}
           <i>%</i>
         </strong>
         <progress value={value} max={1} aria-label="Progreso de carga" />
