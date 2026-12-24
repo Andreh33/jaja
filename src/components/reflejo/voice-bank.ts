@@ -16,6 +16,7 @@ export function voiceBank(random = Math.random) {
   let cast = [...new Set(clips.map(c=>c.voice))];
   const heard = new Map<string,Set<string>>();
   const last = new Map<VoiceCue,string>(), take = new Map<string,string>();
+  const playedTakes = new Map<string,Set<string>>();
   const speakers = new Map<string,{person:number;voice:string}>();
   const cache = new Map<string,Promise<AudioBuffer|undefined>>();
   let loading = new AbortController();
@@ -78,7 +79,16 @@ export function voiceBank(random = Math.random) {
     const voice=voices.length===1?voices[0]:pick(voices);
     const tracks=variants.filter(c=>c.voice===voice);
     const key=line.id+'-'+voice;
-    const clip=pick(tracks.length>1?tracks.filter(c=>c.file!==take.get(key)):tracks);
+    // Each performer gets a complete cycle, including on an exact line request.
+    const played=playedTakes.get(key)??new Set<string>();
+    let pool=tracks.filter(c=>!played.has(c.file));
+    if(!pool.length){
+      played.clear();
+      pool=tracks.length>1?tracks.filter(c=>c.file!==take.get(key)):tracks;
+    }
+    const clip=pick(pool);
+    played.add(clip.file);
+    playedTakes.set(key,played);
     speakers.set(line.id,{person,voice});
     take.set(key,clip.file);
     // A take can be improvised. Keep the booth script and private previews intact.
@@ -111,7 +121,7 @@ export function voiceBank(random = Math.random) {
   }
   function reset() {
     loading.abort();loading=new AbortController();
-    cache.clear();heard.clear();last.clear();take.clear();speakers.clear();
+    cache.clear();heard.clear();last.clear();take.clear();playedTakes.clear();speakers.clear();
   }
   return {
     select,load,reset,

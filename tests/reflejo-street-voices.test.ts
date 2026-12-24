@@ -244,3 +244,20 @@ test('Cada interpretación conserva su subtítulo sin modificar el libreto ni el
   bank.preview([take('Z77')]);
   assert.equal(bank.select('bellPrank',512,'Z77')!.line.text,script);
 });
+
+test('Cuatro versiones del mismo actor se oyen antes de repetir, incluso al cambiar de ciclo',()=>{
+  const bank=voiceBank(()=>0);
+  bank.preview([1,2,3,4].map(n=>take('Z24','paco',n)));
+  const files=Array.from({length:8},()=>bank.select('drunkTaxi',512,'Z24')!.clip.file);
+  assert.equal(new Set(files.slice(0,4)).size,4);
+  assert.equal(new Set(files.slice(4)).size,4);
+  assert.notEqual(files[3],files[4]);
+});
+test('El telefonillo muestra la toma seleccionada incluso mientras se carga',async()=>{
+  const {script,tick}=street([],new Ground([]),0,['Z75','Z76','Z77']);
+  script.townLine('bellPrank',0,1);
+  tick(.1);
+  assert.equal(script.subtitle,text('Z75'));
+  await settle();
+  assert.equal(script.subtitle,text('Z75'));
+});

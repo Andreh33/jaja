@@ -48,12 +48,18 @@ export function streetVoices(ground:Ground,random=Math.random) {
     const {cue,x,z}=item;
     if(item.expiry<now)return;
     if(speaker)end();reply=undefined;
-    const lines=puebloLines.filter(l=>l[1]===cue&&(!item.line||item.line===l[0]));
-    if(!lines.length)return;
-    const i=((last.get(cue)??Math.floor(random()*lines.length))+1)%lines.length;
-    last.set(cue,i);
-    caption=lines[i][2];until=now+Math.max(2600,caption.length*58);
-    if(channel.enabled&&bank.has(cue)&&start(undefined,cue,item.line)&&x!==undefined&&z!==undefined){
+    // Never flash a random script line while an improvised take is loading.
+    const selected=channel.enabled?bank.select(cue,512,item.line):undefined;
+    if(selected)caption=selected.line.text;
+    else {
+      const lines=puebloLines.filter(l=>l[1]===cue&&(!item.line||item.line===l[0]));
+      if(!lines.length)return;
+      const i=((last.get(cue)??Math.floor(random()*lines.length))+1)%lines.length;
+      last.set(cue,i);
+      caption=lines[i][2];
+    }
+    until=now+Math.max(2600,caption.length*58);
+    if(selected&&playChoice(selected)&&x!==undefined&&z!==undefined){
       delta.set(x-listener.x,0,z-listener.z);
       const d=delta.length();
       channel.position(.9/(1+(d/14)**2),delta.dot(right)/Math.max(1,d));
@@ -89,7 +95,11 @@ export function streetVoices(ground:Ground,random=Math.random) {
   }
   function start(person:Person|undefined,cue:VoiceCue,id?:string,other?:string,partner?:Person){
     const choice=bank.select(cue,person?person.id+(town?256:0):512,id,other);
-    if(!choice||!channel.enabled)return false;
+    return choice?playChoice(choice,person,partner):false;
+  }
+  function playChoice(choice:NonNullable<ReturnType<typeof bank.select>>,person?:Person,partner?:Person){
+    if(!channel.enabled)return false;
+    const cue=choice.line.cue;
     end();reply=undefined;
     // Reserve the channel during the short download window. Captions, lip
     // motion and replies wait until the browser has actually started audio.
