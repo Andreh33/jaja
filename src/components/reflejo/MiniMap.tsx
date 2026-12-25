@@ -318,6 +318,7 @@ export default function MiniMap({ frame, places, open, route, destination }: Pro
       data-war={!!frame.war || undefined}
     >
       <canvas ref={canvas} width={480} height={320} aria-hidden="true" />
+      {!route&&!frame.war&&<div className={css.street} aria-hidden="true">{frame.place.railTime??frame.place.name}</div>}
       {route&&<div className={css.guidance} title={destination} aria-hidden="true">
         <Turn/><strong>{measure(route.metres)}</strong>
         <small>{route.direct?'Rumbo':route.metres===route.distance?destination:measure(route.distance)}</small>

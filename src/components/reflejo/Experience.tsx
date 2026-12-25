@@ -22,7 +22,7 @@ import {readBookmark} from './checkpoint';
 import type {CarEdit} from './controls';
 import {Wrench,Save,FolderOpen,SlidersHorizontal} from 'lucide-react';
 import GraphicsPanel from './GraphicsPanel';
-import {readGraphics,keepGraphics,type GraphicsSettings,type GraphicsValues} from './graphics';
+import {launchGraphics,type GraphicsSettings,type GraphicsValues} from './graphics';
 import MiniMap from './MiniMap';
 import {BattleHud} from './war/BattleHud';
 import {combatPosture} from './posture';
@@ -76,9 +76,8 @@ function RailPass({pass}:{pass:NonNullable<Frame['ticket']>}){
 }
 export default function Experience(){
  const canvas=useRef<HTMLCanvasElement>(null);
- const root=useRef<HTMLDivElement>(null);
  const api=useRef<Engine|null>(null);
- const landscape=useLandscape(root,api);
+ const {root,...landscape}=useLandscape(api);
  const mode=useRef<View>('cover');
  const entered=useRef(false);
  const firstEntry=useRef(true);
@@ -119,14 +118,12 @@ export default function Experience(){
  const [showOpen,setShowOpen]=useState(false);
  const [racesOpen,setRacesOpen]=useState(false);
  const [jobsOpen,setJobsOpen]=useState(false);
- const [graphicsSaved,setGraphicsSaved]=useState(true);
- const [graphics,setGraphics]=useState<GraphicsSettings>({profile:'auto'});
+ const [graphics,setGraphics]=useState<GraphicsSettings>(launchGraphics);
  const [resolution,setResolution]=useState('');
  const [quality,setQuality]=useState<GraphicsValues>();
  function changeGraphics(settings:GraphicsSettings){
   api.current?.setGraphics(settings);
   setGraphics(settings);
-  setGraphicsSaved(keepGraphics(settings));
  }
  function closeGraphics(){
   setGraphicsOpen(false);
@@ -147,7 +144,6 @@ export default function Experience(){
  }
  const [rain,setRain]=useState(false);
  const [dark,setDark]=useState(false);
- const [wide,setWide]=useState(false);
  const [touch,setTouch]=useState(false);
  const [southpaw,setSouthpaw]=useState(false);
  const [invite,setInvite]=useState<string|null>(null);
@@ -163,7 +159,6 @@ export default function Experience(){
  const route=useMemo(()=>frame&&guide?guide(frame.pose):undefined,[frame,guide]);
  const [places,setPlaces]=useState<Place[]>([]);
  const [link,setLink]=useState('/distrito');
- const [full,setFull]=useState(false);
  const [hint,setHint]=useState(true);
  const [confirm,setConfirm]=useState(false);
  const [connected,showRoom]=useState<RoomClient|null>(null);
@@ -213,7 +208,6 @@ export default function Experience(){
   epoch.current=0;
   const surface=canvas.current!;
   const hash=()=>{setInvite(inviteFromHash(location.hash));setResume(canResumeRoom())};
-  const fullScreen=()=>setFull(Boolean(document.fullscreenElement));
   function key(e:KeyboardEvent){
    if(mode.current==='arrival'){
     if(e.key==='Escape'){panel('pause');e.stopImmediatePropagation()}
@@ -251,8 +245,6 @@ export default function Experience(){
     hash();
     saved(readBookmark()?.date??0);
     const mixer=readMix();
-    const preferences=readGraphics();
-    setGraphics(preferences);
     setSound(mixer.enabled);setLevels(mixer.levels);
     const avatar=readAvatar();
     const refer=new URL(location.href).searchParams.get('origen')??'';
@@ -262,7 +254,6 @@ export default function Experience(){
     void getValley().catch(()=>{});
     if(project)setLink('/distrito#'+project);
     setTouch(navigator.maxTouchPoints>0||window.matchMedia('(pointer:coarse)').matches);
-    setWide(!!document.fullscreenEnabled);
     setPlayer(avatar);
     const {open}=await import('./engine');
     if(dead)return;
@@ -271,7 +262,7 @@ export default function Experience(){
     await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
     if(dead)return;
     api.current=open(surface,avatar,project,{
-     preferences,graphics(values,pixels){if(!dead){setQuality(values);setResolution(pixels)}},
+     preferences:launchGraphics,graphics(values,pixels){if(!dead){setQuality(values);setResolution(pixels)}},
      paint(f){if(mode.current==='play'||mode.current==='pueblo'||mode.current==='map'||mode.current==='pause'||mode.current==='social'||mode.current==='boutique'||mode.current==='cover'&&f.place.project)setFrame(f)},store,editCar,saved,
      weather(dark,wet){night.current=dark;setDark(dark);setRain(wet)},
      panel,notify,wardrobe(next){setPlayer(next);try{localStorage.setItem(keeper,JSON.stringify(next))}catch{}},switchLight:changeLight,fail(message){clearInterval(meter);setError(message)},
@@ -329,17 +320,15 @@ export default function Experience(){
   };
   window.addEventListener('keydown',key,true);
   window.addEventListener('hashchange',hash);
-  document.addEventListener('fullscreenchange',fullScreen);
   void main();
   return ()=>{
     dead=true;clearInterval(meter);prefetch.abort();epoch.current=Number.NEGATIVE_INFINITY;
     window.removeEventListener('keydown',key,true);
     window.removeEventListener('hashchange',hash);
-    document.removeEventListener('fullscreenchange',fullScreen);
     clearTimeout(status.current);
     room.current?.dispose();api.current?.dispose();api.current=null;
   };
- },[notify]);
+ },[notify,root]);
  function detach(){
   epoch.current++;
   api.current?.connect(null,0);
@@ -442,21 +431,17 @@ export default function Experience(){
   try{localStorage.setItem(keeper,JSON.stringify(next))}catch{}
  }
  function rotateAvatar(n:number){select({...player,kind:((player.kind+figurines.length+n)%figurines.length) as Avatar['kind']})}
- async function fullscreen(){
-  try{
-   if(document.fullscreenElement){landscape.release();await document.exitFullscreen()}
-   else if(touch)await landscape.request();
-   else await root.current?.requestFullscreen();
-  }catch{notify('No se pudo ampliar la vista')}
- }
+ const screenLabel=landscape.full?'Salir de pantalla completa':'Pantalla completa';
+ const screenButton=!landscape.app&&<button type="button" aria-label={screenLabel} aria-keyshortcuts="Alt+Enter"
+  onClick={()=>void landscape.toggle()} title={touch?screenLabel:screenLabel+' (Alt + Intro)'}>{landscape.full?<Minimize/>:<Maximize/>}</button>;
  const tools=<div className={css.tools}>
  <button aria-pressed={rain} className={css.weather} title="Lluvia" onClick={()=>{if(view==='cover')setLive(true);api.current?.rain(!rain);setRain(!rain)}} aria-label={rain?'Parar la lluvia':'Lluvia'}><CloudRain/></button>
  <button onClick={()=>{if(view==='cover')setLive(true);changeLight()}} title={dark?'Atardecer':'Noche'} aria-label={dark?'Volver al atardecer':'Ver de noche'}>{dark?<Sun/>:<Moon/>}</button>
  <button onClick={()=>listen(!sound)} title={sound?'Silenciar':'Sonido'} aria-label={sound?'Silenciar':'Activar sonido'}>{sound?<Volume2/>:<VolumeX/>}</button>
- {wide&&<button onClick={()=>void fullscreen()} aria-label={full?'Salir de pantalla completa':'Pantalla completa'} title="Pantalla completa">{full?<Minimize/>:<Maximize/>}</button>}
+ {ready&&screenButton}
  </div>;
  const exit=<a onClick={landscape.release} className={css.exit} href={link}><ArrowLeft size={17}/> Distrito Latech</a>;
- const go=()=>panel('play');
+ const go=()=>{void landscape.request();panel('play')};
  const war=frame?.war;
  const [share,setShare]=useState(false);
  usePresence(view,inRoom,!!war,share,!!error);
@@ -472,8 +457,16 @@ export default function Experience(){
  const stopWar=()=>void combat(false);
  const displayName=(seat:number)=>members.find(p=>p.seat===seat)?.nickname??'J'+(seat+1);
  const readyToPlay=ready&&!error;
+ const jobHint=frame?.job&&!war&&<JobHint job={frame.job} touch={touch} act={()=>api.current?.jobAction()}/>;
+ const showMap=!!frame&&!(frame.pose.x>350&&frame.pose.y< -2.5);
  const rotate=landscape.prompt&&readyToPlay;
- return <div ref={root} className={css.glass} data-rotate={landscape.forced}>
+ return <div ref={root} className={css.glass} data-rotate={landscape.forced} onClickCapture={e=>{
+  if(view==='cover'&&e.target instanceof Element&&!e.target.closest('button,a,input,dialog'))void landscape.request();
+ }}>
+ {landscape.help&&<dialog ref={el=>{if(el&&!el.open)el.showModal()}} className={css.screenHelp} onClose={landscape.dismiss} aria-label="Pantalla completa">
+  <h2>Pantalla completa</h2><p>{landscape.help}</p>
+  <form method="dialog"><button>Entendido</button></form>
+ </dialog>}
  {rotate&&<section className={css.tilt} role="dialog" aria-modal="true" aria-label="Gira el móvil">
   <div className={css.turnPhone}><i><Mark/></i><RotateCw/></div>
   <h2>Gira el móvil</h2>
@@ -482,13 +475,13 @@ export default function Experience(){
   <span>Úsalo si tienes el giro bloqueado.</span>
   {exit}
  </section>}
- <div className={css.viewport}><div inert={rotate} className={css.game} data-view={view} data-war={!!war} data-driving={!!frame?.driving||!!frame?.road?.pursuit||!!frame?.road?.arrest||!!frame?.hunt||!!frame?.landing} data-ready={readyToPlay} data-touch={touch} data-left={southpaw}>
+ <div className={css.viewport}><div inert={rotate} className={css.game} data-view={view} data-war={!!war} data-driving={!!frame?.driving||!!frame?.road?.pursuit||!!frame?.road?.arrest||!!frame?.hunt||!!frame?.landing} data-ready={readyToPlay} data-touch={touch} data-map={showMap} data-left={southpaw}>
  <canvas ref={canvas} tabIndex={-1} aria-label="Vista en tres dimensiones del Distrito Latech" className={css.scene}/>
  {error?<section className={css.failure} role="alert"><Mark/><h1>Reflejo</h1><p>{error}</p><button className={css.gold} onClick={()=>location.reload()}>Volver a intentar</button>{exit}</section>:
  <>
- {!ready&&<Flight {...progress}/>}
+ {!ready&&<><Flight {...progress}/><div className={css.tools+" "+css.expandLoading}>{screenButton}</div></>}
  {view==='arrival'&&<div className={css.arrival} role="status"><span>Entrando en Reflejo</span><i/></div>}
- {graphicsOpen&&quality&&<GraphicsPanel resolution={resolution} settings={graphics} values={quality} saved={graphicsSaved} change={changeGraphics} close={closeGraphics}/>}
+ {graphicsOpen&&quality&&<GraphicsPanel resolution={resolution} settings={graphics} values={quality} change={changeGraphics} close={closeGraphics}/>}
  {view==='cover'&&!graphicsOpen&&<section className={art.cover} data-live={live||!!destination} data-stage={ready?'open':'loading'}>
   <div className={art.artwork} aria-hidden="true" />
   <div className={art.shade} aria-hidden="true"/>
@@ -518,9 +511,9 @@ export default function Experience(){
  {view==='play'&&<>
   {!war&&<AvisoBroma state={frame?.bromas}/>}
   {!war&&frame?.pueblo?.phone&&<FakeCall/>}
-  {frame?.job&&!war&&<JobHint job={frame.job} touch={touch} act={()=>api.current?.jobAction()}/>}
+  {!touch&&jobHint}
   {!!levels.captions&&!!frame?.subtitle&&!war&&<div className={css.neighbour} role="status"><AudioLines aria-hidden="true"/>{frame.subtitle}</div>}
-  {frame?.road&&!war&&(frame.driving||frame.road.pursuit||frame.road.arrest>0)&&<DriveHud road={frame.road} car={frame.driving} command={action=>api.current?.driving(action)}/>}
+  {frame?.road&&!war&&(frame.driving||frame.road.pursuit||frame.road.arrest>0)&&<DriveHud touch={touch} road={frame.road} car={frame.driving} command={action=>api.current?.driving(action)}/>}
   {frame?.hunt&&<div className={css.pastime}>
    <small>{frame.hunt.wait?'Salida en '+frame.hunt.wait+' s':frame.hunt.edge?'Vuelve al coto · '+frame.hunt.edge+' s':frame.hunt.seconds<=0?'Recuento':frame.hunt.seconds+' s · '+frame.hunt.score+' capturas'}</small>
    <strong>{frame.hunt.reload?'Recargando…':'Paralela · '+frame.hunt.ammo+'/2'}</strong>
@@ -532,22 +525,23 @@ export default function Experience(){
     <strong>{frame.landing.name} · {frame.landing.cm} cm · {frame.landing.kg.toLocaleString('es-ES')} kg</strong>
     <div><button onClick={()=>api.current?.resolveFish(false)}>{!touch&&'R · '}Soltar</button><button onClick={()=>api.current?.resolveFish(true)}>{!touch&&'X · '}Guardar</button></div>
   </div>}
-  {!war?.dead&&<div className={css.hud}>
+  {!war?.dead&&<div className={css.hud} data-room={inRoom}>
    <div className={css.navigator}>
    <button className={css.location} aria-label="Abrir mapa" onClick={()=>panel('map')}>
     {!war&&frame?.place.project?<Logo id={frame.place.project}/>:<Paper/>}<span><small style={frame?.place.railTime?{letterSpacing:'.03em',fontVariantNumeric:'tabular-nums'}:undefined}>{frame?.place.railTime??frame?.place.zone??'Distrito'}</small><strong>{frame?.place.name??'Reflejo'}</strong></span>
    </button>
-   {frame?.station&&!frame.landing&&<button className={css.contextButton} title={frame.station} aria-label={frame.station} onClick={()=>api.current?.action('lever')}>{frame.station.includes('tren')?<><TicketIcon/><span>{frame.station}</span>{!touch&&<kbd>E</kbd>}</>:frame.activity||frame.pueblo?.village||/^(Quitar pasamontañas|Construir|Encender |Apagar |Tomar |Entrar al |Tumbarse|Llamar a |Poner |Acariciar |Abrir |Cambiar de ropa|Leer |Ducharse|Cocinar|Asar|Lavarse |Aceptar caza|Salir de caza|Jugar |Sentarse |Pescar|Pedir |Robar |Coger canoa)/.test(frame.station)?<><span>{frame.station}</span>{!touch&&<kbd>E</kbd>}</>:frame.station.startsWith('Subir ')||frame.station.startsWith('Bajar ·')?<><CarFront/><span>{frame.station}</span>{!touch&&<kbd>E</kbd>}</>:frame.station==='Conducir'?<><CarFront/>Conducir</>:frame.station==='Bajar'?<><DoorOpen/>Bajar</>:frame.station.includes('billete')||frame.station.includes('Regresar')?<TicketIcon/>:frame.station==='Entrar'||frame.station==='Salir'?<><DoorOpen/><span className={css.doorLabel}>{frame.station}</span></>:frame.crane?<Unplug/>:frame.station==='Operar grúa'?<Magnet/>:<Hand/>}</button>}
+   {frame?.station&&!frame.landing&&!(touch&&jobHint&&frame.job?.button===frame.station)&&<button className={css.contextButton} title={frame.station} aria-label={frame.station} onClick={()=>api.current?.action('lever')}>{frame.station.includes('tren')?<><TicketIcon/><span>{frame.station}</span>{!touch&&<kbd>E</kbd>}</>:frame.activity||frame.pueblo?.village||/^(Quitar pasamontañas|Construir|Encender |Apagar |Tomar |Entrar al |Tumbarse|Llamar a |Poner |Acariciar |Abrir |Cambiar de ropa|Leer |Ducharse|Cocinar|Asar|Lavarse |Aceptar caza|Salir de caza|Jugar |Sentarse |Pescar|Pedir |Robar |Coger canoa)/.test(frame.station)?<><span>{frame.station}</span>{!touch&&<kbd>E</kbd>}</>:frame.station.startsWith('Subir ')||frame.station.startsWith('Bajar ·')?<><CarFront/><span>{frame.station}</span>{!touch&&<kbd>E</kbd>}</>:frame.station==='Conducir'?<><CarFront/>Conducir</>:frame.station==='Bajar'?<><DoorOpen/>Bajar</>:frame.station.includes('billete')||frame.station.includes('Regresar')?<TicketIcon/>:frame.station==='Entrar'||frame.station==='Salir'?<><DoorOpen/><span className={css.doorLabel}>{frame.station}</span></>:frame.crane?<Unplug/>:frame.station==='Operar grúa'?<Magnet/>:<Hand/>}</button>}
    {frame?.workshop&&<button className={css.contextButton+' '+css.workshop} aria-label={frame.workshop} title={frame.workshop+' · Y'} onClick={()=>api.current?.workshop()}><Wrench/><span>{frame.workshop}</span>{!touch&&<kbd>Y</kbd>}</button>}
+   {touch&&jobHint}
    </div>
    <div className={css.tools}>
     {connected&&!war&&dark&&frame&&showroom(frame.pose)>=0&&<button aria-label="Encuentro de Autos RS" title="Encuentro de Autos RS" onClick={()=>{panel('pause');setShowOpen(true)}}><MeetIcon/></button>}
-    {inRoom&&<button aria-label="Ver sala" onClick={()=>panel('social')}><UsersRound/>{members.filter(p=>p.online).length}</button>}
+    {inRoom&&<button className={css.roomButton} aria-label="Ver sala" onClick={()=>panel('social')}><UsersRound/>{members.filter(p=>p.online).length}</button>}
     {!war&&<button aria-label="Abrir mochila" title="Mochila · Tab" onClick={()=>panel('pack')}><Backpack/></button>}
     <button aria-label="Pausa" onClick={()=>panel('pause')}><Pause fill="currentColor"/></button>
    </div>
   </div>}
-  {frame&&!(frame.pose.x>350&&frame.pose.y< -2.5)&&<MiniMap frame={frame} places={places} route={route} destination={waypoint?.name} open={()=>panel('map')}/>}
+  {showMap&&<MiniMap frame={frame} places={places} route={route} destination={waypoint?.name} open={()=>panel('map')}/>}
   {war&&<BattleHud war={war} posture={posture} lobby={()=>panel('social')} replay={startWar} leave={stopWar} touch={touch} busy={busy}/>}
   {inRoom&&!frame?.court&&!war?.dead&&frame?.signals?.filter(mark=>!war?.bonus||mark.y>39||Math.abs(mark.x-50)>20).map(mark=><span key={mark.id} className={css.companion} style={{left:mark.side?mark.x+'%':'clamp(min(16cqw,110px), '+mark.x+'%, 100% - min(16cqw,110px))',top:mark.y+'%'}} data-side={mark.side}>
     <i style={{backgroundColor:glazes[mark.colour]?.color}}/><b>{displayName(mark.seat)}</b><small>{mark.distance} m</small>

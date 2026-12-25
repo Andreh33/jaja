@@ -79,25 +79,30 @@
 @container glass (max-width: 527px) {
   .dial.dial[data-crane] { display: none; }
 }
-/* Keep the lower left anchor in both layouts, just above the thumb controls. */
+.street { display: none; }
 [data-touch='true'] .dial.dial {
-  width: clamp(114px, 22cqh, 184px);
-  bottom: calc(max(36px, var(--safe-b)) + 137px);
-  left: max(18px, var(--safe-l));
+  width: var(--map-width);
+  top: var(--hud-top);
+  bottom: auto;
+  left: var(--hud-left);
+  z-index: 2;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
 }
-[data-touch='true'][data-left='true'] .dial.dial {
-  bottom: calc(max(36px, var(--safe-b)) + 191px);
+[data-touch='true'] .dial .street {
+  display: block;
+  background: #0c202a;
+  color: #fff6e3;
+  font-size: clamp(10px, 1.4cqw, 12px);
+  font-weight: 600;
+  line-height: 21px;
+  padding: 0 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-@container glass (orientation: landscape) and (max-height: 510px) {
-  [data-touch='true'] .dial.dial {
-    width: clamp(92px, 28cqh, 142px);
-    bottom: calc(max(12px, var(--safe-b)) + 135px);
-    left: max(20px, var(--safe-l));
-  }
-  [data-touch='true'][data-left='true'] .dial.dial {
-    bottom: calc(max(12px, var(--safe-b)) + 168px);
-  }
-}
+[data-touch='true'] .dial .guidance { height: 22px; min-height: 22px; padding: 1px 5px; font-size: 11px; }
 @container glass (max-width: 900px) or (max-height: 660px) {
   .guidance { gap: 4px; padding: 3px 5px; font-size: 11px; min-height: 22px; }
   .guidance small { font-size: 10px; }
@@ -105,5 +110,4 @@
 }
 @container glass (max-height: 340px) {
   .guidance small { display:none; }
-  [data-touch='true'] .dial.dial { width: 88px; }
 }

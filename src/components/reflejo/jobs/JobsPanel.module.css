@@ -26,3 +26,17 @@
  .hint{font-size:12px;gap:7px;padding:5px 8px;max-width:45%;top:max(5px,var(--safe-t))}.hint small{font-size:11px}.hint svg{display:none}.hint button{font-size:12px;padding:7px;white-space:normal}
 }
 @container (max-width:520px){.grid{grid-template-columns:1fr}.panel nav{grid-template-columns:1fr 1fr}.panel nav button{font-size:13px;padding:9px;gap:5px}.panel nav svg{display:none}.hint{max-width:94%;top:70px}}
+
+[data-touch=true] .hint{
+ position:relative;inset:auto;transform:none;min-width:0;max-width:min(100%,295px);height:44px;
+ gap:8px;padding:0 0 0 10px;font-size:12px;line-height:1.15;border:0;border-radius:12px;overflow:hidden;
+}
+[data-touch=true] .hint svg{display:none}
+[data-touch=true] .hint span{min-width:0;padding-right:6px}
+[data-touch=true] .hint b,[data-touch=true] .hint small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+[data-touch=true] .hint small{font-size:10px;margin-top:1px}
+[data-touch=true] .hint button{padding:4px 10px;max-width:100%;font-size:12px;white-space:normal;line-height:1.04}
+@container glass (max-width:700px){
+ [data-touch=true][data-driving=true] .hint:has(button){padding:0;gap:0}
+ [data-touch=true][data-driving=true] .hint:has(button) span{display:none}
+}

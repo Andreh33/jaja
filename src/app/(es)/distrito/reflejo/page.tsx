@@ -6,6 +6,8 @@ export const viewport:Viewport={width:'device-width',initialScale:1,viewportFit:
 export const metadata:Metadata={
  title:'Reflejo · Juego 3D del Distrito',
  description:'Explora el puerto del Distrito Latech en un juego 3D sin misiones. Elige una figura, desmonta la ciudad y vuelve a construirla a solas o con hasta cuatro amigos.',
+ manifest:'/district/reflejo/manifest.webmanifest',
+ appleWebApp:{capable:true,title:'Reflejo',statusBarStyle:'black-translucent'},
  alternates:{canonical:'/distrito/reflejo'},
  openGraph:{
  title:'Reflejo · Al otro lado del Distrito Latech',

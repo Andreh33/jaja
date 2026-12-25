@@ -93,7 +93,7 @@ import { photometry } from './photometry';
 import { coast } from './coast';
 import { structures } from './materials';
 import { commands, menus, type Action, type Hooks, type Engine, type View, type Avatar, type Player, type Pose, type RoomClient } from './controls';
-import { cinemaBudget,graphicsController,renderPlan,keepGraphics } from './graphics';
+import { cinemaBudget,graphicsController,renderPlan } from './graphics';
 
 type Visitor={
  seatProp?:T.Group;
@@ -109,9 +109,9 @@ const axis=new T.Vector3(0,1,0);
 export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks:Hooks):Engine {
  const touch=navigator.maxTouchPoints>0 || window.matchMedia('(pointer:coarse)').matches;
  const mobile=touch||canvas.clientWidth<660;
- const graphics=graphicsController(mobile,hooks.preferences??{profile:'auto'});
+ const graphics=graphicsController(mobile,hooks.preferences);
  const scene=new T.Scene();
- // A saved 8K preset supersamples the scene itself. Avoid keeping a second
+ // The 8K preset supersamples the scene itself. Avoid keeping a second
  // multisampled copy of that entire image on the browser's default surface.
  const renderer=new T.WebGLRenderer({canvas,antialias:graphics.current().target!==4320,alpha:false,powerPreference:'high-performance',preserveDrawingBuffer:false});
  renderer.outputColorSpace=T.SRGBColorSpace;
@@ -1770,7 +1770,6 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  const observer=new ResizeObserver(()=>resize());observer.observe(canvas);
  canvas.addEventListener('webglcontextlost',event=>{
   event.preventDefault();fault=true;cancel();
-  if(pixelTarget)keepGraphics({profile:ultra8K?'uhd':'auto'});
   hooks.fail('Se ha interrumpido la imagen 3D. Vuelve a abrir el distrito para continuar.');
  },{signal});
  frame=requestAnimationFrame(tick);

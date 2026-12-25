@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {cinemaBudget, graphicsController, keepGraphics, presets, readGraphics, renderPlan, renderRatio} from '../src/components/reflejo/graphics';
+import {cinemaBudget, graphicsController, presets, renderPlan, renderRatio} from '../src/components/reflejo/graphics';
 
 const preset=presets['8k'],viewport=[16384,16384];
 
@@ -54,19 +54,12 @@ test('8K stays fixed unless the player selects dynamic resolution. The cap survi
  assert.equal(game.renderScale(),85);
 });
 
-test('8K persists without turning automatic quality into 8K',t=>{
- const original=Object.getOwnPropertyDescriptor(globalThis,'localStorage');
- let stored='';
- Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{
-  setItem(_:string,value:string){stored=value},getItem(){return stored},
- }});
- t.after(()=>{
-  if(original)Object.defineProperty(globalThis,'localStorage',original);
-  else Reflect.deleteProperty(globalThis,'localStorage');
- });
+test('Selecting 8K only affects the current session and never enables 8K in auto',()=>{
+ const session=graphicsController(false);
  for(const settings of [{profile:'8k'},{profile:'custom',values:{...preset,scale:90,dynamic:true}}] as const){
-  assert.ok(keepGraphics(settings));
-  assert.deepEqual(readGraphics(),settings);
+  session.select(settings);
+  assert.equal(session.current().target,4320);
+  assert.deepEqual(graphicsController(false).current(),presets.balanced);
  }
  const auto=graphicsController(false,{profile:'auto'});
  for(let i=0;i<5000;i++)auto.sample(.016);

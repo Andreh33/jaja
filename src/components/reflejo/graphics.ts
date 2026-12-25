@@ -11,6 +11,8 @@ export type GraphicsValues=Readonly<{
 }>;
 export type GraphicsSettings={profile:'auto'|'qhd'|'uhd'|'8k'|GraphicsLevel}|{profile:'custom';values:GraphicsValues};
 
+export const launchGraphics:GraphicsSettings={profile:'balanced'};
+
 function preset(scale:number,level:GraphicsLevel):GraphicsValues{
  return {scale,shadows:level,reflections:level,effects:level,world:level};
 }
@@ -22,30 +24,6 @@ export const presets={
  uhd:{...preset(100,'ultra'),target:2160 as const},
  '8k':{...preset(100,'ultra'),target:4320 as const},
 };
-const slot='latech-reflejo-graficos-v1';
-function validLevel(value:unknown):value is GraphicsLevel{
- return graphicsLevels.some(level=>level===value);
-}
-export function readGraphics():GraphicsSettings{
- try{
-  const data=JSON.parse(localStorage.getItem(slot)??'null');
-  if(validLevel(data?.profile)||data?.profile==='qhd'||data?.profile==='uhd'||data?.profile==='8k')return {profile:data.profile};
-  if(data?.profile==='custom'&&data.values){
-   const {scale,shadows,reflections,effects,world,target}=data.values;
-   if(Number.isInteger(scale)&&scale>=50&&scale<=100&&scale%5===0&&
-    validLevel(shadows)&&validLevel(reflections)&&validLevel(effects)&&validLevel(world)){
-    return {profile:'custom',values:{scale,shadows,reflections,effects,world,
-     ...(target===1440||target===2160||target===4320?{target}:{}),
-     ...(target===4320&&data.values.dynamic===true?{dynamic:true}:{})}};
-   }
-  }
- }catch{/* Private browsing can block storage. */}
- return {profile:'auto'};
-}
-export function keepGraphics(value:GraphicsSettings){
- try{localStorage.setItem(slot,JSON.stringify(value));return true}
- catch{return false}
-}
 
 // Match the long edge of a 16:9 panel. Other aspect ratios keep their shape
 // inside the same pixel budget. Never request an unsupported framebuffer.
@@ -74,7 +52,7 @@ export function renderPlan(w:number,h:number,native:number,values:GraphicsValues
 
 // One extra step below Performance for high-density screens under sustained load.
 const steps=[preset(55,'performance'),presets.performance,presets.balanced,presets.ultra];
-export function graphicsController(mobile:boolean,initial:GraphicsSettings){
+export function graphicsController(mobile:boolean,initial:GraphicsSettings=launchGraphics){
  let index=mobile?1:2;
  let settings=initial;
  let seconds=0,frames=0,headroom=0,cooldown=0,holdUpgrade=0;

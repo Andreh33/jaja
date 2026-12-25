@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {graphicsController,graphicsLevels,presets,readGraphics,keepGraphics,type GraphicsSettings} from '../src/components/reflejo/graphics';
+import {graphicsController,graphicsLevels,presets,launchGraphics,type GraphicsSettings} from '../src/components/reflejo/graphics';
 
 const custom:GraphicsSettings={profile:'custom',values:{...presets.balanced,scale:65,shadows:'ultra',reflections:'performance'}};
 
@@ -48,28 +48,21 @@ test('Auto has a lower limit on slow displays and never changes saved preference
  assert.equal(game.current().scale,70);
 });
 
-test('Browser storage round trips custom and preset choices, and tolerates corrupt or disabled storage',()=>{
+test('Cada apertura en ordenador y móvil usa Equilibrado, incluso con preferencias anteriores',t=>{
  const original=Object.getOwnPropertyDescriptor(globalThis,'localStorage');
- let stored='';
- try{
-  Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{
-   getItem(){return stored},setItem(_:string,value:string){stored=value},
-  }});
-  for(const settings of [custom,{profile:'balanced'},{profile:'auto'}] as const){
-   assert.ok(keepGraphics(settings));
-   assert.deepEqual(readGraphics(),settings);
-  }
-  for(const broken of ['{','null','{"profile":"x"}',...[
-   {scale:57},{scale:0},{scale:110},{scale:'80'},{world:1},{shadows:'broken'},{reflections:null},{effects:false},
-  ].map(patch=>JSON.stringify({...custom,values:{...custom.values,...patch}}))]){
-   stored=broken;
-   assert.deepEqual(readGraphics(),{profile:'auto'});
-  }
-  Object.defineProperty(globalThis,'localStorage',{configurable:true,get(){throw new Error('blocked')}});
-  assert.equal(keepGraphics(custom),false);
-  assert.deepEqual(readGraphics(),{profile:'auto'});
- }finally{
+ t.after(()=>{
   if(original)Object.defineProperty(globalThis,'localStorage',original);
   else Reflect.deleteProperty(globalThis,'localStorage');
+ });
+ assert.deepEqual(launchGraphics,{profile:'balanced'});
+ for(const mobile of [true,false]){
+  for(const stored of ['{"profile":"8k"}','{"profile":"ultra"}',JSON.stringify(custom),null,'{']){
+   Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem(){return stored}}});
+   const game=graphicsController(mobile);
+   assert.deepEqual(game.current(),presets.balanced);
+   game.select({profile:'performance'});
+   assert.deepEqual(game.current(),presets.performance);
+   assert.deepEqual(graphicsController(mobile).current(),presets.balanced);
+  }
  }
 });

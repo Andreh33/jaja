@@ -1,0 +1,24 @@
+{
+  "name": "Reflejo · Distrito Latech",
+  "short_name": "Reflejo",
+  "lang": "es",
+  "id": "/distrito/reflejo",
+  "start_url": "/distrito/reflejo",
+  "scope": "/distrito/reflejo",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "theme_color": "#0b242a",
+  "background_color": "#0b242a",
+  "icons": [
+    {
+      "src": "/icon.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "/apple-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    }
+  ]
+}

@@ -44,7 +44,7 @@ function matchedGear(next: FishingGear, unlockedLure: number, changingMethod = f
 export function account() {
   let balance = 2000, wins = 0, licensed = false, bag = 0;
   let house:Design|undefined;
-  let creditReceived = false;
+  let balanceUpgraded = false;
   let pending = 0, lastFish = 0, dieselChange = 0;
   let fish: readonly BagFish[] = Object.freeze([]);
   let wornFish: readonly BagFish[] = Object.freeze([]);
@@ -93,7 +93,7 @@ export function account() {
     try {
       localStorage.setItem(key, JSON.stringify({
         balance, wins, licensed, bag, cars: [...cars.values()], loads: [...loads], paid: [...paid],
-        house, creditReceived, pending, dieselChange, fish: [...fish, ...wornFish], lastFish, gear, levels, slots,
+        house, creditReceived: balanceUpgraded, balanceUpgraded, pending, dieselChange, fish: [...fish, ...wornFish], lastFish, gear, levels, slots,
       }));
       return true;
     } catch { return false }
@@ -103,7 +103,7 @@ export function account() {
     if (raw) {
       const data = JSON.parse(raw);
       if (valid(data?.balance)) balance = data.balance;
-      creditReceived = data?.creditReceived === true;
+      balanceUpgraded = data?.balanceUpgraded === true;
       if(validPlan(data?.house))house=data.house;
       if (valid(data?.dieselChange) && data.dieselChange < 1000) dieselChange = data.dieselChange;
       if (valid(data?.wins)) wins = data.wins;
@@ -182,9 +182,10 @@ export function account() {
       return '';
     },
     welcomeCredit() {
-      if(creditReceived||!valid(balance+30000))return false;
-      balance+=30000;
-      creditReceived=true;
+      if (balanceUpgraded) return false;
+      // Top up existing saves once, including those with the old welcome credit.
+      balance = Math.max(balance, 50_000);
+      balanceUpgraded = true;
       save();
       return true;
     },

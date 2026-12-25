@@ -22,12 +22,11 @@ type Props={
  resolution?:string;
  settings:GraphicsSettings;
  values:GraphicsValues;
- saved:boolean;
  change:(next:GraphicsSettings)=>void;
  close:()=>void;
 };
 
-export default function GraphicsPanel({settings,values,saved,change,close,resolution}:Props){
+export default function GraphicsPanel({settings,values,change,close,resolution}:Props){
  const sheet=useRef<HTMLElement>(null);
  useEffect(()=>{
   const panel=sheet.current!;
@@ -94,7 +93,7 @@ export default function GraphicsPanel({settings,values,saved,change,close,resolu
     </div>
    </div>
    <footer>
-    <span role="status"><SlidersHorizontal size={16} aria-hidden="true"/>{saved?'Se guarda en este dispositivo':'Solo para esta sesión'}</span>
+    <span role="status"><SlidersHorizontal size={16} aria-hidden="true"/>Al abrir el juego · Equilibrado</span>
     <button className={css.done} onClick={close}>Listo <Check aria-hidden="true"/></button>
    </footer>
   </section>

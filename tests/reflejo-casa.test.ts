@@ -70,10 +70,9 @@ test('Ayuda única y almacén sin cobrar dos veces', (t) => {
     if (old) Object.defineProperty(globalThis, 'localStorage', old);
     else Reflect.deleteProperty(globalThis, 'localStorage');
   });
-  const a = account(),
-    base = a.balance;
+  const a = account();
   assert.ok(a.welcomeCredit());
-  assert.equal(a.balance, base + 30000);
+  assert.equal(a.balance, 50000);
   const p = initial();
   assert.equal(addToPlan(p, placeObject(p, 'sofa', 2, 10)), '');
   assert.equal(a.furnish(p), '');

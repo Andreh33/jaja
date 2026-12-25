@@ -123,14 +123,14 @@ test('El abono se concede una sola vez y el depósito mantiene las matrículas d
   memory(t);
   const a=account();
   assert.ok(a.welcomeCredit());
-  assert.equal(a.balance,32000);
+  assert.equal(a.balance,50000);
   assert.equal(account().welcomeCredit(),false);
   assert.equal(a.spendHouse(-3),false);
-  assert.equal(a.spendHouse(32001),false);
+  assert.equal(a.spendHouse(50001),false);
   assert.ok(a.spendHouse(1000));
   a.rewardService(350);
   a.rewardService(50000);
-  assert.equal(a.balance,31350);
+  assert.equal(a.balance,49350);
   for(const id of [3,4])assert.ok(a.buy(10,decodeStyle(undefined,10),id,true));
   assert.ok(a.setPlate(3,'  andres  '));
   assert.equal(a.setPlate(4,'ANDRES'),false);
@@ -147,4 +147,19 @@ test('El abono se concede una sola vez y el depósito mantiene las matrículas d
   assert.ok(b.recover(3));
   assert.equal(!!account().title(3)?.depot,false);
   assert.equal(account().title(3)?.plate,'ANDRES');
+});
+
+test('Los saldos anteriores suben a 50.000 una vez y se conservan los ahorros mayores', t => {
+  const storage = memory(t);
+  for (const balance of [0, 17000, 32000, 74000]) {
+    storage.raw = JSON.stringify({ balance, creditReceived: true, wins: 3 });
+    const wallet = account();
+    assert.ok(wallet.welcomeCredit());
+    assert.equal(wallet.balance, Math.max(balance, 50000));
+    assert.ok(wallet.spendHouse(1200));
+    const reloaded = account();
+    assert.equal(reloaded.welcomeCredit(), false);
+    assert.equal(reloaded.balance, Math.max(balance, 50000) - 1200);
+    assert.equal(reloaded.wins, 3);
+  }
 });

@@ -1,5 +1,6 @@
 import {useRef,type PointerEvent as ReactPointerEvent,type RefObject} from 'react';
-import {Wrench,CirclePause,ChevronUp,ChevronDown,Lightbulb,Volume2,Crosshair,Scan,RefreshCw,Repeat2,Bomb,Rocket,Magnet,X, ArrowUp,Hand,Radio,Send,ScanEye,Undo2,HandMetal, Watch } from 'lucide-react';
+import {useHudMenu} from './useHudMenu';
+import {Ellipsis,Wrench,CirclePause,ChevronUp,ChevronDown,Lightbulb,Volume2,Crosshair,Scan,RefreshCw,Repeat2,Bomb,Rocket,Magnet,X, ArrowUp,Hand,Radio,Send,ScanEye,Undo2,HandMetal, Watch } from 'lucide-react';
 import type {CranePanel} from './gantries';
 import type { Action,Engine } from './controls';
 import type {Posture} from './posture';
@@ -10,6 +11,7 @@ import css from './Experience.module.css';
 type Finger={id:number;x:number;y:number};
 const finger=(e:ReactPointerEvent<HTMLElement>):Finger=>({id:e.pointerId,...pointerSpace(e.currentTarget,e.clientX,e.clientY)});
 export default function Touch({activity,hunt,tennis,api,holding,tip,flight,crane,war,driving,posture='standing'}:{activity?:string;hunt?:import('./hunt/game').HuntStatus;tennis?:boolean;driving?:import('./vehicles/cruise').Dashboard;war?:import('./war/rules').BattleFrame;posture?:Posture;crane?:CranePanel;flight:boolean;api:RefObject<Engine|null>;holding:boolean;tip:boolean}){
+ const {panel,expanded,toggle,close}=useHudMenu();
  const shooting=war??hunt;
  const setScope=(down:boolean)=>api.current?.action('grab',down);
  const lift=war&&posture!=='standing'?'Subir':'Saltar';
@@ -132,11 +134,14 @@ export default function Touch({activity,hunt,tennis,api,holding,tip,flight,crane
   <button disabled={!war.stock||war.grenadeTime>0} aria-label="Lanzar granada" onClick={combat('grenade')}><Bomb/><span>{war.stock}</span></button>
   <button disabled={!war.missiles} aria-label="Lanzar misil" onClick={combat('missile')}><Rocket/><span>{war.missiles}</span></button>
   <button aria-label="Reconstruir" onClick={combat('restore')}><Undo2/></button>
- </div>:!crane&&!tennis&&!hunt&&!activity&&<div className={css.secondary}>
+ </div>:!crane&&!tennis&&!hunt&&!activity&&<div className={css.secondary} ref={panel}>
+ <button onClick={toggle} aria-label="Más acciones" aria-expanded={expanded}>{expanded?<X/>:<Ellipsis/>}</button>
+ {expanded&&<div className={css.extraActions} onClick={close}>
  <button aria-label="Cambiar cámara" onClick={()=>api.current?.action('focus')}><ScanEye/></button>
  <button aria-label={flight?'Plegar el ala':'Desplegar el ala'} aria-pressed={flight} onClick={()=>api.current?.action('flight')}><Send/></button>
  <button aria-label="Mirar el reloj" onClick={()=>api.current?.action('inspect')}><Watch/></button>
  <button aria-label="Saludar" onClick={()=>api.current?.action('hello')}><HandMetal/></button>
+ </div>}
  </div>}
  </div>
 }
