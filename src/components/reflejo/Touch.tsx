@@ -10,13 +10,37 @@ import css from './Experience.module.css';
 
 type Finger={id:number;x:number;y:number};
 const finger=(e:ReactPointerEvent<HTMLElement>):Finger=>({id:e.pointerId,...pointerSpace(e.currentTarget,e.clientX,e.clientY)});
-export default function Touch({activity,hunt,tennis,api,holding,tip,flight,crane,war,driving,posture='standing'}:{activity?:string;hunt?:import('./hunt/game').HuntStatus;tennis?:boolean;driving?:import('./vehicles/cruise').Dashboard;war?:import('./war/rules').BattleFrame;posture?:Posture;crane?:CranePanel;flight:boolean;api:RefObject<Engine|null>;holding:boolean;tip:boolean}){
+export default function Touch({activity,riding,hunt,tennis,api,holding,tip,flight,crane,war,driving,posture='standing'}:{activity?:string;riding?:string;hunt?:import('./hunt/game').HuntStatus;tennis?:boolean;driving?:import('./vehicles/cruise').Dashboard;war?:import('./war/rules').BattleFrame;posture?:Posture;crane?:CranePanel;flight:boolean;api:RefObject<Engine|null>;holding:boolean;tip:boolean}){
  const {panel,expanded,toggle,close}=useHudMenu();
  const shooting=war??hunt;
  const setScope=(down:boolean)=>api.current?.action('grab',down);
  const lift=war&&posture!=='standing'?'Subir':'Saltar';
  const move=useRef<Finger|null>(null);
  const fire=useRef<Finger|null>(null);
+ const footBrake=useRef<(Finger&{locked:boolean})|null>(null);
+ function releaseBrake(e:ReactPointerEvent<HTMLButtonElement>){
+  const current=footBrake.current;
+  if(!current||current.id!==e.pointerId)return;
+  footBrake.current=null;
+  e.currentTarget.setAttribute('aria-pressed','false');
+  api.current?.action(current.locked?'leap':'serviceBrake',false);
+ }
+ function engageBrake(e:ReactPointerEvent<HTMLButtonElement>){
+  if(footBrake.current)return;
+  e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId);
+  footBrake.current={...finger(e),locked:false};
+  api.current?.action('serviceBrake');
+ }
+ function lockBrake(e:ReactPointerEvent<HTMLButtonElement>){
+  const start=footBrake.current;
+  if(!start||start.id!==e.pointerId||start.locked)return;
+  const point=finger(e);
+  if(Math.abs(point.x-start.x)<27||Math.abs(point.x-start.x)<Math.abs(point.y-start.y))return;
+  start.locked=true;
+  api.current?.action('serviceBrake',false);
+  api.current?.action('leap');
+  e.currentTarget.setAttribute('aria-pressed','true');
+ }
  const sight=useRef<(Finger&{at:number;was:boolean})|null>(null);
  const grip=useRef<HTMLSpanElement>(null);
  function axis(e:ReactPointerEvent<HTMLButtonElement>){
@@ -61,7 +85,7 @@ export default function Touch({activity,hunt,tennis,api,holding,tip,flight,crane
   },onPointerCancel:up,onLostPointerCapture:up,onPointerUp:up};
  };
  return <div className={css.pad}>
- {tip&&!tennis&&!driving&&!shooting&&!crane&&!activity&&<span className={css.teach}>Arrastra para mirar · Mantén para cargar</span>}
+ {tip&&!riding&&!tennis&&!driving&&!shooting&&!crane&&!activity&&<span className={css.teach}>Arrastra para mirar · Mantén para cargar</span>}
  <button type="button" aria-label="Joystick" className={css.stick}
  onPointerDown={e=>{
   if(move.current)return;
@@ -79,8 +103,12 @@ export default function Touch({activity,hunt,tennis,api,holding,tip,flight,crane
  <div className={css.actions}>
  {driving?<><button aria-label="Acelerar" className={css.break} {...pedal('gas')}><ChevronUp/><span>Gas</span></button>
   <button aria-label="Marcha atrás" className={css.repair} {...pedal('reverse')}><ChevronDown/><span>Atrás</span></button>
-  <button aria-label="Frenar" className={css.grip} {...pedal('leap')}><CirclePause/><span>Freno</span></button>
+  <button aria-label="Frenar" title="Desliza a un lado para el freno de mano" className={css.grip} onPointerDown={engageBrake} onPointerMove={lockBrake} onPointerUp={releaseBrake} onLostPointerCapture={releaseBrake} onPointerCancel={releaseBrake}><CirclePause/><span>↔ Freno</span></button>
   <button aria-label="Claxon" className={css.jump} onPointerDown={tap('hello')}><Volume2/><span>Claxon</span></button>
+ </>:riding?<><button aria-label={'Cambiar de aire · '+riding} className={css.break} onPointerDown={tap('pulse')}><Repeat2/><span>{riding}</span></button>
+  <button aria-label="Frenar" className={css.grip} {...pedal('leap')}><CirclePause/><span>Freno</span></button>
+  <button aria-label="Desmontar" className={css.jump} onClick={()=>api.current?.action('lever')}><ChevronDown/><span>Bajar</span></button>
+  <button aria-label="Cambiar cámara" className={css.repair} onClick={()=>api.current?.action('focus')}><ScanEye/><span>Vista</span></button>
  </>:activity?<><button aria-label={activity} className={css.break} onPointerDown={e=>{
     if(fire.current)return;
     fire.current=finger(e);e.currentTarget.setPointerCapture(e.pointerId);api.current?.action('pulse');
@@ -134,7 +162,7 @@ export default function Touch({activity,hunt,tennis,api,holding,tip,flight,crane
   <button disabled={!war.stock||war.grenadeTime>0} aria-label="Lanzar granada" onClick={combat('grenade')}><Bomb/><span>{war.stock}</span></button>
   <button disabled={!war.missiles} aria-label="Lanzar misil" onClick={combat('missile')}><Rocket/><span>{war.missiles}</span></button>
   <button aria-label="Reconstruir" onClick={combat('restore')}><Undo2/></button>
- </div>:!crane&&!tennis&&!hunt&&!activity&&<div className={css.secondary} ref={panel}>
+ </div>:!riding&&!crane&&!tennis&&!hunt&&!activity&&<div className={css.secondary} ref={panel}>
  <button onClick={toggle} aria-label="Más acciones" aria-expanded={expanded}>{expanded?<X/>:<Ellipsis/>}</button>
  {expanded&&<div className={css.extraActions} onClick={close}>
  <button aria-label="Cambiar cámara" onClick={()=>api.current?.action('focus')}><ScanEye/></button>

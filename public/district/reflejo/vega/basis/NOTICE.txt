@@ -1,0 +1,7 @@
+Basis Universal GPU Texture Compression
+Copyright (c) Binomial LLC. All rights reserved.
+https://github.com/BinomialLLC/basis_universal
+
+The JavaScript and WebAssembly transcoders are distributed unmodified
+from three/examples/jsm/libs/basis (Three.js r186).
+The Apache License 2.0 is included in LICENSE.txt.

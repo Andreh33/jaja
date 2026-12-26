@@ -1,3 +1,4 @@
+import {leavingRamp} from './practice'
 import {Vector3} from 'three'
 import type {VehiclePose} from '../network/types'
 import type {VehicleSpec} from './assembly'
@@ -106,6 +107,7 @@ export function vehiclePhysics(ground: Ground, spec: VehicleSpec, turbo=false,sm
  let twist=0,pitchRate=0,rollRate=0,shiftTime=0,shiftDirection=0
  // Per-wheel travel relative to the sprung chassis, rear pair first.
  const travel=[0,0,0,0]
+ let air=false,vy=0,distanceAir=0,landed=0,lastDistance=0,launchSlope=0
  let worst=0,nx=0,nz=0,obstacle:Piece|undefined
 
  // The floor under each tyre excludes the vehicle itself. A stock exhaust
@@ -257,7 +259,40 @@ export function vehiclePhysics(ground: Ground, spec: VehicleSpec, turbo=false,sm
   if(!smash(strike,radius,energy,item)||!item.dead)return 0
   return brittle?.81:fragile?.599:.334
  }
+ // Horizontal momentum is conserved in flight. Stick/keys adjust attitude,
+ // never the range. Resolve the lowest corner first, also on a bank.
+ function flight(p:VehiclePose,h:number,throttle:number,steering:number){
+  const s=sin(p.yaw),c=cos(p.yaw),dx=(s*p.speed+c*sideSpeed)*h,dz=(c*p.speed-s*sideSpeed)*h
+  const x=p.x+dx,z=p.z+dz
+  if(edge(x,z,s,c)||collision(x,z,s,c,p.y)>.001){
+   note(abs(p.speed),obstacle);p.speed=sideSpeed=0
+  }else{
+   p.x=x;p.z=z;distanceAir+=hypot(dx,dz)
+  }
+  spin=(spin+p.speed*h/spec.radius)%TAU
+  p.y+=vy*h-4.905*h*h;vy-=9.81*h
+  roadPitch=clamp(roadPitch+(.31*throttle+.31*(clamp(-vy*.024,-.23,.25)-roadPitch))*h,-.4,.4)
+  roadRoll=clamp(roadRoll+(.46*steering-.38*roadRoll)*h,-.38,.38)
+  const nose=sin(pitch)*axle,side=sin(roll)*track
+  let level=-Infinity,mean=0
+  for(let i=0;i<4;i++){
+   const a=i>1?1:-1,b=i%2?1:-1
+   const y=support(p.x+a*axle*s+b*track*c,p.z+a*axle*c-b*track*s,p.y)
+   level=max(level,y+a*nose-b*side);mean+=y*.25
+  }
+  if(vy<=0&&p.y<=level+.014){
+   landed=-vy;lastDistance=distanceAir;air=false;vy=launchSlope=0
+   p.y=mean
+   const base=terrain(p.x,p.z,mean,s,c)
+   if(Number.isFinite(base))p.y=base
+   else roadPitch=roadRoll=twist=0
+   pitchRate=clamp(pitchRate-.31*landed* Math.sign(pitch||1),-2.8,2.8)
+   rollRate=clamp(rollRate-.28*landed*Math.sign(roll),-2.4,2.4)
+   if(landed>9)p.damage=min(1,(p.damage??0)+min(.38,(landed-9)*.033))
+  }
+ }
  function move(pose:VehiclePose,h:number,throttle:number,steering:number,lock:boolean){
+  if(air){flight(pose,h,throttle,steering);return}
   if(withdraw(pose,h))return
   const v=pose.speed
   const magnitude=abs(v)
@@ -271,9 +306,13 @@ export function vehiclePhysics(ground: Ground, spec: VehicleSpec, turbo=false,sm
    if(lock||throttle*shiftDirection<=0||boost)shiftTime=0
    else{shiftTime=max(0,shiftTime-h);throttle=0}
   }
-  const loose=touring&&lock&&magnitude>(abs(skid)>.04?5:11.5)&&abs(steering)>.16&&wear<1
+  // Bleed rear grip gradually. Tyre condition, surface and weight
+  // transfer change where the slide begins. Opposite lock arrests it.
+  const limitAt=(abs(skid)>.04?5:11.5)*(1-.13*wet-.12*wear-.085*soil)
+  const rear=touring&&lock&&wear<1?clamp((magnitude-limitAt+1.6)/3.2,0,1)*clamp((abs(steering)-.08)*5,0,1):0
+  const loose=rear>0
   burnout=touring&&lock&&throttle>.25&&magnitude<.06&&!damaged&&wear<1&&!stalled
-  const slip=burnout?1:loose?min(1,magnitude*.072)*abs(steering)*(handling.awd?.68:1):0
+  const slip=burnout?1:loose?min(1,magnitude*.072)*abs(steering)*rear*(handling.awd?.68:1):0
   drift+=(slip-drift)*(1-exp(-h*(slip>drift?19:5)))
   wear=min(1,wear+h*slip*(burnout?.113:.047))
   slipSpin=(slipSpin+h*slip*(burnout?46:17))%TAU
@@ -318,7 +357,9 @@ export function vehiclePhysics(ground: Ground, spec: VehicleSpec, turbo=false,sm
   // With the front wheels held, a smoking rear axle sweeps around them.
   const donut=burnout?-pose.steer*h*2.9*(1-.18*wear):0
   const yawStep=steerStep+spinRate*h+donut
-  skid=clamp((skid-(loose?yawStep:0))*exp(-h*(loose?2.45:9)),-.71,.71)
+  const correct=skid*steering<0?min(1,abs(steering)):0
+  const decay=(9-6.55*rear+3.45*correct)*(1-.14*wet-.15*wear)
+  skid=clamp((skid-rear*yawStep)*exp(-h*decay),-.71,.71)
   const yaw=pose.yaw+yawStep
   const s=sin(yaw),c=cos(yaw)
   const forward=unoccupied?pose.yaw:pose.yaw+yawStep*.5+skid
@@ -397,6 +438,12 @@ export function vehiclePhysics(ground: Ground, spec: VehicleSpec, turbo=false,sm
    x+=nx*(penetration+.00012)
    z+=nz*(penetration+.00012)
   }
+  const canLaunch=touring&&!unoccupied&&!flip.active&&!stalled&&!hit&&accepted&&abs(speed)>8&&pose.x>350
+  const lip=canLaunch&&leavingRamp(x,z,yaw,speed,axle)
+  if(lip&&-speed*tan(previousPitch)>1.4){
+   air=true;distanceAir=0;nitro=0;vy=min(9.2,-speed*tan(previousPitch))
+   flight(pose,h,throttle,steering);return
+  }
   const altitude=accepted&&!edge(x,z,s,c)&&!(unoccupied&&blockedSlide(ground,x,z,pose.y,s,c,car.w,car.l))?terrain(x,z,pose.y,s,c):NaN
   if(!Number.isFinite(altitude)){
    roadPitch=previousPitch;roadRoll=previousRoll;twist=previousTwist
@@ -405,6 +452,14 @@ export function vehiclePhysics(ground: Ground, spec: VehicleSpec, turbo=false,sm
    return
   }
   spin=(spin+((x-pose.x)*s+(z-pose.z)*c)/spec.radius)%TAU
+  // A convex crest may unload both axles at speed. Exclude short
+  // pedestrian crossings, water edges, walls and missing height data.
+  if(canLaunch&&!cushion&&launchSlope>1.8&&speed*tan(roadPitch)>-.45&&
+     pose.y>.68&&abs(roadRoll)<.09&&abs(previousRoll)<.09){
+   air=true;distanceAir=0;vy=min(6,launchSlope);launchSlope=0;nitro=0
+   flight(pose,h,throttle,steering);return
+  }
+  launchSlope+=(-speed*tan(roadPitch)-launchSlope)*(1-exp(-h*12))
   pose.x=x;pose.z=z;pose.y=altitude
   pose.yaw=yaw>Math.PI?yaw-TAU:yaw< -Math.PI?yaw+TAU:yaw
   pitchLoad+=(-clamp((pose.speed-v)/h,-18,9)*.00184-pitchLoad)*(1-exp(-h*12))
@@ -413,7 +468,7 @@ export function vehiclePhysics(ground: Ground, spec: VehicleSpec, turbo=false,sm
  }
 
  function step(pose:VehiclePose,dt:number,throttle:number,steering:number,handbrake:boolean,pursuit=false){
-  pursuing=pursuit
+  pursuing=pursuit;landed=0
   impact=impactSpeed=0;target=undefined
   if(!(dt>0)||!Number.isFinite(dt))return
   dt=min(dt,.1)
@@ -428,6 +483,7 @@ export function vehiclePhysics(ground: Ground, spec: VehicleSpec, turbo=false,sm
   }else grade=crossGrade=0
   if(flip.active){throttle=steering=nitro=0;handbrake=true}
   flip.step(dt)
+  if(flip.stranded){pose.speed=0;sideSpeed=spinRate=0}
   if(stalled){pose.speed=throttle=0;handbrake=true}
   delay=max(0,delay-dt)
   for(const [id,left] of contacts)if(left<=dt)contacts.delete(id);else contacts.set(id,left-dt)
@@ -456,18 +512,26 @@ export function vehiclePhysics(ground: Ground, spec: VehicleSpec, turbo=false,sm
    const side=track*(tan(roadRoll)-cp*sin(roll))
    for(let i=0;i<4;i++){
     const a=i>1?1:-1,b=i%2?1:-1
-    travel[i]=clamp((a*nose+b*side+a*b*twist+spec.radius*(1-up))/up,-.079,.096)
+    travel[i]=air?-.079:clamp((a*nose+b*side+a*b*twist+spec.radius*(1-up))/up,-.079,.096)
    }
   }else{
    pitch+=(roadPitch+pitchLoad-pitch)*(1-exp(-dt*16))
    roll+=(roadRoll+rollLoad-roll)*(1-exp(-dt*15))
   }
  }
- return {step,free(x:number,z:number,yaw:number,y:number){return collision(x,z,sin(yaw),cos(yaw),y)===0&&Number.isFinite(terrain(x,z,y,sin(yaw),cos(yaw)))},get spin(){return spin},get pitch(){return pitch},get roll(){return roll+flip.angle},get lift(){return flip.lift},get rolling(){return flip.active},
+ return {step,free(x:number,z:number,yaw:number,y:number){return collision(x,z,sin(yaw),cos(yaw),y)===0&&Number.isFinite(terrain(x,z,y,sin(yaw),cos(yaw)))},get spin(){return spin},get pitch(){return pitch},get roll(){return roll+flip.angle},get lift(){return flip.lift},get rolling(){return flip.active},get stranded(){return flip.stranded},right(){flip.recover()},
+  get airborne(){return air},get climb(){return air?vy:undefined},get landing(){return landed},get range(){return lastDistance},
   get suspension():readonly number[]|undefined{return touring?travel:undefined},
   setRacing(active:boolean){racing=active;if(active)lowRange=false},
   traffic:moving.update,
   velocities(read:(id:number)=>VehiclePose|undefined,send?:typeof transfer){velocity=read;transfer=send},
+  received(id:number,p:VehiclePose,x:number,z:number,rate:number){
+   if(contacts.has(id)||air||hypot(x,z)>31)return false
+   contacts.set(id,.33);impulse(p,x,z,rate)
+   p.damage=min(1,(p.damage??0)+max(0,hypot(x,z)-1.5)*.021)
+   lastCrash=id;delay=.33
+   return true
+  },
   impulse,get sliding(){return !!(sideSpeed||spinRate||flip.active)},
   setStalled(active:boolean){stalled=active;if(active)nitro=0},
   cutPower(){nitro=0},
@@ -478,7 +542,7 @@ export function vehiclePhysics(ground: Ground, spec: VehicleSpec, turbo=false,sm
    return true;
   },
   triggerNitro(pose:VehiclePose){
-   if(lowRange||!touring||stalled||wear>=1||nitro>1e-8||pose.speed<0||pose.speed>=100/3.6||(pose.damage??0)>=1)return false
+   if(air||lowRange||!touring||stalled||wear>=1||nitro>1e-8||pose.speed<0||pose.speed>=100/3.6||(pose.damage??0)>=1)return false
    nitro=3;return true
   },
   surface(unpaved:boolean,raining:boolean,dt:number){

@@ -35,7 +35,7 @@ const tabs = ['La calle', 'Bromas', 'En casa'] as const;
 export default function Pueblo({ frame, api, go, back, home, invite }: Props) {
   const p = frame.pueblo;
   const [tab, setTab] = useState<number>(
-    p?.invited !== undefined || p?.inside ? 2 : frame.bromas?.incoming !== undefined ? 1 : 0,
+    p?.invited !== undefined || p?.inside || p?.friends.some(friend=>friend.proposal) ? 2 : frame.bromas?.incoming !== undefined ? 1 : 0,
   );
   const [msg, tell] = useState(''),
     [wait, busy] = useState(false);
@@ -177,6 +177,11 @@ export default function Pueblo({ frame, api, go, back, home, invite }: Props) {
           )}
           {tab === 2 && (
             <>
+              {p.friends.map(peer=>peer.proposal&&<div className={css.friend} key={peer.id}>
+                <p>J{peer.seat+1} quiere recolocar en tu casa {peer.proposal}.</p>
+                <button disabled={wait} onClick={()=>play('approve',peer.id)}>Aceptar y guardar</button>
+                <button disabled={wait} onClick={()=>play('reject',peer.id)}>Rechazar cambios</button>
+              </div>)}
               {p.invited !== undefined && (
                 <button className={css.invite} onClick={() => play('attend')}>
                   <DoorOpen />

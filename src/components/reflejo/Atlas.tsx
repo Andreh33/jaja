@@ -101,13 +101,13 @@ export default function Atlas({ places: district, frame, go, back, shop, waypoin
   const all = useMemo(() => [...district, ...valley, ...(frame.homes??[]), ...(frame.myCars??[])], [district, valley, frame.homes, frame.myCars]);
   const byRelevance = useMemo(() => {
     const rank = (p: Place) =>
-      p.id.startsWith('vega-villa-') ? -2 : p.zone==='Mis coches' ? -1 : centres.includes(p) ? 0 : p.project ? 1 : p.id.startsWith('vega-calle-') ? 3 : 2;
+      p.id.startsWith('vega-villa-')||/^vega-finca-\d/.test(p.id) ? -2 : p.zone==='Mis coches' ? -1 : centres.includes(p) ? 0 : p.project ? 1 : p.id.startsWith('vega-calle-') ? 3 : 2;
     return all.slice().sort((a, b) => rank(a) - rank(b) || label(a).localeCompare(label(b), 'es'));
   }, [all, centres]);
   const available = (p: Place) =>
     p.project && depot(p) && !((frame.war?.owned ?? 1) & (1 << armories[p.project]));
   const list = useMemo(() => {
-    const source = scope === 'district' ? [...district,...(frame.myCars??[])] : byRelevance;
+    const source = scope === 'district' ? [...district,...(frame.homes??[]),...(frame.myCars??[])] : byRelevance;
     return source.filter((p) => {
       if (scope !== 'all' && area(p) !== scope) return false;
       if (region === '#' ? !depot(p) : region === '@' ? !p.project : region && p.zone !== region)
@@ -123,7 +123,7 @@ export default function Atlas({ places: district, frame, go, back, shop, waypoin
         ].join(' '),
       ).includes(needle);
     });
-  }, [byRelevance, district, scope, region, needle, war, frame.myCars]);
+  }, [byRelevance, district, scope, region, needle, war, frame.myCars, frame.homes]);
   const reset = () => {
     search('');
     setRegion('');

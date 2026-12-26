@@ -1,7 +1,8 @@
 import * as T from 'three';
+import { compressedPaving } from './paving-compression';
 // One ready bit per texture, so a missing normal never hides a loaded colour.
 // Roads: asphalt, cement, sandstone, then their normals. Walls: lime, granite, then normals.
-export function paving() {
+export function paving(schedule?:{parallel:number;renderer?:T.WebGLRenderer}) {
   const blank = new T.DataTexture(new Uint8Array([128, 128, 255, 255]), 1, 1);
   blank.needsUpdate = true;
   const slot = () => ({ value: blank as T.Texture });
@@ -21,6 +22,19 @@ export function paving() {
   let started = false,
     disposed = false;
   const loader = new T.TextureLoader();
+  const compressed = compressedPaving(schedule?.renderer);
+  const jobs: (()=>void)[] = [];
+  const uploads: (()=>void)[] = [];
+  const limit = schedule ? Math.max(1, Math.min(10, schedule.parallel)) : 10;
+  let active=0;
+  function pump() {
+    // Count decoded images awaiting upload as well as requests. On a warm
+    // cache ten JPEGs could otherwise be decoded before the next frame.
+    while(!disposed && active+uploads.length<limit && jobs.length) {
+      active++;
+      jobs.shift()!();
+    }
+  }
   const maps: T.Texture[] = [];
   const retries = new Set<ReturnType<typeof setTimeout>>();
   const cinema = { value: 0 };
@@ -34,6 +48,11 @@ export function paving() {
     cursor = 0;
   }
   function stepFilter() {
+    if (!disposed && uploads.length) {
+      uploads.shift()!();
+      pump();
+      return;
+    }
     while (!disposed && cursor < maps.length) {
       const map = maps[cursor++];
       if (map.anisotropy === filter) continue;
@@ -77,29 +96,40 @@ export function paving() {
         keys[face ? 3 + (i % 2) : i % 3] +
         (normal ? '_nor_gl_1k.jpg' : face ? '_diff_1k.jpg' : '_diff_2k.jpg');
       const accept = (t: T.Texture) => {
+        active--;
         if (disposed) {
           t.dispose();
           return;
         }
         t.wrapS = t.wrapT = T.RepeatWrapping;
         t.colorSpace = normal ? T.NoColorSpace : T.SRGBColorSpace;
-        t.anisotropy = filter;
-        finished++;
         maps.push(t);
-        target.value = t;
-        if (face) faces.value |= 1 << (i - 6);
-        else amount.value |= 1 << i;
+        const publish=()=>{
+          t.anisotropy = filter;
+          finished++;
+          target.value = t;
+          if (face) faces.value |= 1 << (i - 6);
+          else amount.value |= 1 << i;
+        };
+        if (schedule) uploads.push(publish);
+        else publish();
+        pump();
       };
-      loader.load(url, accept, undefined, () => {
+      const jpeg = (retry=false) => loader.load(url, accept, undefined, () => {
+        active--;
         if (disposed) return;
+        pump();
+        if(retry){finished++;return}
         // Stagger a single retry per failed file, even if the whole connection dropped.
         const timer = setTimeout(() => {
           retries.delete(timer);
-          if (!disposed) loader.load(url, accept, undefined, () => { finished++; });
+          if (!disposed) { jobs.push(()=>jpeg(true));pump(); }
         }, 650 + i * 80);
         retries.add(timer);
       });
+      jobs.push(()=>i<3&&compressed ? compressed.load(url,accept,()=>jpeg()) : jpeg());
     }
+    pump();
   }
   return {
     cinema,
@@ -121,6 +151,8 @@ export function paving() {
     load,
     dispose() {
       disposed = true;
+      compressed?.dispose();
+      jobs.length=uploads.length=0;
       for (const timer of retries) clearTimeout(timer);
       retries.clear();
       for (const m of maps) m.dispose();

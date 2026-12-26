@@ -310,7 +310,10 @@ export function foundations(data: Valley, ground: Ground, masks?: Masking) {
         loaded.delete(key);
       }
   }
+  let canopyVersion=0;
   ground.extension = {
+    canopy:(x,z)=>covering(x,z),
+    get canopyVersion(){return canopyVersion},
     paving,
     water:nivelDeNado,
     blocked(x, z, y) {
@@ -387,6 +390,7 @@ export function foundations(data: Valley, ground: Ground, masks?: Masking) {
     change(id: number, wound?: Wound) {
       if (wound) ruined.set(id, wound);
       else ruined.delete(id);
+      canopyVersion++;
       rebuild.get(id)?.();
     },
     focus,

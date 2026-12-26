@@ -282,7 +282,7 @@ class Layer {
 
 function plaster(sunset:{value:number}){
   const mat = new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.869})
-  mat.customProgramCacheKey=()=> 'montijo-fronts-3'
+  mat.customProgramCacheKey=()=> 'montijo-fronts-4'
   mat.onBeforeCompile=shader=>{
     shader.uniforms.uDusk=sunset
     shader.vertexShader='varying vec3 vLocal; attribute float finishId; varying float coating;\n'+shader.vertexShader
@@ -330,6 +330,13 @@ function plaster(sunset:{value:number}){
           float rising=(1.-smoothstep(.028,.566+.761*rain,vLocal.y));
           diffuseColor.rgb*=.878+.096*base+detail*(.091*grit+.053*rain-.16*rising);
           if(coating>3.5)diffuseColor.rgb*=.868+.159*rain+.087*pebble(face*7.5);
+          if(coating>4.5){
+            float close=1.-smoothstep(3.1,10.4,length(vViewPosition));
+            float rake=1.-abs(dot(normalize(vNormal),normalize(vViewPosition)));
+            float side=coating>5.5?1.:-1.;
+            diffuseColor.rgb*=1.+close*(-.214+side*(.29+.17*rake));
+            totalEmissiveRadiance+=vec3(.076,.047,.021)*close*max(0.,side)*rake*sin(3.14159*uDusk);
+          }
         }
       `)
       .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n if(coating>.5&&coating<1.5)roughnessFactor=.242;')
@@ -607,6 +614,19 @@ export function montijo(mobile: boolean, foliage?: T.Texture, masks?: Masking): 
       const x=j*2.34
       for(const [w,y,h] of [[.606,.1,.132],[.552,.232,.58],[.566,.812,.08],[.503,.892,.093],[.455,.985,1.55],[.419,2.535,1.086],[.515,3.621,.075],[.588,3.696,.084],[.639,3.78,.086]]) {
         box(x,y+h/2,1.46,w,h,w,stone)
+      }
+      // Narrow paired facets recall sharpening knives on the porch piers.
+      // Uneven wear, kept below the moulding and out of the walking path.
+      if (j===-2 || j===0 || j===1) for (let k=0;k<(j===1?2:4);k++) {
+        const u=x-.136+.078*k+.012*cos(j*5+k);
+        const lo=.32+.036*sin(j+4*k), hi=.669+.082*cos(j*3+k);
+        const shift=.033*sin(j-3*k);
+        for(const side of [-1,1]){
+          const start=solid.positions.length/3;
+          solid.quad(pt(u,lo,1.739),pt(u+side*.007,lo+.027,1.743),
+            pt(u+shift+side*.004,hi-.019,1.743),pt(u+shift,hi,1.739),stone);
+          solid.finish?.fill(side>0?6:5,start);
+        }
       }
       if(j===3)continue
       const mx=x+1.17

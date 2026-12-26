@@ -1,4 +1,5 @@
 import {molinoLevel} from './molino-bridge';
+import {sheltered} from '../weather-contact';
 import { grip } from '../paseantes/grip';
 import { hits, separate } from '../paseantes/impact';
 import { propel } from '../force';
@@ -420,7 +421,7 @@ export function neighbours(scene: T.Scene, ground: Ground, mobile: boolean, soun
   }
   let last = 0,
     disposed = false;
-  function update(epochMs: number, camera: T.Camera, peers:readonly Player[]=[],target?:Body|null) {
+  function update(epochMs: number, camera: T.Camera, peers:readonly Player[]=[],target?:Body|null,wet=0,night=0) {
     if (disposed || !Number.isFinite(epochMs)) return;
     reaction.hide();
     camera.updateMatrixWorld();
@@ -459,7 +460,7 @@ export function neighbours(scene: T.Scene, ground: Ground, mobile: boolean, soun
         if(person.stunned)falling.push(person);
         active.push(person);
         if(d<=far){
-          clothing.pose(person,fig.rig,seconds);
+          clothing.pose(person,fig.rig,seconds,wet>0&&sheltered(ground,body.x,body.y,body.z));
           clothing.show(id,level);
           shadow.draw(person,fig.rig,d);
           if(sound?.enabled&&fig.thump>1&&d<21)sound.emit('vault',new T.Vector3(body.x,body.y,body.z),.33,.68);
@@ -586,7 +587,7 @@ export function neighbours(scene: T.Scene, ground: Ground, mobile: boolean, soun
         if(chasing)reaction.pose(figure.rig);
         levels[id] = level;
         seen[id] = epochMs;
-        clothing.pose(person, figure.rig, seconds);
+        clothing.pose(person, figure.rig, seconds,wet>0&&sheltered(ground,body.x,body.y,body.z));
       }
       clothing.show(id, level);
       if ((purchase||path?.bag) && d < 36) bags.draw(person, figure.rig, seconds,purchase);
@@ -596,7 +597,7 @@ export function neighbours(scene: T.Scene, ground: Ground, mobile: boolean, soun
     chain.flush();
     shadow.end();
     bags.end();
-    clothing.update(0, 0);
+    clothing.update(wet,night);
   }
   function dispose() {
     if (disposed) return;

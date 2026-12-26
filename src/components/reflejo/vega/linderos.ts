@@ -6,6 +6,7 @@ import { townDetails } from './carrasco';
 import type { Masking, Slice } from './masking';
 import { eli } from './herradores';
 import { tapias } from './tapias';
+import { leon } from './leon';
 import { puenteCalzada } from './puente-calzada';
 import { bark, furnish, stone, timber, zinc, type Spray } from './avenidas-acabados';
 
@@ -19,6 +20,8 @@ export type Site = {
   yaw: number;
   blocks: Box[];
   custom?: boolean;
+  distant?: (f: Yard) => void;
+  blind?: [x: number, lintel: number, z: number, width: number];
   shell?: number;
   breakaway?: (index: number) => number | undefined;
   dress: (f: Yard, heads: Spray[], mobile: boolean, slices: Slice[]) => void;
@@ -85,7 +88,7 @@ const sites: Site[] = [
 ];
 
 export function linderosSolids(): Part[] {
-  return sites.concat(tapias).flatMap(({ x, z, yaw, blocks, breakaway }) => {
+  return sites.concat(tapias,leon).flatMap(({ x, z, yaw, blocks, breakaway }) => {
     const c = Math.cos(yaw), s = Math.sin(yaw);
     return blocks.map(([u, y, v, w, h, d], index): Part => ({
       x: x + c * u + s * v, z: z - s * u + c * v, y, w, h, d, ry: yaw,
@@ -97,7 +100,7 @@ export function linderosSolids(): Part[] {
 
 export function linderos(data: Valley, mobile: boolean, canopy: T.Texture, masks?: Masking): T.Group[] {
   const groups: T.Group[] = [];
-  for (const { name, x, z, yaw, blocks, dress, custom, shell } of sites.concat(tapias)) {
+  for (const { name, x, z, yaw, blocks, dress, custom, shell, distant, blind } of sites.concat(tapias,leon)) {
     const root = new T.Group(), f = new Yard(), leaves: Spray[] = [];
     if (dress === almagro) {
       if (!data.tiles[35489]?.[0].some((row) => row[4] === almagroId)) continue;
@@ -110,8 +113,45 @@ export function linderos(data: Valley, mobile: boolean, canopy: T.Texture, masks
     if (!custom && dress !== garden) for (const block of blocks) f.box(...block);
     const slices: Slice[] = [];
     dress(f, leaves, mobile, slices);
+    // Place the moving leaf at the end of the detailed range. The same
+    // vertex buffer, material and shadow pass also hold the cheap silhouette.
+    const leafStart=f.pos.length/3;
+    if (blind) {
+      f.place();
+      const [x,lintel,z,width]=blind;
+      f.box(x,lintel*.5,z,width,lintel,.038,0xa9aea3,16);
+      f.box(x,.034,z+.013,width,.059,.079,0x535751,zinc);
+    }
+    const leafEnd=f.pos.length/3;
+    const detailed=f.ids.length;
+    distant?.(f);
     const furniture = furnish(root, f, leaves, canopy, mobile, custom);
     masks?.indexed(furniture, slices);
+    if (distant) {
+      const sparse=f.ids.length-detailed;
+      furniture.geometry.setDrawRange(0,detailed);
+      root.userData.silhouette = (near:boolean) => {
+        furniture.geometry.setDrawRange(near ? 0 : detailed, near ? detailed : sparse);
+      };
+    }
+    if (blind) {
+      const top=blind[1], phase=root.userData.tick;
+      const pos=furniture.geometry.getAttribute('position') as T.BufferAttribute;
+      const original=Float32Array.from({length:leafEnd-leafStart},(_,i)=>pos.getY(leafStart+i));
+      let last=-1;
+      root.userData.tick = (time:number, dusk:number) => {
+        phase(time,dusk);
+        if(furniture.geometry.drawRange.start!==0)return;
+        const closed = T.MathUtils.smoothstep(dusk,.48,.68);
+        if(last===closed)return;
+        last=closed;
+        for(let i=leafStart;i<leafEnd;i++) pos.setY(i,top+(original[i-leafStart]-top)*closed);
+        pos.clearUpdateRanges();
+        pos.addUpdateRange(leafStart*3,(leafEnd-leafStart)*3);
+        pos.needsUpdate=true;
+      };
+      root.userData.tick(0,0);
+    }
     groups.push(root);
   }
   return groups;

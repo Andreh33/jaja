@@ -3,6 +3,7 @@ import { FIRST_HOUSE } from '../network/wire';
 import { firstBarrier } from './barriers';
 import { addressHeight, edge, segments, type Valley, type Shell } from './data';
 import { roofImpact } from './cubiertas';
+import { panelLayout } from './replanteo';
 import type { Vector3 } from 'three';
 
 const { max, abs, ceil, round, hypot } = Math;
@@ -54,7 +55,7 @@ export function lots(data: Valley) {
     if (!row || !breakable(row)) continue;
     let count = 0;
     segments(row, (a, b) => {
-      count += columns(row[6], a, b);
+      count += columns(panelLayout(row), a, b);
     });
     end += 1 + count * levels(row);
   }
@@ -94,7 +95,7 @@ export function partition(row: Shell, first: number): Plan {
     cx += (ax + bx) * twice;
     cz += (az + bz) * twice;
     const f = edge(row, a, b);
-    const n = columns(xy, a, b),
+    const n = columns(panelLayout(row), a, b),
       width = f.w / n;
     for (let j = 0; j < n; j++) {
       const along = f.w * 0.5 - (j + 0.5) * width;

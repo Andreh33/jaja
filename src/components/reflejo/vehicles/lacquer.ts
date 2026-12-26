@@ -1,4 +1,5 @@
 import {wear} from './abrasion'
+import {streetLight,streetReflection} from './street-reflection'
 import {dashboardAtlas,dashboardGLSL,panelVarying} from './instruments'
 import {shelter} from '../figures/shelter'
 import * as T from 'three'
@@ -62,13 +63,14 @@ varying vec3 vOrigin;
 varying vec3 vDrive;
 varying vec4 vTrim;
 #ifdef CAR_CUBEMAP
+ ${streetLight}
  uniform samplerCube carProbe;
  vec3 showroom(vec3 direction){
   // The probe is captured in linear space from the street once. Glass
   // and bodywork use the same handedness and the same district horizon.
   vec3 colour=textureCube(carProbe,direction).rgb*3.14;
   colour=min(vec3(3.14),colour);
-  return colour*mix(1.,.139,carDusk);
+  return streetLight(colour*mix(1.,.139,carDusk),vOrigin,direction,carDusk);
  }
 #endif
 float grit(vec3 p){
@@ -211,7 +213,7 @@ export function coachFinish(factory:T.Material,probe:T.CubeTexture|undefined,lum
    shader.uniforms.carDusk=attributes.dusk??{value:0}
    shader.uniforms.carTime=attributes.time??{value:0}
    if(screen)shader.uniforms.carDisplays={value:screen}
-   if(probe)shader.uniforms.carProbe={value:probe}
+   if(probe)Object.assign(shader.uniforms,streetReflection(probe),{carProbe:{value:probe}})
    if(lumen)shader.uniforms.fieldCeiling={value:lumen}
    const head='varying vec3 vDrive;varying vec3 vMetal;varying vec3 vOrigin;varying vec4 vTrim;\n'
    shader.vertexShader=head+(screen?panelVarying+'attribute float display;\n':'')+(pane?'':'attribute vec4 motor;attribute vec4 signals;\n')+shader.vertexShader.replace(

@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {gear,type Athlete} from './gear'
-import {axis,launch,marker,nearCourt,net,score,side,validTennisEvent,type TennisEvent} from './rally'
+import {axis,clay,launch,marker,nearCourt,net,score,side,validTennisEvent,type TennisEvent} from './rally'
 
 export {nearCourt,validTennisEvent,type TennisEvent} from './rally'
 
@@ -9,6 +9,11 @@ export {nearCourt,validTennisEvent,type TennisEvent} from './rally'
  * the complete return window independent of the transit time of the serve. */
 export function tennis(scene:T.Scene,send:(event:TennisEvent)=>void){
  const kit=gear(scene)
+ const target=new T.Mesh(new T.RingGeometry(1.05,1.22,48),new T.MeshBasicMaterial({color:0xffe297,transparent:true,opacity:.91,depthWrite:false}))
+ target.name='Zona Sport · seis saques'
+ target.rotation.x=-Math.PI*.5;target.visible=false;scene.add(target)
+ let attempts=0,accurate=0,counted=false
+ function aimZ(){return axis+(attempts%2?1:-1)*[2.26,2.4,.85,1.5,2.98,2.78][attempts%6]}
  const known=new Map<number,number>()
  const last=new Map<number,number>()
  const spot=new T.Vector3(),probe=new T.Vector3(),released=new T.Vector3()
@@ -24,7 +29,7 @@ export function tennis(scene:T.Scene,send:(event:TennisEvent)=>void){
   return {x:net+dir*11.885,z:axis,yaw:dir*Math.PI/2,side:dir}
  }
  function reset(){
-  kit.reset()
+  kit.reset();target.visible=false;attempts=accurate=0;counted=false
   a=b=0;trip=undefined;requested=sent=hitter=-1;tipUntil=wait=missing=0
   server=west
  }
@@ -147,7 +152,8 @@ export function tennis(scene:T.Scene,send:(event:TennisEvent)=>void){
   }
  }
  function hit(){
-  if(!paired()||!lane(mine)||clock<wait)return
+  if(!lane(mine)||clock<wait)return
+  if(!paired()){if(!trip)requested=clock+.364;return}
   if(trip&&hitter===mine||!trip&&server!==mine)return
   requested=clock+.364
  }
@@ -180,7 +186,7 @@ export function tennis(scene:T.Scene,send:(event:TennisEvent)=>void){
   msg.target=T.MathUtils.clamp(sideAim*(direction>0?7.3:4.7)+(p.z-axis)*.23,-4.76,4.76)
   if(serve)msg.target=T.MathUtils.clamp(msg.target,-3.96,3.96)
   begin(mine,msg)
-  send(msg)
+  if(paired())send(msg)
  }
  function update(dt:number,_time:number,seat:number,model:Athlete,others:ReadonlyMap<number,Athlete>){
   clock+=max(0,dt)
@@ -194,7 +200,37 @@ export function tennis(scene:T.Scene,send:(event:TennisEvent)=>void){
    if(!athlete)kit.detach(id)
    else kit.animate(id,athlete,clock,!trip&&server===id)
   }
-  if(!paired()){kit.hide();return}
+  if(!paired()){
+   if(!lane(mine)){kit.hide();target.visible=false;return}
+   if(requested>=clock&&!trip){requested=-1;strike(true);counted=false}
+   const s=lane(mine)
+   target.visible=true
+   target.position.set(net-s*5.86,clay+.022,aimZ())
+   if(!trip){
+    target.material.color.setHex(0xffe297)
+    const p=model.root.position
+    kit.ballAt(spot.set(p.x-.41*s,p.y+1.062+.058*sin(clock*3.1),p.z+.233*s),clock,0)
+    return
+   }
+   const age=clock-at
+   if(age<0){spot.copy(released);spot.y-=1.11*(age/.282)**2}
+   else trip.at(age,spot)
+   kit.ballAt(spot,clock,max(0,age),trip)
+   if(!counted&&age>=trip.first){
+    const good=abs(trip.tz-aimZ())<=1.22
+    accurate+=Number(good);counted=true
+    target.material.color.setHex(good?0x5effc3:0xff794a)
+    note(good?'¡En la diana!':'Ajusta el ángulo',1.18)
+   }
+   if(age>=trip.finish){
+    attempts++;trip=undefined
+    if(attempts===6){
+     note('Serie terminada · '+accurate+' de 6 aciertos',2.4)
+     wait=clock+1.15;attempts=accurate=0
+    }
+   }
+   return
+  }
   if(mine>=0&&lane(mine)){
    const opponent=mine===west?east:west
    missing=look(opponent)?0:missing+dt
@@ -235,10 +271,10 @@ export function tennis(scene:T.Scene,send:(event:TennisEvent)=>void){
  function status(){
   const active=mine>=0&&known.has(mine)
   const waiting=!paired()
-  const hint=!active?'Entrar en pista':!lane(mine)?'Pista ocupada · en espera':waiting?'Esperando a otro jugador':
+  const hint=!active?'Entrar en pista':!lane(mine)?'Pista ocupada · en espera':waiting?(tipUntil>clock?tip:'Apunta al aro y saca'):
     tipUntil>clock?tip:!trip?(server===mine?'Golpea para sacar':'Recibe el saque'):
     hitter===mine?'Prepara la devolución':trip.serve&&clock-at<trip.first?'Espera al bote':'Golpea cerca de la pelota'
-  return {active,score:score(a,b),hint,waiting,server,side:lane(mine)}
+  return {active,score:active&&waiting&&(attempts||trip)?'Saque '+min(6,attempts+1)+' / 6 · '+accurate+' ✓':score(a,b),hint,waiting,server,side:lane(mine)}
  }
- return {start,join,leave,clear,disconnect,receive,hit,update,status,dispose(){clear();kit.dispose()}}
+ return {start,join,leave,clear,disconnect,receive,hit,update,status,dispose(){clear();kit.dispose();target.removeFromParent();target.geometry.dispose();target.material.dispose()}}
 }

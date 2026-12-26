@@ -1,4 +1,5 @@
 import { reserves } from './reserves';
+import { strip } from '../vehicles/practice';
 
 export type Prey={id:number;kind:'rabbit'|'partridge';x:number;y:number;z:number;yaw:number;speed:number;hidden:boolean};
 type Point={x:number;z:number};
@@ -8,7 +9,13 @@ export function bushes(index:number):Point[]{
  const c=reserves[index];
  return Array.from({length:38},(_,i)=>{
   const a=i*2.399963+index*.17,r=c.radius*.91*Math.sqrt((38-i)/38);
-  return {x:c.x+Math.cos(a)*r,z:c.z+Math.sin(a)*r};
+  // Compress only the western half of the Puebla cover. Both the shrubs
+  // and prey routes use this layout. Leave room for sideways flight and
+  // lavender tufts, without losing any of the 38 networked hiding spots.
+  const west=c.x-(strip.x+strip.width*.5+3.4);
+  const dx=Math.cos(a)*r;
+  const narrow=dx<0 && west>0 && west<c.radius && Math.abs(c.z-strip.z)<c.radius+strip.half;
+  return {x:c.x+dx*(narrow?west/(c.radius*.91):1),z:c.z+Math.sin(a)*r};
  });
 }
 

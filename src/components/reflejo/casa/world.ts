@@ -8,7 +8,16 @@ import { build } from './model';
 import { roaming, type Pet } from './pets';
 
 type Site = { plan: Design; model?: ReturnType<typeof build>; clear?: () => void };
-type RecordRow = { seat: number; code: string; plan?: Design };
+type RecordRow = { seat: number; code: string; player?:string; plan?: Design };
+
+// Only visible objects need to leave this browser, even on the way to
+// the server. Extra stock remains in the same private save as the wallet.
+function visible(plan?:Design) {
+  if(!plan)return;
+  const stock:Design['stock']={};
+  for(const item of plan.objects)stock[item.kind]=(stock[item.kind]??0)+1;
+  return {...plan,stock};
+}
 
 export function homes(
   scene: Scene,
@@ -27,6 +36,9 @@ export function homes(
     warning = false;
   let code: string[] = Array(5).fill('');
   const sites = new Map<number, Site>();
+  const rural = new Map<number,Design>();
+  const townOwners=new Map<number,string>(),ruralOwners=new Map<number,string>();
+  let ruralCodes:string[] = [], ruralDirty=false, ruralDue=0, ruralBusy=false;
   let nextPet = 0,
     lastFrame = 0;
   const own = () => (room ? seat : wallet.plot);
@@ -51,10 +63,53 @@ export function homes(
     dirty = true;
     warning = false;
     code = Array(5).fill('');
+    rural.clear();
+    townOwners.clear();
+    ruralOwners.clear();
+    ruralCodes=[];
+    ruralDirty=!!wallet.farmRevision;
+    ruralBusy=false;
+    ruralDue=0;
     install(own(), wallet.house);
     nextPet = 0;
   }
   enter(null, 0);
+  // Rural plans have a separate digest and request so two full designs can
+  // never exceed the room body limit. Skip this channel in urban-only rooms.
+  async function country(now:number, active:boolean) {
+    if (!room || ruralBusy || now<ruralDue || (!ruralDirty&&!active)) return;
+    const auth=savedRoom();
+    if (!auth || auth.id!==room.id) return;
+    ruralBusy=true;
+    const stamp=generation, write=ruralDirty;
+    ruralDirty=false;
+    ruralDue=now+6100;
+    try {
+      const design=write?visible(wallet.farm?.design):undefined;
+      const response=await fetch('/api/distrito/casa',{
+        method:'POST',credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(7000),
+        headers:{Authorization:'Bearer '+auth.token,'Content-Type':'application/json'},
+        body:JSON.stringify({room:auth.id,connection:auth.connection,seen:ruralCodes,country:true,plan:design}),
+      });
+      if (!response.ok) throw Error();
+      const rows:RecordRow[]=await response.json();
+      if (stamp!==generation) return;
+      for (let i=0;i<5;i++) {
+        const row=rows.find(entry=>entry.seat===i);
+        if(row?.player)ruralOwners.set(i,row.player);
+        else ruralOwners.delete(i);
+        if (!row) rural.delete(i);
+        else if (i!==seat && row.plan && validPlan(row.plan)) rural.set(i,row.plan);
+        ruralCodes[i]=row?.code??'';
+      }
+    } catch {
+      if (stamp===generation) {
+        ruralDirty ||= write;
+        ruralDue=now+9100;
+        if(write) notify('Finca guardada aquí. Reintentando compartir el plano…');
+      }
+    } finally { if(stamp===generation) ruralBusy=false; }
+  }
   async function sync() {
     const auth = savedRoom();
     if (!auth || auth.id !== room?.id || writing) return;
@@ -73,7 +128,7 @@ export function homes(
           room: auth.id,
           connection: auth.connection,
           seen: code,
-          plan: write ? sites.get(seat)?.plan : undefined,
+          plan: write ? visible(sites.get(seat)?.plan) : undefined,
         }),
       });
       if (!r.ok) throw Error();
@@ -81,6 +136,7 @@ export function homes(
       if (stamp !== generation) return;
       for (const entry of data) {
         if (entry.seat < 0 || entry.seat >= 5) continue;
+        if(entry.player)townOwners.set(entry.seat,entry.player);
         if (entry.seat !== seat && entry.code !== code[entry.seat] && entry.plan && validPlan(entry.plan))
           install(entry.seat, entry.plan);
         code[entry.seat] = entry.code;
@@ -88,6 +144,7 @@ export function homes(
       for (let i = 0; i < 5; i++)
         if (i !== seat && !data.some((row) => row.seat === i)) {
           remove(i);
+          townOwners.delete(i);
           code[i] = '';
         }
       if (warning) notify('Casas sincronizadas');
@@ -144,6 +201,24 @@ export function homes(
   }
   return {
     enter,
+    occupants(players:readonly {id:string;seat:number}[]) {
+      for (const p of players) {
+        if(p.seat===seat)continue;
+        if(townOwners.has(p.seat)&&townOwners.get(p.seat)!==p.id) {
+          remove(p.seat);townOwners.delete(p.seat);code[p.seat]='';lastSync=0;
+        }
+        if(ruralOwners.has(p.seat)&&ruralOwners.get(p.seat)!==p.id) {
+          rural.delete(p.seat);ruralOwners.delete(p.seat);ruralCodes[p.seat]='';ruralDue=0;
+        }
+      }
+    },
+    rural,country,
+    ruralChanged() { ruralDirty=true;ruralDue=0; },
+    refresh() {
+      install(own(),wallet.house);
+      dirty=true;
+      lastSync=0;
+    },
     step,
     sites,
     own,

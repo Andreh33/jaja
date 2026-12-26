@@ -10,6 +10,10 @@ import {foundations} from '../src/components/reflejo/vega/solid';
 import type {Valley} from '../src/components/reflejo/vega/data';
 import type {VehiclePose} from '../src/components/reflejo/network/types';
 import {account} from '../src/components/reflejo/vehicles/account';
+import {detour,follow} from '../src/components/reflejo/pueblo/desvio';
+import {vecinos} from '../src/components/reflejo/pueblo/vecinos';
+import {lots,partition,failure} from '../src/components/reflejo/vega/fracture';
+import {furniture} from '../src/components/reflejo/vega/furniture';
 const data:Valley=JSON.parse(readFileSync('public/district/reflejo/vega/valle.json','utf8'));
 const quiet=()=>{};
 const driver=()=>({vehicle:undefined as VehiclePose|undefined,selected:1,carOnly:false,carHits:0,pedestrianHits:0,taking:false,driving:false});
@@ -97,4 +101,68 @@ test('Mercadillo · apartarse de la mesa cancela el trato sin cobrar',()=>{
  const w=account(),m=mercado(w,quiet,quiet),v=sellers[2],balance=w.balance;
  assert.ok(m.action(v));m.tick(1.82,v);m.action(v);
  m.tick(.1);assert.equal(m.deal,undefined);assert.equal(w.balance,balance);
+});
+
+test('Taxi · ante la fachada caída de Correos se puede elegir una salida segura y terminar a pie',()=>{
+ const scene=new Scene(),g=new Ground([]),base=foundations(data,g),props=furniture(scene,g,data,true);
+ const view=vecinos(scene,g,true,[ranks[0]]);
+ try {
+  const d=park(),car=d.vehicle,w=account(),balance=w.balance;
+  const notices:string[]=[];
+  const tx=taximetro(d,w,msg=>notices.push(msg),quiet,(c,p,loss)=>detour(g,c,p,loss,data));
+  assert.ok(tx.action(car));
+  tx.tick(2,false,false);
+  const goal=tx.fare!.point;
+  const end={x:goal.x+22*Math.sin(goal.yaw),z:goal.z+22*Math.cos(goal.yaw)};
+  while(gap(car,end)>1e-6){
+   const k=Math.min(1,2.4/gap(car,end));
+   car.x+=(end.x-car.x)*k;car.z+=(end.z-car.z)*k;
+   tx.tick(.1,false,false);
+  }
+  car.yaw=goal.yaw+Math.PI;
+  base.focus(car.x,car.z);props.focus(car.x,car.z);
+  assert.equal(tx.panel(car)?.button,undefined);
+  const index=lots(data),id=16071,plan=partition(index.rows[id],index.starts[id]);
+  const keys=new Set(plan.base.map(cell=>cell.key));
+  base.change(id,{plan,state:failure(plan,keys)});
+  car.speed=2;
+  tx.tick(.5,false,false,keys);
+  assert.equal(tx.panel(car)?.button,undefined);
+  assert.match(tx.panel(car)?.hint??'',/Frena/);
+  car.speed=0;
+  const rail=g.fixtures([-1,1].map(side=>({
+   x:car.x+Math.cos(car.yaw)*side*1.65,z:car.z-Math.sin(car.yaw)*side*1.65,
+   y:1,w:1,d:1.9,h:2,ry:car.yaw,color:'#545454',surface:'stone' as const,fixed:true,
+  })));
+  tx.tick(.5,false,false,keys);
+  assert.match(tx.panel(car)?.hint??'',/No hay paso/);
+  assert.equal(tx.action(car),false);
+  rail();
+  tx.tick(.5,false,false,keys);
+  assert.equal(tx.panel(car)?.button,'Dejar aquí');
+  // Repair between the offer and the click. No stale route or reward.
+  const copy=new Set(keys);
+  keys.clear();base.change(id);
+  assert.equal(tx.action(car),false);
+  assert.equal(w.balance,balance);
+  base.change(id,{plan,state:failure(plan,copy)});
+  tx.tick(.5,false,false,copy);
+  const walk=tx.fare!.walk!;
+  assert.ok(walk.length>=20&&walk.length<32);
+  for(let t=0;t<=walk.length;t+=.14){
+   const p=follow(walk,t);
+   assert.ok(g.safe(p)&&!g.inWater(p.x,p.z,p.y));
+  }
+  const finish=follow(walk,walk.length);
+  assert.ok(gap(finish,goal)<3.3);
+  view.update(10,car,tx.fare,d,false);
+  assert.ok(tx.action(car));
+  const paid=w.balance;
+  assert.ok(paid>balance);
+  assert.match(notices.at(-1)!,/Sigue a pie/);
+  assert.equal(tx.action(car),false);assert.equal(w.balance,paid);
+  for(let t=10;t<=10+walk.length/1.26+1;t+=.05)view.update(t,car,tx.fare,d,false);
+  const actor=scene.getObjectByName('Maleta de cabina')!.parent!;
+  assert.ok(actor.visible&&gap(actor.position,finish)<.1);
+ } finally {view.dispose();props.dispose();base.dispose()}
 });

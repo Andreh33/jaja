@@ -4,6 +4,7 @@ import { roadInk } from '../road-wear'
 import type { Street } from './aceras'
 import { field, sector, onMarket, type Shell, type Valley } from './data'
 import { enGlorieta } from './glorietas'
+import { occupiedLand } from './resguardos'
 
 const bounds = new WeakMap<Shell, number[]>()
 export function nearPlot(row: Shell, x: number, z: number, r: number) {
@@ -35,7 +36,7 @@ export function nearPlot(row: Shell, x: number, z: number, r: number) {
   return hit
 }
 function clear(data: Valley, places: Valley['places'], near: Street[], x: number, z: number, r: number) {
-  if (x < 350 || onMarket(x, z) || enGlorieta(x, z)) return false
+  if (x < 350 || occupiedLand(x,z,r+1.6) || onMarket(x, z) || enGlorieta(x, z)) return false
   for (const [, , u, v, , , branch] of places) {
     if ((x - u) ** 2 + (z - v) ** 2 < 11 ** 2) return false
     if (branch && (x - branch.x) ** 2 + (z - branch.z) ** 2 < (branch.span * 0.6 + 3) ** 2) return false

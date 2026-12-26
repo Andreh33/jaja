@@ -103,12 +103,30 @@ const facadeCoat = `
     metalnessFactor=.404;
   }else if(layer==11){
     totalEmissiveRadiance+=vec3(.026,.65,.124)*(.76+1.52*avenueTime.y);
-  }else if(layer==12){
+  }else if(layer==12||layer==15){
     vec3 mirrored=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
     float sky=smoothstep(-.15,.42,mirrored.y+.079*sin(19.*mirrored.x));
     float glint=smoothstep(.11,.47,abs(mirrored.x+.1*mirrored.y));
     diffuseColor.rgb+=mix(vec3(.019,.024,.023),vec3(.122,.221,.275),sky)*(.45+.66*glint);
     roughnessFactor=.22;
+    if(layer==15){
+      // A recessed run of shelves behind the produce, with a continuous
+      // tiled threshold. Eye parallax is confined to this fitted window.
+      vec3 eye=inverseTransformDirection(normalize(vViewPosition),viewMatrix);
+      vec2 back=streetPoint.xy-1.48*vec2(.503*eye.x-.864*eye.z,eye.y)/max(.26,abs(dot(eye.xz,vec2(.864,.503))));
+      float shelf=1.-smoothstep(.012,.036,abs(fract(back.y*2.35)-.5));
+      float product=kiln(floor(back*vec2(8.,2.35)));
+      vec3 wall=mix(vec3(.051,.042,.034),vec3(.243,.133,.067),product);
+      wall*=.64+.36*smoothstep(.04,.22,fract(back.y*2.35+.5));
+      vec3 insideShop=back.y<.09?vec3(.124,.107,.079)*(1.-.33*groove(back*1.6,vec2(.015))):
+        mix(wall,vec3(.245,.159,.079),shelf);
+      totalEmissiveRadiance+=insideShop*(.78+.22*fine)*(1.-.7*avenueTime.y);
+    }
+  }else if(layer==16){
+    float joint=1.-smoothstep(.04,.16,abs(fract(streetPoint.y*13.9)-.5));
+    diffuseColor.rgb*=1.-fine*(.45*joint+.052*sin(87.34*streetPoint.y));
+    roughnessFactor=.473;
+    metalnessFactor=.436;
   }else if(layer==13||layer==14){
     float fleck=kiln(floor(ground*vec2(47.,28.)));
     float cover=sin(ground.x*1.72+sin(ground.y*3.1))+sin(ground.y*2.35+ground.x*.381);

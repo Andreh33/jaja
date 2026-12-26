@@ -355,7 +355,9 @@ export function photometry(renderer:T.WebGLRenderer,mobile:boolean,onCinemaFailu
   uniforms.night.value=night;
   uniforms.gain.value=gain;
   uniforms.cinema.value=cinema;
-  uniforms.localDetail.value=cinema?.34:detail?.43:0;
+  // Keep the handheld path light. Desktop Balanced can use the same
+  // bounded diagonal filter as Ultra without allocating a history buffer.
+  uniforms.localDetail.value=cinema?.34:detail?.43:level==='balanced'&&!compact?.22:0;
   uniforms.printLight.value=interior?1:0;
   uniforms.strength.value=interior?1.31:1.39;
   // Keep the scene in linear HDR on every live profile. Switching all

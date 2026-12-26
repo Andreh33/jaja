@@ -16,6 +16,7 @@ import { pozoLevel } from './pozoquebrao'
 import { replacesFurniture } from './colon-plano'
 import { omitirReja } from './umbrales'
 import { Yard } from './puebla'
+import { furnitureSurvey } from './replanteo'
 
 const first = 25000,
   limit = 32768
@@ -57,7 +58,8 @@ function nearPlot(row: Shell, x: number, z: number, r: number) {
 
 // Preflight the two towns once. A lookup grid in metres keeps the exact tests
 // local to a candidate. Nothing here depends on which area was streamed first.
-export function furniturePlan(data: Valley) {
+export function furniturePlan(valley: Valley) {
+  const data = furnitureSurvey(valley)
   const cells = new Map<number, Cell>(),
     lanes: Lane[] = []
   function cell(i: number, j: number) {
@@ -218,6 +220,19 @@ export function furniturePlan(data: Valley) {
     if(!spot || Math.hypot(spot.x-3142.22,spot.z+816.95)>14)continue
     spot.x+=Math.cos(spot.yaw)*d
     spot.z-=Math.sin(spot.yaw)*d
+  }
+  // Follow the east kerb on Huerta de los Frailes after moving its corner.
+  const huerta = list[28628 - first]
+  if (data !== valley && huerta && Math.hypot(huerta.x-3567.41,huerta.z+662.30)<.1) {
+    huerta.x = 3568.9
+    huerta.z = -663.42
+    huerta.yaw = -1.0955
+  }
+  // Give the returning circular enough room for its front overhang.
+  const bin = list[27040-first]
+  if(data!==valley && bin && Math.hypot(bin.x-2988.51,bin.z+645.28)<.1){
+    bin.x=2987.81
+    bin.z=-645.92
   }
   return list
 }

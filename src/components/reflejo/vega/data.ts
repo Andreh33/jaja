@@ -1,3 +1,5 @@
+import {depot} from '../vehicles/depot-site';
+import {practicePlace,practiceSurface,strip} from '../vehicles/practice';
 import { rincones } from '../pueblo/sitios';
 import {feriaPlace} from '../fiesta/site';
 import { huntPlaces } from '../hunt/reserves';
@@ -9,6 +11,7 @@ import { barbanoPlaces, plazaBarbano } from './barbano';
 import { railPlaces } from './rail-stops';
 import { cafePlaces } from './hosteleria';
 import { supplement } from './supplement';
+import { alignStreets } from './replanteo';
 import { loadTerrain } from './altimetry';
 import { loadRivers } from './cauces';
 import site from './mercado.json';
@@ -119,6 +122,7 @@ export function getValley() {
         if (roads.status === 'fulfilled') outerLanes(data, roads.value);
       }
       supplement(data);
+      alignStreets(data);
       ready = data;
       return data;
     })
@@ -158,6 +162,7 @@ export function plazaPaving(data: Valley) {
     [bx, bz] = plazaBarbano.at,
     [ax, az] = marketPlot.at;
   return (x: number, z: number) => {
+    if (Math.abs(x-strip.x)<5 && Math.abs(z-strip.z)<86) return practiceSurface(x,z);
     if (Math.abs(x - px) < 60 && Math.abs(z - pz) < 65) return sueloPuebla(x - px, z - pz);
     if (Math.abs(x - mx) < 70 && Math.abs(z - mz) < 70) return sueloMontijo(x - mx, z - mz);
     if (Math.abs(x - bx) < 42 && Math.abs(z - bz) < 36) return sueloBarbano(x - bx, z - bz);
@@ -233,7 +238,7 @@ export function addresses(data: Valley) {
     });
   }
   result.push(
-    ...rincones, feriaPlace, ...Object.values(oficinas), ...mercados,
+    ...rincones, feriaPlace, practicePlace, depot, ...Object.values(oficinas), ...mercados,
     ...huntPlaces,
     riverStops.canoe,
     { id: 'vega-local-discoteca-montijo', zone: towns[0], name: 'Discoteca de Montijo', ...salaWorld(0,3.8), yaw:salaYaw, hint: 'Concepción Arenal · Pista y barra' },

@@ -1,4 +1,5 @@
 import {roadDirt,windscreen} from './owner';
+import {streetLight,streetReflection} from '../street-reflection';
 import * as T from 'three';
 import { paint, calipers, glowColors, glowIndex, layers, maxLayers, rimColors, vinylColor, widths, type Tuning } from './catalog';
 import {trafficPaint, type trafficWrap} from './trafico';
@@ -19,6 +20,10 @@ uniform vec3 alloy,underLight;
 uniform vec3 drive;
 #ifdef CUSTOMER_PROBE
  uniform samplerCube streetReflection;
+ #ifndef CUSTOMER_BAY
+  varying vec3 vCarSite;
+  ${streetLight}
+ #endif
 #endif
 `;
 const panel = `
@@ -237,6 +242,7 @@ const reflection = `
  skyCar=clamp(dot(hemisphereLights[0].skyColor,vec3(.314,.866,.167)),.158,1.085);
  #endif
  imageCar=textureCube(streetReflection,rayCar,roughnessFactor*1.51).rgb*3.14;
+ imageCar=streetLight(imageCar,vCarSite,rayCar,1.-clamp(skyCar,0.,1.));
  #endif
  #endif
  float silkCar=1.-smoothstep(.003,.051+fwidth(rayCar.y),abs(rayCar.y-.198));
@@ -316,6 +322,17 @@ export function finish(probe?: T.CubeTexture, mobile = false, wrap?: ReturnType<
       if (probe) {
         s.defines = { ...s.defines, CUSTOMER_PROBE: 1 };
         if (probe.isRenderTargetTexture) s.defines.CUSTOMER_BAY = 1;
+        else {
+          Object.assign(s.uniforms,streetReflection(probe));
+          s.vertexShader='varying vec3 vCarSite;\n'+s.vertexShader.replace('#include <project_vertex>',`
+            #include <project_vertex>
+            #ifdef USE_INSTANCING
+              vCarSite=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;
+            #else
+              vCarSite=(modelMatrix*vec4(transformed,1.)).xyz;
+            #endif
+          `);
+        }
         s.uniforms.streetReflection = { value: probe };
       }
       Object.assign(s.uniforms, {

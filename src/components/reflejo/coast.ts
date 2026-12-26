@@ -249,16 +249,23 @@ export function coast(scene:T.Scene,renderer:T.WebGLRenderer,mobile:boolean){
  // The prefiltered probe uses the very same sky and glancing sun as the
  // playable waterfront. Occlude the lower hemisphere with the colour of
  // the paving to avoid a band of glowing sky beneath horizontal objects.
- const probe=new T.Scene();
- const baker=new T.PMREMGenerator(renderer);
- const dome=sky.clone();dome.material=sky.material.clone();
- dome.material.toneMapped=false;
- const lower=new T.Mesh(new T.PlaneGeometry(593,593),new T.MeshBasicMaterial({color:'#81654e',toneMapped:false}));
- lower.position.y=-1.42;lower.rotation.x=-Math.PI*.5;
- probe.add(dome,lower);
- const reflection=baker.fromScene(probe,0,.1,500,{size:mobile?96:192});
- dome.material.dispose();probe.clear();lower.geometry.dispose();lower.material.dispose();baker.dispose();
- scene.environment=reflection.texture;
+ function bakeSky(){
+  const probe=new T.Scene();
+  const baker=new T.PMREMGenerator(renderer);
+  const dome=sky.clone();dome.material=sky.material.clone();
+  dome.material.toneMapped=false;
+  const lower=new T.Mesh(new T.PlaneGeometry(593,593),new T.MeshBasicMaterial({color:'#81654e',toneMapped:false}));
+  lower.position.y=-1.42;lower.rotation.x=-Math.PI*.5;
+  probe.add(dome,lower);
+  try{
+   const reflection=baker.fromScene(probe,0,.1,500,{size:mobile?96:192});
+   scene.environment=reflection.texture;
+   return reflection;
+  }finally{
+   dome.material.dispose();probe.clear();lower.geometry.dispose();lower.material.dispose();baker.dispose();
+  }
+ }
+ let reflection=bakeSky();
  const fog=new T.FogExp2('#f6dfc7',.0084);
  scene.fog=fog;
  const hemi=new T.HemisphereLight('#fff8f1','#c4b8aa',1.45);
@@ -305,6 +312,11 @@ export function coast(scene:T.Scene,renderer:T.WebGLRenderer,mobile:boolean){
  const wetFog=new T.Color();
  return {
   splash,atlas:background.atlas,waterLens:(cam:T.Camera)=>water.getReflectionCamera(cam),
+  restore(){
+   reflection.dispose();
+   reflection=bakeSky();
+   sun.shadow.needsUpdate=true;
+  },
   graphics(shadowLevel:GraphicsLevel,reflectionLevel:GraphicsLevel,world?:GraphicsLevel,detail=false,cinema=false){
    shadows.graphics(shadowLevel,world,detail,cinema);
    reflections(reflectionLevel,detail,cinema);

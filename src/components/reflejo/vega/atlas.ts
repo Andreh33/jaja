@@ -12,7 +12,7 @@ export const districts = {
 export type Scope = Area | 'all';
 export const areas = Object.keys(districts) as Area[];
 export function area(p: Place): Area {
-  if (isBarbano(p.x, p.z)) return 'barbano';
+  if (isBarbano(p.x, p.z)||p.zone===districts.barbano&&p.id.startsWith('vega-finca-')) return 'barbano';
   if (p.zone === 'Mis coches' && p.x > 350) return p.z > 0 ? 'puebla' : 'montijo';
   if (!p.id.startsWith('vega-')) return 'district';
   return p.zone === districts.puebla ? 'puebla' : 'montijo';
@@ -20,7 +20,7 @@ export function area(p: Place): Area {
 export const label = (p: Place) => p.name.replace(/ \(Barbaño\)$/, '');
 
 export function coordinate(p: Place) {
-  if (p.zone === 'Mis coches' || p.id === 'map-pin') return { x: p.x, z: p.z };
+  if (p.zone === 'Mis coches' || p.id === 'map-pin' || p.id==='finca-orea') return { x: p.x, z: p.z };
   if (p.id.startsWith('vega-')) return { x: p.x, z: p.z };
   if (p.id === 'intercambiador') return { x: -22, z: -88 };
   if (p.id === 'ayuntamiento') return { x: 0, z: -112 };

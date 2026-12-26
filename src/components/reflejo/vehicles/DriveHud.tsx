@@ -36,6 +36,7 @@ export function DriveHud({ road, car, command, touch }: Props) {
     <div className={css.detained} data-custody={!!road.office} role="alert">
       <Siren />
       <div><strong>{road.office||'Vehículo inmovilizado'}</strong>
+        {road.receipt&&<span>{road.receipt}</span>}
         <span>Multa de 100 €{road.office&&' · En libertad en '+Math.ceil(road.arrest)+' s'}</span>
       </div>
       {road.office&&<button type="button" className={css.papers} aria-keyshortcuts="R" onClick={()=>command('bail')} disabled={road.balance<bail}>

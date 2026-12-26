@@ -48,6 +48,17 @@ export type Signal = {
   colour: number;
 };
 const marker = new Vector3();
+/** Collision-free edge badges. Keep the nearest player's colour and range. */
+export function groupMarkers(signals:readonly Signal[], bonus=false){
+  const result:(Signal & {more:number})[]=[];
+  for (const mark of [...signals].sort((a,b)=>a.distance-b.distance||a.seat-b.seat)) {
+    if (bonus && mark.y<=39 && Math.abs(mark.x-50)<=20) continue;
+    const near=mark.side && result.find(s=>s.side===mark.side);
+    if (near) {near.more++;continue}
+    result.push({...mark,more:0});
+  }
+  return result;
+}
 export function markers(players: Player[], camera: import('three').PerspectiveCamera) {
   const signs: Signal[] = [];
   for (const p of players) {

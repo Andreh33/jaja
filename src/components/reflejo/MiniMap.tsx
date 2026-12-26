@@ -291,10 +291,24 @@ function draw(c: Context, layer: ReturnType<typeof atlas>, frame: Frame, places:
 export default function MiniMap({ frame, places, open, route, destination }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const layer = useRef<ReturnType<typeof atlas> | null>(null)
+  const last = useRef<{frame:Frame;places:Place[];valley:Valley|undefined;at:number;node:HTMLCanvasElement}|null>(null)
   useEffect(() => {
     const node = canvas.current
-    const c = node?.getContext('2d', { alpha: false })
-    if (!node || !c) return
+    if (!node) return
+    // Voice lines, tickets and shop prompts update independently from the
+    // chart. A stationary player does not need the paths painted ten times
+    // per second. Never throttle people, radar, car gates or active routes.
+    const now=performance.now(),valley=valleyReady(),saved=last.current
+    const dynamic=route||frame.war||frame.people.length||frame.road?.gate||frame.driving
+    if(!dynamic && saved?.node===node && saved.places===places && saved.valley===valley && now-saved.at<1000){
+      const prev=saved.frame,a=prev.pose,b=frame.pose
+      if(a.x===b.x && a.z===b.z && a.yaw===b.yaw && (a.action&128)===(b.action&128) &&
+          prev.bridge===frame.bridge && prev.myCars?.length===frame.myCars?.length &&
+          !frame.myCars?.some((p,i)=>prev.myCars?.[i].x!==p.x || prev.myCars?.[i].z!==p.z))return
+    }
+    last.current=dynamic ? null : {frame,places,valley,at:now,node}
+    const c = node.getContext('2d', { alpha: false })
+    if (!c) return
     layer.current ??= atlas()
     draw(c, layer.current, frame, places, route)
   }, [frame, places, route])
@@ -318,7 +332,7 @@ export default function MiniMap({ frame, places, open, route, destination }: Pro
       data-war={!!frame.war || undefined}
     >
       <canvas ref={canvas} width={480} height={320} aria-hidden="true" />
-      {!route&&!frame.war&&<div className={css.street} aria-hidden="true">{frame.place.railTime??frame.place.name}</div>}
+      {!route&&!frame.war&&!frame.place.railTime&&<div className={css.street} aria-hidden="true">{frame.place.name}</div>}
       {route&&<div className={css.guidance} title={destination} aria-hidden="true">
         <Turn/><strong>{measure(route.metres)}</strong>
         <small>{route.direct?'Rumbo':route.metres===route.distance?destination:measure(route.distance)}</small>

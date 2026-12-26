@@ -3,8 +3,8 @@ type Move = [number, number, number, number];
 export type Barrio = { kind: 'vecinos' } & (
   | { action: 'join' | 'party' | 'stop' | 'dance' }
   | { action: 'karaoke'; line: string }
-  | { action: 'permit' | 'revoke' | 'ok' | 'stale'; to: string }
-  | { action: 'rearrange'; to: string; base: number; moves: Move[] }
+  | { action: 'permit' | 'revoke' | 'ok' | 'stale'; to: string; ticket?:number }
+  | { action: 'rearrange'; to: string; base: number; moves: Move[]; ticket?:number }
 );
 export function validSocial(value: unknown): value is Barrio {
   if (!value || typeof value !== 'object') return false;
@@ -14,9 +14,11 @@ export function validSocial(value: unknown): value is Barrio {
   if (e.action === 'karaoke') return n === 3 && typeof e.line === 'string' && /^Y2[1-6]$/.test(e.line);
   if (!('to' in e)) return n === 2 && ['join', 'party', 'stop', 'dance'].includes(e.action);
   if (typeof e.to !== 'string' || !/^[0-9a-f]{24}$/.test(e.to)) return false;
-  if (e.action !== 'rearrange') return n === 3 && ['permit', 'revoke', 'ok', 'stale'].includes(e.action);
+  const ticket=e.ticket!==undefined;
+  if(e.ticket!==undefined&&(!Number.isSafeInteger(e.ticket)||e.ticket<=0||!['ok','stale','rearrange'].includes(e.action)))return false;
+  if (e.action !== 'rearrange') return n === (ticket?4:3) && ['permit', 'revoke', 'ok', 'stale'].includes(e.action);
   return (
-    n === 5 &&
+    n === (ticket?6:5) &&
     Number.isInteger(e.base) &&
     e.base >= 0 &&
     e.base <= 4294967295 &&

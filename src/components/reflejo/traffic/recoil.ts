@@ -92,6 +92,8 @@ export function recoil(bus: boolean, width:number, length:number, height:number,
       const sliding=launched&&r.hold>0;
       r.hold=max(0,r.hold-dt);
       r.flip.step(dt);
+      // A traffic driver calls recovery as soon as the car settles.
+      if(r.flip.stranded)r.flip.recover();
       const x=from.x-r.x, z=from.z-r.z, angle=yaw-r.yaw;
       const delta=next.yaw-angle, turn=Math.atan2(sin(delta),cos(delta));
       const travel=hypot(next.x-x,next.z-z)+abs(turn)*d;

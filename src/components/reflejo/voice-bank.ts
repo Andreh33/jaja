@@ -22,6 +22,23 @@ export function voiceBank(random = Math.random) {
   const cache = new Map<string,Promise<AudioBuffer|undefined>>();
   let loading = new AbortController();
   const pick = <T>(items:T[])=>items[Math.floor(random()*items.length)];
+  // Only public take ids persist, never local audition bytes, nicknames or audio.
+  const keyHistory='reflejo.escuchadas.1';
+  const recent:string[]=[];
+  try{
+    if(typeof sessionStorage!=='undefined'){
+      const items=JSON.parse(sessionStorage.getItem(keyHistory)??'[]');
+      if(Array.isArray(items))for(const id of items.slice(-28)){
+        const clip=library.find(c=>c.file===id);if(!clip)continue;
+        recent.push(clip.file);playedTakes.set(clip.line+'-'+clip.voice,new Set([clip.file]));
+      }
+    }
+  }catch{ /* blocked storage */ }
+  function remember(clip:Clip){
+    if(clips!==library||typeof window==='undefined')return;
+    recent.push(clip.file);if(recent.length>28)recent.shift();
+    try{sessionStorage.setItem(keyHistory,JSON.stringify(recent))}catch{ /* private tabs */ }
+  }
   function select(cue:VoiceCue, person:number, exact?:string, other?:string):Choice|undefined {
     let available = clips.filter(clip=>byId.get(clip.line)?.cue===cue && (!exact||clip.line===exact));
     if(!available.length)return;
@@ -54,6 +71,11 @@ export function voiceBank(random = Math.random) {
         const different=available.filter(c=>c.line!==last.get(cue));
         if(different.length)available=different;
       }
+    }
+    if(!exact&&clips===library){
+      const topics=new Set(recent.slice(-12).map(file=>library.find(c=>c.file===file)?.line));
+      const unheard=available.filter(c=>!topics.has(c.line));
+      if(unheard.length)available=unheard;
     }
     const duet=available.filter(c=>preferredPairs.includes(c));
     if(duet.length)available=duet;
@@ -166,7 +188,7 @@ export function voiceBank(random = Math.random) {
     encoded.clear();cache.clear();heard.clear();last.clear();take.clear();playedTakes.clear();speakers.clear();
   }
   return {
-    select,load,reset,preload,
+    select,load,reset,preload,remember,
     recorded(id:string){return clips.some(clip=>clip.line===id)},
     has(cue:VoiceCue){return clips.some(c=>byId.get(c.line)?.cue===cue)},
     preview(takes:readonly PreviewTake[]) {
@@ -187,12 +209,13 @@ export function voiceChannel(bank:ReturnType<typeof voiceBank>){
   let source:AudioBufferSourceNode|undefined;
   let pan:StereoPannerNode|undefined, distance:GainNode|undefined;
   let publishedFile:string|undefined;
+  let sample:Float32Array|undefined,rate=0,begin=0;
   let gain=0, balance=0;
   function stop(){
     serial++;
     if(source){source.stop();source.disconnect()}
     distance?.disconnect();pan?.disconnect();
-    source=distance=pan=undefined;
+    source=distance=pan=undefined;sample=undefined;
     publishedFile=undefined;
   }
   function position(level:number,stereo:number){
@@ -204,6 +227,14 @@ export function voiceChannel(bank:ReturnType<typeof voiceBank>){
   }
   return {
     stop,position,
+    articulation(){
+      if(!ctx||!source||!sample||!rate)return .91;
+      const i=Math.max(0,Math.floor((ctx.currentTime-begin)*rate));
+      const end=Math.min(sample.length,i+Math.ceil(rate*.034));
+      let energy=0;
+      for(let j=i;j<end;j+=5)energy+=sample[j]*sample[j];
+      return Math.min(1,Math.sqrt(energy*5/Math.max(1,end-i))*6.8);
+    },
     get enabled(){return !!volume && ctx?.state==='running'},
     connect(context:AudioContext, output:AudioNode) {
       ctx=context;bus=ctx.createGain();bus.gain.value=volume;bus.connect(output);
@@ -232,7 +263,9 @@ export function voiceChannel(bank:ReturnType<typeof voiceBank>){
           if(source===player){source=distance=pan=undefined;publishedFile=undefined}
         };
         source=player;distance=level;pan=stereo;
-        player.start();started(buffer.duration);
+        begin=c.currentTime;rate=buffer.sampleRate;
+        sample=buffer.getChannelData?.(0);
+        player.start();bank.remember(choice.clip);started(buffer.duration);
       }).catch(()=>{ /* The game can keep going if the browser suspends audio. */ });
     },
     dispose(){stop();bus?.disconnect();ctx=bus=undefined;bank.reset()},

@@ -196,6 +196,50 @@ export function interiorOficina(f: Front, u: Unit, mobile: boolean) {
       }
     }
   }
+  // Postal cage on castors, canvas mail sacks and weighing station.
+  const bay = -half + .85;
+  if(postal){
+    r.box(.11,1.083,counter,.69,.106,.47,steel,brushed);
+    r.box(.11,1.15,counter,.58,.04,.45,ink);
+    r.box(.11,1.26,counter,.43,.18,.305,0xb87b4b,grain);
+    r.box(.11,1.355,counter,.071,.016,.316,paper);
+    for(const side of [-1,1]){
+      const z=counter+side*.61;
+      for(const offset of [-.38,.38]){
+        r.box(bay+offset,.12,z,.086,.2,.17,ink);
+        r.box(bay+offset,.91,z,.045,1.42,.045,steel,brushed);
+      }
+      for(let j=1;j<=5;j++)r.box(bay,.22+j*.278,z,.789,.021,.023,steel,brushed);
+    }
+    r.box(bay,.229,counter,.857,.077,1.31,ink);
+    solid(bay,counter,.85,1.6,1.31);
+    for(let i=0;i<2;i++){
+      const z=counter-.301+i*.583;
+      r.box(bay,.642,z,.658,.757,.522,0xb3986c,weave);
+      r.box(bay,1.07,z,.53,.129,.428,0xc3ac86,weave);
+      r.box(bay,1.16,z,.3,.071,.24,blue);
+      r.box(bay,1.236,z,.41,.122,.318,0xc2ac8a,weave);
+    }
+    r.sign(bay,.653,counter+.571,.491,.21,'PUEBLA',blue,yellow);
+    r.sign(-1.16,2.38,counter,.89,.23,'ENVÍOS',blue,yellow);
+    r.sign(1.16,2.38,counter,.92,.23,'RECOGIDA',blue,yellow);
+  }else{
+    // Behind the desk, a tagged key cabinet and a map of the assigned bays.
+    r.box(bay,1.237,counter,.97,2.47,.537,ink,brushed);
+    r.box(bay,1.37,counter+.282,.882,1.849,.034,0x597379);
+    for(let row=0;row<5;row++)for(let col=0;col<4;col++){
+      const p=bay-.291+col*.197,h=2.06-row*.308;
+      r.box(p,h,counter+.315,.04,.037,.048,brass);
+      if((row*3+col)%3!==0){
+        r.box(p,h-.068,counter+.348,.026,.148,.021,steel,brushed);
+        r.box(p+.021,h-.144,counter+.359,.078,.09,.019,col%2?yellow:paper);
+      }
+    }
+    solid(bay,counter,.99,2.47,.57);
+    r.sign(bay,2.34,counter+.273,.88,.17,'LLAVES',blue,paper);
+    r.sign(0,1.494,-d+.082,3.519,.336,'DEPÓSITO  ·  CTRA. TORREMAYOR',blue,paper);
+    r.sign(0,.542,counter+.38,1.309,.309,'VEHÍCULOS',u.secondary,trim);
+  }
   // A low bench and a ticket dispenser leave a straight aisle to both desks.
   const z = -d*.34, x = half-.66;
   r.box(x, .436, z, .491, .105, 1.67, blue, weave);

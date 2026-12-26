@@ -42,6 +42,7 @@ export function liveRoom(initial: RoomReply, room: SavedRoom, handlers: RoomHand
   changes.restore(room.pending, initial.seq);
   let stopped = false;
   let hidden = false;
+  let awaitingResume = false;
   let request: AbortController | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let due = Infinity;
@@ -279,7 +280,10 @@ export function liveRoom(initial: RoomReply, room: SavedRoom, handlers: RoomHand
         const car=reply.vehicles?.find(v=>v.id===ticket.value?.car&&v.driver===ticket.value.driver);
         ticket.resolve(car?.passengers?.find(p=>p.id===playerId)?.seat??0);
       }
-      if (refreshing) refreshWorld = false;
+      if (refreshing) {
+        refreshWorld = false;
+        awaitingResume = false;
+      }
       announce(slow >= 3 ? 'slow' : 'live');
     } catch (error) {
       if (stopped || active.signal.aborted) return;
@@ -326,6 +330,8 @@ export function liveRoom(initial: RoomReply, room: SavedRoom, handlers: RoomHand
     if (stopped || !hidden || document.hidden) return;
     if (Date.now() >= room.until) return end();
     hidden = false;
+    awaitingResume = true;
+    announce('reconnecting', 'Recuperando tu plaza…');
     // Make the first visible frame a write, even if a delayed pause is still in flight.
     heartbeat = refreshWorld = true;
     lastMotion = performance.now();
@@ -358,6 +364,7 @@ export function liveRoom(initial: RoomReply, room: SavedRoom, handlers: RoomHand
   else schedule(Math.min(cadence(), changes.delay(performance.now())));
 
   return {
+    get resynchronizing() { return !stopped && (hidden || awaitingResume); },
     id, playerId, code: publicCode.test(room.invite) ? room.invite : undefined,
     inviteUrl: location.origin + '/distrito/reflejo' + (publicCode.test(room.invite) ? '#abierta=' : '#sala=') + room.invite,
     serverTime:()=>Date.now()+offset,

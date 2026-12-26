@@ -71,6 +71,9 @@ export function collapseDust(scene:T.Scene,ground:Ground,lighting:Light){
   volume+=count
   for(let n=0;n<count;n++){
    const k=n%6===1||n%6===4?grain:n%6===2||n%6===5?veil:mass
+   // Rain binds the fine powder first. Preserve the cadence, positions
+   // and number of heavy pieces for the same impact on a wet street.
+   if(k===veil&&wet>0&&.5+.5*cos(seed+n*7.31)<wet*.88)continue
    const m=pool[offsets[k]+cursors[k]]
    cursors[k]=(cursors[k]+1)%capacities[k]
    const phase=seed+n*2.39996323

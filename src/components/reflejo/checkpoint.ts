@@ -32,6 +32,8 @@ type State = {
 };
 export type Bookmark = State & { version: 1; layout: string; date: number };
 export const slot = 'latech:reflejo:partida:1';
+// An interrupted session must never overwrite a manually chosen save.
+const interrupted = 'latech:reflejo:continuar:1';
 const limit = 500000;
 // Even if every possible 32-cell word is nonempty, 18 characters per pair
 // plus the original district save is enough for the compact representation.
@@ -85,9 +87,9 @@ function valid(b: Bookmark) {
     (f.active === null || f.cars.some((c) => c.id === f.active))
   );
 }
-export function readBookmark(): Bookmark | undefined {
+export function readBookmark(recovery = false): Bookmark | undefined {
   try {
-    const raw = localStorage.getItem(slot);
+    const raw = recovery ? sessionStorage.getItem(interrupted) : localStorage.getItem(slot);
     if (!raw || raw.length > compactLimit) return;
     const b: Bookmark & { houses?: number[] } = JSON.parse(raw);
     if (!valid(b) || b.broken.length > MAX_PARTS || !b.broken.every(id => id < MAX_PARTS)) return;
@@ -98,7 +100,7 @@ export function readBookmark(): Bookmark | undefined {
     return b;
   } catch {}
 }
-export function checkpoint(data: State) {
+export function checkpoint(data: State, recovery = false) {
   try {
     const b: Bookmark = {
       ...data,
@@ -122,7 +124,8 @@ export function checkpoint(data: State) {
     const houses = houseWords(masks);
     const raw = JSON.stringify({ ...b, broken, houses: houses.length ? houses : undefined });
     if (raw.length > limit + houses.length * 9) return false;
-    localStorage.setItem(slot, raw);
+    if (recovery) sessionStorage.setItem(interrupted, raw);
+    else localStorage.setItem(slot, raw);
     return b.date;
   } catch {
     return false;

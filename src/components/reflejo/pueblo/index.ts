@@ -20,7 +20,8 @@ export function pueblo(scene:Scene,ground:Ground,body:Position&{swimming?:boolea
  const say=(line:Cue,n:Persona)=>{
   quiet=clock+5;cast?.speak(n,clock+3.4);talk(line,n.x,n.z);
  };
- const market=mercado(wallet,notify,say),taxi=taximetro(driver,wallet,notify,say);
+ const market=mercado(wallet,notify,say),taxi=taximetro(driver,wallet,notify,say,
+  (car,goal,broken)=>cast?.detour(car,goal,broken));
  function prepare(){
   if(loading||cast||disposed||clock<retry)return;
   loading=true;
@@ -71,8 +72,8 @@ export function pueblo(scene:Scene,ground:Ground,body:Position&{swimming?:boolea
   const car=driver.vehicle,p=car??body;
   const local=busy||wanted||driver.driving?undefined:counter(body);
   market.tick(dt,local);
-  taxi.tick(dt,busy,wanted);
-  const close=!!taxi.fare||everyone.some(n=>gap(n,p)<(mobile?78:116));
+  taxi.tick(dt,busy,wanted,state.broken);
+  const close=!!taxi.fare||cast?.walking(clock)||everyone.some(n=>gap(n,p)<(mobile?78:116));
   if(!close){
    cast?.sleep();
    return;

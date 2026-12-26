@@ -5,6 +5,7 @@ import {tunnelLevel as service} from './geography';
 import {lines,subwayCar,timetable,visitMs,dwell,run,turnback} from './metro-tags';
 import {boreFixtures,railLights} from './railway';
 import {railJourney} from './rail-journey';
+import {centralDoors} from './vega/boarding';
 import {salon} from './fenfe-salon';
 import type {Scene} from 'three';
 
@@ -19,7 +20,7 @@ export function departure(epochMs:number,index:number){
  const direction=line.direction*(t<leg*.5?1:-1);
  const u=clamp((returning?leg-t:t-dwell)/run);
  const x=direction*turnback*smooth(u);
- const open=smooth(clamp(Math.min(t-.38,dwell-.48-t)/1.07));
+ const open=centralDoors.amount(t,dwell-t);
  const stage=t<.38?0:t<dwell-1.55?1:t<dwell?2:t<dwell+run?3:returning?5:4;
  return {x,open,stage,heading:line.direction};
 }
@@ -36,7 +37,7 @@ export function metro(ground:Ground,blocks:Pick<ReturnType<typeof structures>,'u
   return {line,index,pieces,x:line.origin as number,open:1,stage:-1};
  });
  const source={x:0,y:service+1.85,z:0};
- const passenger=railJourney(departure);
+ const passenger=railJourney(departure,ground);
  let cabin:ReturnType<typeof salon>|undefined;
  let below=false;
  return {

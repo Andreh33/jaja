@@ -986,6 +986,33 @@
 }
 @keyframes enterStreet {from{transform:scaleX(0)}to{transform:scaleX(1)}}
 @keyframes revealStreet {from{opacity:1}to{opacity:0}}
+.game .arrival::before,.game .arrival i::after,.game .arrival::after{animation-delay:var(--arrival-offset,0ms)}
+.arrival::after {
+ content:"";position:absolute;inset:0;pointer-events:none;z-index:-1;
+ background:radial-gradient(ellipse 29% 42% at var(--arrival-center,50% 49%),var(--arrival-glow,#fff7cd),#ffc88f66 38%,transparent 76%);
+ transform-origin:var(--arrival-center,50% 49%);
+ animation:enterLight 2.45s cubic-bezier(.22,.62,.22,1) both;
+}
+@keyframes enterLight {
+ from{opacity:.94;transform:scale(3.2)}
+ 72%{opacity:.32}
+ to{opacity:0;transform:scale(.3)}
+}
+.glass[data-sleeping] .game *,.glass[data-sleeping] .game *::before,.glass[data-sleeping] .game *::after{
+ animation-play-state:paused!important;
+}
+.game .failure {gap:clamp(7px,2.1cqh,20px);overflow:auto;background:radial-gradient(ellipse at 68% 0%,#254149,#081721 70%)}
+.game .failure h1 {font-size:clamp(25px,min(5cqw,8cqh),72px);line-height:1.03;letter-spacing:-.045em;max-width:18em}
+.game .failure>svg {height:clamp(24px,6cqh,60px);flex-shrink:0}
+.game .failure p {line-height:1.4;font-size:clamp(14px,1.3cqw,21px)}
+.failure small {font:500 11px/1.35 var(--font-geist-mono),monospace;color:#d1dfda}
+.retries {display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+.game .retries button {min-height:44px;padding-inline:16px}
+.game .expandLoading .admit {padding-inline:16px;border:1px solid #fff3}
+.game[data-view=social] .sheet {z-index:7}
+.game[data-view=social] .expandLoading {visibility:hidden}
+.recovering {position:absolute;inset:0;z-index:12;display:grid;justify-items:center;place-content:center;gap:20px;background:#10292e;color:#ffe1a2}
+.companion em {font-style:normal;color:var(--sun)}
 
 /* A single safe-area coordinate system for the map, actions and instruments. */
 .game[data-touch=true]{
@@ -1008,6 +1035,11 @@
  gap:5px;
 }
 .game[data-touch=true][data-map=true] .hud .location{display:none}
+.game[data-touch=true][data-map=true] .hud .location[data-rail=true]{
+ display:inline-flex;max-width:100%;padding-inline:9px;min-height:44px;
+}
+.game[data-touch=true] .hud .location[data-rail=true]>svg{display:none}
+.game[data-touch=true] .hud .location[data-rail=true] small{white-space:normal;line-height:1.3}
 .game[data-touch=true] .hud .navigator{
  max-width:calc(100% - var(--tool-space) - var(--room-width,0px) - var(--action-space));
  flex-wrap:wrap;gap:4px;

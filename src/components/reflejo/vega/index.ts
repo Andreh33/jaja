@@ -1,4 +1,5 @@
-import { railCountdown, railPlatform, regional, nextService } from './rail-service';
+import { railNotice, railPlatform, regional } from './rail-service';
+import { floatSignal } from './canchales';
 import type { instrument } from '../sound';
 import type { GraphicsLevel } from '../graphics';
 import type {TrafficSound} from '../road-audio';
@@ -10,7 +11,7 @@ import { carmenAmigo, carmenSections } from './carmen-amigo';
 import { avenidaColon } from './colon';
 import { bazar } from './bazar';
 import { bazarFront } from './bazar-entrada';
-import { rush } from './rush';
+import { rush, type Horses } from './rush';
 import type { Player } from '../network/types';
 import { roomFor, portals, containsShop } from './access';
 import { retail } from './retail';
@@ -24,6 +25,9 @@ import { FIRST_HOUSE, HOUSE_LIMIT } from '../network/wire';
 import { windowPrints } from './window-prints';
 import { showWindows } from './dealership';
 import { paving } from './paving';
+import { streetLead } from './streaming';
+import { linkStreet } from '../vehicles/street-reflection';
+import { stops } from './rail-corridor';
 import { canopy } from './canopy';
 import { fachadaOficina, oficinaDe } from './oficinas-modelos';
 import { mercados } from './oficinas';
@@ -116,28 +120,31 @@ function district(
   level: GraphicsLevel,
   cinema: boolean,
   sound?: ValleyAudio,
+  renderer?: T.WebGLRenderer,
 ) {
   const masks = masking();
   const fixtures = foundations(data, ground, masks);
   const cars = rush(scene, ground, data, mobile, sound);
   const props = furniture(scene, ground, data, mobile);
-  const pavingMaps = paving();
+  const pavingMaps = paving({parallel:mobile?2:4,renderer:mobile?renderer:undefined});
   pavingMaps.graphics(cinema);
   const clock = { value: 0 };
   textures = { ...textures, paving: pavingMaps, clock };
   const main = finish(textures);
   const rain = afterRain(data, mobile, textures, props, masks);
+  if (rain && textures.probe) linkStreet(textures.probe,rain.skyline);
   rain?.bind(main, true);
   const root = new T.Group();
   root.name = 'Vegas Bajas';
   const banks = ribera(scene, mobile, textures.canopy);
-  const water = cauces(root, () => 0, mobile, textures.wet, textures.canopy, masks);
+  const water = cauces(root, () => 0, mobile, textures.wet, textures.canopy, masks, floatSignal(scene));
   const stores = portals(data);
   const houses = demolition(
     data,
     fixtures,
     masks,
     ruins(root, main, data, textures, mobile, rain?.skyline, release),
+    rain?.skyline.damage,
   );
   const homes = dwellings(root, ground, data, main, mobile, fixtures, houses.index, masks);
   const trains = regional(root, ground, main, mobile, textures.sunset, release, sound);
@@ -276,7 +283,8 @@ function district(
     }
   }
   let lastBuildX = Infinity, lastBuildZ = Infinity;
-  let travelX = 0, travelZ = 0;
+  const forecast = streetLead(mobile,stops);
+  let firstStreet=false;
   function update(
     x: number,
     z: number,
@@ -286,7 +294,9 @@ function district(
     peers: readonly Player[] = [],
     onboard = false,
     combat = false,
+    watch?: Horses,
   ) {
+    const frameStart=performance.now();
     focus(x, z, y);
     pavingMaps.stepFilter();
     props.update(x, z, elapsed, textures.sunset.value);
@@ -298,7 +308,7 @@ function district(
     port.update(x, z);
     water.update(x, z, elapsed, y);
     banks.update(x, z, elapsed, textures.sunset.value, ranges.river);
-    cars.update(x, z, epoch, textures.sunset.value, peers, y);
+    cars.update(x, z, epoch, textures.sunset.value, peers, y, watch);
     const inside = insideHall(x, z, y);
     for (const [h, item] of chambers) item.group.visible = inside === h;
     root.visible = (x > 0 || x < -460 || Math.abs(z) > 800) && !inside;
@@ -351,20 +361,20 @@ function district(
       if (g.userData.familias) g.userData.familias.visible = !combat;
       const shell = g.userData.shellId;
       const dx=g.position.x-x, dz=g.position.z-z;
-      const limit=Math.min(g.userData.carmenRange ?? far, ranges.streets);
+      const silhouette = g.userData.silhouette;
+      // A sector is culled from its centre, at most half a diagonal from
+      // this fitted building. Keep the simplified roof through that margin.
+      const limit=silhouette ? far+cellSize*Math.SQRT1_2 : Math.min(g.userData.carmenRange ?? far, ranges.streets);
       g.visible = dx*dx+dz*dz < limit*limit &&
         (shell === undefined || !masks.has(shell));
+      if (g.visible && silhouette) silhouette(dx*dx+dz*dz < ranges.fronts*ranges.fronts);
       if (g.visible) g.userData.tick?.(elapsed, textures.sunset.value);
     }
     const moved = Math.hypot(x - lastX, z - lastZ);
     if (settled && moved < 6) return;
-    if (moved >= 1) {
-      // Ignore teleports. Only spend spare time on blocks in the direction of travel.
-      const lead = moved < 45 && !onboard ? (mobile ? 12 : 20) / moved : 0;
-      travelX = lead ? (x-lastX)*lead : 0;
-      travelZ = lead ? (z-lastZ)*lead : 0;
-    }
+    const lead = forecast.sample(x,z,elapsed,onboard);
     const near = ranges.fronts;
+    firstStreet=false;
     lastX = x;
     lastZ = z;
     settled = true;
@@ -381,8 +391,8 @@ function district(
           const p = visible.get(id);
           if (p) p.dist = dist;
           if (!p || (!p.detail && dist < near)) queue.push({ id, dist });
-          else if (!p.detail && dist <= near+20 && (travelX || travelZ) &&
-            (dx-travelX)**2+(dz-travelZ)**2 < near*near) queue.push({id,dist,ahead:true});
+          else if (!p.detail && dist <= near+lead.length && lead.length &&
+            (dx-lead.x)**2+(dz-lead.z)**2 < near*near) queue.push({id,dist,ahead:true});
         }
     }
     for (const [id, p] of visible) {
@@ -393,7 +403,7 @@ function district(
       } else {
         p.body.castShadow = p.dist < 120;
         if (p.trees) p.trees.castShadow = p.dist < 110;
-        if (p.detail && p.dist > Math.max(ultra.fronts, ranges.fronts) + 24) {
+        if (p.detail && p.dist > Math.max(ultra.fronts+24, ranges.fronts+forecast.max+8)) {
           release(p.detail);
           p.detail = undefined;
           p.shops = undefined;
@@ -403,8 +413,10 @@ function district(
     }
     queue.sort((a, b) => Number(!!a.ahead)-Number(!!b.ahead) || a.dist - b.dist);
     for (const { id, dist, ahead } of queue) {
-      if (ahead && (built || performance.now()-start > budget)) {
-        settled = false;
+      if (ahead && (built || performance.now()-frameStart > budget)) {
+        // Never hold the opening or current street hostage to speculative work.
+        // If a heavy station was just built, retry after the next movement.
+        settled = !built;
         break;
       }
       // The short bridge from the main district must be continuous from the
@@ -489,6 +501,12 @@ function district(
         built = true;
       }
     }
+    // On slow devices the outer edge of the district can take far longer
+    // than the playable area. Verify the current tile, the adjoining
+    // facades and the nearest landmark independently from the outer ring.
+    firstStreet = (!data.tiles[current] || visible.has(current)) &&
+      (!place || !!place.group || closest>100) &&
+      !queue.some(q=>q.dist<Math.min(near,90) && !visible.get(q.id)?.detail);
   }
   const doors = data.places.flatMap((loc, i) => {
     const branch = loc[6],
@@ -536,7 +554,7 @@ function district(
       const stop = railPlatform(x, z);
       if (stop) {
         const place = stations.find((p) => p.id === 'vega-tren-' + stop.id);
-        if (place) return { ...place, railTime: railCountdown(stop.id, trainEpoch, nextService(stop.id, trainEpoch)) };
+        if (place) return { ...place, railTime: railNotice(stop.id, trainEpoch) };
       }
     }
     let closest = 9.5,
@@ -589,8 +607,9 @@ function district(
     clubOpen:()=>!masks.has(7150),
     access,
     focus,
-    prepared: (x: number, z: number, y: number) => !!insideHall(x,z,y) ||
-      (settled && streetsReady && Math.hypot(x-lastX,z-lastZ)<6 && (x<350 || cars.ready()) && pavingMaps.ready()),
+    prepared: (x: number, z: number, y: number, essential=false) => !!insideHall(x,z,y) ||
+      (Math.hypot(x-lastX,z-lastZ)<6 && (essential ? firstStreet || (settled && streetsReady) :
+        settled && streetsReady && (x<350 || cars.ready()) && pavingMaps.ready())),
     street,
     facing,
     update,
@@ -640,6 +659,7 @@ export function extension(
   mobile: boolean,
   textures: Textures,
   sound?: ValleyAudio,
+  renderer?: T.WebGLRenderer,
 ) {
   let local: ReturnType<typeof district> | undefined,
     disposed = false,
@@ -649,9 +669,10 @@ export function extension(
   let level: GraphicsLevel = 'ultra';
   let cinema = false;
   let effects: Dust | undefined;
+  let horses: Horses | undefined;
   const load = (data: Valley) => {
     if (disposed || local) return;
-    local = district(scene, ground, mobile, textures, data, level, cinema, sound);
+    local = district(scene, ground, mobile, textures, data, level, cinema, sound, renderer);
     local.cars.bind(() => damage);
     local.props.sync(damage);
     local.roadside.sync(damage);
@@ -682,6 +703,7 @@ export function extension(
       local?.graphics(level, cinema);
     },
     ambient: () => local?.cars.targets() ?? [],
+    watchHorses(watch: Horses) { horses = watch; },
     withdrawAmbient: (id:number) => local?.cars.withdraw(id),
     motorDamage: () => damage,
     clubOpen:()=>local?.clubOpen()??false,
@@ -745,7 +767,8 @@ export function extension(
       if (data) load(data);
       local?.focus(x, z, y);
     },
-    prepared: (x: number, z: number, y: number) => local?.prepared(x,z,y) ?? false,
+    prepared: (x: number, z: number, y: number, essential=false) =>
+      local?.prepared(x,z,y,essential) ?? (essential && x<210 && x>=-460 && Math.abs(z)<800),
     street(x: number, z: number) {
       return x > 222 || x < -460 || Math.abs(z) > 800 ? local?.street(x, z) : undefined;
     },
@@ -754,7 +777,7 @@ export function extension(
         if (x > 130) request();
         return;
       }
-      local.update(x, z, time, y, epoch, peers, onboard, combat);
+      local.update(x, z, time, y, epoch, peers, onboard, combat, horses);
     },
     dispose() {
       disposed = true;

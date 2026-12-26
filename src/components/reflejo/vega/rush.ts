@@ -11,6 +11,8 @@ import type { Ground } from '../ground';
 import type { Player } from '../network/types';
 import { field, sector, type Valley } from './data';
 import { sample, schedules, scheduleBatches, type Arrival, type Trip } from './rush-routes';
+import { circularState } from './circular';
+import { circulantes } from './circulantes';
 
 const { abs, min, max, sqrt, sin, cos } = Math;
 const pose = (): Arrival => ({ x: 0, z: 0, yaw: 0, speed: 0, arc: 0, steer: 0 });
@@ -28,10 +30,12 @@ type Unit = {
   next: number;
   gap: number;
   spin: number;
+  neighbours?: ReturnType<typeof circulantes>;
   recoil: ReturnType<typeof recoil>;
   lookahead: { p: Arrival; s: number; c: number; w: number; d: number }[];
 };
 type Position = { x: number; z: number; y: number };
+export type Horses = () => readonly (Position & {yaw:number})[];
 
 // Sweep the moving box against both axes of the obstacle too. Testing
 // just one pair of axes would turn long diagonal facades into roadblocks.
@@ -75,6 +79,12 @@ function person(u: Unit, body: Position) {
     return Infinity;
   return clearance(u, body.x, body.z, 0.38, 0.38, u.s, u.c);
 }
+// A horse crossing side-on occupies more of the lane than its rider.
+// Check the actual deck height to avoid braking for somebody under a bridge.
+export function horseGap(u: Pick<Unit,'p'|'s'|'c'|'w'|'d'>, y: number, horse: Position & {yaw:number}) {
+  if (Math.abs(horse.y-y)>2.35) return Infinity;
+  return clearance(u, horse.x, horse.z, .59, 1.53, sin(horse.yaw), cos(horse.yaw)) - .64;
+}
 function ahead(u: Unit, ground: Ground, seconds: number) {
   const range = min(14, 3 + u.p.speed ** 2 * 0.145);
   let gap = Infinity;
@@ -91,7 +101,17 @@ function ahead(u: Unit, ground: Ground, seconds: number) {
     const yaw = Math.atan2(e[8], e[10]);
     const s = sin(yaw),
       c = cos(yaw);
-    const distance = clearance(u, e[12], e[14], o.part.w * 0.5, o.part.d * 0.5, s, c);
+    // At a roundabout the corners of a box enclosing the island are live
+    // traffic lanes. Project the cylinder onto the actual swept footprint.
+    const gapTo = (car:Pick<Unit,'p'|'s'|'c'|'w'|'d'>) => {
+      if(o.part.shape!=='cylinder') return clearance(car,e[12],e[14],o.part.w*.5,o.part.d*.5,s,c);
+      const dx=e[12]-car.p.x, dz=e[14]-car.p.z;
+      const along=dx*car.s+dz*car.c;
+      const lateral=max(0,abs(dx*car.c-dz*car.s)-car.w);
+      const r=max(o.part.w,o.part.d)*.5+.08;
+      return lateral>=r || along<0 ? Infinity : along-car.d-sqrt(r*r-lateral*lateral);
+    };
+    const distance = gapTo(u);
     if (distance >= range) continue;
     // At a T-junction a straight ray sees the building across the road.
     // Check the swept route before stopping at a facade, not the tangent.
@@ -111,7 +131,7 @@ function ahead(u: Unit, ground: Ground, seconds: number) {
       }
       if (
         !u.lookahead.some(
-          (future) => clearance(future, e[12], e[14], o.part.w * 0.5, o.part.d * 0.5, s, c) < 0.19,
+          (future) => gapTo(future) < 0.19,
         )
       )
         continue;
@@ -193,6 +213,7 @@ export function rush(scene: T.Scene, ground: Ground, data: Valley, mobile: boole
     cz = Infinity;
   const p = pose();
   function remove(u: Unit) {
+    u.neighbours?.dispose();
     if (drivers.out(u.group)) {
       drivers.remove(u.group);
       cars!.pilot(u.index, true);
@@ -244,8 +265,11 @@ export function rush(scene: T.Scene, ground: Ground, data: Valley, mobile: boole
     let carCount = mobile ? 5 : 8,
       busCount = mobile ? 1 : 2;
     const keep = new Set<Trip>();
+    let circular=false;
     for (const { trip } of candidates) {
+      if(trip.track.calls && circular)continue;
       if (trip.bus ? busCount-- <= 0 : carCount-- <= 0) continue;
+      if(trip.track.calls)circular=true;
       keep.add(trip);
     }
     for (const u of active.values()) if (!keep.has(u.trip)) remove(u);
@@ -255,8 +279,10 @@ export function rush(scene: T.Scene, ground: Ground, data: Valley, mobile: boole
       const spot = sample(trip, t, pose());
       if ((spot.x - x) ** 2 + (spot.z - z) ** 2 < (bus ? 7 : 4) ** 2) continue;
       const groups = bus ? (coaches ??= fleet(true)).buses : (cars ??= commutersCars(mobile)).cars;
-      let index = trip.id % groups.length;
-      while (groups[index].parent) index = (index + 1) % groups.length;
+      // The local Montijo livery has an unoccupied front seat next to
+      // the boarding door. Reserve it for the circular.
+      let index = trip.track.calls ? 1 : trip.id % groups.length;
+      while (groups[index].parent || (bus && !trip.track.calls && index===1)) index = (index + 1) % groups.length;
       const group = groups[index];
       align(group,spot);
       const u: Unit = {
@@ -294,7 +320,7 @@ export function rush(scene: T.Scene, ground: Ground, data: Valley, mobile: boole
       root.add(group);
     }
   }
-  function update(x: number, z: number, epochMs: number, dusk: number, peers: readonly Player[] = [], y = 0) {
+  function update(x: number, z: number, epochMs: number, dusk: number, peers: readonly Player[] = [], y = 0, watch?: Horses) {
     if (!Number.isFinite(epochMs)) return;
     headlamps = dusk > .45 ? 1 : 0;
     const t = epochMs * 0.001,
@@ -313,6 +339,7 @@ export function rush(scene: T.Scene, ground: Ground, data: Valley, mobile: boole
       refresh = t + (mobile ? 0.29 : 0.19);
     }
     const local = { x, y, z };
+    const horses = active.size && watch ? watch() : undefined;
     for (const u of active.values()) {
       const { trip, p, group, index } = u;
       const damage = wear(state(), commuterBase + trip.id, trip.bus) / terminal(trip.bus);
@@ -325,6 +352,7 @@ export function rush(scene: T.Scene, ground: Ground, data: Valley, mobile: boole
         u.next = t + (mobile ? 0.128 : 0.084);
       }
       let gap = min(u.gap, person(u, local));
+      if (horses) for (const horse of horses) gap = min(gap, horseGap(u,group.position.y,horse));
       for (const peer of peers) if (peer.online) gap = min(gap, person(u, peer.pose));
       for (const v of active.values())
         if (u !== v && abs(group.position.y-v.group.position.y)<3.15) {
@@ -378,9 +406,16 @@ export function rush(scene: T.Scene, ground: Ground, data: Valley, mobile: boole
       const speed=r.speed(p.speed*u.pace,p.yaw);
       if((p.x-x)**2+(p.z-z)**2<44**2)sound?.road?.(commuterBase+trip.id,group.position,speed,trip.bus);
       const braking = r.hold>0 || r.brake>.09 || u.pace < 0.94 || p.speed < velocity - 0.002 || p.speed < 2.1;
-      if (trip.bus)
-        coaches!.motion(index, u.spin / 0.46, 0, -p.steer * 0.7, braking, dusk, speed, damage);
-      else cars!.motion(index, u.spin / 0.338, p.steer, braking, Math.hypot(p.x - x, p.z - z), dusk, damage);
+      if (trip.bus) {
+        const service = circularState(trip,t-u.lag);
+        const door = service && Math.abs(speed)<.05 && !r.active ? service.door : 0;
+        if(service) {
+          const close=!r.active && (p.x-x)**2+(p.z-z)**2 < (mobile ? 41 : 66)**2;
+          if(close) u.neighbours??=circulantes(group,ground,mobile);
+          u.neighbours?.update(trip,t-u.lag,close);
+        }
+        coaches!.motion(index, u.spin / 0.46, door, -p.steer * 0.7, braking, dusk, speed, damage);
+      } else cars!.motion(index, u.spin / 0.338, p.steer, braking, Math.hypot(p.x - x, p.z - z), dusk, damage);
     }
   }
   return {
@@ -395,6 +430,7 @@ export function rush(scene: T.Scene, ground: Ground, data: Valley, mobile: boole
       if (pending !== undefined) cancelIdleCallback(pending);
       setup.return();
       drivers.dispose();
+      for (const u of active.values()) u.neighbours?.dispose();
       root.removeFromParent();
       cars?.dispose();
       coaches?.dispose();

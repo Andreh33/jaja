@@ -7,6 +7,7 @@ export type Pose = { x: number; y: number; z: number; yaw: number; pitch: number
 export type Player = { nickname?: string; id: string; seat: number; avatar: Avatar; pose: Pose; online: boolean };
 export type VehiclePose = {
   id: number; x: number; y: number; z: number; yaw: number; speed: number; steer: number; lights: number;
+  pitch?:number; roll?:number; lift?:number; climb?:number; // flight velocities in metres per second
   /** 1 is broken. Only the current driver can reset damage to 0. */
   damage?: number;
   tuning?: string;
@@ -35,6 +36,8 @@ export type RoomHandlers = {
   status(status: RoomStatus, message?: string): void;
 };
 export type RoomClient = SquadLink & {
+  /** The visible tab has not yet received the post-resume world. */
+  readonly resynchronizing?: boolean;
   serverTime():number;
   play(event:import('./arena').Play):void;
   turns():import('./arena').Delivery[]|undefined;

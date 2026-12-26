@@ -186,6 +186,7 @@ export function newsroom(houses: ReturnType<typeof homes>, say: Talk) {
   }
   return {
     note,
+    theatre(delivered:boolean){submit('newsHome',delivered?'El vestido llega a tiempo al teatro':'Un mantel salva la función de Puebla')},
     afterDraw,
     get size() {
       return feed.length;

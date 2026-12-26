@@ -26,7 +26,7 @@ type Shape =
   | 'marble'
   | 'glow';
 type Piece = { m: T.Matrix4; color: string };
-export function build(plan: Design, cut = false) {
+export function build(plan: Design, cut = false, origin?: {x:number; z:number}) {
   const root = new T.Group(),
     parts: Part[] = [],
     pets: ReturnType<typeof animal>[] = [],
@@ -61,7 +61,7 @@ export function build(plan: Design, cut = false) {
     batches.get(shape)!.push({ m, color });
   }
   function solid(x: number, y: number, z: number, w: number, h: number, d: number, angle = 0) {
-    const pos = world(plan.plot, x, z);
+    const pos = origin ? {x:origin.x+x,z:origin.z+z,yaw:0} : world(plan.plot, x, z);
     parts.push({
       ...pos,
       y: y + 0.12,

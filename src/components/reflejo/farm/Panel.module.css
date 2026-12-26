@@ -1,0 +1,141 @@
+.shell {
+  --sage: #b7e1ca;
+  --cream: #fff3da;
+  --sun: #f7ce8c;
+  --line: #ffffff22;
+  container: finca / size;
+  position: absolute;
+  inset: 0;
+  z-index: 90;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  color: var(--cream);
+  background: #102b28;
+  font: 500 15px/1.45 system-ui, sans-serif;
+  text-align: left;
+  pointer-events: auto;
+  user-select: none;
+  color-scheme: dark;
+}
+.shell * { box-sizing: border-box; }
+.layout {
+  display: grid;
+  height: 100%;
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) minmax(410px, 42%);
+}
+.shell header, .shell nav, .actions, .palette, .line, .shell .name, .shell h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.shell header {
+  grid-column: 1 / -1;
+  background: #0c2321;
+  padding: 10px clamp(14px, 2.4cqw, 46px);
+  border-bottom: 1px solid var(--line);
+  justify-content: space-between;
+}
+.shell header strong { color: var(--sun); font-size: 15px; white-space: nowrap; }
+.shell nav { flex: 1; justify-content: center; }
+.shell button svg, .shell h3 svg { width: 17px; height: 17px; flex-shrink: 0; }
+.shell.shell button, .name input {
+  border-radius: 10px;
+  min-height: 42px;
+  padding: 9px 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px solid var(--line);
+  font: 600 14px/1.28 system-ui, sans-serif;
+  text-transform: none;
+  letter-spacing: normal;
+  white-space: normal;
+  background: #ffffff09;
+  color: var(--cream);
+  box-shadow: none;
+  margin: 0;
+  touch-action: manipulation;
+  cursor: pointer;
+  transition: background-color .18s, color .18s;
+}
+.shell.shell nav button { border-color: transparent; background: transparent; }
+.shell.shell button:not(:disabled):hover { background-color: #ffffff19; }
+.shell.shell button[aria-pressed='true'] { color: var(--sage); border-color: #b7e1ca75; background: #8edbc81b; }
+.shell.shell button:disabled { opacity: .46; cursor: default; }
+.shell.shell button:focus-visible { outline: 2px solid var(--sun); outline-offset: 3px; }
+.shell.shell .primary { color: #122a22; background: var(--sun); }
+.shell.shell .primary:not(:disabled):hover { background: #ffe0aa; }
+.shell.shell .palette button { width: 37px; min-height: 37px; border-radius: 50%; padding: 0; color: white; }
+.shell.shell .palette button[aria-pressed='true'] { box-shadow: 0 0 0 2px var(--cream); }
+.view {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  background: radial-gradient(ellipse at 38% 40%, #4a7562 0%, #274d42 52%, #183932);
+  position: relative;
+  min-width: 0;
+}
+.view > div { padding: clamp(20px, 4cqh, 64px) 5cqw 0; }
+.view canvas { width: 100%; height: 100%; min-height: 0; cursor: grab; display: block; touch-action: none; }
+.view canvas:active { cursor: grabbing; }
+.view > span { display: flex; align-items: center; gap: 8px; padding: 12px 5cqw 3cqh; color: #cee3d9; font-size: 13px; }
+.view > span svg { width: 19px; }
+.shell h2 { font: 400 clamp(34px, 4.3cqw, 84px)/1.07 Georgia, serif; margin: 6px 0 0; letter-spacing: -.04em; overflow-wrap: anywhere; }
+.shell h3 { margin: 6px 0 0; color: var(--sun); font-size: 17px; }
+.shell small { font-size: 12px; color: #bbd0c8; display: block; font-weight: 500; margin: 3px 0 0; }
+.view small, .shell small.mobile { color: var(--sun); text-transform: uppercase; letter-spacing: .14em; font-weight: 700; }
+.aside { min-height: 0; display: flex; flex-direction: column; border-left: 1px solid var(--line); }
+.content {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 16px;
+  overflow-y: auto;
+  flex: 1;
+  overscroll-behavior: contain;
+  scrollbar-color: #7ba695 #102b28;
+  padding: clamp(21px, 4cqh, 68px) clamp(20px, 3cqw, 64px);
+}
+.content > * { flex-shrink: 0; }
+.mobile, .shell small.mobile { display: none; }
+.shell p { margin: 0; color: #d3e2db; font: inherit; }
+.line, .name { justify-content: space-between; padding: 9px 0; border-top: 1px solid var(--line); }
+.line[data-active='true'] { color: var(--sun); }
+.shell.shell .name input { min-width: 0; width: 72%; padding: 10px 12px; font-size: 16px; text-align: left; cursor: text; user-select: text; }
+.actions { flex-wrap: wrap; }
+.actions > button { flex: 1 1 auto; }
+.list { display: grid; gap: 6px; }
+.shell.shell .list > button { text-align: left; justify-content: space-between; }
+.stock { display: flex; justify-content: space-between; gap: 10px; }
+.stock > span { font-size: 13px; color: #cde2d7; }
+.stock b { font-size: 19px; display: block; color: var(--sun); }
+.invoice { display: grid; gap: 12px; padding: 15px; border: 1px solid var(--line); border-radius: 12px; background: #ffffff06; }
+.aside output { padding: 14px 24px; background: #224b40; color: var(--cream); font-size: 14px; }
+.aside output[data-warning='true'] { color: #ffddc6; background: #502e27; }
+@container finca (max-width: 930px) or (max-height: 550px) {
+  .layout { grid-template-columns: minmax(0, 1fr) minmax(345px, 53%); }
+  .content { padding: 15px 18px; gap: 12px; font-size: 13px; }
+  .shell.shell button { min-height: 39px; padding: 8px 10px; font-size: 13px; }
+  .shell header { padding: 5px 12px; }
+  .shell header > button:first-child { display: none; }
+  .shell nav { justify-content: flex-start; gap: 3px; }
+  .shell .view > div { padding: 15px 6% 0; }
+  .shell .view > span { padding: 4px 6% 10px; font-size: 12px; }
+  .shell h2 { font-size: clamp(24px, 4cqw, 42px); }
+  .shell small { font-size: 11px; }
+  .invoice { padding: 10px; }
+}
+@container finca (max-width: 619px) {
+  .layout { grid-template: auto minmax(132px, 29cqh) minmax(0, 1fr) / 100%; }
+  .shell header { flex-wrap: wrap; gap: 3px; padding: 5px 8px; }
+  .shell nav { order: 1; width: 100%; flex: auto; }
+  .shell nav button { flex: 1; }
+  .shell.shell button { padding: 8px; }
+  .view { display: flex; align-items: center; }
+  .shell .view > div { display: none; }
+  .shell .view > span { position: absolute; bottom: 0; left: 0; padding: 6px; font-size: 0; pointer-events: none; }
+  .mobile, .shell small.mobile { display: block; }
+  .content { padding: 14px 16px; gap: 10px; }
+  .shell h2 { margin: 0 0 4px; font-size: 26px; }
+  .shell .palette { gap: 5px; }
+  .shell.shell .palette button { width: 32px; min-height: 32px; }
+}

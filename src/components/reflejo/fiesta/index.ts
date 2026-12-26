@@ -3,13 +3,21 @@ import type {Ground,Body} from '../ground';
 import type {instrument} from '../sound';
 import {fairFixtures,site,world,points,games,track,axle,type Game} from './site';
 import {bumperRun,period,tau,duckX,cabinAt,horseAt,pointsFor,prize,wave} from './games';
+import {ferrisSignal} from './signal';
 import {storm} from './storm';
 
 export {feriaPlace} from './site';
 type Audio=Pick<ReturnType<typeof instrument>,'hit'|'emit'>;
 type Point={x:number;y:number;z:number};
 const {cos,sin,abs,hypot,min,max,round}=Math;
-export function feria(scene:Scene,ground:Ground,mobile:boolean,sound:Audio,reward:(amount:number)=>void,notify:(message:string)=>void){
+export function feria(scene:Scene,ground:Ground,mobile:boolean,sound:Audio,reward:(amount:number)=>void,notify:(message:string)=>void,session?:()=>import('../network/types').RoomClient|null){
+ const lamps=ferrisSignal();
+ const now=()=>Math.round(session?.()?.serverTime()??Date.now());
+ function bell(reply:boolean,index:number){
+  const e={kind:'bells' as const,at:now(),car:index,answer:reply};
+  lamps.receive(e,e.at);session?.()?.play(e);
+  notify(reply?'¡La feria te responde!':'¡Mira las luces de la noria!');
+ }
  const sky=storm(scene,sound),run=bumperRun(),eye={x:0,y:0,z:0};
  let active:Game|undefined,player:Body|undefined,realign=0;
  let model:ReturnType<typeof import('./street').fairground>|undefined;
@@ -25,12 +33,12 @@ export function feria(scene:Scene,ground:Ground,mobile:boolean,sound:Audio,rewar
    model=fairground(mobile);
    unmount=ground.fixtures(fairFixtures());
    draw();
-   scene.add(model.root);
+   lamps.mount(model.root);scene.add(model.root);
   }).catch(()=>{retry=clock+5}).finally(()=>{pending=false});
  }
  function release(){
   unmount?.();unmount=undefined;
-  model?.dispose();model=undefined;
+  lamps.detach();model?.dispose();model=undefined;
  }
  function point(b:Point){
   if(abs(b.x-site.x)>39||abs(b.z-site.z)>26||b.y<-.31||b.y>1.3)return;
@@ -110,6 +118,8 @@ export function feria(scene:Scene,ground:Ground,mobile:boolean,sound:Audio,rewar
   }
   if(active==='wheel'||active==='cups'){
    sound.hit('bell',0,.35,1+turn%3*.141);
+   if(active==='wheel'&&eye.y>=27)bell(false,((round(selected*axle.count/tau)%16)+16)%16);
+   else if(active==='cups'&&lamps.call&&!lamps.call.answer&&now()-lamps.call.at<9000)bell(true,lamps.call.car);
    turn++;lag=.5;return;
   }
   const hammer=active==='hammer';
@@ -139,7 +149,7 @@ export function feria(scene:Scene,ground:Ground,mobile:boolean,sound:Audio,rewar
   const title=active?points[active].name:'Feria';
   if(active==='wheel'){
    const h=Math.max(0,eye.y-1.57);
-   return {title:'Noria de Montijo',score:Math.round(h)+' m de altura',hint:'Haz sonar la campana · Mira alrededor'};
+   return {title:'Noria de Montijo',score:Math.round(h)+' m de altura',hint:h>=26?'Toca la campana para encender la noria':'Toca la campana al llegar arriba'};
   }
   if(active==='cups')return {title:'Carrusel',score:'Vuelta '+(1+Math.floor(gameTime/19)),hint:'Toca la campana'};
   if(finished)return {title,score:message,hint:'Repetir · '+score+' puntos'};
@@ -159,6 +169,10 @@ export function feria(scene:Scene,ground:Ground,mobile:boolean,sound:Audio,rewar
   clock+=dt;
   const distance=hypot(b.x-site.x,b.z-site.z);
   inside=distance<(mobile?195:295)||!!active;
+  if(inside&&lamps.call&&!lamps.call.answer&&now()-lamps.call.at>2300&&now()-lamps.call.at<4000&&!session?.()){
+    bell(true,lamps.call.car);sound.hit('bell',.18,.43,1.58);
+  }
+  lamps.update(now(),inside);
   if(!inside){
    if(model){
     model.root.visible=false;
@@ -194,8 +208,8 @@ export function feria(scene:Scene,ground:Ground,mobile:boolean,sound:Audio,rewar
   epochTime=epoch*.001;
   voltage=sky.weather(dt,camera,rain,dusk,playing,elapsed,wet);
  }
- return {update,step,start,cue,pulse,stop,status,weather,get active(){return !!active},
+ return {update,step,start,cue,pulse,stop,status,weather,receive:(e:Parameters<typeof lamps.receive>[0])=>lamps.receive(e,now()),get active(){return !!active},
   get placement(){return active?eye:undefined},
   get button(){return finished?'Otra vez':active==='cars'?'Turbo':active==='hammer'?'Golpe':active==='duck'?'Tiro':'Campana'},
-  dispose(){disposed=true;stop();release();sky.dispose()}};
+  dispose(){disposed=true;stop();release();lamps.dispose();sky.dispose()}};
 }

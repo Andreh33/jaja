@@ -104,6 +104,11 @@ function fruit(f: Yard, x: number, y: number, w: number, h: number) {
   }
 }
 
+function fruitBuilding(f: Yard) {
+  // Recede the rear corner against 6622 instead of extruding onto its roof.
+  const plan = [-4.894,0,4.894,0,5.765,-8.821,-3.801,-8.821,-4.081,-6.406];
+  f.prism(plan,-.053,9.96,ivory,plaster);
+}
 export const fruteria: Site = {
   name: 'Ronda del Valle · frutería', x: 3239.63, z: -958.29, yaw: 1.0440458,
   custom: true, blocks: [
@@ -111,10 +116,17 @@ export const fruteria: Site = {
     [.311,4.981,-3.285,9.146,9.962,6.163,ivory],
     [.932,4.981,-7.528,8.294,9.962,2.351,ivory],
   ],
+  blind: [-1.966,2.61,.251,5.363],
+  distant(f) {
+    fruitBuilding(f);
+    f.box(0,9.994,.106,9.823,.063,.272,ivory);
+    f.panel(-1.966,1.316,.043,5.288,2.502,glass);
+    f.panel(-1.933,3.012,.154,5.555,.479,0x7d2939);
+    for (const y of [4.62,7.77]) for (const x of [-3.241,-.693,2.847])
+      f.panel(x,y,.059,1.818,2.038,0x716e62);
+  },
   dress(f, _, mobile) {
-    // Recede the rear corner against 6622 instead of extruding onto its roof.
-    const plan = [-4.894,0,4.894,0,5.765,-8.821,-3.801,-8.821,-4.081,-6.406];
-    f.prism(plan,-.053,9.96,ivory,plaster);
+    fruitBuilding(f);
     for (const y of [3.297,6.438,9.447,9.636,9.949]) {
       f.box(0,y,.054,9.811,.097,.241,0xdacbad);
       f.box(0,y+.045,.106,9.823,.063,.272,ivory);
@@ -134,7 +146,11 @@ export const fruteria: Site = {
       f.rod([.945,y,.421],[.945,y,.441],.235,iron,zinc,.235,12);
       for (let k = -2; k <= 2; k++) f.panel(.945,y+k*.071,.451,.402,.015,0x8a8882,zinc);
     }
-    f.panel(-1.966,1.316,.043,5.288,2.502,glass,glazing);
+    f.panel(-1.966,1.316,.043,5.288,2.502,glass,15);
+    for (const y of [.22,.634,1.065]) for (const x of [-3.185,-.706])
+      f.box(x,y,.146,1.389,.039,.127,0x865b37,timber);
+    f.box(-1.966,2.62,.242,5.417,.132,.199,0x615850,zinc);
+    f.box(-1.966,3.266,.343,2.31,.025,.089,0xffe6bf,2);
     for (const x of [-4.241,.324]) fruit(f,x,1.329,.757,2.425);
     for (const x of [-3.185,-.706]) fruit(f,x,.669,1.351,.931);
     for (const x of [-2.526,-1.401]) f.box(x,1.333,.146,.069,2.489,.096,bronze);

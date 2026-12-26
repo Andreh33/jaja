@@ -1,4 +1,5 @@
 import {waterAt} from './geography';
+import {sheltered,wetContact} from './weather-contact';
 import * as T from 'three';
 import type { Gait } from './figures/performance';
 import {deck,sea,type Ground} from './ground';
@@ -102,7 +103,8 @@ export function prints(scene:T.Scene,ground:Ground,compact:boolean){
   const pz=gait.plantZ??z-Math.sin(yaw)*side*.118;
   const angle=gait.plantYaw??yaw;
   if(y<sea+.03&&waterAt(x,z)||Math.abs(side)<.5)return 0;
-  const exposure=(wet>.048||y<=.25)&&ground.ray(center.set(px,y+.18,pz),down.set(0,1,0),25,'camera').item===undefined;
+  const exposure=(wet>.048?!sheltered(ground,px,y,pz):wetContact(ground,px,y,pz))&&
+    ground.ray(center.set(px,y+.18,pz),down.set(0,1,0),25,'camera').item===undefined;
   const volume=exposure?pool(px,y,pz,time,.921+.579*gait.run):0;
   const moisture=exposure?Math.max(wet,volume):0;
   const amount=Math.max(sole.water*Math.exp(-.32*(time-sole.time)),moisture);

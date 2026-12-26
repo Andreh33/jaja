@@ -4,6 +4,7 @@ import { clump, duck, heron, skiff, eucalyptus, aquaticPlants, distantGrove } fr
 import { crown } from '../orchard';
 import { valleyReady, field, sector } from './data';
 import { channelStart,channelEnd,incision,streamZ } from './cabrillas-lecho';
+import { occupiedLand } from './resguardos';
 
 const { abs, sin, cos, atan2, floor, hypot, min, max } = Math;
 const key = (i:number,j:number) => i*1024+j;
@@ -159,7 +160,7 @@ function launch(x:number,z:number){
 
 // Evaluate the roadside setback just when a new bank comes into view.
 function planting(x:number,z:number){
-  if(launch(x,z)||aguaDePesca(x,z))return false;
+  if(occupiedLand(x,z,5)||launch(x,z)||aguaDePesca(x,z))return false;
   const data=valleyReady();
   if(!data)return true;
   const a=field(x),b=field(z);
@@ -238,7 +239,8 @@ function life(mobile:boolean,canopy:T.Texture){
   const pair=batch('Ánades',duck(),mobile?8:16,true);
   const bird=batch('Garzas',heron(),mobile?2:4,true);
   const animated=[boat,pair,bird],all=[...animated,reed,tree,bark,leaves,floating,skyline];
-  let flight:{wing:Site;start:number;direction:number}|undefined;
+  let flight:{from:Site;to:Site;start:number;duration:number}|undefined;
+  let nextFlight=0;
   const m=new T.Matrix4(),p=new T.Vector3(),q=new T.Quaternion(),e=new T.Euler(),s=new T.Vector3();
   function add(mesh:T.InstancedMesh,x:number,y:number,z:number,yaw:number,scale:number,pitch=0,roll=0,width=scale){
     if(mesh.count>=mesh.instanceMatrix.count)return;
@@ -247,7 +249,7 @@ function life(mobile:boolean,canopy:T.Texture){
     mesh.setMatrixAt(mesh.count++,m);
   }
   function shore({x,z,dx,dz,side,phase:t}:Site,far:boolean){
-    if(launch(x,z))return;
+    if(occupiedLand(x,z,3)||launch(x,z))return;
     if(far||bark.count===bark.instanceMatrix.count){
       if(skyline.count===skyline.instanceMatrix.count)return;
       const d=(6.3+2.31*sin(t))*side,u=x+dz*d,v=z-dx*d;
@@ -263,7 +265,7 @@ function life(mobile:boolean,canopy:T.Texture){
     }
     const n=2+floor(3*abs(sin(t)));
     for(let i=0;i<n;i++){
-      const a=i-.5*n,b=.51*sin(t+4*i);
+      const a=(i-.5*n)*(.58+.27*abs(sin(t))),b=.51*sin(t+4*i);
       add(reed,x+dx*a+dz*b,.054,z+dz*a-dx*b,t+3.1*i,1.22+.48*cos(t+i));
     }
     for(let i=0;i<2;i++){
@@ -300,36 +302,55 @@ function life(mobile:boolean,canopy:T.Texture){
       add(pair,x+dx*w-dz*v,.058+.007*cos(13*u),z+dz*w+dx*v,a+atan2((1.03+.63*i)*sin(u),3.64*cos(u)),
         i?.85:1,.056*sin(u*7));
     }
-    if(night<.76 && sin(t)>.04){
+    if(night<.76 && !flight && sin(t)>.04){
       const u=.235*elapsed+t;
       add(bird,x+25*dx*sin(u)-13*dz*cos(u),6.2+1.51*sin(2*u),z+25*dz*sin(u)+13*dx*cos(u),
         a+atan2(13*sin(u),25*cos(u)),1,.087*cos(2*u),-.13-.13*sin(u)**2);
     }
   }
-  // A heron in the shallows sees the approaching walker or canoe. It takes
-  // off across the water, levels out and rejoins the birds downstream.
+  // The flock chooses an actual second stretch of bank away from the
+  // approaching walker or canoe and folds its wings there. A resting bird
+  // takes off again only if approached, never on a repeating orbit.
   function flush(x:number,z:number,sites:Site[],elapsed:number,night:number){
     if(night>.76)return;
-    if(!flight||elapsed-flight.start>21){
-      for(const wing of sites){
-        if(wing.type!==0)continue;
-        const d=(x-wing.x)**2+(z-wing.z)**2;
-        if(d>21*21)break;
-        if(d<5*5)continue;
-        const direction=(wing.x-x)*wing.dx+(wing.z-z)*wing.dz>0?1:-1;
-        flight={wing,start:elapsed,direction};
-        break;
+    if(flight && hypot(flight.to.x-x,flight.to.z-z)>154)flight=undefined;
+    if(elapsed>=nextFlight && (!flight || elapsed>flight.start+flight.duration+4.4)){
+      nextFlight=elapsed+.8;
+      const wake=aguaDePesca(x,z);
+      const range=wake?32:21;
+      const bank=flight?.to??sites.find(s=>!s.type && hypot(s.x-x,s.z-z)<range);
+      if(bank && hypot(bank.x-x,bank.z-z)<range){
+        let target:Site|undefined, score=-Infinity;
+        for(const site of sites) {
+          if(site.type || launch(site.x,site.z))continue;
+          const d=hypot(site.x-bank.x,site.z-bank.z);
+          if(d<32 || d>81)continue;
+          const away=hypot(site.x-x,site.z-z)-.54*abs(d-62)+3*sin(site.phase);
+          if(away>score) { target=site; score=away; }
+        }
+        if(target)flight={from:bank,to:target,start:elapsed+(wake?.19:.74),
+          duration:hypot(target.x-bank.x,target.z-bank.z)/(wake?8.1:6.8)};
       }
     }
     if(!flight)return;
-    const {wing:w,start,direction}=flight;
-    const dt=elapsed-start-.52;
-    if(dt>13 || (w.x-x)**2+(w.z-z)**2>155**2)return;
-    const t=max(0,dt),rise=1-Math.exp(-.55*t);
-    const u=direction*(8.1*t-3.1*rise),v=w.side*(.98+5.88*rise+1.57*sin(t*.71));
-    const heading=atan2(w.dx*direction,w.dz*direction)-w.side*direction*.69*(1-rise);
-    add(bird,w.x+w.dx*u-w.dz*v,.574+5.83*rise+.29*sin(2*t),w.z+w.dz*u+w.dx*v,
-      heading,1.07,-.24*rise*(1-rise),.16*sin(t*1.41)*rise);
+    const {from,to,start,duration}=flight;
+    for(let i=0;i<(mobile?2:3);i++){
+      const age=elapsed-start-i*.267;
+      const t=T.MathUtils.smoothstep(age,0,duration);
+      const arch=sin(t*Math.PI);
+      // Takeoff clears the reeds in the first two seconds even when
+      // the destination is on the other side of a wide stretch of water.
+      const lift=T.MathUtils.smoothstep(Math.min(age,duration-age),0,Math.min(2.26,duration*.49));
+      const side=i*1.31-.7, across=.77+i*.38;
+      const ax=from.x+from.dx*side-from.dz*from.side*across;
+      const az=from.z+from.dz*side+from.dx*from.side*across;
+      const bx=to.x+to.dx*side-to.dz*to.side*across;
+      const bz=to.z+to.dz*side+to.dx*to.side*across;
+      const bow=(6.1+i)*from.side;
+      const yaw=atan2(bx-ax-from.dz*bow*Math.PI*cos(Math.PI*t),bz-az+from.dx*bow*Math.PI*cos(Math.PI*t));
+      add(bird,ax+(bx-ax)*t-from.dz*bow*arch,.567+lift*(4.42+arch*.79+i*.7+.34*sin(19*t)),
+        az+(bz-az)*t+from.dx*bow*arch,yaw,1.02-.033*i,-.16*sin(t*Math.PI*2),.11*arch);
+    }
   }
   return {group,shore,swim,flush,start(t:number,refresh:boolean){
     time.value=t;
@@ -375,6 +396,11 @@ export function ribera(scene:T.Scene,mobile:boolean,canopy:T.Texture){
     local.start(elapsed,refresh);
     if(refresh){
       oldScale=treeScale;
+      // Both patches sit outside a four-metre casting lane at Los Canchales.
+      if(abs(x-11174)<140 && abs(z+7316)<140) for(const side of [-1,1]) {
+        const d=side>0?6.75:-6.85;
+        local.shore({x:11175.95+.765*d,z:-7317.65+.644*d,dx:.765,dz:.644,side:-1,type:0,phase:2.1+d},false);
+      }
       const limit=(near*treeScale)**2;
       for(const a of sites){
         if(a.type===0)local.shore(a,(a.x-oldX)**2+(a.z-oldZ)**2>limit);

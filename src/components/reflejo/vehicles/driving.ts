@@ -37,7 +37,7 @@ export function driving({scene,ground,mobile,body,driver,wallet,sound,notify,pro
   notify(reason==='clear'?'Documentación en orden · Buen viaje':
    (reason==='speed'?speed+' km/h en zona de 50':reason==='unlicensed'?'Sin carnet':'Control omitido')+' · Multa de 100 €');
  });
- let office='';
+ let office='',receipt='';
  const display=motorsport(scene,ground,mobile,probe),ign=ignition();
  const start=new Vector3(),ray=new Vector3();
  const others:VehiclePose[]=[];
@@ -233,6 +233,8 @@ export function driving({scene,ground,mobile,body,driver,wallet,sound,notify,pro
    });
    if(outcome?.type==='caught'){
     ign.clear();endRace();others.length=0;
+    const owner=wallet.title(outcome.id);
+    receipt=outcome.id===-14992?'Fiesta sin licencia':owner?'Persecución · '+(owner.plate||'N.º '+owner.id)+' · Depósito de Montijo':'Persecución · Coche sin registrar';
     if(outcome.id===-14992)wallet.fine();
     else {driver.impound(outcome.id,outcome.officer);wallet.fine(outcome.id);car=undefined;}
     const distance=(p:typeof oficinas.policiaMontijo)=>Math.hypot(body.x-p.x,body.z-p.z);
@@ -275,7 +277,7 @@ export function driving({scene,ground,mobile,body,driver,wallet,sound,notify,pro
    capacity:car&&driver.carOnly?trunkCapacity(driver.model):0,cargo:car?wallet.cargo(car.id):0,
    station:stations[channel] as string|undefined,engine:ign.seconds,stopped:ign.stalled,car:driver.carOnly,
    cooldown:Math.ceil(cooldown),race:car?race?.status(car):undefined,arrest,
-   allTerrain:driver.allTerrain,office,inspection:papers.status(),checkpoint:car&&!driver.duty?police.near():undefined,
+   allTerrain:driver.allTerrain,office,receipt:arrest?receipt:'',inspection:papers.status(),checkpoint:car&&!driver.duty?police.near():undefined,
    pursuit:guard?{air:aircraft.active,count:guards.count,hidden:guard.hidden,distance:patrol&&guard.deployed?Math.round(Math.hypot(body.x-patrol.x,body.z-patrol.z)):undefined,
     foot:!!guard.officer,returning:guard.returning,arrest:guard.arrest}:undefined,
   };

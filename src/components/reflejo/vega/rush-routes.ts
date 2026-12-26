@@ -1,6 +1,7 @@
 import { tentudia } from './molino-bridge';
 import { field, sector, type Valley } from './data';
 import { rotondas } from './glorietas';
+import { circularCalls, circularWay, dwell, type BusCall } from './circular';
 
 const { abs, min, max, sqrt, cos, sin, atan2, hypot } = Math;
 const wrap = (a: number) => atan2(sin(a), cos(a));
@@ -16,7 +17,7 @@ type Link = {
   used: boolean;
 };
 type Knot = { x: number; z: number; yaw: number; arc: number; time: number; speed: number; steer: number };
-export type Circuit = { line: Knot[]; period: number; length: number; main: boolean; bus: boolean };
+export type Circuit = { line: Knot[]; period: number; length: number; main: boolean; bus: boolean; calls?: BusCall[] };
 export type Trip = { id: number; track: Circuit; phase: number; bus: boolean };
 export type Arrival = Pick<Knot, 'x' | 'z' | 'yaw' | 'arc' | 'speed' | 'steer'>;
 
@@ -92,7 +93,7 @@ function block(first: Link) {
   return circuit(links, busy, bus);
 }
 
-function circuit(links: Link[], busy: boolean, bus: boolean) {
+function circuit(links: Link[], busy: boolean, bus: boolean, circular=false) {
   const speed = busy ? 8.6 : 6.8;
   // The quadratic runs from one right-hand lane to the next. Keep the
   // tangent handles inside both approach links, including very short bends.
@@ -162,6 +163,13 @@ function circuit(links: Link[], busy: boolean, bus: boolean) {
     for (const [x, z, r] of rotondas)
       if (abs(b.x - x) < r + 1.4 && (b.x - x) ** 2 + (b.z - z) ** 2 < (r + 1.4) ** 2) return;
   }
+  const stops = new Map<Knot, BusCall['id']>();
+  if(circular) for(const {id,x,z} of circularCalls) {
+    const gap=(p:Knot)=>(p.x-x)**2+(p.z-z)**2;
+    const stop=line.reduce((a,b)=>gap(a)<gap(b)?a:b);
+    stop.speed=0;
+    stops.set(stop,id);
+  }
   // Acceleration and braking limits across the loop seam, in metres/s².
   for (let j = 0; j < count * 2; j++) {
     const i = j % count,
@@ -179,7 +187,18 @@ function circuit(links: Link[], busy: boolean, bus: boolean) {
       k = line[i];
     k.time = prev.time + (2 * (k.arc - prev.arc)) / (prev.speed + k.speed);
   }
-  return { line, length, period: line[count].time, main: busy, bus };
+  const track:Circuit={ line, length, period: line[count].time, main: busy, bus };
+  if(circular) dwell(track,stops);
+  return track;
+}
+
+export function localCircular() {
+  const nodes: Corner[]=circularWay.map(([x,z])=>({x,z,edges:[]}));
+  return circuit(nodes.map((a,i)=>{
+    const b=nodes[(i+1)%nodes.length], dx=b.x-a.x, dz=b.z-a.z, length=hypot(dx,dz);
+    const width=a.z>79 || (a.z< -1261 && a.x>3330) ? 0 : 540;
+    return {a,b,s:dx/length,c:dz/length,length,width,used:false,main:true};
+  }),true,true,true);
 }
 
 // The road north of the tracks is a through route, pruned by the block
@@ -205,12 +224,12 @@ export function* scheduleBatches(data: Valley) {
   const map = new Map<number, Trip[]>();
   let id = 0;
   function register(track: Circuit) {
-    const count = Math.ceil(track.length / (track.main ? 115 : 240));
+    const count = track.calls ? 3 : Math.ceil(track.length / (track.main ? 115 : 240));
     const trips: Trip[] = [];
     const seed = (id * 0.61803398875) % 1;
     for (let j = 0; j < count; j++) {
       const phase = (track.period * (j + seed)) / count;
-      trips.push({ id: id++, track, phase, bus: track.bus && j === 0 });
+      trips.push({ id: id++, track, phase, bus: track.bus && (j === 0 || !!track.calls) });
     }
     const touched = new Set<number>();
     for (const p of track.line) {
@@ -235,6 +254,8 @@ export function* scheduleBatches(data: Valley) {
   // Append so existing multiplayer vehicle IDs do not change.
   const bridge = overpassRoute();
   if (bridge) register(bridge);
+  const circular=localCircular();
+  if(circular)register(circular);
   published.set(data,map);
   return map;
 }
@@ -265,7 +286,7 @@ export function sample(trip: Trip, seconds: number, out: Arrival) {
   const f = elapsed / (b.time - a.time);
   out.speed = a.speed + (b.speed - a.speed) * f;
   out.arc = a.arc + elapsed * (a.speed + out.speed) * 0.5;
-  const u = (out.arc - a.arc) / (b.arc - a.arc);
+  const u = b.arc===a.arc ? 0 : (out.arc - a.arc) / (b.arc - a.arc);
   out.x = a.x + (b.x - a.x) * u;
   out.z = a.z + (b.z - a.z) * u;
   out.yaw = a.yaw + wrap(b.yaw - a.yaw) * u;

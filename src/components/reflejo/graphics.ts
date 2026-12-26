@@ -25,6 +25,13 @@ export const presets={
  '8k':{...preset(100,'ultra'),target:4320 as const},
 };
 
+// Keep the default scale, then cap the scene on very dense touch panels.
+// Explicit custom quality and target resolutions remain user-controlled.
+export function scenePixelLimit(values:GraphicsValues,mobile:boolean,light:boolean){
+ if(!mobile||values.target)return Infinity;
+ return light?1_600_000:values===presets.balanced?2_000_000:Infinity;
+}
+
 // Match the long edge of a 16:9 panel. Other aspect ratios keep their shape
 // inside the same pixel budget. Never request an unsupported framebuffer.
 export function renderRatio(w:number,h:number,native:number,values:GraphicsValues,side:number,view:ArrayLike<number>){

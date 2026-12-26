@@ -7,6 +7,7 @@ import { period, side } from '../rainfall';
 import { marketPlot, field, sector, type Valley, type Shell } from './data';
 import type { RainInputs, Textures } from './geometry';
 import type { Masking } from './masking';
+import type { Scar } from './remains';
 
 // A small window over the static map, aligned to half-metre cells. The window
 // moves only after 32 m, never with head rotation. No scene capture or mirror pass.
@@ -22,6 +23,14 @@ export function streetscape(data: Valley, props?: Furniture, masks?: Masking) {
   const lamps = Array.from({ length: lampCount }, () => new T.Vector3(0, -1, 0));
   const strength = new Float32Array(lampCount);
   const active: number[] = [];
+  const damaged = new Map<number, Scar>();
+  function damage(id: number, scar?: Scar) {
+    if (scar) damaged.set(id,scar);
+    else damaged.delete(id);
+    // The mask only changes on the first opening. Later breaks in the
+    // same wall also change the skyline even when the camera stands still.
+    silhouetteVersion = -1;
+  }
   const plazas = [...data.plazas, marketPlot, plazaBarbano];
   const lanterns = plazas.flatMap((p) =>
     p.solids
@@ -76,6 +85,25 @@ export function streetscape(data: Valley, props?: Furniture, masks?: Masking) {
         }
     }
   }
+  function ruin({plan,state}: Scar) {
+    const hue = plan.row[1]===1 ? 0xbcb7aa : colours[plan.row[4]%colours.length];
+    // A height field stores the topmost surviving piece in each column.
+    // Keep only the perimeter. Filling the old roof would cover every
+    // opening again. Four samples per metre cover a diagonal half-cell.
+    for (const cell of plan.base) {
+      let level = plan.levels - 1;
+      while (level>=0 && state.gone.has(cell.key+level*plan.n)) level--;
+      const height = level<0 ? 1 : Math.min(255,Math.round((level+1)*cell.h*6));
+      const n = Math.max(1,Math.ceil(cell.w*4));
+      const c=Math.cos(cell.ry), s=Math.sin(cell.ry);
+      for (let k=0;k<=n;k++) {
+        const u=(k/n-.5)*cell.w;
+        const i=Math.floor((cell.x+u*c-origin.x)*2);
+        const j=Math.floor((cell.z-u*s-origin.y)*2);
+        if (i>=0 && i<size && j>=0 && j<size) mark((j*size+i)*4,height,level<0?0x806454:hue);
+      }
+    }
+  }
   function update(x: number, z: number) {
     if (x < 205) return;
     if (Math.abs(x - activeX) > 3 || Math.abs(z - activeZ) > 3 || version !== (props?.lamps.version ?? 0)) {
@@ -114,7 +142,11 @@ export function streetscape(data: Valley, props?: Furniture, masks?: Masking) {
     for (let a = field(left) - 1; a <= field(left + width) + 1; a++)
       for (let b = field(top) - 1; b <= field(top + width) + 1; b++) {
         const rows = data.tiles[sector(a, b)]?.[0];
-        if (rows) for (const row of rows) if (!masks?.has(row[4])) building(row);
+        if (rows) for (const row of rows) {
+          const scar=damaged.get(row[4]);
+          if (scar) ruin(scar);
+          else if (!masks?.has(row[4])) building(row);
+        }
       }
     const [mx, mz, w, d, h] = marketPlot.walls[0];
     const sx = 2 * (mx - left),
@@ -136,7 +168,7 @@ export function streetscape(data: Valley, props?: Furniture, masks?: Masking) {
       }
     profile.needsUpdate = true;
   }
-  return { profile, origin, lamps, strength, update, dispose: () => profile.dispose() };
+  return { profile, origin, lamps, strength, update, damage, dispose: () => { damaged.clear(); profile.dispose(); } };
 }
 
 const header = `

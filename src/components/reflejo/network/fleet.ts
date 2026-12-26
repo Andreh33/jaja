@@ -11,6 +11,10 @@ export function compactCar(v: VehiclePose): VehiclePose {
   return {
     id: v.id, x: round(v.x), y: round(v.y), z: round(v.z), yaw: round(wrap(v.yaw)),
     steer: Math.round(v.steer * 100) / 100, speed: Math.round(v.speed * 10) / 10, lights: v.lights,
+    ...(v.pitch===undefined?{}:{pitch:round(v.pitch)}),
+    ...(v.roll===undefined?{}:{roll:round(v.roll)}),
+    ...(v.lift===undefined?{}:{lift:round(v.lift)}),
+    ...(v.climb===undefined?{}:{climb:round(v.climb)}),
     ...(v.lockedBy ? { lockedBy:v.lockedBy } : {}),
     ...(v.plate ? { plate:v.plate } : {}),
     ...(v.tuning===undefined?{}:{tuning:v.tuning}),
@@ -23,6 +27,10 @@ export function validCar(v: VehiclePose) {
     (v.tuning===undefined||typeof v.tuning==='string'&&tuningCode.test(v.tuning))&&
     (v.lockedBy===undefined||typeof v.lockedBy==='string'&&/^[a-f0-9]{24}$/.test(v.lockedBy))&&
     (v.plate===undefined||typeof v.plate==='string'&&/^[A-Z0-9]{1,8}$/.test(v.plate))&&
+    (v.pitch===undefined||Math.abs(v.pitch)<=1.6&&Number.isFinite(v.pitch))&&
+    (v.roll===undefined||Math.abs(v.roll)<=7&&Number.isFinite(v.roll))&&
+    (v.lift===undefined||v.lift>=0&&v.lift<=6&&Number.isFinite(v.lift))&&
+    (v.climb===undefined||v.climb>=-55&&v.climb<=16&&Number.isFinite(v.climb))&&
     onMap(v.x,v.z) &&
     Number.isFinite(v.y) && Math.abs(v.y) <= VERTICAL_LIMIT &&
     Number.isFinite(v.yaw) && Math.abs(v.yaw) <= full &&
@@ -34,6 +42,7 @@ export function validCar(v: VehiclePose) {
 
 function differs(v: VehiclePose, b: VehiclePose) {
   return v.id !== b.id || v.x !== b.x || v.z !== b.z || v.y !== b.y || v.yaw !== b.yaw ||
+    v.pitch!==b.pitch||v.roll!==b.roll||v.lift!==b.lift||v.climb!==b.climb||
     v.speed !== b.speed || v.steer !== b.steer || v.lights !== b.lights || v.damage !== b.damage||v.tuning!==b.tuning||v.lockedBy!==b.lockedBy||v.plate!==b.plate;
 }
 
@@ -47,7 +56,9 @@ function progress(previous: VehiclePose, car: VehiclePose): VehiclePose {
 }
 
 function stopped(v: VehiclePose): VehiclePose {
-  return { ...compactCar(v), speed: 0, lights: v.lights & 1 };
+  const parked={ ...compactCar(v), speed: 0, lights: v.lights & 1 };
+  delete parked.climb;delete parked.lift;delete parked.roll;delete parked.pitch;
+  return parked;
 }
 
 type Entry = {
@@ -76,13 +87,17 @@ function sample(e: Entry, now: number): Vehicle {
   const seconds = Math.min(age, local ? 75 : 370) / 1000;
   const x = latest.x + Math.sin(latest.yaw) * speed * seconds;
   const z = latest.z + Math.cos(latest.yaw) * speed * seconds;
+  const flight=owner&&latest.climb!==undefined&&age<500?Math.min(seconds,.17):0;
+  const vertical=flight?Math.max(-.55,flight*((latest.climb??0)-4.905*flight)):0;
   const d = e.shown;
   const reset = dt > 700 || Math.hypot(x - d.x, z - d.z) > Math.max(12, Math.abs(speed) * .55);
   const t = reset ? 1 : 1 - Math.exp(-dt / (local ? 46 : 102));
   e.shown = {
     ...latest,
     x: clamp(d.x + (x - d.x) * t, -HORIZONTAL_LIMIT, HORIZONTAL_LIMIT),
-    y: d.y + (latest.y - d.y) * t,
+    y: d.y + (latest.y + vertical - d.y) * t,
+    ...(latest.pitch===undefined?{}:{pitch:(d.pitch??0)+((latest.pitch??0)-(d.pitch??0))*t}),
+    ...(latest.roll===undefined?{}:{roll:wrap((d.roll??0)+wrap(latest.roll-(d.roll??0))*t)}),
     z: clamp(d.z + (z - d.z) * t, -HORIZONTAL_LIMIT, HORIZONTAL_LIMIT),
     yaw: d.yaw + wrap(latest.yaw - d.yaw) * t, steer: d.steer + (latest.steer - d.steer) * t,
     speed, lights: owner ? latest.lights : latest.lights & 1,

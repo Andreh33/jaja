@@ -67,7 +67,10 @@ test('Aljucén y Ronda · cierres dentro del patio, toldos completos y diez port
   const walls=foundations(data,ground),props=furniture(new T.Scene(),ground,data,true);
   try {
     const houses=tiles.flatMap(t=>t[0]).filter(r=>aljucen(r[4]));
-    const lanes=tiles.flatMap(t=>t[1]).filter(r=>[415588,417708,419828].includes(r[0])&&r[6]===73);
+    // Elvira Quintana meets the first measured section at its revised
+    // junction. Both streets must share that point after the survey.
+    const lanes=tiles.flatMap(t=>t[1]).filter(r=>[416150,417708,419828].includes(r[0])&&r[6]===73);
+    assert.ok(tiles.some(t=>t[1].some(r=>r[0]===416150&&r[1]===-105624&&r[2]===415010)));
     assert.equal(houses.length,6);assert.equal(lanes.length,3);
     const fences=houses.flatMap(r=>aljucenSolids(r,entry(r)?.face));
     assert.equal(fences.length,10);

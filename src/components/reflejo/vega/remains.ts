@@ -184,7 +184,9 @@ function chip(wet: T.IUniform<number>, mobile: boolean) {
         float rib=abs(fract(site.x*7.7)-.5);
         tint*=1.+nearChip*(.158*smoothstep(.24,.42,rib)-.202*(1.-smoothstep(.031,.094,rib)));
       }
-      diffuseColor.rgb=tint*brokenTint.x*(1.-.196*dampMortar);
+      // Porous mortar takes more water than the fired tile fragments.
+      float soaked=dampMortar*(brokenTint.z>.5?.223:.318+.074*vein);
+      diffuseColor.rgb=tint*brokenTint.x*(1.-soaked);
     `,
         )
         .replace(

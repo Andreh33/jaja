@@ -6,6 +6,7 @@ import {frames} from '../vehicles/custom/chassis';
 import {gap,type Persona,type XZ} from './sitios';
 import type {Motor,taximetro} from './negocios';
 import {figura} from './figura';
+import {detour,follow,type Diversion,type Walk} from './desvio';
 
 type Trip=ReturnType<typeof taximetro>['fare'];
 type Player=ReturnType<typeof figura>&{last:number};
@@ -97,7 +98,8 @@ export function vecinos(scene:T.Scene,ground:Ground,mobile:boolean,nodes:Persona
  const taxi=meter();taxi.root.visible=false;root.add(taxi.root);
  root.name='Vegas Bajas · Cosas de pueblo';scene.add(root);
  let last:Trip;
- let left:{until:number;person:Persona;start:T.Vector3;angle:number}|undefined;
+ let left:{until:number;person:Persona;start:T.Vector3;angle:number;walk?:Walk;since:number}|undefined;
+ const divert:Diversion=(car,point,broken)=>detour(ground,car,point,broken);
  let stamp=0;
  function visible(p:Persona){
   if(!p.host)return true;
@@ -120,13 +122,17 @@ export function vecinos(scene:T.Scene,ground:Ground,mobile:boolean,nodes:Persona
    taxi.root.position.set(car.x,car.y+height-.02,car.z);
    taxi.root.rotation.y=car.yaw;
   }
-  if(last&&!fare&&last.boarded&&car&&car.id===last.car&&gap(last.point,car)<11){
+  if(last&&!fare&&last.boarded&&car&&car.id===last.car&&last.walk){
+   const walk=last.walk,p=walk.path[0];
+   left={person:last.rank,until:clock+2.6+walk.length/1.26,start:new T.Vector3(p.x,p.y,p.z),
+     angle:car.yaw,walk,since:clock};
+  }else if(last&&!fare&&last.boarded&&car&&car.id===last.car&&gap(last.point,car)<11){
    const s=sin(car.yaw),c=cos(car.yaw);
    for(const side of [-1,1]){
     const x=car.x+c*side*1.53-s*.42,z=car.z-s*side*1.53-c*.42;
     const y=ground.footHeight(x,z,car.y);
     if(ground.safe({x,y,z})){
-     left={person:last.rank,until:clock+6.6,start:new T.Vector3(x,y,z),angle:car.yaw+PI/2*side};break;
+     left={person:last.rank,until:clock+6.6,start:new T.Vector3(x,y,z),angle:car.yaw+PI/2*side,since:clock};break;
     }
    }
   }
@@ -163,7 +169,7 @@ export function vecinos(scene:T.Scene,ground:Ground,mobile:boolean,nodes:Persona
    }
    const acting=a.root;
    acting.visible=true;
-   if(n.role==='viajera')acting.children[1].visible=!rider&&!alighting;
+   if(n.role==='viajera')acting.children[1].visible=!rider&&(!alighting||!!alighting.walk);
    if(n.role!=='abuela')acting.children.at(-1)!.visible=!rider;
    let walking=0,sitting=false;
    acting.position.set(n.x,n.y,n.z);
@@ -186,6 +192,20 @@ export function vecinos(scene:T.Scene,ground:Ground,mobile:boolean,nodes:Persona
      acting.rotation.y=atan2(n.x-px,n.z-pz);
      walking=1-enter;
     }
+   }else if(alighting?.walk){
+    const distance=1.26*(clock-alighting.since);
+    const next=follow(alighting.walk,distance);
+    const y=ground.footHeight(next.x,next.z,next.y);
+    const free=abs(y-alighting.start.y)<.34 && ground.safe({x:next.x,y,z:next.z}) && !ground.inWater(next.x,next.z,y);
+    // A passing car or new wall may occupy a once-clear stretch. Hold
+    // on the last verified step until it clears, never jump across it.
+    if(free){
+     alighting.start.set(next.x,y,next.z);
+     alighting.angle=next.angle;
+    }else alighting.since+=max(0,clock-a.last);
+    acting.position.copy(alighting.start);
+    acting.rotation.y=alighting.angle+PI;
+    walking=free&&distance<alighting.walk.length?1:0;
    }else if(alighting){
     const t=clamp((6.6-alighting.until+clock)/2.84);
     const {start,angle}=alighting;
@@ -208,6 +228,6 @@ export function vecinos(scene:T.Scene,ground:Ground,mobile:boolean,nodes:Persona
 
   }
  }
- return {update,visible,sleep,speak(n:Persona,until:number){speaking.set(n,until)},
+ return {update,visible,sleep,detour:divert,walking:(clock:number)=>(!!left&&clock<left.until)||!!last?.walk,speak(n:Persona,until:number){speaking.set(n,until)},
   dispose(){for(const actor of cast.values())actor.skeleton.dispose();root.traverse(o=>{if(o instanceof T.Mesh&&o.material instanceof T.MeshBasicMaterial)o.material.map?.dispose()});recycle(root);hosts.clear();cast.clear()}};
 }

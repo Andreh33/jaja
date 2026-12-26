@@ -1,11 +1,13 @@
+import {districtType,validDistrict,type DistrictEvent} from './district-events';
 import {validSocial,type Barrio} from '../verbena/protocol';
+import {isFarmEvent,type FarmEvent} from '../farm/protocol';
 import {isPrank,type Prank} from '../bromas/protocol';
 import type { HeroEvent } from '../heroes';
 import type { TennisEvent } from '../tennis/rally';
 
 import {isHunt,type HuntEvent} from '../hunt/round';
 
-export type Play = Barrio | Prank | HeroEvent | TennisEvent | HuntEvent;
+export type Play = DistrictEvent | Barrio | Prank | HeroEvent | TennisEvent | HuntEvent | FarmEvent;
 export type Turn = {seq:number; event:Play};
 export type Delivery = {from:string; seat:number; event:Play};
 
@@ -16,7 +18,9 @@ export function validTurns(val:unknown):val is Turn[]{
     if(!entry||Object.keys(entry).length!==2||!Number.isSafeInteger(entry.seq)||entry.seq<=last||entry.seq>2147483647)return false;
     last=entry.seq;
     const e=entry.event;
+    if(districtType(e?.kind)){if(!validDistrict(e))return false;continue}
     if(e?.kind==='vecinos'){if(!validSocial(e))return false;continue}
+    if(e?.kind==='farm'){if(!isFarmEvent(e))return false;continue}
     if(e?.kind==='broma'){if(!isPrank(e))return false;continue}
     if(e?.kind==='hunt'){if(!isHunt(e))return false;continue}
     if(!e||![e.x,e.y,e.z,e.power].every(Number.isFinite)||e.power<0||e.power>1)return false;

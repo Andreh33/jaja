@@ -4,13 +4,14 @@ import type {CranePanel} from './gantries';
 import type { Place } from './city';
 import type { Avatar, Player, Pose, RoomClient, World } from './network/types';
 
-export type View='arrival'|'cover'|'play'|'pause'|'map'|'help'|'fitting'|'social'|'postcard'|'print'|'pack'|'boutique'|'garage'|'house'|'pueblo';
+export type View='arrival'|'cover'|'play'|'pause'|'map'|'help'|'fitting'|'social'|'postcard'|'print'|'pack'|'boutique'|'garage'|'house'|'farm'|'pueblo';
 export type CarEdit={model:number;style:Tuning;id:number|null;balance:number;owned:boolean};
-export type Action='power'|'unequip'|'gas'|'reverse'|'inspect'|'pulse'|'leap'|'repair'|'grab'|'lever'|'hello'|'focus'|'dash'|'flight'|'lower';
+export type Action='power'|'unequip'|'gas'|'serviceBrake'|'reverse'|'inspect'|'pulse'|'leap'|'repair'|'grab'|'lever'|'hello'|'focus'|'dash'|'flight'|'lower';
 export type Frame={
  bromas?:import('./bromas').PrankState;
  pueblo?:import('./verbena/social').SocialState;
  homes?:Place[];
+ riding?:string;
  job?:import('./jobs/shift').JobPanel;
  subtitle?:string;
  hunt?:import('./hunt/game').HuntStatus;
@@ -36,21 +37,25 @@ export type Hooks={
  panel(view:View):void;
  weather?(night:boolean,rain:boolean):void;
  wardrobe?(avatar:Avatar):void;switchLight():void;
- fail(reason:string):void;
+ fail(reason:string, code?:import('./access').AccessProblem):void;
+ restoring?(waiting:boolean):void;
+ lightweight?: boolean;
  voiceProgress?(fraction:number):void;
  progress?(stage:number,fraction:number):void;
  loaded(places:Place[]):void;
 }
 export type Engine={
- surroundingsReady():boolean;
+ farm:import('./farm/types').FarmApi;
+ surroundingsReady(essential?:boolean):boolean;
  broma(action:import('./bromas').PrankAction):void;
  fiesta(action:import('./verbena/social').PartyAction,id?:string):Promise<string|undefined>;
  readonly visiting:boolean;
+ guestEdit?():{id?:string;status?:'sending'|'ok'|'stale'};
  residence():import('./casa/world').Housing;
  furnish(plan:import('./casa/plan').Design):string;
  serviceCar(id:number,action:import('./vehicles/recovery').CarService,value?:string,bay?:number):string|undefined;
  goHome():Promise<string|undefined>;
- chooseJob(site:import('./jobs/shift').Site|'finish'):Promise<string|undefined>;
+ chooseJob(site:import('./jobs/shift').Site|'finish',short?:boolean):Promise<string|undefined>;
  jobAction():void;
  inventory:import('./inventory').Inventory;
  boatFish():void;resolveFish(keep:boolean):void;
@@ -59,7 +64,9 @@ export type Engine={
  licensed():boolean;
  exam(answers:number[]):void;
  setGraphics(settings:GraphicsSettings):void;
- save():boolean;load():Promise<boolean>;
+ save():boolean;load(recovery?:boolean):Promise<boolean>;
+ checkpoint?():boolean;
+ cue?(job?:boolean):string;
  workshop():void;chooseCar(model:number):void;preview(style:Tuning):void;turnCar(dx:number,zoom:number):void;finishCar(style:Tuning):void;
  shop(id:string):void;
  interact(cmd:ExhibitCommand):void;
@@ -79,6 +86,7 @@ export const commands:Record<string,Action>={
 };
 export const menus:Record<string,View>={KeyM:'map',Tab:'pack',KeyH:'help',KeyP:'pause',KeyI:'social',KeyC:'postcard',KeyB:'fitting'};
 export const keys=[
+ ['A caballo','W para avanzar, A y D para girar. Mayús para subir el ritmo, X cambia de aire, S o espacio frena. V cambia la cámara y E desmonta al parar.'],
  ['Pausa · Trabajos','Elige sede y pulsa E junto a la entrada. Baja de la moto con E y entrega a pie con E. En una persecución, usa el pulso a pie para dar con la porra.'],
  ['F dos veces','Junto a un coche en tu sentido, haz ráfagas para retarlo. También puedes tocar Ráfagas.'],
  ['Pausa · Noches de carreras','Rutas libres entre controles y tandas de derrape en los polígonos. J para abandonar.'],

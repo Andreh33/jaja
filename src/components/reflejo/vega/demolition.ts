@@ -15,6 +15,7 @@ export function demolition(
   fixtures: ReturnType<typeof foundations>,
   masks: Masking,
   view: ReturnType<typeof ruins>,
+  reflect?: (id:number, scar?:Scar)=>void,
 ) {
   const index = lots(data);
   const stores = portals(data);
@@ -32,6 +33,7 @@ export function demolition(
       fixtures.change(id);
       masks.set(id, false);
       scars.delete(id);
+      reflect?.(id);
       tiles.get(tile)?.delete(id);
       view.remove(id);
       return;
@@ -41,6 +43,7 @@ export function demolition(
     const scar = { plan, state, hits };
     masks.set(id, true);
     scars.set(id, scar);
+    reflect?.(id,scar);
     fixtures.change(id, scar);
     if (!tiles.has(tile)) tiles.set(tile, new Set());
     tiles.get(tile)!.add(id);

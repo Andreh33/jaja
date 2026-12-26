@@ -60,7 +60,10 @@ export function soundscape(c:AudioContext,master:AudioNode,ground:Ground){
  let onboard=false,worldLevel=1,coach:ReturnType<typeof carriageAudio>|undefined;
  const engine=c.createGain(),exhaust=c.createBiquadFilter();
  engine.gain.value=0;exhaust.type='lowpass';exhaust.Q.value=.66;
- engine.connect(exhaust);exhaust.connect(effects);
+ let speaking=false;
+ const propulsion=c.createGain(),trafficBed=c.createGain();
+ propulsion.connect(effects);trafficBed.connect(world);
+ engine.connect(exhaust);exhaust.connect(propulsion);
  // Fundamental follows the crank. The uneven low harmonics carry the
  // intake growl between overrun and hard acceleration.
  const harmonics=new Float32Array([0,.33,.92,.16,.51,.23,.269,.18,.135,.118,.074,.096,.073,.038,.03,.021,.014]);
@@ -166,13 +169,13 @@ export function soundscape(c:AudioContext,master:AudioNode,ground:Ground){
   voiced.start(start);voiced.stop(start+.6);
   voiced.onended=()=>{voiced.disconnect();level.disconnect();pan.disconnect()};
  }
- const streets=roadVoices(c,world,p=>event('brake',p,.52,.985));
+ const streets=roadVoices(c,trafficBed,p=>event('brake',p,.52,.985));
  const vent=airBrake(),carCabin=bed(39,246,.78);
  const dieselMotor=c.createBufferSource(),dieselGain=c.createGain(),dieselFilter=c.createBiquadFilter();
  const cycle=engineLoop(true);
  dieselMotor.buffer=c.createBuffer(1,cycle.length,rate);dieselMotor.buffer.getChannelData(0).set(cycle);
  dieselMotor.loop=true;dieselGain.gain.value=0;dieselFilter.Q.value=.54;
- dieselMotor.connect(dieselFilter).connect(dieselGain).connect(effects);dieselMotor.start();keep.add(dieselMotor);
+ dieselMotor.connect(dieselFilter).connect(dieselGain).connect(propulsion);dieselMotor.start();keep.add(dieselMotor);
  function vehicle(note?:MotorNote){
   const k=note?range(Math.abs(note.speed)/26):0;
   const gas=note?range(Math.abs(note.gas)):0;
@@ -203,6 +206,10 @@ export function soundscape(c:AudioContext,master:AudioNode,ground:Ground){
  }
  return {
   effects,event,vehicle,duck,
+  conversation(on:boolean){
+   if(speaking===on)return;speaking=on;
+   for(const node of [propulsion,trafficBed])slew(node.gain,on?.45:1,on?.053:.29);
+  },
   road(id:number,p:Point,speed:number,bus:boolean){streets.road(id,p,speed,bus,observer,right)},
   levels(value:Mix){slew(fx.gain,(value.fx/100)**1.43,.017);worldLevel=(value.world/100)**1.43;slew(beds.gain,worldLevel*(onboard?.09:1),.017)},
   update(at:Point,dir:Point,time:number,wet:number,dusk:number,ride:boolean,flight:number,cabin?:Cabin){
@@ -280,7 +287,7 @@ export function soundscape(c:AudioContext,master:AudioNode,ground:Ground){
   },
   dispose(){
    for(const node of keep){node.stop();node.disconnect()}
-   keep.clear();coach?.dispose();coachLevel.disconnect();exteriorTrain.disconnect();streets.dispose();west.dispose();cupboard.clear();hall.disconnect();hall.buffer=null;fx.disconnect();beds.disconnect();
+   keep.clear();trafficBed.disconnect();propulsion.disconnect();coach?.dispose();coachLevel.disconnect();exteriorTrain.disconnect();streets.dispose();west.dispose();cupboard.clear();hall.disconnect();hall.buffer=null;fx.disconnect();beds.disconnect();
   }
  };
 }

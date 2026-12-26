@@ -19,7 +19,7 @@ type Driver={
   readonly dutyPosition?:VehiclePose;
 };
 type Chase=Pick<ReturnType<typeof chase>,'start'|'update'|'bash'|'phase'|'target'|'hits'|'reset'>;
-const gap=(p:Position,s:Place)=>Math.hypot(p.x-s.x,p.z-s.z);
+const gap=(p:Pick<Position,'x'|'z'>,s:Place)=>Math.hypot(p.x-s.x,p.z-s.z);
 const service=(site:Site)=>site.startsWith('correos')?'correos':site.startsWith('policia')?'local':'guardia';
 export const atMarket=(p:Position)=>mercados.find(m=>gap(p,m)<4.8&&Math.abs((m.y??0)-p.y)<2.1);
 
@@ -28,7 +28,7 @@ export const atMarket=(p:Position)=>mercados.find(m=>gap(p,m)<4.8&&Math.abs((m.y
 export function deliveries(origin:Place,places:Place[],random=Math.random){
   const stops:Place[]=[];
   const pool=places.filter(p=>p.zone===origin.zone&&p.id.startsWith('vega-local-')&&
-    !/coto|canchales|canoa|pesca-|puente-|patos-|canastas|terraza-/.test(p.id)&&
+    !/pista-saltos|deposito|coto|canchales|canoa|pesca-|puente-|patos-|canastas|terraza-/.test(p.id)&&
     Math.hypot(p.x-origin.x,p.z-origin.z)<1250);
   for(let n=0;n<3;n++){
     const choices=pool.filter(p=>[origin,...stops].every(t=>Math.hypot(p.x-t.x,p.z-t.z)>105));
@@ -50,11 +50,13 @@ export function shift(body:Position,driver:Driver,wallet:Pick<ReturnType<typeof 
     }
     site=uniform=objective=undefined;sent=sign=clock=0;route=[];
   }
-  function select(key:Site,places:Place[]){
+  function select(key:Site,places:Place[],short=false){
     if(site||!Object.hasOwn(sites,key))return false;
     const stops=service(key)==='local'?patrolRoute(sites[key]):key.startsWith('correos')?deliveries(sites[key],places):[];
     if(key.startsWith('correos')&&!stops.length)return false;
-    site=key;objective=sites[key];route=stops;return true;
+    site=key;objective=sites[key];
+    route=short&&service(key)==='correos'?stops.sort((a,b)=>gap(a,sites[key])-gap(b,sites[key])).slice(0,1):stops;
+    return true;
   }
   const near=()=>objective&&gap(body,objective)<(uniform?7:6)&&Math.abs((objective.y??0)-body.y)<2.45;
   function parked(){

@@ -11,6 +11,8 @@ const eslintConfig = defineConfig([
     ".next/**",
     ".next-qa/**",
     ".superpowers/**",
+    // Unmodified Apache-2.0 Basis Universal decoder distributed by Three.
+    "public/district/reflejo/vega/basis/basis_transcoder.js",
     "out/**",
     "build/**",
     "next-env.d.ts",

@@ -1,6 +1,6 @@
 import type { Scene } from 'three';
 import type { Player, RoomClient } from '../controls';
-import { local, world, address, type Design } from '../casa/plan';
+import { local, world, address, catalog, problems, type Design } from '../casa/plan';
 import type { homes } from '../casa/world';
 import type { Talk } from './guion';
 import { validSocial, applyMoves, layout, delta, type Barrio } from './protocol';
@@ -17,6 +17,8 @@ export type PartyAction =
   | 'karaoke'
   | 'permit'
   | 'edit'
+  | 'approve'
+  | 'reject'
   | 'chair'
   | 'call'
   | 'mask';
@@ -32,6 +34,7 @@ type Options = {
   verse?: () => string;
   noise: () => void;
   editing: () => boolean;
+  review?: boolean;
 };
 const label = (i: number) => 'J' + (i + 1);
 const meetAt = (seat: number, plot: number) => {
@@ -50,12 +53,16 @@ export function barrio({
   noise,
   verse,
   editing,
+  review,
 }: Options) {
   const stage = verbena(scene, mobile);
   const hosts = new Map<string, { seat: number; until: number; dance: boolean; complained: boolean }>();
   const allowed = new Map<string, number>(),
     grants = new Map<string, number>();
   const delays = new Map<string, number>();
+  const proposals = new Map<string,{request:BarrioMove;until:number;summary:string}>();
+  let delivery: {id:string;ticket:number;until:number;status:'sending'|'ok'|'stale'}|undefined;
+  let ticket=0;
   let invitation: (Peer & { until: number }) | undefined, guest: Visit | undefined;
   let now = 0,
     mic = 0,
@@ -73,6 +80,15 @@ export function barrio({
   const key = () => connection()?.playerId ?? 'local';
   const owns = () => houses.sites.has(houses.own());
   const present = () => owns() && at(houses.own());
+  function answer(id:string,request:BarrioMove,approve:boolean) {
+    const before=houses.info().design;
+    const next=approve&&before&&!editing()&&(allowed.get(id)??0)>now&&online().some(p=>p.id===id)?applyMoves(before,request):undefined;
+    const ok=!!next&&!houses.save(next);
+    proposals.delete(id);
+    send({kind:'vecinos',action:ok?'ok':'stale',to:id,...(request.ticket?{ticket:request.ticket}:{})});
+    if(ok){talk('decor');notify('Distribución guardada en tu casa');}
+    return ok;
+  }
   function begin(id: string, seat: number) {
     const old = hosts.get(id);
     if (old && old.until > now) return;
@@ -103,18 +119,19 @@ export function barrio({
       notify(label(seat) + ' te deja decorar · Cosas de pueblo');
     } else if (e.action === 'revoke') {
       grants.delete(from);
+      if(delivery?.id===from)delivery.status='stale';
       notify(label(seat) + ' ha cerrado la edición compartida');
     } else if (e.action === 'rearrange') {
       const before = houses.info().design;
       const next =
         before && !editing() && (allowed.get(from) ?? 0) > now ? applyMoves(before, e) : undefined;
-      const ok = !!next && !houses.save(next);
-      send({ kind: 'vecinos', action: ok ? 'ok' : 'stale', to: from });
-      if (ok) {
-        talk('decor');
-        notify(label(seat) + ' ha recolocado tus muebles');
-      }
+      if(!next||problems(next)){answer(from,e,false);return;}
+      if(!review&&!e.ticket){answer(from,e,true);return;}
+      const summary=e.moves.map(([i])=>catalog[next.objects[i].kind].name).join(', ');
+      proposals.set(from,{request:e,until:now+90,summary});
+      notify(label(seat)+' propone recolocar muebles. Revisa en Cosas de pueblo → En casa');
     } else if (e.action === 'ok' || e.action === 'stale') {
+      if(delivery?.id===from&&delivery.ticket===e.ticket)delivery.status=e.action;
       if (grants.has(from))
         notify(
           e.action === 'ok'
@@ -141,6 +158,7 @@ export function barrio({
     const plan = houses.sites.get(peer.seat)?.plan;
     if (!plan) return 'La casa todavía se está sincronizando';
     guest = { seat: peer.seat, id: peer.id, plan: structuredClone(plan) };
+    delivery=undefined;
   }
   function furnish(plan: Design) {
     if (!guest) return 'Primero abre el plano';
@@ -156,21 +174,33 @@ export function barrio({
       action: 'rearrange',
       to: guest.id,
       base: layout(guest.plan),
+      ticket:++ticket,
       moves,
     };
     if (!validSocial(event)) return 'Revisa los muebles';
+    delivery={id:guest.id,ticket,until:now+94,status:'sending'};
     send(event);
     notify('Plano enviado al propietario');
     return '';
   }
   function act(action: PartyAction, id?: string) {
     const plot = houses.own();
+    if(action==='approve'||action==='reject') {
+      const proposal=id&&proposals.get(id);
+      if(!proposal||!id||proposal.until<=now)return 'La propuesta ha caducado';
+      if(!answer(id,proposal.request,action==='approve')&&action==='approve')return 'El plano cambió o el permiso caducó';
+      return;
+    }
     if (action === 'permit') {
       const peer = online().find((p) => p.id === id);
       if (!peer || !owns()) return 'Necesitas una casa y un amigo en la sala';
       const grant = !allowed.has(peer.id);
       if (grant) allowed.set(peer.id, now + 600);
-      else allowed.delete(peer.id);
+      else {
+        allowed.delete(peer.id);
+        const proposal=proposals.get(peer.id);
+        if(proposal)answer(peer.id,proposal.request,false);
+      }
       send({ kind: 'vecinos', action: grant ? 'permit' : 'revoke', to: peer.id });
       notify(grant ? 'Permiso concedido durante diez minutos' : 'Permiso retirado');
       return;
@@ -223,6 +253,8 @@ export function barrio({
     for (const set of [allowed, grants])
       for (const [id, time] of set) if (time <= now || !connected(id)) set.delete(id);
     for (const [id, time] of delays) if (time <= now) delays.delete(id);
+    for (const [id,p] of proposals) if (p.until<=now||!allowed.has(id))answer(id,p.request,false);
+    if(delivery&&(delivery.until<=now||!grants.has(delivery.id)))delivery.status='stale';
     let plot: number | undefined,
       dance = false;
     for (const [id, host] of hosts) {
@@ -274,11 +306,14 @@ export function barrio({
         seat: p.seat,
         allow: allowed.has(p.id),
         edit: grants.has(p.id),
+        proposal:proposals.get(p.id)?.summary,
       })),
     };
   }
   function reset() {
     invitation = guest = undefined;
+    delivery=undefined;
+    proposals.clear();
     hosts.clear();
     grants.clear();
     allowed.clear();
@@ -295,11 +330,13 @@ export function barrio({
     panel,
     reset,
     furnish,
+    result:()=>delivery?.status,
     get guest() {
       return guest;
     },
     close() {
       guest = undefined;
+      delivery=undefined;
     },
     dispose() {
       reset();

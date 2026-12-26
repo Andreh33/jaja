@@ -31,12 +31,20 @@ export function streetVoices(ground:Ground,random=Math.random) {
   const signals:Record<Signal,number>={hello:0,horn:0,drift:0};
   let subtitle='',caption='',until=0,quiet=0;
   const last=new Map<TownCue,number>();
-  let verseIndex=0;
+  let verseIndex=0,horseJoke=false,lastHorse=-500;
+  const heardTopics=new Map<TownCue,number>();
+  const casual=(cue:TownCue)=>/^(granny|drunk|gossip|taxiTalk|rumor)/.test(cue);
+  try{
+    if(typeof sessionStorage!=='undefined')for(const cue of Object.keys(puebloScenes) as TownCue[]){
+      if(casual(cue))heardTopics.set(cue,Number(sessionStorage.getItem('reflejo.cue.'+cue))||0);
+    }
+  }catch{ /* private browsing */ }
   const queue:{line?:string;cue:TownCue;x?:number;z?:number;expiry:number}[]=[];
   function townLine(cue:TownCue,x?:number,z?:number,line?:string){
     const now=performance.now();
     if(cue==='call'){silence();queue.length=0;until=0;quiet=now+8000}
     else if(now<quiet&&!cue.startsWith('news'))return;
+    if(casual(cue)&&Date.now()-(heardTopics.get(cue)??0)<93000)return;
     if(queue.some(e=>e.cue===cue))return;
     if(queue.length>=3)queue.shift();
     queue.push({cue,x,z,line,expiry:now+8500});
@@ -57,6 +65,10 @@ export function streetVoices(ground:Ground,random=Math.random) {
       const i=((last.get(cue)??Math.floor(random()*lines.length))+1)%lines.length;
       last.set(cue,i);
       caption=lines[i][2];
+    }
+    if(casual(cue)){
+      heardTopics.set(cue,Date.now());
+      try{sessionStorage.setItem('reflejo.cue.'+cue,String(Date.now()))}catch{ /* storage disabled */ }
     }
     until=now+Math.max(2600,caption.length*58);
     if(selected&&playChoice(selected)&&x!==undefined&&z!==undefined){
@@ -204,7 +216,11 @@ export function streetVoices(ground:Ground,random=Math.random) {
         second=first===a?b:a;
       }
     }
-    return !!first&&!!second&&start(first,'question',undefined,undefined,second);
+    if(!first||!second)return false;
+    if(horseJoke&&time-lastHorse>240&&bank.recorded('K05')&&bank.recorded('L05')){
+      if(start(first,'question','K05',undefined,second)){lastHorse=time;return true}
+    }
+    return start(first,'question',undefined,undefined,second);
   }
   function chatter(rain:boolean,dark:boolean){
     ambientAt=time+1;
@@ -230,7 +246,7 @@ export function streetVoices(ground:Ground,random=Math.random) {
       if(p&&(!roster.includes(p)||distance(p)>32)){end();reply=undefined}
       else if(time>=speaker.end)end();
       else if(p){
-        p.voicing=time<speaker.mouth ? .91 : 0;
+        p.voicing=time<speaker.mouth ? channel.articulation() : 0;
         if(time>=spatialAt)spatial(p);
       }
     }
@@ -265,6 +281,8 @@ export function streetVoices(ground:Ground,random=Math.random) {
       return list[verseIndex++%list.length][0];
     },
     townLine,update,signal,event,react,silence,channel,preload:bank.preload,
+    horses(near:boolean){horseJoke=near},
+    get speaking(){return !!speaker&&time<speaker.mouth},
     pet(cue:'dog'|'cat'|'cavy',x:number,z:number){
       if(!live||speaker||pending.length||reply||!bank.has(cue))return;
       delta.set(x-listener.x,0,z-listener.z);

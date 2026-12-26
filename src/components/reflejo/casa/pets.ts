@@ -2,53 +2,8 @@ import { nameTag } from './tag';
 import { companion } from './companions';
 import { catalog, swatches, type Design, type Furnishing } from './plan';
 
-export type Pet = 'dog' | 'cat' | 'cavy';
-export function roaming(plan: Design, o: Furnishing) {
-  const kind = o.kind as Pet,
-    r = kind === 'dog' ? 0.29 : kind === 'cat' ? 0.2 : 0.145;
-  const solids = plan.objects
-    .filter((a) => catalog[a.kind].layer === 0)
-    .map((a) => ({ ...a, c: Math.cos((a.angle * Math.PI) / 12), s: Math.sin((a.angle * Math.PI) / 12) }));
-  const walls = Object.entries(plan.walls)
-    .filter(([, w]) => w.kind !== 'door' && w.kind !== 'arch')
-    .map(([key]) => key.split('/').map(Number));
-  function free(x: number, z: number) {
-    if (x < r + 0.1 || x > 9.9 - r || z < 4.1 + r || z > 11.9 - r) return false;
-    for (const [a, b, v] of walls)
-      if (
-        Math.abs(x - a - (v ? 0 : 0.5)) < r + (v ? 0.08 : 0.5) &&
-        Math.abs(z - b - (v ? 0.5 : 0)) < r + (v ? 0.5 : 0.08)
-      )
-        return false;
-    return !solids.some(
-      (f) =>
-        Math.abs((x - f.x) * f.c - (z - f.z) * f.s) < catalog[f.kind].w / 2 + r &&
-        Math.abs((x - f.x) * f.s + (z - f.z) * f.c) < catalog[f.kind].d / 2 + r,
-    );
-  }
-  // Short looping walks, identical on all clients. Release only reachable paths.
-  let seed = Math.floor(o.x * 881 + o.z * 522 + kind.length);
-  const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
-  const route = [{ x: o.x, z: o.z }];
-  let angle = (o.angle * Math.PI) / 12;
-  for (let j = 0; j < 175; j++) {
-    const p = route.at(-1)!;
-    angle += (random() - 0.5) * 0.24;
-    let advanced = false;
-    for (let k = 0; k < 16; k++) {
-      const x = p.x + Math.sin(angle) * 0.14,
-        z = p.z + Math.cos(angle) * 0.14;
-      if (free(x, z)) {
-        route.push({ x, z });
-        advanced = true;
-        break;
-      }
-      angle += 1.13 + random() * 1.7;
-    }
-    if (!advanced) break;
-  }
-  return { free, route };
-}
+import { roaming, type Pet } from './paths';
+export { roaming, type Pet } from './paths';
 export function animal(plan: Design, o: Furnishing) {
   const kind = o.kind as Pet,
     dog = kind === 'dog',

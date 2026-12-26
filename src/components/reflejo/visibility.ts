@@ -134,7 +134,7 @@ export function sightLines(compact:boolean){
  const lastAnchor=new Vector3(Infinity,0,0);
  const lastUp=new Vector3(),up=new Vector3();
  let fine=true;
- let previousAspect=0,previousAngle=0,previousZoom=0;
+ let previousAspect=0,previousAngle=0,previousZoom=0,previousPixels=0;
  function add(slot:Slot,p:Part,physical:boolean){
   const mesh=slot.batch;
   let zone=batches.get(mesh);
@@ -217,12 +217,12 @@ export function sightLines(compact:boolean){
   }
   lot.slots.push(slot);
  }
- function prepare(camera:PerspectiveCamera){
+ function prepare(camera:PerspectiveCamera,pixels=1080){
   const eye=camera.position,light=compact?mobileSun.get(camera):undefined;
   const sunStable=!light||light.anchor.distanceToSquared(lastAnchor)<1&&fine===light.fine;
   camera.getWorldDirection(forward);
   if(compact)up.setFromMatrixColumn(camera.matrixWorld,1);
-  const sameLens=camera.zoom===previousZoom&&camera.aspect===previousAspect&&camera.fov===previousAngle;
+  const sameLens=camera.zoom===previousZoom&&camera.aspect===previousAspect&&camera.fov===previousAngle&&pixels===previousPixels;
   const sameAim=forward.dot(lastLook)>.9961&&(!compact||up.dot(lastUp)>.9961);
   const movement=belowCity(eye.x,eye.z)&&eye.y<5 ? .0144 : .68;
   if(sunStable&&sameLens&&sameAim&&lastEye.distanceToSquared(eye)<movement)return;
@@ -230,6 +230,7 @@ export function sightLines(compact:boolean){
   if(light)lastAnchor.copy(light.anchor);
   fine=light?.fine??true;
   previousZoom=camera.zoom;
+  previousPixels=pixels;
   lastEye.copy(eye);
   lastLook.copy(forward);
   previousAspect=camera.aspect;previousAngle=camera.fov;
@@ -267,7 +268,7 @@ export function sightLines(compact:boolean){
    }
   }
   touched.clear();
-  if(details.length)selectDetail(details,camera);
+  if(details.length)selectDetail(details,camera,pixels);
  }
  return {add,prepare};
 }

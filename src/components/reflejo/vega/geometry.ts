@@ -23,6 +23,7 @@ import { roofIndices, roofPoints } from './cubiertas';
 import type { Front } from './facades';
 import type { structures } from '../materials';
 export type Textures = Pick<ReturnType<typeof structures>, 'atlasSet' | 'wet' | 'sunset' | 'canopy'> & {
+  probe?:T.CubeTexture;
   paving?: ReturnType<typeof paving>;
   clock?:T.IUniform<number>;
 };

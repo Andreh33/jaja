@@ -142,9 +142,15 @@ export function instrument(ground:Ground){
    return (music??=sesion(context,bus))(level);
   },
   mix(value:Mix){values=value;levels()},
-  pause(value:boolean){paused=value;if(value)dialogue.silence();orchestra?.duck(value);levels()},
+  pause(value:boolean){
+   paused=value;
+   if(value)dialogue.silence();
+   else if(active&&!muted&&context&&context.state!=='running')void context.resume().catch(()=>{});
+   orchestra?.duck(value);levels()
+  },
   update(at:Point,dir:Point,time:number,wet:number,dusk:number,ride:boolean,flight:number,cabin?:Cabin){
    onboard=!!cabin;
+   if(active&&!muted)orchestra?.conversation(dialogue.speaking);
    if(active&&!muted)orchestra?.update(at,dir,time,wet,dusk,ride,flight,cabin);
   },
   road(id:number,p:Point,speed:number,bus:boolean){
@@ -191,7 +197,12 @@ export function instrument(ground:Ground){
    source.onended=()=>{source.disconnect();filter.disconnect();gain.disconnect();stereo.disconnect()};
   },
   note(index:number,pan:number){const notes=[-12,-10,-8,-5,-3,0,2,4,7];hit('bell',pan,.93,2**(notes[index]/12))},
-  hush(hidden:boolean){muted=hidden;if(hidden)dialogue.silence();levels()},
+  hush(hidden:boolean){
+   muted=hidden;
+   if(hidden)dialogue.silence();
+   else if(active&&context&&context.state!=='running')void context.resume().catch(()=>{});
+   levels()
+  },
   dispose(){rotor?.stop();patrol?.stop();dialogue.channel.dispose();radio?.dispose();stopBalcony();orchestra?.dispose();orchestra=undefined;soles.clear();if(context)void context.close().catch(()=>{});context=undefined}
  };
 }

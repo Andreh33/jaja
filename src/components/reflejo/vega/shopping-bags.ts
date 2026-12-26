@@ -158,7 +158,7 @@ export function shoppingBags(root: T.Group, capacity: number) {
     begin() {
       bags.count = 0;
     },
-    draw(person: Person, pose: Rig, time: number, project?: string) {
+    draw(person: Pick<Person,'id'|'yaw'|'speed'>, pose: Rig, time: number, project?: string) {
       if (bags.count >= capacity) return;
       // The phone, when present, stays in the other hand.
       const id = person.id,

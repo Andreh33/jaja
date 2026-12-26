@@ -13,7 +13,7 @@ export function openingProgress(elapsed: number, scene: number, voices: number, 
 }
 
 // Start optional chunks in small groups, behind the critical engine and map requests.
-export async function prepareModules(signal: AbortSignal, update: (fraction: number) => void) {
+export async function prepareModules(signal: AbortSignal, update: (fraction: number) => void, parallel = 3) {
   const jobs = [
     () => import('./vega/altimetry').then(m => m.loadTerrain()),
     () => import('./vega/cauces').then(m => m.loadRivers()),
@@ -25,6 +25,7 @@ export async function prepareModules(signal: AbortSignal, update: (fraction: num
     () => import('./salons'),
     () => import('./vehicles/custom/studio'),
     () => import('./casa/Editor'),
+    () => import('./farm/Panel'),
   ];
   let next = 0, finished = 0;
   async function worker() {
@@ -34,5 +35,5 @@ export async function prepareModules(signal: AbortSignal, update: (fraction: num
       if (!signal.aborted) update(++finished / jobs.length);
     }
   }
-  await Promise.all([worker(), worker(), worker()]);
+  await Promise.all(Array.from({length:Math.max(1,Math.min(3,parallel))},worker));
 }

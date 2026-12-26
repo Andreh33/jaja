@@ -686,3 +686,37 @@ test('La grúa entrega el coche exacto sin desplazar a otro y recupera incluso u
   assert.equal(api.manageCar(0,'wash'),undefined);
   assert.equal(wallet.title(0)?.mud,0);
 });
+
+test('Depósito de Montijo · dos solicitudes simultáneas sólo entregan una matrícula y conservan la pintura', async t=>{
+ let owner:string|null=null,claims=0;
+ const output:VehiclePose[]=[];
+ function session(name:string):Partial<RoomClient>{
+  return {playerId:name,get driving(){return owner===name?0:null},vehicles(){return []},
+   async takeVehicle(car){
+    if(owner)return null;
+    owner=name;claims++;
+    return {...car,driver:name};
+   },
+   drive(){},park(car){assert.equal(owner,name);output.push({...car});owner=null}
+  };
+ }
+ const parties=['one','two'].map(name=>{
+  const room=session(name) as RoomClient;
+  const {api,body}=street(t,[32,5],()=>room);
+  const wallet=account();
+  api.configureGarage(wallet,()=>false);
+  wallet.buy(10,{...decodeStyle(undefined,10),paint:5},0,true);
+  wallet.setPlate(0,'HOLA');
+  wallet.fine(0);
+  Object.assign(body,{x:4740,y:0,z:-799});
+  return {api,wallet};
+ });
+ const result=await Promise.all(parties.map(p=>p.api.collect(0)));
+ assert.equal(claims,1,result.join(' / '));
+ assert.equal(output.length,1);assert.equal(output[0].plate,'HOLA');
+ assert.equal(output[0].tuning,parties[0].wallet.title(0)?.style);
+ assert.equal(output[0].x,4745.6);assert.ok(!parties[0].wallet.title(0)?.depot);
+ assert.ok(parties[1].wallet.title(0)?.depot);
+ await parties[0].api.collect(0);
+ assert.equal(output.length,1);
+});

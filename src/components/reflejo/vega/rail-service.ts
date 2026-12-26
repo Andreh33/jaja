@@ -5,8 +5,10 @@ import { timetable, dwell, run, visitMs, lines } from '../metro-tags';
 import { fenfeTrain } from '../fenfe';
 import { railCorridor, railPoint, siding, stops, type RailStop } from './rail-corridor';
 import { railStops } from './rail-stops';
+import { surfaceDoors } from './boarding';
+import { railGlint } from './rail-glint';
 
-const { min, max } = Math;
+const { min } = Math;
 const period = visitMs / 1000;
 const start = dwell + run,
   end = period - run;
@@ -47,6 +49,16 @@ export function nextService(id: RailStop['id'], epoch: number) {
   return eta(0) <= eta(1) ? 0 : 1;
 }
 const two = (n: number) => String(n).padStart(2, '0');
+// El Molino is served twice per run. Use the actual next call, including
+// the train that arrives first on the other half-cycle.
+export function railNotice(id: RailStop['id'], epoch: number, index = nextService(id, epoch)) {
+  const t = clock(epoch, index);
+  const next = calls.find(c => c.stop.id === id && t < c.departure);
+  const call = next ?? calls.find(c => c.stop.id === id)!;
+  const now = next ? t : t - period;
+  const destination = call === calls[0] ? 'Montijo' : call === calls[1] ? 'El Molino' : 'Central';
+  return '→ ' + destination + ' · ' + surfaceDoors.notice(now - call.arrival, call.departure - now);
+}
 // Evaluate the actual calls before mirroring the motion for the return run.
 // Both directions include the arrival instant and exclude departure.
 export function railCountdown(id: RailStop['id'], epoch: number, index = 0) {
@@ -82,7 +94,6 @@ export function railPlatform(x: number, z: number) {
     if (offset >= -3 && offset <= limit) return s;
   }
 }
-const ease = (t: number) => t * t * (3 - 2 * t);
 
 // Integrate a trapezoidal speed profile. The cab changes at the terminus,
 // so the consist never has to flip its geometry, even with both doors open.
@@ -104,10 +115,9 @@ export function service(epoch: number, index = 0) {
     heading,
     visible: t >= start && t <= end,
   });
-  const doors = (seconds: number) => ease(max(0, min(1, (seconds - 0.64) / 1.21)));
   const call = calls.find((c) => t >= c.arrival && t < c.departure);
   if (call)
-    return phase(call.stop.distance, call.stop.id, doors(min(t - call.arrival, call.departure - t)));
+    return phase(call.stop.distance, call.stop.id, surfaceDoors.amount(t - call.arrival, call.departure - t));
   if (time < start) return phase(0);
   if (time <= first) return phase(molino.distance * ride(time - start, approach));
   return phase(
@@ -136,6 +146,10 @@ export function regional(
   let platforms: Group | undefined, unmount: (() => void) | undefined;
   const units = lines.map(() => ({
     train: undefined as ReturnType<typeof fenfeTrain> | undefined,
+    glint: undefined as ReturnType<typeof railGlint> | undefined,
+    heard: -Infinity,
+    opened: -Infinity,
+    closed: -Infinity,
     nearby: false,
     prevDoors: false,
   }));
@@ -164,6 +178,7 @@ export function regional(
         }
         if (!unit.train) {
           unit.train = fenfeTrain(false);
+          unit.glint = railGlint(unit.train.root);
           root.add(unit.train.root);
         }
         const train = unit.train;
@@ -172,20 +187,33 @@ export function regional(
         train.root.rotation.y = pose.yaw - Math.PI * 0.5;
         const c = Math.cos(train.root.rotation.y), s = Math.sin(train.root.rotation.y);
         const dx = x - pose.x, dz = z - pose.z;
-        train.update(status.open, status.heading, dx*c-dz*s, dx*s+dz*c);
+        const platform = stops.find(p=>Math.abs(p.distance-status.d)<64);
+        const canopy = platform ? Math.min(1,(64-Math.abs(platform.distance-status.d))/26) : 0;
+        train.update(status.open, status.heading, dx*c-dz*s, dx*s+dz*c, canopy);
+        unit.glint?.update(status.d, status.heading, sunset.value, dist);
         const open = status.open > 0.05;
-        if (dist < 98 && !unit.nearby) sound?.emit('train', pose, 0.74, 0.87);
-        if (dist < 54 && unit.nearby && open !== unit.prevDoors)
-          sound?.emit('door', pose, 0.54, open ? 0.82 : 0.74);
-        if (unit.nearby && dist < 55 && !open && unit.prevDoors)
-          sound?.emit('train', pose, 0.48, 0.91, 1.4);
+        // The same stop can be mounted repeatedly, and the cab reverses
+        // while standing at Montijo. Identify a cue by its scheduled call.
+        const t = timetable(epoch,index);
+        const stop = calls.find(a => a.stop === platform && (a.stop===montijo ||
+          (status.heading===1 ? a===calls[0] : a===calls[2])));
+        const visitAt = Math.round(epoch - t.age) + (stop?.arrival ?? 0)*1000;
+        if (dist < 98 && !unit.nearby && visitAt !== unit.heard) {
+          if (!onboard && !status.station) sound?.emit('train',pose,.74,.87);
+          unit.heard = visitAt;
+        }
+        if (dist < 54 && unit.nearby && open !== unit.prevDoors && stop) {
+          const cue = open ? 'opened' : 'closed';
+          if (unit[cue] !== visitAt) sound?.emit('door',pose,.54,open?.82:.74);
+          unit[cue] = visitAt;
+        }
         unit.nearby = dist < (unit.nearby ? 125 : 98);
         unit.prevDoors = open;
       }
     },
     dispose() {
       unmount?.();
-      for (const unit of units) unit.train?.dispose();
+      for (const unit of units) { unit.glint?.dispose(); unit.train?.dispose(); }
       if (platforms) release(platforms);
       line?.dispose();
     },

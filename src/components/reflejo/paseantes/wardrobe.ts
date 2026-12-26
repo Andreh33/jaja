@@ -44,6 +44,7 @@ const poseGLSL=`
 `;
 const fabricGLSL=`
  varying vec3 vSurface;
+ varying float vShelter;
  uniform float damp;
 `;
 const surfaceGLSL=`
@@ -61,8 +62,9 @@ const surfaceGLSL=`
  diffuseColor.rgb*=1.+cotton*textile+visibility*fibreNoise*(cotton*.25+strands*.5);
  diffuseColor.rgb*=1.+strands*.14*sin(1130.*vSurface.x+131.*vSurface.y);
  diffuseColor.rgb+=vec3(.0028,.0031,.0039)*cotton;
- diffuseColor.rgb*=1.+cotton*(.065*seam*visibility-.19*damp);
- roughnessFactor=clamp(.65+.2*cotton-.23*hide-.37*chrome-.49*glass-.19*damp,.13,.92);
+ float dampCloth=damp*(1.-vShelter);
+ diffuseColor.rgb*=1.+cotton*(.065*seam*visibility-.19*dampCloth);
+ roughnessFactor=clamp(.65+.2*cotton-.23*hide-.37*chrome-.49*glass-.19*dampCloth,.13,.92);
  metalnessFactor=.73*chrome;
 `;
 
@@ -147,9 +149,10 @@ export function wardrobe(people:readonly Person[],root:T.Group,irradiance?:Retur
      }`);
    if(lit){
     shader.uniforms.damp=damp;
-    shader.vertexShader='attribute float dye;\nattribute float finish;\nvarying vec3 vSurface;\n'+shader.vertexShader
+    shader.vertexShader='attribute float dye;\nattribute float finish;\nvarying vec3 vSurface;\nvarying float vShelter;\n'+shader.vertexShader
       .replace('#include <beginnormal_vertex>',`
        vColor.rgb *= texelFetch(citizens,ivec2(${dyes}+int(dye),citizenId),0).rgb;
+       vShelter=texelFetch(citizens,ivec2(${dyes+2},citizenId),0).a;
        vSurface = vec3(uv,finish);
        #include <beginnormal_vertex>`);
     shader.fragmentShader=fabricGLSL+shader.fragmentShader
@@ -197,14 +200,15 @@ export function wardrobe(people:readonly Person[],root:T.Group,irradiance?:Retur
   }
   previous[id]=detail;
  }
- function pose(person:Person,rig:Rig,seconds:number){
+ function pose(person:Person,rig:Rig,seconds:number,sheltered=false){
   const {id,talk,stunned}=person;
   let k=id*columns*4;
-  // Alpha in two palette texels is free. Keep eye closure and speech
+  // Alpha in three palette texels is free. Keep eye closure and speech
   // on the same paused clock as the rest of the pose.
   const phase=(seconds+id*1.737+.7)%(3.07+.37*(id%7));
   const blink=Math.max(0,1-Math.abs(phase-.078)/.078);
   image[k+dyes*4+3]=stunned?.91:.94*blink;
+  image[k+dyes*4+11]=Number(sheltered);
   image[k+dyes*4+7]=Math.max(talk,person.voicing??0)*(.53+.34*Math.sin(24*seconds+id)+.13*Math.sin(39*seconds));
   for(const m of rig){
    const e=m.elements;

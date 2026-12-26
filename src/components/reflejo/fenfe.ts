@@ -36,6 +36,23 @@ export function fenfeTrain(near = true) {
     transparent: true,
     opacity: 0.65,
   });
+  // The passing canopy appears as a dark fascia and a narrow strip of
+  // skylight in the glazing. Reuse the panes without an extra render target.
+  const shelter = { value: 0 };
+  glass.onBeforeCompile = shader => {
+    shader.uniforms.stationCanopy = shelter;
+    shader.fragmentShader = 'uniform float stationCanopy;\n' + shader.fragmentShader.replace(
+      '#include <opaque_fragment>',
+      `vec3 railEye=normalize(vViewPosition);
+       vec3 skyRay=inverseTransformDirection(reflect(-railEye,normal),viewMatrix);
+       float fascia=smoothstep(.04,.10,skyRay.y)*(1.-smoothstep(.26,.31,skyRay.y));
+       float lip=1.-smoothstep(.004,.028,abs(skyRay.y-.28));
+       float glassFront=smoothstep(.22,.74,skyRay.z)*stationCanopy;
+       outgoingLight=mix(outgoingLight,outgoingLight*.45+vec3(.043,.056,.073),fascia*glassFront);
+       outgoingLight+=vec3(.22,.25,.28)*lip*glassFront;
+       #include <opaque_fragment>`
+    );
+  };
   const glow = new T.MeshBasicMaterial({ toneMapped: false });
   for (const node of plan.city.parts)
     for (const p of [node, ...(node.extra ?? [])]) {
@@ -85,7 +102,8 @@ export function fenfeTrain(near = true) {
   }
   const lamps = sides.map((side) => cabLights(root, side));
   let cabin: ReturnType<typeof salon> | undefined;
-  function update(open: number, heading: number, localX=0,localZ=0) {
+  function update(open: number, heading: number, localX=0,localZ=0,canopy=0) {
+    shelter.value=canopy;
     const k = 1 - T.MathUtils.clamp(open, 0, 1);
     for (const [batch, delta] of wings) batch.position.x = delta * k;
     for (const lamp of lamps) lamp.update(heading);

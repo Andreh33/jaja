@@ -2,6 +2,7 @@ import {bakeTiles,regionUpload,type Patch} from './bake';
 import {glOrigin,glSize} from './geography';
 import * as T from 'three';
 import { type Ground, bounds, clamp } from './ground';
+import { rainCover, rainSide, rainCell, sheltered as underRoof } from './weather-contact';
 
 const fallVertex=`
  attribute float delay;
@@ -9,6 +10,7 @@ const fallVertex=`
  uniform float stamp;
  uniform float amount;
  uniform sampler2D rooftops;
+ uniform sampler2D canopy;
  varying float shade;
  varying float oblique;
  varying float rim;
@@ -29,6 +31,7 @@ const fallVertex=`
   vec2 map=(p.xz+${glOrigin})/${glSize};
   float support=texture2D(rooftops,clamp(map,.0,1.)).r*60.;
   if(any(greaterThan(abs(map-.5),vec2(.5))))support=0.;
+  if(p.x>350.)support=texture2D(canopy,p.xz/${rainSide*rainCell}.).r*60.;
   shade=step(support,p.y)*amount;
   vec4 mv=viewMatrix*vec4(p,1.);
   vec3 local=mat3(viewMatrix)*vec3(wind.x,-speed,wind.y);
@@ -80,9 +83,13 @@ export function shower(scene:T.Scene,ground:Ground,mobile:boolean){
  const {width:w,height:h}=grid;
  const heights=new Uint8Array(w*h);
  const rooftops=new T.DataTexture(heights,w,h,T.RedFormat);
+ const cover=rainCover(ground);
+ const canopy=new T.DataTexture(cover.data,rainSide,rainSide,T.RedFormat);
+ canopy.wrapS=canopy.wrapT=T.RepeatWrapping;
+ canopy.needsUpdate=true;
  const upload=regionUpload(rooftops);
  const material=new T.ShaderMaterial({
-  uniforms:{dusk:{value:0},stamp:{value:0},center:{value:new T.Vector3()},amount:{value:0},rooftops:{value:rooftops}},
+  uniforms:{dusk:{value:0},stamp:{value:0},center:{value:new T.Vector3()},amount:{value:0},rooftops:{value:rooftops},canopy:{value:canopy}},
   vertexShader:fallVertex,fragmentShader:fallFragment,transparent:true,depthWrite:false,
  });
  const drops=new T.Points(geometry,material);
@@ -119,7 +126,7 @@ export function shower(scene:T.Scene,ground:Ground,mobile:boolean){
    return ()=>{drops.visible=false};
   },
   exposure(x:number,y:number,z:number){
-   if(amount<=0||x>350&&y< -2.5)return 0;
+   if(amount<=0||underRoof(ground,x,y,z))return 0;
    const i=Math.floor((x-bounds.west)*2.5),j=Math.floor((z-bounds.north)*2.5);
    if(i<0||j<0||i>=w||j>=h)return amount;
    return y+1.79<heights[j*w+i]*(60/255)?0:amount;
@@ -133,12 +140,13 @@ export function shower(scene:T.Scene,ground:Ground,mobile:boolean){
     material.uniforms.stamp.value=time;
     material.uniforms.amount.value=amount;
     const pos=cam.position;
+    if(cover.update(pos.x,pos.z))canopy.needsUpdate=true;
     material.uniforms.center.value.copy(pos);
    }
    return sheltered?0:amount;
   },
   dispose(){
-   drops.removeFromParent();upload.dispose();material.dispose();geometry.dispose();
+   drops.removeFromParent();upload.dispose();canopy.dispose();material.dispose();geometry.dispose();
   }
  };
 }

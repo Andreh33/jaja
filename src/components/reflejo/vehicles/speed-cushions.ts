@@ -1,3 +1,4 @@
+import {practiceTrack} from './track-ramp';
 import {BufferGeometry,Color,Float32BufferAttribute,Group,Mesh,MeshStandardMaterial,type Scene} from 'three';
 
 // Gameplay additions along mapped road axes, away from junctions and the
@@ -64,8 +65,9 @@ export function speedCushions(scene:Scene){
  group.name='Vegas Bajas · Reductores de velocidad';
  const parts=strips.map(b=>mesh(b,material));
  group.add(...parts);scene.add(group);
+ const removeTrack=practiceTrack(scene);
  return {
   racing(on:boolean){group.visible=!on},
-  dispose(){group.removeFromParent();for(const m of parts)m.geometry.dispose();material.dispose()}
+  dispose(){removeTrack();group.removeFromParent();for(const m of parts)m.geometry.dispose();material.dispose()}
  };
 }

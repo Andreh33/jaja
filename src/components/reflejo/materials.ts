@@ -439,7 +439,7 @@ export function structures(scene:T.Scene,ground:Ground,textureLimit=8192,manager
   pools.update(0,renderer);
   spill.prime(renderer);light.prime(renderer);pools.prime(renderer);
  },
- probe,irradiance:spill.uniforms,signals:fleet.signals,prepare(camera:T.PerspectiveCamera){selection.prepare(camera);fleet.prepare(camera)},wet,sunset,light,atlasSet,beacon,spill:pools.contact,rainSurface:{uniforms:pools.uniforms,noise},
+ probe,irradiance:spill.uniforms,signals:fleet.signals,prepare(camera:T.PerspectiveCamera,pixels=1080){selection.prepare(camera,pixels);fleet.prepare(camera)},wet,sunset,light,atlasSet,beacon,spill:pools.contact,rainSurface:{uniforms:pools.uniforms,noise},
  reflect(renderer:T.WebGLRenderer,scene:T.Scene,camera:T.PerspectiveCamera,time:number,quality:boolean,detail=false,cinema=false){
   pools.update(time,renderer,camera.position);
   storefront.update(renderer,scene,camera,time,quality,detail,cinema);

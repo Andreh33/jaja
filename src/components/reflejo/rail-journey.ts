@@ -1,9 +1,10 @@
-import type { Body } from './ground';
+import type { Body, Ground } from './ground';
 import type { Place } from './city';
 import { tunnelLevel } from './geography';
 import { lines, timetable, dwell } from './metro-tags';
 import { fenfeSeats } from './fenfe';
-import { callAt, railPlatform, service, trainPoint } from './vega/rail-service';
+import { callAt, railNotice, railPlatform, service, trainPoint } from './vega/rail-service';
+import { canBoard, centralDoors, clockText as clock } from './vega/boarding';
 import { railDeck } from './vega/rail-stops';
 
 type Motion = (epoch: number, index: number) => { x: number; stage: number; open: number };
@@ -13,8 +14,6 @@ const names: Record<string, string> = {
   molino: 'Montijo-El Molino',
   montijo: 'Estación de Montijo',
 };
-const pad = (n: number) => String(n).padStart(2, '0');
-const clock = (n: number) => pad(Math.floor(Math.ceil(n) / 60)) + ':' + pad(Math.ceil(n) % 60);
 const exits = [5.35, -5.35, 12.47, -12.47, 23.17];
 function pose(epoch: number, index: number) {
   const status = service(epoch, index);
@@ -36,7 +35,7 @@ function place(body: Body, p: { x: number; z: number; a: number }, u: number, v:
 }
 // Both meshes and the passenger sample the room clock. Never integrate a
 // train velocity in screen space, even across a tab suspension or a portal.
-export function railJourney(departure: Motion) {
+export function railJourney(departure: Motion, ground?: Pick<Ground, 'safe'>) {
   let index = -1,
     epoch = 0,
     local = 0,
@@ -52,7 +51,7 @@ export function railJourney(departure: Motion) {
   }
   function platform(body: Body) {
     if (body.y < tunnelLevel + 2.7 && body.y > tunnelLevel - 0.32 && abs(body.x) < 41) {
-      return lines.findIndex((line, i) => abs(body.z - line.z) < 5.35 && departure(epoch, i).open > 0.56);
+      return lines.findIndex((line, i) => abs(body.z - line.z) < 5.35 && canBoard(departure(epoch, i).open));
     }
     if (body.y < -0.02 || body.y > 1.8) return -1;
     const stop = railPlatform(body.x, body.z);
@@ -63,7 +62,7 @@ export function railJourney(departure: Motion) {
     if (offset < -0.1 || offset > 6.05 || abs(dx * sin(stop.yaw) + dz * cos(stop.yaw)) > 43) return -1;
     return lines.findIndex((_, i) => {
       const s = service(epoch, i);
-      return s.station === stop.id && s.open > 0.56;
+      return s.station === stop.id && canBoard(s.open);
     });
   }
   // Match the surface car's side even though the outdoor train is an
@@ -78,7 +77,7 @@ export function railJourney(departure: Motion) {
       const u = dx * cos(p.a) - dz * sin(p.a),
         v = dx * sin(p.a) + dz * cos(p.a);
       if (abs(u) > 28.88 || abs(v) > 1.87) continue;
-      const door = p.open > 0.56 && [5.35, 12.47, 23.17].some((x) => abs(abs(u) - x) < 0.84);
+      const door = canBoard(p.open) && [5.35, 12.47, 23.17].some((x) => abs(abs(u) - x) < 0.84);
       if (door && v > 0) continue;
       const shift = (v >= 0 ? 1.87 : -1.87) - v;
       body.x += shift * sin(p.a);
@@ -118,7 +117,23 @@ export function railJourney(departure: Motion) {
   }
   function cue(body: Body) {
     if (index < 0) return platform(body) < 0 ? '' : 'Subir al tren';
-    return frame(index).open > 0.56 ? 'Bajar del tren' : '';
+    return canBoard(frame(index).open) ? 'Bajar del tren' : '';
+  }
+  function alight(body: Body) {
+    const p = frame(index);
+    if (!canBoard(p.open)) return false;
+    // Validate before releasing the seat. A blocked door may still have a
+    // clear neighbour on this platform. Never fall back to the track.
+    const trial = { ...body };
+    const y = service(epoch, index).visible ? railDeck : tunnelLevel + 0.256;
+    for (let k=0; k<exits.length; k++) {
+      place(trial, p, exits[(seat + k) % exits.length], 2.83, y);
+      if (ground && !ground.safe(trial)) continue;
+      Object.assign(body, trial);
+      reset();
+      return true;
+    }
+    return false;
   }
   return {
     reset,
@@ -170,12 +185,7 @@ export function railJourney(departure: Motion) {
         if (i < 0) return false;
         seat = player % exits.length;
         board(body, i, false, 0);
-      } else {
-        const p = frame(index);
-        if (p.open <= 0.56) return false;
-        place(body, p, exits[seat], 2.83, service(epoch, index).visible ? railDeck : tunnelLevel + 0.256);
-        reset();
-      }
+      } else return alight(body);
       return true;
     },
     update(
@@ -191,7 +201,7 @@ export function railJourney(departure: Motion) {
       if (index >= 0) {
         carry(body);
         // Walk-in passengers regain free movement on the Central platform.
-        if (walked && timetable(epoch, index).age < 17500 && frame(index).open > 0.56) reset();
+        if (walked && timetable(epoch, index).age < 17500 && canBoard(frame(index).open)) reset();
         return;
       }
       if (!allow) return;
@@ -233,7 +243,8 @@ export function railJourney(departure: Motion) {
           yaw: 0,
           x: body.x,
           z: body.z,
-          railTime: 'Vía ' + (i + 1) + ' · ' + (t.here ? 'Sale ' : 'Llega ') + clock(t.seconds),
+          railTime: 'Vía ' + (i + 1) + ' · ' + (t.here
+            ? centralDoors.notice(t.age/1000, dwell - t.age/1000) : 'Llega ' + clock(t.seconds)),
         };
       }
       const call = callAt(epoch, i);
@@ -245,7 +256,10 @@ export function railJourney(departure: Motion) {
         yaw: 0,
         x: body.x,
         z: body.z,
-        railTime: 'Fenfe · ' + (call.here ? 'Sale en ' : 'Llega en ') + clock(call.time),
+        railTime: call.here ? (call.stop === 'molino' || call.stop === 'montijo'
+          ? railNotice(call.stop, epoch, i)
+          : '→ El Molino · ' + centralDoors.notice(dwell - call.time, call.time))
+          : 'Fenfe · Llega en ' + clock(call.time),
       };
     },
   };

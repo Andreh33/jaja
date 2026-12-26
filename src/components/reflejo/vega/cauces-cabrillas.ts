@@ -139,11 +139,12 @@ function banks(f:Yard,mobile:boolean) {
   earthworks(f,mobile);
 }
 
-function bridgeMaterial() {
+function bridgeMaterial(wet:T.IUniform<number>) {
   const mat = new T.MeshStandardMaterial({roughness:.79,vertexColors:true,side:T.DoubleSide});
-  mat.customProgramCacheKey=()=> 'cabrillas-5';
+  mat.customProgramCacheKey=()=> 'cabrillas-6';
   mat.onBeforeCompile = shader=>{
-    const header = 'varying vec3 crossingBase; varying float crossingCoat;\n';
+    const header = 'varying vec3 crossingBase; varying float crossingCoat; uniform float arroyoWet;\n';
+    shader.uniforms.arroyoWet=wet;
     shader.vertexShader = header+'attribute float coat;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>', '#include <begin_vertex>\n crossingBase=position-vec3(3065.,0.,388.); crossingCoat=coat;');
     shader.fragmentShader=header+roadWear+shader.fragmentShader.replace('#include <color_fragment>',`
@@ -176,6 +177,8 @@ function bridgeMaterial() {
       float slope=sin(dot(crossingBase,vec3(3.21,17.14,.91))+1.16*sin(crossingBase.z*3.1));
       float shade=smoothstep(-3.,.08,crossingBase.y);
       diffuseColor.rgb*=(.73+.43*grains+.086*slope)*(.47+.53*shade);
+      float saturated=smoothstep(.02,.48,arroyoWet)*(1.-smoothstep(-2.,.19,crossingBase.y));
+      diffuseColor.rgb*=1.-saturated*.38;
     }
     if(crossingCoat==9.)diffuseColor.rgb*=.892+.25*grains;
     if(crossingCoat==10.){
@@ -191,7 +194,7 @@ function bridgeMaterial() {
   return mat;
 }
 
-export function cabrillas(mobile:boolean,clock:T.IUniform<number>,canopy?:T.Texture,masks?:Masking) {
+export function cabrillas(mobile:boolean,clock:T.IUniform<number>,canopy?:T.Texture,masks?:Masking,wet:T.IUniform<number>={value:0}) {
   const group = new T.Group();
   group.name = 'Puente del arroyo de las Cabrillas';
   const f = new Yard();
@@ -246,9 +249,13 @@ export function cabrillas(mobile:boolean,clock:T.IUniform<number>,canopy?:T.Text
           f.rod([x+dx*1.23,fork+.87,z+dz*1.32],tip,.027,0x735a48,2,.007,4);
           if(!mobile)f.rod(tip,[tip[0]+.37*side,tip[1]+.55,tip[2]-.26],.009,0x675741,2,.003,3);
         }
-      }else if(j%2===0) trees.push([x+dx,h+ht*.34,z+dz,w*.65,ht*.71,w*.74,palette[(i+j)%palette.length]]);
+      }else if(j%2===0) {
+        const depth=.56+.18*cos(i*1.71+j*.93);
+        const clear=x<3058&&z>390?.52:0;
+        trees.push([x+dx,h+ht*(.39+.071*sin(i+j))+clear,z+dz,w*.65,ht*.64,w*depth,palette[(i+j)%palette.length]]);
+      }
     }
-    if(!bare)trees.push([x+lean,h+ht*.61,z,w,ht*.82,w*.88,palette[i%palette.length]]);
+    if(!bare)trees.push([x+lean,h+ht*.61,z,w,ht*.82,w*(.79+.15*sin(i*1.63)),palette[i%palette.length]]);
     for(let j=0;j<(mobile?2:4);j++) {
       const a=tau*f.random(),r=.61+f.random()*1.36;
       const l=.62+f.random()*1.34;
@@ -262,7 +269,7 @@ export function cabrillas(mobile:boolean,clock:T.IUniform<number>,canopy?:T.Text
       f.quad([u-width,y-.061,v],[u+width,y-.061,v],[u+.157,m,v+.11],[u+.148,m,v+.11],j%3?0x838348:0xb8a15c,3);
     }
   }
-  const structural = bridgeMaterial();
+  const structural = bridgeMaterial(wet);
   const deck = new T.Mesh(f.finish(),structural);
   masks?.indexed(deck,slices);
   deck.name = 'Calle Cabrilla · paso y carril bici';

@@ -150,14 +150,30 @@ if(k==21){
  float seam=(1.-smoothstep(.007-jointWidth,.007+jointWidth,groove))*min(1.,.017/jointWidth);
  diffuseColor.rgb*=.963+.125*(dust(vec2(floor(phi),0.))-.5)-.33*seam;
  roughnessFactor=.67;
+ // Only the inside edge catches stray droplets. Leave the outside steps dry.
+ float inward=1.-smoothstep(3.977,4.163,length(vSite.xz)+.068*chip(vSite.xz*26.));
+ float speck=smoothstep(.22,.69,chip(vSite.xz*8.46));
+ diffuseColor.rgb*=1.-.235*inward*speck;
+ roughnessFactor-=.32*inward*speck;
+}
+if(k==22){
+ float wet=1.-smoothstep(1.165,1.385,vSite.y+.082*chip(vSite.xz*12.));
+ diffuseColor.rgb*=1.-.365*wet;
+ roughnessFactor=mix(.56,.19,wet);
 }
 if(k==8){
  vec2 q=vSite.xz;
  float d=length(q);
  float t=uPuebla.x, eddy=chip(q*4.2+vec2(.16,-.28)*t);
  float wave=sin(d*15.3-t*6.3+eddy*.79)+.7*cos(q.x*14.+q.y*3.1+t*2.7);
- // The inner arcs strike the surface around the brass distribution head.
- float foam=(1.-smoothstep(.06,.68,abs(d-.54)))*smoothstep(.11,.88,eddy+.19*wave);
+ // Look up the closest of the 24 landing points. The phase and radius
+ // follow the baked nozzles, without an extra texture or a loop per pixel.
+ float angle=atan(q.y,q.x+.00001)*3.819718634;
+ float nozzle=mod(floor(angle+.5),24.);
+ float impact=.788+.079*sin(nozzle*2.35)+.051*cos(nozzle*1.71);
+ float reach=length(vec2(d-impact,(fract(angle+.5)-.5)*.212));
+ float foam=(1.-smoothstep(.014,.252,reach))*smoothstep(.08,.86,eddy+.23*wave);
+ wave+=sin(reach*53.-t*9.4+nozzle*.33)*(1.-smoothstep(.05,.39,reach));
  float caustic=smoothstep(1.15,1.7,wave);
  vec2 slope=.043*vec2(wave,cos(d*15.3-t*6.3+eddy*2.1));
  normal=normalize(normal+mat3(viewMatrix)*vec3(slope.x,0.,slope.y));
@@ -1068,6 +1084,19 @@ function storefront(f: Yard, sign: Labels) {
     f.box(0, h - 0.667, 0.083, width, 0.134, 0.236, white);
   }
 }
+// The seed is a nozzle number, independent of geometry quality or view.
+// Aim past the 56 cm distribution head and finish at the water surface.
+export function fountainArc(i:number) {
+  const a = i*tau/24;
+  const height = (i%2 === 0 ? 1.77 : 1.04) + .105*sin(i*1.37) + .048*cos(i*.62);
+  const landing = .788+.079*sin(i*2.35)+.051*cos(i*1.71);
+  const flow = .017 + .0036*sin(i*1.87) + .0013*cos(i*2.39);
+  const point = (t:number): Point => {
+    const r=2.94+(landing-2.94)*t;
+    return [cos(a)*r,.59-.027*t+height*4*t*(1-t),sin(a)*r];
+  };
+  return { height, landing, flow, point };
+}
 function fountain(f: Yard, mobile: boolean) {
   f.place();
   const n = fountainSides(mobile);
@@ -1097,20 +1126,14 @@ function fountain(f: Yard, mobile: boolean) {
     0x50acb6,
     water,
   );
-  f.rod([0, 0.549, 0], [0, 0.84, 0], 0.562, 0x8c9789, marble, 0.33, 18);
+  f.rod([0, 0.549, 0], [0, 0.84, 0], 0.562, 0x8c9789, 22, 0.33, 18);
   for (let i = 0; i < 24; i++) {
     const a = (i * tau) / 24;
-    const dx = cos(a),
-      dz = sin(a),
-      h = i % 2 === 0 ? 1.77 : 1.04;
-    const p = (t: number): Point => [
-      dx * (2.94 - 2.43 * t),
-      0.59 + h * 4 * t * (1 - t),
-      dz * (2.94 - 2.43 * t),
-    ];
+    const dx = cos(a), dz = sin(a);
+    const { point:p, flow } = fountainArc(i);
     f.rod([dx * 2.94, 0.53, dz * 2.94], p(0), 0.052, zinc, bronze, 0.031);
     const steps = mobile ? 7 : 12;
-    rail(f, Array.from({ length: steps + 1 }, (_, j) => p(j / steps)), [-dz, 0, dx], 0.018, 0xb9d8e2, 3, spray);
+    rail(f, Array.from({ length: steps + 1 }, (_, j) => p(j / steps)), [-dz, 0, dx], flow, 0xb9d8e2, 3, spray);
   }
   for (let i = 0; i < 14; i++) {
     const h = i === 0 ? 4.7 : 1.9 + f.random() * 2.46;
@@ -1265,6 +1288,7 @@ function plantings(
 // in world units so that the effect disappears naturally when leaving town.
 function mist(f: Yard, root: T.Group, mobile: boolean, clock: T.IUniform<T.Vector2>) {
   const data: number[] = [];
+  const streams: number[] = [];
   const count = mobile ? 180 : 520;
   for (let i = 0; i < count; i++) {
     const a = i * 2.39,
@@ -1275,7 +1299,12 @@ function mist(f: Yard, root: T.Group, mobile: boolean, clock: T.IUniform<T.Vecto
       const nozzle = Math.floor(i / 3) % 24;
       const theta = nozzle * tau / 24;
       data.push(cos(theta), 1 + (nozzle % 2) + f.random(), sin(theta));
-    } else data.push(cos(a) * b, f.random(), sin(a) * b);
+      const {height,landing,flow} = fountainArc(nozzle);
+      streams.push(height,landing,flow/.017);
+    } else {
+      data.push(cos(a) * b, f.random(), sin(a) * b);
+      streams.push(0,0,1);
+    }
   }
   const mat = new T.ShaderMaterial({
     uniforms: { uPuebla: clock },
@@ -1283,21 +1312,22 @@ function mist(f: Yard, root: T.Group, mobile: boolean, clock: T.IUniform<T.Vecto
     depthWrite: false,
     vertexShader: `
     uniform vec2 uPuebla;
+    attribute vec3 stream;
     varying float alpha;
     void main(){
      float r=length(position.xz);
      float t=fract(position.y+uPuebla.x*(.47+.107*r));
      vec3 p=vec3(position.x*t,.7+4.*t*(1.-t)*(4.32-r*r*1.35),position.z*t);
      if(position.y>=1.){
-       float head=position.y<2.?1.77:1.04;
+       float head=stream.x;
        float u=fract(position.y+uPuebla.x*inversesqrt(.816*head));
        float scatter=.006+.066*u*u;
-       p.xz=position.xz*(2.94-2.43*u)+scatter*vec2(sin(position.y*89.),cos(position.y*61.));
-       p.y=.59+4.*head*u*(1.-u)-scatter;
+       p.xz=position.xz*mix(2.94,stream.y,u)+scatter*vec2(sin(position.y*89.),cos(position.y*61.));
+       p.y=.59-.027*u+4.*head*u*(1.-u)-scatter;
      }
      vec4 mv=modelViewMatrix*vec4(p,1.);
      gl_Position=projectionMatrix*mv;
-     gl_PointSize=clamp(17./(-mv.z),.1,4.);
+     gl_PointSize=clamp(17.*stream.z/(-mv.z),.1,4.);
      alpha=(.5+.24*uPuebla.y)*(1.-smoothstep(20.,34.,-mv.z));
     }`,
     fragmentShader: `
@@ -1311,6 +1341,7 @@ function mist(f: Yard, root: T.Group, mobile: boolean, clock: T.IUniform<T.Vecto
   });
   const geo = new T.BufferGeometry();
   geo.setAttribute('position', new T.Float32BufferAttribute(data, 3));
+  geo.setAttribute('stream', new T.Float32BufferAttribute(streams, 3));
   geo.boundingSphere = new T.Sphere(new T.Vector3(0, 2.6, 0), 3.7);
   const ps = new T.Points(geo, mat);
   ps.position.y = plazaLift;
@@ -1334,7 +1365,7 @@ export function puebla(mobile: boolean, texture?: T.Texture): T.Group {
   plantings(f, root, mobile, texture, clock);
   const mat = new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: 0.833 });
   mat.userData.vegaPaving = true;
-  mat.customProgramCacheKey = () => 'puebla-5';
+  mat.customProgramCacheKey = () => 'puebla-6';
   mat.onBeforeCompile = (s) => {
     s.uniforms.uPuebla = clock;
     s.vertexShader =

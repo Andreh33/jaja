@@ -3,6 +3,7 @@ import type {Ground} from './ground';
 import type {instrument} from './sound';
 import {castAt,landing,type Bank,type Shore} from './pesca-orilla';
 import {aguaDePesca} from './vega/ribera';
+import {floatSignal} from './vega/canchales';
 import {equipment} from './pesca-equipo';
 import {basicGear,encounter,fishFor,fightStep,rods,reels,lures,methods,species,type FishingGear,type Fish} from './pesca-reglas';
 
@@ -18,6 +19,7 @@ export function pesca(scene:T.Scene,ground:Ground,mobile:boolean,sound?:Pick<Ret
  const near=landing(),at=new T.Vector3(),returning=new T.Vector3(),hand=new T.Vector3();
  const bank={x:0,y:0,z:0};
  const hook={x:0,z:0},pivot={x:0,z:0},target={x:0,z:0};
+ const waterMark=floatSignal(scene);
  let lineLimit=0,remaining=0;
  let kit:ReturnType<typeof equipment>|undefined,shore:Shore|undefined;
  let stage:Stage='bait',age=0,clock=0,held=false,pressure=0,progress=0;
@@ -41,6 +43,7 @@ export function pesca(scene:T.Scene,ground:Ground,mobile:boolean,sound?:Pick<Ret
  }
  function change(next:Stage){stage=next;age=0}
  function stop(){
+  waterMark.z=0;
   shore=undefined;held=false;wind=0;fish=undefined;
   if(kit)kit.root.visible=false;
  }
@@ -199,6 +202,7 @@ export function pesca(scene:T.Scene,ground:Ground,mobile:boolean,sound?:Pick<Ret
   else if(aboard){target.x=b.x+gap*sin(yaw);target.z=b.z+gap*cos(yaw)}
  }
  function update(dt:number,_time:number,b:Bank,yaw:number,pitch:number){
+  waterMark.z=0;
   if(!shore||!kit)return;
   const boat=options?.boat();
   if((boat!==undefined)!==aboard||!aboard&&b.y<-.6){stop();return}
@@ -254,6 +258,7 @@ export function pesca(scene:T.Scene,ground:Ground,mobile:boolean,sound?:Pick<Ret
    at.y+=.567*sin(PI*lift);splash=0;
   }
   const slack=fly?.182:lift>0?.025:fight?.128*(1-pressure):.247;
+  if(!fly && !lift && splash>0)waterMark.set(x,z,splash);
   kit.display(at,clock,slack,splash,surface,lift,cm*.01,fly?releaseGrip*(1-smoothstep(age,0,.122)):0);
  }
  function status():Status{

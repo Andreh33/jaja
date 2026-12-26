@@ -4,6 +4,7 @@ import {mercados} from '../vega/oficinas';
 import {gamePrice} from '../vehicles/account';
 import type {cruise} from '../vehicles/cruise';
 import {gap,ranks,type XZ,type Persona,type Rank} from './sitios';
+import type {Advice,Diversion,Walk} from './desvio';
 
 export type Cue='grannyCrash'|'grannyPolice'|'grannyNoise'|'grannyGossip'|'family'|'drunkTaxi'|'drunkRide'|'drunkExit'|'taxiOffer'|'taxiDone'|'market'|'haggle'|'bargain'|'refuse';
 export type Say=(cue:Cue,who:Persona)=>void;
@@ -93,9 +94,10 @@ export function mercado(wallet:Wallet,notify:Notice,say:Say){
 }
 
 type Trip={rank:Rank;car:number;point:Rank['stand'];time:number;deadline:number;tariff:number;travel:number;
- hits:number;damage:number;pedestrians:number;amateur:boolean;previous:XZ;boarded:boolean};
-export function taximetro(driver:Motor,wallet:Wallet,notify:Notice,say:Say){
+ hits:number;damage:number;pedestrians:number;amateur:boolean;previous:XZ;boarded:boolean;walk?:Walk;advice?:Advice};
+export function taximetro(driver:Motor,wallet:Wallet,notify:Notice,say:Say,divert?:Diversion){
  let fare:Trip|undefined,choice=0,now=0;
+ let damage:ReadonlySet<number>|undefined,checkAt=0;
  let nextRemark=0;
  const rest=new Map<Rank,number>();
  const ready=(rank:Rank)=>now>=(rest.get(rank)??0);
@@ -105,6 +107,7 @@ export function taximetro(driver:Motor,wallet:Wallet,notify:Notice,say:Say){
  const available=(p:Position)=>ranks.find(r=>ready(r)&&gap(r,p)<(driver.driving?8.7:3.3)&&abs(r.y-p.y)<2.1);
  function reject(message:string){
   if(fare){
+   fare.walk=undefined;
    rest.set(fare.rank,now+8);fare=undefined;
    if(message)notify(message);
   }
@@ -120,17 +123,35 @@ export function taximetro(driver:Motor,wallet:Wallet,notify:Notice,say:Say){
   const p=driver.vehicle;
   return !!fare&&fare.boarded&&!!p&&gap(fare.point,p)<10&&abs(p.y-(fare.point.y??0))<1.96&&abs(p.speed)<.83;
  }
+ function alternate(f:Trip,force=false){
+   const car=driver.vehicle;
+   if(!divert||!damage?.size||!f.boarded||!car||gap(f.point,car)<10||gap(f.point,car)>32||
+     abs(car.y-(f.point.y??0))>.9){
+     f.walk=undefined;f.advice=undefined;return;
+   }
+   const stopped=abs(car.speed)<.83;
+   if(force||now>=checkAt||stopped&&f.advice==='brake'||!stopped&&f.walk){
+     checkAt=now+.46;
+     const option=divert(car,f.point,damage);
+     f.advice=typeof option==='string'?option:undefined;
+     f.walk=stopped&&typeof option==='object'?option:undefined;
+   }
+   return f.walk;
+ }
  function action(p:Position){
   const car=driver.vehicle;
   if(fare){
-   if(!arrived()||car?.id!==fare.car||driver.frontOccupied||driver.pedestrianHits>fare.pedestrians)return false;
+   if(car?.id!==fare.car||driver.frontOccupied||driver.pedestrianHits>fare.pedestrians)return false;
+   if(arrived())fare.walk=undefined;
+   else if(!alternate(fare,true))return false;
    const amount=cost(),r=fare.rank;
    rest.set(r,now+24);
    const person={...r,x:car.x,y:car.y,z:car.z};
    const cue=fare.amateur?'drunkExit':'taxiDone';
+   const walk=fare.walk;
    fare=undefined;choice++;
    wallet.rewardService(amount);say(cue,person);
-   notify('Carrera terminada · +'+amount+' €');return true;
+   notify((walk?'Sigue a pie por la acera':'Carrera terminada')+' · +'+amount+' €');return true;
   }
   const r=available(car??p);
   if(!r||!car||driver.frontOccupied||!driver.carOnly||driver.taking||abs(car.speed)>.83||(car.damage??0)>=1)return false;
@@ -142,8 +163,9 @@ export function taximetro(driver:Motor,wallet:Wallet,notify:Notice,say:Say){
   if(fare.amateur)say('drunkRide',r);
   return true;
  }
- function tick(dt:number,busy:boolean,wanted:boolean){
+ function tick(dt:number,busy:boolean,wanted:boolean,broken?:ReadonlySet<number>){
   now+=dt;
+  damage=broken;
   const f=fare;if(!f)return;
   const car=driver.vehicle;
   if(!car||car.id!==f.car||driver.frontOccupied||busy||wanted||driver.pedestrianHits>f.pedestrians||(car.damage??0)>=1){
@@ -160,7 +182,8 @@ export function taximetro(driver:Motor,wallet:Wallet,notify:Notice,say:Say){
    nextRemark=f.time+27;
    say('drunkRide',{...f.rank,x:car.x,z:car.z});
   }
-  if(f.time>f.deadline+40)reject('El pasajero se ha cansado de esperar');
+  if(f.time>f.deadline+40){reject('El pasajero se ha cansado de esperar');return}
+  alternate(f);
  }
  function panel(p:Position):JobPanel|undefined{
   const car=driver.vehicle;
@@ -168,6 +191,9 @@ export function taximetro(driver:Motor,wallet:Wallet,notify:Notice,say:Say){
    const f=fare;
    const title=f.amateur?'Taxi improvisado':'Taxi · '+f.point.zone;
    if(!f.boarded)return {title,hint:'Espera un momento, está subiendo'};
+   if(f.walk)return {title,count:cost()+' €',hint:'Escombros en la acera · Puedo seguir a pie',point:f.point,button:'Dejar aquí'};
+   if(f.advice)return {title,count:cost()+' €',hint:f.advice==='brake'?'Escombros cerca · Frena si quieres dejarme antes':
+    'No hay paso a pie · Prueba unos metros más allá',point:f.point};
    const seconds=ceil(f.deadline-f.time);
    const hint=arrived()?'Cobra la carrera antes de irte':car&&gap(f.point,car)<10?'Frena y detente para cobrar':
     f.point.name+' · '+(seconds>0?seconds+' s':'Retraso · '+(seconds+40)+' s');

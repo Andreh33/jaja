@@ -100,7 +100,38 @@ export function drivingPose(c:Chassis,seat:number){
    shoe.rotateX(-.09)
   }
  }
- return function pilot(dt:number,steer:number,time:number,model:Interior['model']|'motorcycle'='school',age=1,passenger=false){
+ // Root is the saddle. Reach the reins from a soft elbow. Set the near
+ // foot into its iron first, then lift the other knee over the cantle.
+ function saddle(steer:number,time:number,progress:number){
+  const near=progress<0?-1:1, t=Math.abs(progress)
+  const push=smoothstep(t,.12,.65),across=smoothstep(t,.54,.91)
+  const rise=Math.sin(Math.PI*smoothstep(t,.22,.93))
+  const rock=.017*sin(time*4)
+  hips.position.set(near*(.93-.4*push-.53*across),-.676+.742*push+.127*rise,.036)
+  hips.rotation.set(0,0,0)
+  chest.position.z=0
+  chest.rotation.set(-.13-.36*rise+rock,steer*.174,near*.225*(1-across))
+  head.rotation.set(.122+.262*rise-rock,-steer*.217,-near*.07*rise)
+  parent.copy(chest.quaternion).invert()
+  for(const limb of arms){
+   target.set(.14*limb.s+near*(1-across)*.104,.198+.185*across,-.272-.125*across)
+   reachTarget(limb,steer)
+  }
+  for(const {thigh,calf,shoe,s} of legs){
+   const swing=s===near?0:Math.sin(Math.PI*smoothstep(t,.38,.96))
+   const tuck=s===near?smoothstep(t,0,.33):smoothstep(t,.47,.97)
+   axis.set(s*(.384-hipWidth)-hips.position.x*(s===near?tuck:across)+s*.18*swing,
+     -.75+.578*swing+(s===near?.43*tuck*(1-push):0),-.116+.493*swing)
+   bend.set(.45*s,0,-1)
+   solve(femur,shin)
+   thigh.quaternion.copy(sleeve)
+   calf.quaternion.copy(sleeve).invert().multiply(wrist)
+   shoe.quaternion.copy(wrist).invert()
+   shoe.rotateX(-.065)
+  }
+ }
+ return function pilot(dt:number,steer:number,time:number,model:Interior['model']|'motorcycle'|'horse'='school',age=1,passenger=false,mount=1){
+  if(model==='horse'){saddle(steer,time,mount);return}
   if(model==='motorcycle'){ride(steer,time);return}
   const d=cabins[model]
   const turn=helmAngle(Number.isFinite(steer)?steer:0)

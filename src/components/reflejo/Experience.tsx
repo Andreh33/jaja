@@ -5,6 +5,7 @@ import {AvisoBroma} from './bromas/Bromas';
 import {PartyPopper,House, FerrisWheel} from 'lucide-react';
 import {feriaPlace} from './fiesta/site';
 const BuildHouse=lazy(()=>import('./casa/Editor'));
+const FarmPanel=lazy(()=>import('./farm/Panel'));
 import {DriveHud} from './vehicles/DriveHud';
 import NightPanel from './vehicles/NightPanel';
 import {BriefcaseBusiness} from 'lucide-react';
@@ -14,7 +15,10 @@ import {huntPlaces} from './hunt/reserves';
 import {Backpack,Fish,Rabbit,GraduationCap,Flag,Mic,AudioLines,Upload,Subtitles} from 'lucide-react';
 import Garage from './vehicles/custom/Garage';
 import Flight from './Flight';
-import {openingProgress,prepareModules} from './preload';
+import {openingMs,openingProgress,prepareModules} from './preload';
+import {accessLog,accessPhases,problemCopy,routeKind,visibleTime,type AccessPhase,type AccessProblem} from './access';
+import {edition} from './vega/edition';
+import {groupMarkers} from './rendezvous';
 import Title from './Title';
 import art from './Title.module.css';
 import {usePresence} from './presence';
@@ -88,6 +92,7 @@ export default function Experience(){
  const [bookmark,saved]=useState(0);
  const [current,store]=useState<Exhibit|null>(null);
  const [destination,setDestination]=useState<Place|null>(null);
+ const [arrivalLabel,setArrivalLabel]=useState('Distrito Latech');
  const [homeApi,setHomeApi]=useState<Engine>();
  const [inventory,setInventory]=useState<Engine['inventory']>();
  const [view,setView]=useState<View>('cover');
@@ -148,7 +153,20 @@ export default function Experience(){
  const [southpaw,setSouthpaw]=useState(false);
  const [invite,setInvite]=useState<string|null>(null);
  const [canResume,setResume]=useState(false);
- const [error,setError]=useState('');
+ const [error,setError]=useState<AccessProblem>();
+ const [restoring,setRestoring]=useState(false);
+ const [interrupted,setInterrupted]=useState(false);
+ const locatedRef=useRef(false);
+ const admission=useRef<(()=>void)|null>(null);
+ const [attempt,setAttempt]=useState({key:0,light:false});
+ const [diagnostic,setDiagnostic]=useState('');
+ const opened=useRef(false);
+ const openingTime=useRef(0);
+ const pendingPlay=useRef(false);
+ const entering=useRef(false);
+ const stageLog=useRef<ReturnType<typeof accessLog>|null>(null);
+ const mapRetry=useRef<(()=>void)|null>(null);
+ const pressedAction=useRef<string|null>(null);
  const [event,setEvent]=useState('');
  const [frame,setFrame]=useState<Frame|null>(null);
  const [manualPoint,setWaypoint]=useState<Place>();
@@ -156,7 +174,9 @@ export default function Experience(){
  const mapNetwork=waypoint?valleyReady()?.network:undefined;
  const raised=!!frame?.bridge;
  const guide=useMemo(()=>waypoint?guideTo(coordinate(waypoint),mapNetwork,raised):undefined,[waypoint,mapNetwork,raised]);
- const route=useMemo(()=>frame&&guide?guide(frame.pose):undefined,[frame,guide]);
+ // Keep the destination through a train journey. Routing over the road
+ // network from a fast-moving track position is both costly and misleading.
+ const route=useMemo(()=>frame&&guide&&frame.place.id!=='fenfe'?guide(frame.pose):undefined,[frame,guide]);
  const [places,setPlaces]=useState<Place[]>([]);
  const [link,setLink]=useState('/distrito');
  const [hint,setHint]=useState(true);
@@ -173,24 +193,32 @@ export default function Experience(){
   setEvent(message);
   status.current=window.setTimeout(()=>setEvent(''),2550);
  },[]);
- const arrived=!frame?.job?.point&&!!waypoint&&!!frame&&view==='play'&&((route?.distance??Infinity)<7||Math.hypot(frame.pose.x-waypoint.x,frame.pose.z-waypoint.z)<5);
+ const arrived=!frame?.job?.point&&!!waypoint&&!!frame&&frame.place.id!=='fenfe'&&view==='play'&&((route?.distance??Infinity)<7||Math.hypot(frame.pose.x-waypoint.x,frame.pose.z-waypoint.z)<5);
  useEffect(()=>{
   if(!arrived||!waypoint)return;
   const tick=requestAnimationFrame(()=>{setWaypoint(undefined);notify('Has llegado · '+waypoint.name)});
   return ()=>cancelAnimationFrame(tick);
  },[arrived,waypoint,notify]);
  function panel(next:View){
-  if(next==='play'&&firstEntry.current){
-   firstEntry.current=false;
+  pressedAction.current=null;
+  if(next==='play'&&!opened.current){
+   pendingPlay.current=true;
+   next='cover';
+  }else if(next==='play'&&firstEntry.current){
+   firstEntry.current=false;entering.current=true;
    next='arrival';
+  }else if(next==='play'&&entering.current){
+   if(mode.current==='arrival')entering.current=false;
+   else next='arrival';
   }
+  if(next==='play'||next==='arrival')stageLog.current?.record(next);
   setShowOpen(false);
   setJobsOpen(false);
   setRacesOpen(false);
   setGraphicsOpen(false);
   if(next==='garage'||next==='fitting'||next==='boutique'){clearTimeout(status.current);setEvent('')}
   mode.current=next;
-  api.current?.view(next);
+  if(opened.current||next!=='social')api.current?.view(next);
   setView(next);setConfirm(false);
   if(next==='play'&&!entered.current){
    entered.current=true;
@@ -203,10 +231,46 @@ export default function Experience(){
   api.current?.night(night.current);
   setDark(night.current);
  }
+ function retry(light=false){
+  if((error==='map'||error==='offline')&&mapRetry.current&&!light){
+   setError(undefined);
+   mapRetry.current();return;
+  }
+  // A fresh canvas is necessary when a previous context failed to open.
+  // A light profile is limited to this attempt and never changes preferences.
+  setReady(false);setRestoring(false);setError(undefined);
+  locatedRef.current=false;admission.current=null;
+  setProgress({stage:0,fraction:0});setQuality(undefined);setFrame(null);
+  setGraphics(light?{profile:'performance'}:launchGraphics);
+  setView('cover');setDestination(null);setArrivalLabel('Distrito Latech');setLive(false);
+  setBusy(false);waiting.current=false;setMembers([]);showRoom(null);setNetwork('');
+  setShowOpen(false);setJobsOpen(false);setRacesOpen(false);setGraphicsOpen(false);
+  mode.current='cover';opened.current=false;pendingPlay.current=false;
+  entered.current=false;firstEntry.current=true;entering.current=false;night.current=false;
+  setAttempt(a=>({key:a.key+1,light}));
+ }
  useEffect(()=>{
   let dead=false;
-  epoch.current=0;
+  const generation=attempt.key;
+  epoch.current=generation*100000;
   const surface=canvas.current!;
+  const route=routeKind(!!inviteFromHash(location.hash),new URL(location.href).searchParams.has('origen'));
+  const log=stageLog.current=accessLog(route);
+  let phase:AccessPhase='engine',failed=false,restoringContext=false;
+  const track=(step:AccessPhase)=>{if(!dead&&!failed){phase=step;log.record(step)}};
+  function fail(code:AccessProblem){
+   if(dead||failed)return;
+   failed=true;
+   if(!navigator.onLine&&['module','map','timeout'].includes(code))code='offline';
+   log.record(phase,code);
+   setDiagnostic([accessPhases[phase],route,edition.slice(0,7),code].join(' · '));
+   if(admission.current){
+    admission.current=null;waiting.current=false;setBusy(false);setNetwork('');
+    mode.current='cover';setView('cover');
+   }
+   root.current?.removeAttribute('data-sleeping');
+   setRestoring(false);setError(code);
+  }
   const hash=()=>{setInvite(inviteFromHash(location.hash));setResume(canResumeRoom())};
   function key(e:KeyboardEvent){
    if(mode.current==='arrival'){
@@ -215,35 +279,72 @@ export default function Experience(){
    }
    if(root.current?.querySelector('dialog[open],[data-jobs],[data-graphics],[data-night-race],[data-exam],[data-inventory]'))return;
    if(e.key==='Escape'&&!waiting.current&&mode.current!=='play'&&mode.current!=='cover'&&!document.pointerLockElement){
-    if(mode.current==='house')return;
+    if(mode.current==='house'||mode.current==='farm')return;
     if(mode.current==='pause'||mode.current==='garage'||mode.current==='boutique'){panel('play');e.stopImmediatePropagation()}
     else panel(entered.current?'pause':'cover');
    }
   }
-  const opening = performance.now();
+  const opening=visibleTime(performance.now(),openingTime.current);
+  if(document.hidden)hidden();
+  else root.current?.removeAttribute('data-sleeping');
+  function hidden(){
+   opening.pause(performance.now());
+   root.current?.setAttribute('data-sleeping','');
+  }
+  function visible(){
+   if(document.hidden)return;
+   if(!restoringContext){
+    opening.resume(performance.now());
+    root.current?.removeAttribute('data-sleeping');
+   }
+   if(opened.current)track('return');
+   // A late pageshow must not clear the invitation retained after a
+   // room reservation expired while the device was locked.
+   if(location.hash)hash();else setResume(!room.current&&canResumeRoom());
+  }
+  function visibility(){if(document.hidden)hidden();else visible()}
   const prefetch = new AbortController();
   let scene=0,stage=0,voices=0,modules=0,located=false,shown=0;
-  let previous=-1,previousStage=-1;
+  function locatedHere(){
+   located=locatedRef.current=true;
+   track('street');
+   queueMicrotask(()=>{
+    if(dead||failed||!admission.current)return;
+    const accept=admission.current;admission.current=null;
+    waiting.current=false;setBusy(false);
+    accept();
+   });
+  }
+  let previous=-1,previousStage=-1,deadline=openingTime.current+65000;
   function refreshOpening(){
-   if(dead)return;
+   if(dead||failed||document.hidden||restoringContext)return;
+   const elapsed=opening.read(performance.now());
    const streets=located&&!!api.current?.surroundingsReady();
-   const {fraction,ready:open}=openingProgress(performance.now()-opening,located?1:Math.min(.98,scene),voices,modules,streets);
-   shown=Math.max(shown,Math.floor(fraction*100));
+   const {fraction,ready:open}=openingProgress(elapsed,located?1:Math.min(.98,scene),voices,modules,streets);
+   const playable=open&&(streets||!!api.current?.surroundingsReady(true));
+   if(!playable&&elapsed>deadline){fail('timeout');return}
+   shown=Math.max(shown,Math.min(playable?100:99,Math.floor(fraction*100)));
    const phase=!located?Math.min(stage,3):!streets?4:voices<1?5:modules<1?6:7;
    if(previous!==shown||phase!==previousStage){
     setProgress({stage:phase,fraction:shown/100});
     previous=shown;previousStage=phase;
    }
-   if(open){
+   if(playable){
     clearInterval(meter);
+    track('ready');
+    opened.current=true;
     setReady(true);
+    if(pendingPlay.current){pendingPlay.current=false;panel('play')}
+    else if(mode.current==='social')api.current?.view('social');
    }
   }
   const meter=window.setInterval(refreshOpening,120);
   const main=async()=>{
    try{
-    hash();
-    saved(readBookmark()?.date??0);
+    hash();track('engine');
+    const manual=readBookmark()?.date??0;
+    saved(manual);
+    setInterrupted((readBookmark(true)?.date??0)>manual);
     const mixer=readMix();
     setSound(mixer.enabled);setLevels(mixer.levels);
     const avatar=readAvatar();
@@ -258,15 +359,25 @@ export default function Experience(){
     const {open}=await import('./engine');
     if(dead)return;
     scene=.08;
-    void prepareModules(prefetch.signal,value=>{modules=value});
+    void prepareModules(prefetch.signal,value=>{modules=value},attempt.light?1:navigator.maxTouchPoints?2:3);
     await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
     if(dead)return;
+    track('renderer');
     api.current=open(surface,avatar,project,{
-     preferences:launchGraphics,graphics(values,pixels){if(!dead){setQuality(values);setResolution(pixels)}},
+     lightweight:attempt.light,
+     preferences:attempt.light?{profile:'performance'}:launchGraphics,graphics(values,pixels){if(!dead){setQuality(values);setResolution(pixels)}},
      paint(f){if(mode.current==='play'||mode.current==='pueblo'||mode.current==='map'||mode.current==='pause'||mode.current==='social'||mode.current==='boutique'||mode.current==='cover'&&f.place.project)setFrame(f)},store,editCar,saved,
      weather(dark,wet){night.current=dark;setDark(dark);setRain(wet)},
-     panel,notify,wardrobe(next){setPlayer(next);try{localStorage.setItem(keeper,JSON.stringify(next))}catch{}},switchLight:changeLight,fail(message){clearInterval(meter);setError(message)},
-     progress(step,fraction){stage=step;scene=fraction},
+     panel,notify,wardrobe(next){setPlayer(next);try{localStorage.setItem(keeper,JSON.stringify(next))}catch{}},switchLight:changeLight,
+     fail(_,code){fail(code??'runtime')},
+     restoring(waiting){
+      if(dead)return;
+      restoringContext=waiting;
+      setRestoring(waiting);
+      if(waiting){hidden();track('return')}
+      else visible();
+     },
+     progress(step,fraction){stage=step;scene=fraction;track(step===1?'textures':step===2?'lighting':'street')},
      voiceProgress(value){voices=value},
      loaded(places){
       if(dead)return;
@@ -276,8 +387,12 @@ export default function Experience(){
       const town=barbano?0:townKeys.indexOf(params.get('pueblo')??'');
       const standard=!project&&!params.has('pueblo')&&params.get('visita')!=='1';
       if(standard||(!project&&town>=0)){
-       void getValley().then(data=>{
-        if(dead||mode.current!=='cover'||(!standard&&location.hash))return;
+       const locate=()=>{
+        failed=false;deadline=opening.read(performance.now())+65000;track('map');
+        void getValley().then(data=>{
+        if(dead||failed)return;
+        locatedHere();mapRetry.current=null;
+        if((mode.current!=='cover'&&mode.current!=='social')||(!standard&&location.hash))return;
         const list=addresses(data);
         if(standard){
          const central=params.get('lugar')==='central'&&places.find(p=>p.id==='intercambiador');
@@ -286,7 +401,7 @@ export default function Experience(){
           api.current?.beginAt(here);setDestination(here);return;
          }
          const plaza=list.find(p=>p.id==='vega-plaza-1');
-         if(plaza)api.current?.beginAt(plaza);
+         if(plaza){api.current?.beginAt(plaza);setArrivalLabel(plaza.zone+' · Plaza de España')}
          return;
         }
         if(barbano){
@@ -305,30 +420,43 @@ export default function Experience(){
         const hall=rail||(params.get('lugar')==='puente'?list.find(p=>p.id==='vega-local-puente-cabrillas'):params.get('lugar')==='mercadona'&&town===0?list.find(p=>p.id==='vega-local-mercadona'):params.get('lugar')==='ayuntamiento'?list.find(p=>p.zone===towns[town]&&p.name.startsWith('Ayuntamiento de ')):undefined);
         api.current?.beginAt(shop??hall??list[town]);
         setDestination(shop??hall??{...list[town],name:towns[town]});
-       }).catch(()=>{if(!dead)notify('No se pudo cargar el pueblo. Reintenta desde el mapa.')}).finally(()=>{if(!dead)located=true});
+       }).catch(()=>{if(!dead)fail(located?'runtime':'map')});
+       };
+       mapRetry.current=locate;locate();
        return;
       }
       if(params.get('visita')==='1')setDestination(places.find(p=>p.project===project)??null);
-      located=true;
+      locatedHere();
      }
     });
     setInventory(api.current.inventory);setHomeApi(api.current);
     const args=new URL(location.href).searchParams;
     if(args.get('luz')==='noche')changeLight();
     if(args.get('lluvia')==='1'){api.current.rain(true);setRain(true)}
-   }catch(e){if(!dead){clearInterval(meter);console.error(e);setError('No se pudo iniciar el entorno 3D. Comprueba que tu navegador tiene WebGL 2 y vuelve a intentarlo.')}}
+   }catch(cause){
+    if(process.env.NODE_ENV==='development')console.error('Reflejo · '+phase,cause);
+    fail(phase==='engine'?'module':'graphics');
+   }
   };
+  window.addEventListener('pagehide',hidden);
+  window.addEventListener('pageshow',visible);
+  document.addEventListener('visibilitychange',visibility);
   window.addEventListener('keydown',key,true);
   window.addEventListener('hashchange',hash);
   void main();
   return ()=>{
+    openingTime.current=Math.min(openingMs,opening.read(performance.now()));
     dead=true;clearInterval(meter);prefetch.abort();epoch.current=Number.NEGATIVE_INFINITY;
+    mapRetry.current=null;
+    window.removeEventListener('pagehide',hidden);
+    window.removeEventListener('pageshow',visible);
+    document.removeEventListener('visibilitychange',visibility);
     window.removeEventListener('keydown',key,true);
     window.removeEventListener('hashchange',hash);
     clearTimeout(status.current);
-    room.current?.dispose();api.current?.dispose();api.current=null;
+    room.current?.dispose();room.current=null;api.current?.dispose();api.current=null;
   };
- },[notify,root]);
+ },[notify,root,attempt]);
  function detach(){
   epoch.current++;
   api.current?.connect(null,0);
@@ -343,7 +471,15 @@ export default function Experience(){
   try{await old?.leave()}catch{old?.dispose()}
  }
  async function enter(choice:Choice,nickname:string,key?:string,listed=false){
-  if(waiting.current||!api.current)return;
+  if(waiting.current)return;
+  if(!locatedRef.current){
+   // A friend can accept while the engine is still downloading. Reserve
+   // the seat once we know the actual spawn, never at the dummy origin.
+   waiting.current=true;setBusy(true);setNetwork('Preparando tu llegada al pueblo…');
+   admission.current=()=>void enter(choice,nickname,key,listed);
+   return;
+  }
+  if(!api.current)return;
   listen(sound);
   void landscape.request();
   const id=++epoch.current;
@@ -353,7 +489,7 @@ export default function Experience(){
    world(snapshot){
     if(epoch.current!==id)return;
     pending.world=snapshot;
-    if(room.current)api.current?.sync(snapshot,false);
+    if(room.current)api.current?.sync(snapshot,!!room.current.resynchronizing);
    },
    players(list){
     if(epoch.current!==id)return;
@@ -364,7 +500,8 @@ export default function Experience(){
     if(epoch.current!==id)return;
     const label=text??(state==='slow'?'La conexión va despacio':state==='reconnecting'?'Reconectando…':state==='ended'?'La sala se ha cerrado. Puedes seguir a solas.':'');
     if(state==='ended'&&room.current){
-     detach()?.dispose();panel('pause');
+     const invitation=inviteFromHash(new URL(room.current.inviteUrl).hash);
+     detach()?.dispose();setInvite(invitation);pendingPlay.current=false;panel('social');
     }
     setNetwork(label);
     if(state!=='live'&&label)notify(label);
@@ -408,17 +545,17 @@ export default function Experience(){
    }
   }finally{waiting.current=false;setBusy(false)}
  }
- async function recover(){
+ async function recover(automatic=false){
   if(!api.current||waiting.current||busy||connected)return;
   waiting.current=true;setBusy(true);listen(sound);void landscape.request();
   try{
-   if(await api.current.load()){setDestination(null);panel('play')}
+   if(await api.current.load(automatic)){setDestination(null);panel('play')}
    else notify('No se pudo cargar la partida guardada en este navegador');
   }finally{waiting.current=false;setBusy(false)}
  }
  const date=bookmark?new Date(bookmark).toLocaleString('es-ES',{dateStyle:'short',timeStyle:'short'}):'';
  function solo(){
-  listen(sound);
+  if(api.current)listen(sound);
   void landscape.request();
   if(invite){history.replaceState(null,'',location.pathname+location.search);setInvite(null)}
   if(destination?.id.startsWith('vega-local-')){setDestination(null);panel('play');return}
@@ -456,8 +593,18 @@ export default function Experience(){
  const startWar=()=>void combat(true);
  const stopWar=()=>void combat(false);
  const displayName=(seat:number)=>members.find(p=>p.seat===seat)?.nickname??'J'+(seat+1);
- const readyToPlay=ready&&!error;
- const jobHint=frame?.job&&!war&&<JobHint job={frame.job} touch={touch} act={()=>api.current?.jobAction()}/>;
+ const readyToPlay=ready&&!error&&!restoring;
+ const inviteSoon=!ready&&!inRoom&&(invite||canResume);
+ function invokeStation(label:string,keyboard:boolean,job=false){
+  const intended=keyboard?label:pressedAction.current;
+  pressedAction.current=null;
+  if(!label||label!==intended||api.current?.cue?.(job)!==intended){
+   notify('La acción ha cambiado. Acércate y vuelve a pulsar.');return;
+  }
+  if(job)api.current?.jobAction();
+  else api.current?.action('lever');
+ }
+ const jobHint=frame?.job&&!war&&<JobHint job={frame.job} touch={touch} press={action=>{pressedAction.current=action}} act={keyboard=>invokeStation(frame.job?.button??'',keyboard,true)}/>;
  const showMap=!!frame&&!(frame.pose.x>350&&frame.pose.y< -2.5);
  const rotate=landscape.prompt&&readyToPlay;
  return <div ref={root} className={css.glass} data-rotate={landscape.forced} onClickCapture={e=>{
@@ -476,10 +623,22 @@ export default function Experience(){
   {exit}
  </section>}
  <div className={css.viewport}><div inert={rotate} className={css.game} data-view={view} data-war={!!war} data-driving={!!frame?.driving||!!frame?.road?.pursuit||!!frame?.road?.arrest||!!frame?.hunt||!!frame?.landing} data-ready={readyToPlay} data-touch={touch} data-map={showMap} data-left={southpaw}>
- <canvas ref={canvas} tabIndex={-1} aria-label="Vista en tres dimensiones del Distrito Latech" className={css.scene}/>
- {error?<section className={css.failure} role="alert"><Mark/><h1>Reflejo</h1><p>{error}</p><button className={css.gold} onClick={()=>location.reload()}>Volver a intentar</button>{exit}</section>:
+ <canvas key={attempt.key} ref={canvas} tabIndex={-1} aria-label="Vista en tres dimensiones del Distrito Latech" className={css.scene}/>
+ {error?<section className={css.failure} role="alert"><Mark/><h1>{problemCopy[error][0]}</h1>
+  <p>{problemCopy[error][1]}</p>
+  <small>{diagnostic}</small>
+  <div className={css.retries}>
+   <button className={css.gold} onClick={()=>retry()}>{error==='map'?'Reintentar mapa':'Volver a intentar'}</button>
+   {error==='module'||error==='offline'?<button className={css.light} onClick={()=>location.reload()}>Recargar página</button>:
+    !attempt.light&&error!=='map'&&<button className={css.light} onClick={()=>retry(true)}>Entrada ligera</button>}
+  </div>{exit}</section>:
  <>
- {!ready&&<><Flight {...progress}/><div className={css.tools+" "+css.expandLoading}>{screenButton}</div></>}
+ {restoring&&<section className={css.recovering} role="status"><Mark/>Recuperando la imagen…</section>}
+ {!ready&&<div inert={view==='social'}><Flight {...progress} destination={inRoom?'Tu sala':destination?.name??arrivalLabel}/>
+  <div className={css.tools+" "+css.expandLoading}>
+   {inviteSoon&&<button className={css.admit} onClick={()=>panel('social')}>{invite?'Ver invitación':'Recuperar sala'}<ChevronRight/></button>}
+   {screenButton}
+  </div></div>}
  {view==='arrival'&&<div className={css.arrival} role="status"><span>Entrando en Reflejo</span><i/></div>}
  {graphicsOpen&&quality&&<GraphicsPanel resolution={resolution} settings={graphics} values={quality} change={changeGraphics} close={closeGraphics}/>}
  {view==='cover'&&!graphicsOpen&&<section className={art.cover} data-live={live||!!destination} data-stage={ready?'open':'loading'}>
@@ -497,6 +656,7 @@ export default function Experience(){
     {!invite&&!canResume&&<button disabled={!ready||busy} className={art.aux} onClick={()=>panel('social')}><UsersRound/>Jugar con amigos</button>}
     {!invite&&<button disabled={!ready||busy} className={art.aux} aria-label="Guerra" onClick={()=>void combat(true)}><Crosshair/>{busy?'Cargando…':'Guerra'}</button>}
    </div>
+   {interrupted&&!invite&&!canResume&&<button className={art.interrupted} disabled={!ready||busy} onClick={()=>void recover(true)}><RotateCcw/>Continuar partida interrumpida</button>}
    {sharing}
   </div>
   <footer className={art.bottom}>
@@ -527,10 +687,10 @@ export default function Experience(){
   </div>}
   {!war?.dead&&<div className={css.hud} data-room={inRoom}>
    <div className={css.navigator}>
-   <button className={css.location} aria-label="Abrir mapa" onClick={()=>panel('map')}>
+   <button className={css.location} data-rail={!!frame?.place.railTime} aria-label="Abrir mapa" onClick={()=>panel('map')}>
     {!war&&frame?.place.project?<Logo id={frame.place.project}/>:<Paper/>}<span><small style={frame?.place.railTime?{letterSpacing:'.03em',fontVariantNumeric:'tabular-nums'}:undefined}>{frame?.place.railTime??frame?.place.zone??'Distrito'}</small><strong>{frame?.place.name??'Reflejo'}</strong></span>
    </button>
-   {frame?.station&&!frame.landing&&!(touch&&jobHint&&frame.job?.button===frame.station)&&<button className={css.contextButton} title={frame.station} aria-label={frame.station} onClick={()=>api.current?.action('lever')}>{frame.station.includes('tren')?<><TicketIcon/><span>{frame.station}</span>{!touch&&<kbd>E</kbd>}</>:frame.activity||frame.pueblo?.village||/^(Quitar pasamontañas|Construir|Encender |Apagar |Tomar |Entrar al |Tumbarse|Llamar a |Poner |Acariciar |Abrir |Cambiar de ropa|Leer |Ducharse|Cocinar|Asar|Lavarse |Aceptar caza|Salir de caza|Jugar |Sentarse |Pescar|Pedir |Robar |Coger canoa)/.test(frame.station)?<><span>{frame.station}</span>{!touch&&<kbd>E</kbd>}</>:frame.station.startsWith('Subir ')||frame.station.startsWith('Bajar ·')?<><CarFront/><span>{frame.station}</span>{!touch&&<kbd>E</kbd>}</>:frame.station==='Conducir'?<><CarFront/>Conducir</>:frame.station==='Bajar'?<><DoorOpen/>Bajar</>:frame.station.includes('billete')||frame.station.includes('Regresar')?<TicketIcon/>:frame.station==='Entrar'||frame.station==='Salir'?<><DoorOpen/><span className={css.doorLabel}>{frame.station}</span></>:frame.crane?<Unplug/>:frame.station==='Operar grúa'?<Magnet/>:<Hand/>}</button>}
+   {frame?.station&&!frame.landing&&!(jobHint&&frame.job?.button===frame.station)&&<button className={css.contextButton} title={frame.station} aria-label={frame.station} onPointerDown={()=>{pressedAction.current=frame.station}} onPointerCancel={()=>{pressedAction.current=null}} onClick={e=>invokeStation(frame.station,e.detail===0)}>{frame.station.includes('tren')?<><TicketIcon/><span>{frame.station}</span>{!touch&&<kbd>E</kbd>}</>:frame.activity||frame.pueblo?.village||/^(Quitar pasamontañas|Construir|Encender |Apagar |Tomar |Entrar al |Tumbarse|Llamar a |Poner |Acariciar |Abrir |Cambiar de ropa|Leer |Ducharse|Cocinar|Asar|Lavarse |Aceptar caza|Salir de caza|Jugar |Sentarse |Pescar|Pedir |Robar |Coger canoa)/.test(frame.station)?<><span>{frame.station}</span>{!touch&&<kbd>E</kbd>}</>:frame.station.startsWith('Subir ')||frame.station.startsWith('Bajar ·')?<><CarFront/><span>{frame.station}</span>{!touch&&<kbd>E</kbd>}</>:frame.station==='Conducir'?<><CarFront/>Conducir</>:frame.station==='Bajar'?<><DoorOpen/>Bajar</>:frame.station.includes('billete')||frame.station.includes('Regresar')?<TicketIcon/>:frame.station==='Entrar'||frame.station==='Salir'?<><DoorOpen/><span className={css.doorLabel}>{frame.station}</span></>:frame.crane?<Unplug/>:frame.station==='Operar grúa'?<Magnet/>:<Hand/>}</button>}
    {frame?.workshop&&<button className={css.contextButton+' '+css.workshop} aria-label={frame.workshop} title={frame.workshop+' · Y'} onClick={()=>api.current?.workshop()}><Wrench/><span>{frame.workshop}</span>{!touch&&<kbd>Y</kbd>}</button>}
    {touch&&jobHint}
    </div>
@@ -543,8 +703,8 @@ export default function Experience(){
   </div>}
   {showMap&&<MiniMap frame={frame} places={places} route={route} destination={waypoint?.name} open={()=>panel('map')}/>}
   {war&&<BattleHud war={war} posture={posture} lobby={()=>panel('social')} replay={startWar} leave={stopWar} touch={touch} busy={busy}/>}
-  {inRoom&&!frame?.court&&!war?.dead&&frame?.signals?.filter(mark=>!war?.bonus||mark.y>39||Math.abs(mark.x-50)>20).map(mark=><span key={mark.id} className={css.companion} style={{left:mark.side?mark.x+'%':'clamp(min(16cqw,110px), '+mark.x+'%, 100% - min(16cqw,110px))',top:mark.y+'%'}} data-side={mark.side}>
-    <i style={{backgroundColor:glazes[mark.colour]?.color}}/><b>{displayName(mark.seat)}</b><small>{mark.distance} m</small>
+  {inRoom&&!frame?.court&&!war?.dead&&groupMarkers(frame?.signals??[],!!war?.bonus).map(mark=><span key={mark.id} className={css.companion} style={{left:mark.side?mark.x+'%':'clamp(min(16cqw,110px), '+mark.x+'%, 100% - min(16cqw,110px))',top:mark.y+'%'}} data-side={mark.side}>
+    <i style={{backgroundColor:glazes[mark.colour]?.color}}/><b>{displayName(mark.seat)}</b>{mark.more>0&&<em>+{mark.more}</em>}<small>{mark.distance} m</small>
    </span>)}
   {frame?.relief&&<div className={css.relief}><span>Maqueta · {frame.relief}</span>Pulso para romper · Reparar para reconstruir</div>}
   {frame?.ticket&&<RailPass pass={frame.ticket}/>}
@@ -586,7 +746,7 @@ export default function Experience(){
     {!touch&&<span>W S · Gas y reversa　A D · Giro　Espacio · Freno　V · Cámara　F · Luces　Q · Claxon　E · Salir</span>}
   </div>}
   <div aria-hidden hidden={!!frame?.driving||!!war||frame?.hunt?.sighted||frame?.inspecting||!!frame?.crane} className={css.reticle} data-hold={frame?.carrying}><svg viewBox="0 0 40 40"><circle r="16" cx="20" cy="20" pathLength={100} strokeDasharray={Math.max(0,frame?.charge??0)*100+' 100'} /></svg></div>
-  {touch&&!rotate&&!war?.dead&&!frame?.landing&&<Touch activity={frame?.activity?.button} hunt={frame?.hunt} tennis={!!frame?.court} driving={frame?.driving} war={war} posture={posture} key={landscape.forced?'side':'native'} api={api} crane={frame?.crane} holding={frame?.carrying??false} flight={!!((frame?.pose.action??0)&128)} tip={hint&&!event}/>}
+  {touch&&!rotate&&!war?.dead&&!frame?.landing&&<Touch riding={frame?.riding} activity={frame?.activity?.button} hunt={frame?.hunt} tennis={!!frame?.court} driving={frame?.driving} war={war} posture={posture} key={landscape.forced?'side':'native'} api={api} crane={frame?.crane} holding={frame?.carrying??false} flight={!!((frame?.pose.action??0)&128)} tip={hint&&!event}/>}
   {frame?.crane&&!touch&&!event&&<div className={css.guide}>
    <span><kbd>A D</kbd> Girar</span><span><kbd>W S</kbd> Cable</span>
    <span><kbd>F</kbd> {frame.crane.hold?'Soltar':'Imán'}</span>
@@ -604,9 +764,9 @@ export default function Experience(){
     if(!reason)go();
     return reason;
    }}/>}
- {view==='pause'&&jobsOpen&&<JobsPanel active={frame?.job} close={()=>setJobsOpen(false)} choose={async key=>{
+ {view==='pause'&&jobsOpen&&<JobsPanel active={frame?.job} close={()=>setJobsOpen(false)} choose={async (key,short)=>{
    if(!api.current)return 'El juego aún está cargando.';
-   const problem=await api.current.chooseJob(key);
+   const problem=await api.current.chooseJob(key,short);
    if(!problem&&mode.current==='pause'){setWaypoint(undefined);go()}
    return problem;
  }}/>}
@@ -627,6 +787,7 @@ export default function Experience(){
      <button ref={graphicsButton} disabled={!quality} onClick={()=>setGraphicsOpen(true)}><SlidersHorizontal/>Gráficos</button>
      {!war&&<button onClick={()=>panel('pueblo')}><PartyPopper/>Cosas de pueblo</button>}
      {!war&&<button onClick={()=>panel('house')}><House/>Casa y garaje</button>}
+     {!war&&<button onClick={()=>panel('farm')}><House/>Finca y caballos</button>}
      {!war&&!frame?.road?.pursuit&&<button onClick={()=>{api.current?.move(feriaPlace);go()}}><FerrisWheel/>Feria</button>}
      {!war&&<button onClick={()=>setJobsOpen(true)}><BriefcaseBusiness/>Trabajos</button>}
      {!war&&inRoom&&frame&&<button onClick={()=>setShowOpen(true)}><MeetIcon/>Encuentro Autos RS</button>}
@@ -700,6 +861,7 @@ export default function Experience(){
  <dl className={css.instructions}>{keys.map(([label,action])=><div key={label}><dt>{label}</dt><dd>{action}</dd></div>)}</dl>
  <button className={css.gold} onClick={resume}>Entendido <Check/></button>
  </div></section>}
+ {view==='farm'&&homeApi&&<Suspense fallback={<div className={css.loading}>Preparando la finca…</div>}><FarmPanel api={homeApi} close={go}/></Suspense>}
  {view==='pueblo'&&homeApi&&frame&&<Pueblo frame={frame} api={homeApi} go={go} back={()=>panel('pause')} home={()=>panel('house')} invite={()=>panel('social')}/>}
  {view==='house'&&homeApi&&<Suspense fallback={<div className={css.sheet}>Abriendo plano…</div>}><BuildHouse visiting={homeApi.visiting} api={homeApi} close={go}/></Suspense>}
  {view==='garage'&&custom&&<Garage balance={custom.balance} owned={custom.owned} key={custom.model} model={custom.model} style={custom.style} choose={custom.id===null?m=>api.current?.chooseCar(m):undefined} preview={style=>api.current?.preview(style)} turn={(dx,zoom)=>api.current?.turnCar(dx,zoom)} cancel={go} save={style=>api.current?.finishCar(style)}/>}

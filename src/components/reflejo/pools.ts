@@ -2,6 +2,7 @@ import {bakeTiles,regionUpload,type Patch} from './bake';
 import {glSize} from './geography';
 import * as T from 'three';
 import type {Ground} from './ground';
+import {wetContact} from './weather-contact';
 import type {Target} from './vehicles/force-impact';
 import { catchment, period, side } from './rainfall';
 
@@ -289,7 +290,7 @@ function wheelTracks(ground:Ground,compact:boolean){
  let cleanup=0;
  function sample(id:number,x:number,y:number,z:number,yaw:number,w:number,d:number,time:number,eye:T.Vector3){
   const dist=(x-eye.x)**2+(z-eye.z)**2;
-  if(dist>34*34||y<-.15||y>.31)return;
+  if(dist>34*34||!wetContact(ground,x,y,z,true))return;
   const old=history.get(id);
   if(!old){
    history.set(id,{x,z,time,axis:new T.Vector4(),motion:new T.Vector4(0,0,-10,0)});
@@ -380,7 +381,7 @@ export function lowTide(ground:Ground,compact:boolean,wet:{value:number}){
  }
  function contact(x:number,y:number,z:number,t:number,weight:number){
   const water=uniforms.flooded.value;
-  if(water===0||y<-.085||y>.218)return 0;
+  if(water===0||!wetContact(ground,x,y,z))return 0;
   const h=at(x,z)+.083*water;
   const volume=water*T.MathUtils.smoothstep(h,.544,.698);
   if(volume>.13){

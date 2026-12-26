@@ -217,7 +217,7 @@ export function living(sites: Map<number, Site>, body: Body, hooks: Hooks) {
       return;
     }
     if (k === 'book') {
-      hooks.say('«La primera noche en La Vega, el último tren salió sin maquinista…»');
+      hooks.say('«El último tren salió sin maquinista. En El Molino, junto al banco, quedó una maleta granate…»');
       hooks.hit('wood');
       return;
     }

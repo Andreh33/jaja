@@ -51,9 +51,11 @@ export function mobileDetail(mesh:InstancedMesh,part:Part):Detail|undefined{
 
 // Only change the whole draw when even the largest projected cell is
 // small. The focal length follows aim/zoom, including narrow camera cuts.
-export function selectDetail(lots:Detail[],camera:PerspectiveCamera){
+export function selectDetail(lots:Detail[],camera:PerspectiveCamera,pixels=1080){
  const eye=camera.position;
- const lens=Math.max(1,camera.projectionMatrix.elements[5]);
+ // Use the scene's actual drawing height, independent of CSS and HUD DPI.
+ // Bound the change so a temporary low resolution never strips close trim.
+ const lens=Math.max(1,camera.projectionMatrix.elements[5])*Math.min(1.25,Math.max(.7,pixels/1080));
  for(const {mesh,full,far,x,y,z} of lots){
   if(!mesh.count)continue;
   const geo=mesh.geometry,coarse=geo.drawRange.start!==0;

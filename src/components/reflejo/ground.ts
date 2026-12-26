@@ -135,7 +135,7 @@ export class Ground {
  readonly broken=new Set<number>();
  readonly groups=new Map<string,Piece[]>();
  // Streamed colliders use separate damage IDs and stay out of the district light atlas.
- extension?:{relativeRise?(x:number,z:number):number;water?(x:number,z:number):number|undefined;paving?(x:number,z:number):number;ceiling?(x:number,z:number,y:number):number;roof(x:number,z:number,y:number):number;blocked(x:number,z:number,y:number):boolean;roofRay?(from:Vector3,dir:Vector3,limit:number):number};
+ extension?:{canopy?(x:number,z:number):number;readonly canopyVersion?:number;relativeRise?(x:number,z:number):number;water?(x:number,z:number):number|undefined;paving?(x:number,z:number):number;ceiling?(x:number,z:number,y:number):number;roof(x:number,z:number,y:number):number;blocked(x:number,z:number,y:number):boolean;roofRay?(from:Vector3,dir:Vector3,limit:number):number};
  limits(x:number,z:number){
   if(!this.extension)return bounds;
   if(rural(x,z)){

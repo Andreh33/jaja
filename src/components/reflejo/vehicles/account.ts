@@ -1,4 +1,5 @@
 import {validPlan,cost,type Design} from '../casa/plan';
+import {changeFarm,sharedPet,validFarm,type FarmCommand,type FarmSave} from '../farm/state';
 import { decodeStyle, encodeStyle, models, prices, tuningCode, type Tuning } from './custom/catalog';
 import { fishFor, rods, lures, lines, reels, methods, type FishingGear, type Fish } from '../pesca-reglas';
 
@@ -44,6 +45,9 @@ function matchedGear(next: FishingGear, unlockedLure: number, changingMethod = f
 export function account() {
   let balance = 2000, wins = 0, licensed = false, bag = 0;
   let house:Design|undefined;
+  let farm:FarmSave|undefined;
+  let oreaParcel:'office'|'carrying'|'delivered'='office';
+  let snapshot:string|null=null;
   let balanceUpgraded = false;
   let pending = 0, lastFish = 0, dieselChange = 0;
   let fish: readonly BagFish[] = Object.freeze([]);
@@ -91,20 +95,30 @@ export function account() {
   }
   function save() {
     try {
-      localStorage.setItem(key, JSON.stringify({
+      // Protect an intervening purchase or harvest in another tab. Never merge
+      // a balance from one version of the account with another inventory.
+      const current = localStorage.getItem(key);
+      if (current!==snapshot && (farm || oreaParcel!=='office' || current?.includes('"farm":') || current?.includes('"oreaParcel":'))) return false;
+      const next = JSON.stringify({
+        farm,oreaParcel:oreaParcel==='office'?undefined:oreaParcel,
         balance, wins, licensed, bag, cars: [...cars.values()], loads: [...loads], paid: [...paid],
         house, creditReceived: balanceUpgraded, balanceUpgraded, pending, dieselChange, fish: [...fish, ...wornFish], lastFish, gear, levels, slots,
-      }));
+      });
+      localStorage.setItem(key,next);
+      snapshot=next;
       return true;
     } catch { return false }
   }
   try {
     const raw = localStorage.getItem(key);
+    snapshot=raw;
     if (raw) {
       const data = JSON.parse(raw);
       if (valid(data?.balance)) balance = data.balance;
       balanceUpgraded = data?.balanceUpgraded === true;
       if(validPlan(data?.house))house=data.house;
+      if(validFarm(data?.farm))farm=data.farm;
+      if(data?.oreaParcel==='carrying'||data?.oreaParcel==='delivered')oreaParcel=data.oreaParcel;
       if (valid(data?.dieselChange) && data.dieselChange < 1000) dieselChange = data.dieselChange;
       if (valid(data?.wins)) wins = data.wins;
       if (valid(data?.lastFish) && data.lastFish < Number.MAX_SAFE_INTEGER) lastFish = data.lastFish;
@@ -171,8 +185,34 @@ export function account() {
     get balance() { return balance; },
     get plot(){return house?.plot??0},
     get house(){return house?structuredClone(house):undefined},
+    get farm(){return farm?structuredClone(farm):undefined},
+    get farmRevision(){return farm?.revision??0},
+    get oreaParcel(){return oreaParcel},
+    blanketDelivery(deliver:boolean){
+      if(oreaParcel!==(deliver?'carrying':'office'))return 'El paquete ya ha cambiado de manos';
+      const previous=oreaParcel,credit=deliver?deliveryFee:0;
+      if(!valid(balance+credit))return 'No se pudo abonar la entrega';
+      oreaParcel=deliver?'delivered':'carrying';
+      balance+=credit;
+      if(save())return '';
+      oreaParcel=previous;balance-=credit;
+      return 'No se pudo guardar. Conservas tu dinero y el paquete sigue donde estaba';
+    },
+    farmAction(command:FarmCommand,expected:number,now=Date.now()){
+      if(expected!==(farm?.revision??0))return 'La finca ha cambiado. Revisa el estado actual';
+      const next=changeFarm(farm,house,command,now);
+      if(typeof next==='string')return next;
+      if(!valid(balance-next.charge))return 'Saldo insuficiente';
+      const oldHouse=house,oldFarm=farm;
+      balance-=next.charge;
+      house=next.house;farm=next.farm;
+      if(save())return '';
+      house=oldHouse;farm=oldFarm;balance+=next.charge;
+      return 'No se pudo guardar. Comprueba el espacio y otras pestañas. Conservas tu dinero y tus cosas';
+    },
     furnish(design:Design){
       if(!validPlan(design))return 'Plano no válido';
+      if(sharedPet(design,farm?.design))return 'Traslada la mascota desde Finca y caballos';
       const total=cost(house,design);
       if(total>balance)return 'Saldo insuficiente';
       const old=house;

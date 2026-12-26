@@ -56,10 +56,22 @@ const groups = [...new Set(kinds.map((k) => catalog[k].group))];
 const tabs = ['Muebles', 'Construir', 'Pintura', 'Coches'];
 const icons = [Sofa, BrickWall, PaintRoller, Car];
 type Stroke = { id: number; draft: Design; item: number; x: number; z: number };
-export default function Editor({ api, close, visiting = false }: { api: Engine; close: () => void; visiting?: boolean }) {
+// A room can force a battle while the editor is open. Retain the draft on
+// this game instance only, tied to the same owner and unchanged base plan.
+const drafts = new WeakMap<object,Map<string,{base:string;plan:Design}>>();
+export default function Editor({ api, close, visiting = false, rural }: {
+  api: Pick<Engine,'residence'|'furnish'|'goHome'|'serviceCar'|'guestEdit'>;
+  close: () => void; visiting?: boolean; rural?:string
+}) {
   const [info, refresh] = useState(() => api.residence()),
     before = info.design;
-  const [plan, set] = useState(() => before ?? initial(info.plot));
+  const [key]=useState(()=>visiting?'visit-'+api.guestEdit?.().id:rural?'country':'town');
+  const base=JSON.stringify(before??initial(info.plot));
+  const [resumed]=useState(()=>{
+    const saved=drafts.get(api)?.get(key);
+    return saved?.base===base?saved.plan:undefined;
+  });
+  const [plan, set] = useState(() => resumed??before??initial(info.plot));
   const [past, back] = useState<Design[]>([]),
     [future, forward] = useState<Design[]>([]);
   const [tab, open] = useState(0),
@@ -70,13 +82,37 @@ export default function Editor({ api, close, visiting = false }: { api: Engine; 
     [selected, select] = useState(-1),
     [kind, pick] = useState<Kind>(),
     [angle, turn] = useState(0);
-  const [message, tell] = useState(''),
+  const [message, tell] = useState(resumed?'Borrador recuperado':''),
+    [sending, send] = useState(false),
     [leaving, leave] = useState(false),
     [busy, wait] = useState(false);
   const stroke = useRef<Stroke | null>(null),
     [ghost, preview] = useState<Design>();
   const price = cost(before, plan),
-    dirty = JSON.stringify(before ?? initial(info.plot)) !== JSON.stringify(plan);
+    dirty = base !== JSON.stringify(plan);
+  useEffect(()=>{
+    if(!dirty){drafts.get(api)?.delete(key);return;}
+    let files=drafts.get(api);
+    if(!files){files=new Map();drafts.set(api,files);}
+    files.set(key,{base,plan});
+  },[api,key,base,plan,dirty]);
+  function discard() {
+    drafts.get(api)?.delete(key);
+    close();
+  }
+  useEffect(()=>{
+    if(!sending)return;
+    const interval=window.setInterval(()=>{
+      const state=api.guestEdit?.().status;
+      if(state==='sending')return;
+      send(false);wait(false);
+      if(state==='ok'){
+        drafts.get(api)?.delete(key);
+        close();
+      }else tell('El propietario no ha confirmado el cambio. Tu borrador sigue aquí.');
+    },350);
+    return ()=>window.clearInterval(interval);
+  },[api,close,key,sending]);
   const current = plan.objects[selected],
     plot = info.online ? info.plot : plan.plot;
   function clear() {
@@ -90,7 +126,7 @@ export default function Editor({ api, close, visiting = false }: { api: Engine; 
   }
   function exit() {
     if (busy) return;
-    if (dirty && !leaving) leave(true);
+    if (dirty) leave(true);
     else close();
   }
   useEffect(() => {
@@ -99,7 +135,7 @@ export default function Editor({ api, close, visiting = false }: { api: Engine; 
         e.preventDefault();
         e.stopPropagation();
         if (!busy) {
-          if (dirty && !leaving) leave(true);
+          if (dirty) leave(!leaving);
           else close();
         }
       }
@@ -108,6 +144,7 @@ export default function Editor({ api, close, visiting = false }: { api: Engine; 
     return () => window.removeEventListener('keydown', esc, true);
   }, [busy, close, dirty, leaving]);
   function change(p: Design, issue = '') {
+    if(busy)return;
     if(visiting && (!before || !sameFurniture(before, p))) {
       tell('En una visita solo puedes mover y girar los muebles');
       return;
@@ -228,14 +265,22 @@ export default function Editor({ api, close, visiting = false }: { api: Engine; 
     preview(undefined);
     if (s) change(s.draft);
   }
-  function save() {
+  function save(andExit=false) {
+    if(busy)return;
     if(visiting&&(!before||!sameFurniture(before,plan)))return;
     const issue = api.furnish(plan);
     if (issue) {
+      leave(false);
       tell(issue);
       return;
     }
-    if(visiting){close();return}
+    if(visiting){
+      leave(false);wait(true);send(true);
+      tell('Propuesta enviada. El propietario puede aceptarla en Cosas de pueblo.');
+      return;
+    }
+    drafts.get(api)?.delete(key);
+    if(andExit){close();return;}
     refresh(api.residence());
     clear();
     back([]);
@@ -279,11 +324,11 @@ export default function Editor({ api, close, visiting = false }: { api: Engine; 
       <header>
         <House />
         <div>
-          <b>{visiting?'Casa de un amigo':'Casa y garaje'}</b>
+          <b>{visiting?'Casa de un amigo':rural?'Casa de campo':'Casa y garaje'}</b>
           <small>80 m² · Patio · Dos plazas</small>
         </div>
         <div className={css.place}>
-          {visiting||info.online ? (
+          {rural ? <b>{rural}</b> : visiting||info.online ? (
             <b>En sala · Parcela {plot + 1}</b>
           ) : (
             <select
@@ -307,7 +352,7 @@ export default function Editor({ api, close, visiting = false }: { api: Engine; 
           <X />
         </button>
       </header>
-      <main>
+      <main inert={sending}>
         <section>
           <div className={css.bar}>
             <button title="Deshacer" disabled={!past.length} onClick={() => undo()}>
@@ -616,16 +661,19 @@ export default function Editor({ api, close, visiting = false }: { api: Engine; 
           <footer>
             {leaving ? (
               <>
-                <b>¿Salir sin guardar?</b>
+                  <b>Hay cambios pendientes</b>
                 <div className={css.row}>
-                  <button onClick={() => leave(false)}>Volver</button>
-                  <button onClick={close}>Descartar</button>
+                  <button onClick={() => leave(false)}>Seguir editando</button>
+                  <button onClick={discard}>Descartar</button>
                 </div>
+                <button className={css.buy} disabled={busy||price>info.credit} onClick={()=>save(true)}>
+                  {visiting?'Enviar al dueño':price?'Pagar '+money(price)+' y salir':'Guardar y salir'}
+                </button>
               </>
             ) : (
               <>
-                {visiting?<button className={css.buy} onClick={dirty?save:exit}>
-                  {dirty?'Guardar distribución':'Terminar visita'} <Check />
+                {visiting?<button className={css.buy} disabled={busy} onClick={dirty?()=>save():exit}>
+                  {sending?'Esperando al dueño…':dirty?'Enviar al dueño':'Terminar visita'} <Check />
                 </button>:<>
                 <div className={css.row}>
                   <small>{before ? 'Cambios' : 'Casa 12.500 € + extras'}</small>
@@ -637,7 +685,7 @@ export default function Editor({ api, close, visiting = false }: { api: Engine; 
                     <ArrowUpRight />
                   </button>
                 ) : (
-                  <button className={css.buy} disabled={price > info.credit} onClick={save}>
+                  <button className={css.buy} disabled={price > info.credit} onClick={()=>save()}>
                     {price > info.credit
                       ? 'Faltan ' + money(price - info.credit)
                       : price

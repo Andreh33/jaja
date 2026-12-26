@@ -55,6 +55,47 @@ test('street and wall colour and relief become usable separately, including out 
   p.dispose();
 });
 
+test('En móvil solo dos mapas ocupan la cola y cada fotograma publica uno', t => {
+  const calls=requests(t);
+  const p=paving({parallel:2});
+  p.load();
+  assert.equal(calls.length,2);
+  calls[1].ok();calls[0].ok();
+  assert.equal(calls.length,2);
+  assert.equal(p.amount.value,0);
+  p.stepFilter();
+  assert.equal(calls.length,3);
+  assert.equal(p.amount.value,2);
+  calls[2].fail();
+  assert.equal(calls.length,4);
+  t.mock.timers.tick(5000);
+  assert.equal(calls.length,4);
+  p.stepFilter();
+  assert.equal(p.amount.value,3);
+  for(let n=3;n<11;n++){
+    assert.ok(calls.length<=n+2);
+    calls[n].ok();p.stepFilter();
+  }
+  assert.equal(calls[10].url,calls[2].url);
+  assert.equal(p.ready(),true);
+  assert.equal(p.amount.value,63);
+  assert.equal(p.faces.value,15);
+  p.dispose();
+});
+
+test('Al salir se descartan el mapa pendiente de subida y la petición que sigue en vuelo', t => {
+  const calls=requests(t);
+  const p=paving({parallel:2});
+  p.load();
+  const releases=calls.map(c=>t.mock.method(c.texture,'dispose'));
+  calls[0].ok();
+  p.dispose();
+  calls[1].ok();p.stepFilter();
+  assert.deepEqual(releases.map(x=>x.mock.callCount()),[1,1]);
+  assert.equal(calls.length,2);
+  assert.equal(p.amount.value,0);
+});
+
 test('8K reuses the loaded maps and changes at most one filter per frame', t => {
   const calls = requests(t);
   const p = paving();

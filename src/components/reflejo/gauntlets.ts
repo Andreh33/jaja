@@ -46,11 +46,16 @@ export function gauntlets(camera:T.PerspectiveCamera,avatar:Avatar,mobile:boolea
  const followThrough=inertia()
  const tint=new T.Color(paint),aqua=new T.Color('#86ffdb')
  return {
-  update(dt:number,time:number,visible:boolean,load:number,shot:number,repair:number,carry:boolean,wave:number,flying:boolean,swimming:boolean,speed:number,air:boolean,inspect=false,stride?:Gait,climb=-1,wet=0,controller?:CraneInput){
+  update(dt:number,time:number,visible:boolean,load:number,shot:number,repair:number,carry:boolean,wave:number,flying:boolean,swimming:boolean,speed:number,air:boolean,inspect=false,stride?:Gait,climb=-1,wet=0,controller?:CraneInput,arrival=1){
    dampness(cast.weather,dt,time,wet,swimming)
    cast.root.visible=visible
    cast.root.position.copy(camera.position)
    cast.root.quaternion.copy(camera.quaternion)
+   if(visible&&arrival<1){
+    const settle=1-T.MathUtils.smoothstep(arrival,.11,.82)
+    cast.root.translateY(.108*settle)
+    cast.root.rotateX(-.071*settle)
+   }
    if(!visible){
     crane.reset();followThrough.reset()
     raised=examine=reading=pressing=returning=held=greet=walk=balance=submerged=0
@@ -96,7 +101,9 @@ export function gauntlets(camera:T.PerspectiveCamera,avatar:Avatar,mobile:boolea
    raised=damp(raised,1,6,dt)
    greet=damp(greet,wave>0?1:0,13,dt)
    gait=stride?.phase??(gait+min(speed*2.15,13)*dt)
-   const blast=shot>0?sin(PI*max(0,1-shot/.28)):0
+   // Contact resolves on release. The arm is already wound back while
+   // charging, then recoil follows through as the pulse dissipates.
+   const blast=shot>0?sin(.5*PI*min(1,shot/.253))**2:0
    const mend=repair>0?sin((1-repair/.51)*PI):0
    const power=max(load,blast,mend,held*.59)
    recoil=damp(recoil,blast,21,dt)
