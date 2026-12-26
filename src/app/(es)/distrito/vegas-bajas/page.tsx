@@ -8,7 +8,7 @@ import { bytes, downloadPath, sha256, version, windowsReady } from './release';
 import css from './Vegas.module.css';
 
 const title = 'Vegas Bajas El Juego';
-const description = 'Recorre Montijo, Puebla de la Calzada y Barbaño en Vegas Bajas El Juego. Descarga la prueba de Windows o juega a Reflejo en el navegador.';
+const description = 'Juega a Vegas Bajas en el navegador o descarga la prueba para Windows. Recorre Montijo, Puebla de la Calzada y Barbaño. Reflejo sigue disponible por separado.';
 const path = '/distrito/vegas-bajas';
 const cover = '/district/vegas-bajas/colon.webp';
 export const viewport: Viewport = { themeColor: '#171716', viewportFit: 'cover' };
@@ -30,7 +30,7 @@ export default function VegasPage() {
         <Image src={cover} alt="Cupé rojo frente a los balcones de la calle Colón, en Montijo" fill unoptimized decoding="sync" fetchPriority="high" loading="eager" />
         <div className={css.bar}>
           <Link href="/distrito" prefetch={false}><ArrowLeft size={17} aria-hidden /> Distrito Latech</Link>
-          <a href="#plataformas">Plataformas <ArrowDown size={16} aria-hidden /></a>
+          <a href="#plataformas">Jugar y descargar <ArrowDown size={16} aria-hidden /></a>
         </div>
         <h1>Vegas Bajas <span>El Juego</span></h1>
         <div className={css.bar}>
@@ -59,11 +59,18 @@ export default function VegasPage() {
           </Platforms>
         </section>
         <section>
-          <p className={css.label}>Reflejo · Disponible ahora</p>
-          <h2>Juega en nuestra web sin descargar nada</h2>
-          <p>Entra en Reflejo, el juego original del Distrito. Para continuar tu partida, usa el mismo navegador y dispositivo de siempre.</p>
-          <Link href="/distrito/reflejo" prefetch={false} className={css.play}>Jugar a Reflejo <ArrowUpRight aria-hidden /></Link>
-          <p className={css.note}>La versión web de Vegas Bajas sigue en desarrollo.</p>
+          <p className={css.label}>Vegas Bajas · Prueba web 0.3.1</p>
+          <h2>Juega sin instalar nada</h2>
+          <p>Sal a la calle Colón al volante del cupé rojo. El juego se ejecuta en tu equipo y se abre en una pestaña nueva.</p>
+          <a href="https://vegas-bajas-latech.vercel.app/" className={css.play} target="_blank" rel="noopener noreferrer">
+            Jugar a Vegas Bajas en la web <ArrowUpRight aria-hidden />
+          </a>
+          <p className={css.note}>Usa Chrome o Edge en PC con WebGPU, teclado y ratón. La primera carga puede consumir hasta 500 MB. Prueba para un jugador. La compatibilidad con móviles está por confirmar.</p>
+          <div className={css.original}>
+            <p className={css.label}>El juego original</p>
+            <Link href="/distrito/reflejo" prefetch={false}>Jugar a Reflejo <ArrowUpRight size={20} aria-hidden /></Link>
+            <p className={css.note}>Para continuar tu partida de Reflejo, usa el mismo navegador y dispositivo de siempre.</p>
+          </div>
         </section>
       </div>
       <footer className={css.credits}>

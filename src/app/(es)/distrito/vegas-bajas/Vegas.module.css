@@ -81,12 +81,16 @@
 .page .devices a.download:hover { background:var(--paper) }
 .page .devices a.download:focus-visible { outline-color:var(--paper) }
 .page .play {
-  width:fit-content; gap:42px; margin:32px 0 16px; padding:16px 22px;
+  width:fit-content; max-width:100%; gap:clamp(12px,2.4vw,42px); margin:32px 0 16px; padding:16px 22px;
   background:var(--ink); color:var(--paper); border-radius:60px; font-weight:650;
 }
 .page .play:focus-visible { outline-color:var(--ink) }
 .page .play:hover { color:var(--sun) }
-.note { font-size:14px }
+.play svg { flex:none }
+.note { max-width:52ch; font-size:15px; line-height:1.55 }
+.original { margin-top:32px; border-top:1px solid #17171644; padding-top:24px }
+.original a { display:inline-flex; align-items:center; gap:10px; min-height:48px; font-size:20px; font-weight:700 }
+.original a:hover { text-decoration:underline; text-underline-offset:4px }
 .credits { padding:24px var(--edge) max(24px,env(safe-area-inset-bottom)); font-size:14px; border-top:1px solid #fff4 }
 .credits summary { padding:12px 0 }
 .credits p { max-width:84ch; color:#d5cfc4 }
