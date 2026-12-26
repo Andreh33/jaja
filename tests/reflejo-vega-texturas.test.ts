@@ -164,3 +164,19 @@ test('leaving the scene cancels retries and releases textures that arrive late',
   assert.equal(a.heightActive.value, 0);
   assert.equal(p.amount.value, 0);
 });
+
+test('En iOS sin transcodificador se conserva el atlas de base en vez de abrir tres JPEG de 2K', t=>{
+  const calls=requests(t);
+  const p=paving({parallel:1,compact:true});
+  p.load();
+  for(let i=0;i<7;i++){
+    assert.equal(calls.length,i+1);
+    assert.doesNotMatch(calls[i].url,/_2k\.jpg$/);
+    calls[i].ok();
+    p.stepFilter();
+  }
+  assert.equal(p.ready(),true);
+  assert.equal(p.amount.value,56);
+  assert.equal(p.faces.value,15);
+  p.dispose();
+});

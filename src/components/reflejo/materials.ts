@@ -252,13 +252,16 @@ vec3 microNormal(vec3 P, vec3 N, float z){
  return material;
 }
 
-function lettering(items:Piece[],sunset:{value:number},art:T.ImageLoader){
+function lettering(items:Piece[],sunset:{value:number},art:T.ImageLoader,limited:boolean){
  const cols=4;
  const rows=Math.max(1,Math.ceil(items.length/cols));
  const c=document.createElement('canvas');
- const dpi=Math.min(navigator.maxTouchPoints?1.25:2,4096/(rows*88));
+ // Four full sheets otherwise retain ~78 MiB in canvas backing stores
+ // alone. Scale the shared brush coordinates, never the number of signs.
+ const dpi=Math.min(limited?.625:navigator.maxTouchPoints?1.25:2,4096/(rows*88));
  c.width=Math.floor(2048*dpi);c.height=Math.floor(rows*88*dpi);
- const ctx=c.getContext('2d',{alpha:true})!;
+ const ctx=c.getContext('2d',{alpha:true});
+ if(!ctx){c.width=c.height=1;return}
  ctx.scale(c.width/2048,c.height/(rows*88));
  items.forEach(({part},i)=>paintLettering(ctx,part,i%cols*512,Math.floor(i/cols)*88));
  const sheet=new T.CanvasTexture(c);
@@ -312,7 +315,7 @@ function lettering(items:Piece[],sunset:{value:number},art:T.ImageLoader){
   const transform=source?moving.multiplyMatrices(source,offsetZ.makeTranslation(0,0,.5+(o.part.decal?.0015:.009)/o.part.d)):o.dead?hidden:transforms[i];
   if(vehicle)batch.boundingSphere=null;
   batch.setMatrixAt(i,transform);batch.instanceMatrix.needsUpdate=true;
- },dispose(){disposed=true;batch.removeFromParent();sheet.dispose();base.dispose();mat.dispose();batch.dispose()}};
+ },dispose(){disposed=true;batch.removeFromParent();sheet.dispose();c.width=c.height=1;base.dispose();mat.dispose();batch.dispose()}};
 }
 
 type Shape=NonNullable<Piece['part']['shape']>;
@@ -331,12 +334,12 @@ export function baseShape(shape:Shape){
  return new T.ConeGeometry(.5,1,16);
 }
 
-export function structures(scene:T.Scene,ground:Ground,textureLimit=8192,manager?:T.LoadingManager){
+export function structures(scene:T.Scene,ground:Ground,textureLimit=8192,manager?:T.LoadingManager,limited=false){
  const beacon=lighthouseBeam(scene,ground);
  const spill=radiance(ground);
  const light=lightMap(ground),sunset={value:0};
  const atlasSet=atlas(textureLimit,manager);const wet={value:0},noise=grain(),mat=paint(noise,wet,light.sheet,sunset,atlasSet,spill,beacon);
- const compact=navigator.maxTouchPoints>0;
+ const compact=limited||navigator.maxTouchPoints>0;
  // A painted trim mesh supplies its own per-vertex tints. Plain geometry
  // has no colour buffer, so it only multiplies the per-instance pigment.
  const inlay=paint(noise,wet,light.sheet,sunset,atlasSet,spill,beacon);
@@ -428,10 +431,11 @@ export function structures(scene:T.Scene,ground:Ground,textureLimit=8192,manager
  }
  scene.add(batch);batches.push(batch);
  }
- const plates=ground.pieces.filter(o=>o.part.text),boards:ReturnType<typeof lettering>[]=[];
+ const plates=ground.pieces.filter(o=>o.part.text),boards:NonNullable<ReturnType<typeof lettering>>[]=[];
  const art=new T.ImageLoader(manager);
  for(let i=0;i<plates.length;i+=80){
-  const board=lettering(plates.slice(i,i+80),sunset,art);
+  const board=lettering(plates.slice(i,i+80),sunset,art,limited);
+  if(!board)continue;
   board.batch.layers.enable(reflectionLayer);boards.push(board);scene.add(board.batch);
  }
  return {

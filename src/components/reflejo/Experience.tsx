@@ -16,7 +16,7 @@ import {Backpack,Fish,Rabbit,GraduationCap,Flag,Mic,AudioLines,Upload,Subtitles}
 import Garage from './vehicles/custom/Garage';
 import Flight from './Flight';
 import {openingMs,openingProgress,prepareModules} from './preload';
-import {accessLog,accessPhases,problemCopy,routeKind,visibleTime,type AccessPhase,type AccessProblem} from './access';
+import {appleHandheld,lightEntry,accessLog,accessPhases,problemCopy,routeKind,visibleTime,type AccessPhase,type AccessProblem} from './access';
 import {edition} from './vega/edition';
 import {groupMarkers} from './rendezvous';
 import Title from './Title';
@@ -159,6 +159,8 @@ export default function Experience(){
  const locatedRef=useRef(false);
  const admission=useRef<(()=>void)|null>(null);
  const [attempt,setAttempt]=useState({key:0,light:false});
+ const firstLight=useRef<boolean|undefined>(undefined);
+ const [lightMode,setLightMode]=useState(false);
  const [diagnostic,setDiagnostic]=useState('');
  const opened=useRef(false);
  const openingTime=useRef(0);
@@ -231,8 +233,8 @@ export default function Experience(){
   api.current?.night(night.current);
   setDark(night.current);
  }
- function retry(light=false){
-  if((error==='map'||error==='offline')&&mapRetry.current&&!light){
+ function retry(light=lightMode){
+  if((error==='map'||error==='offline')&&mapRetry.current&&light===lightMode){
    setError(undefined);
    mapRetry.current();return;
   }
@@ -256,12 +258,17 @@ export default function Experience(){
   const surface=canvas.current!;
   const route=routeKind(!!inviteFromHash(location.hash),new URL(location.href).searchParams.has('origen'));
   const log=stageLog.current=accessLog(route);
-  let phase:AccessPhase='engine',failed=false,restoringContext=false;
+  const apple=appleHandheld(navigator);
+  firstLight.current??=lightEntry(apple,log.previous,new URL(location.href).searchParams.get('ligero'));
+  const light=attempt.key===0?firstLight.current:attempt.light;
+  const preferences:GraphicsSettings=light?{profile:'performance'}:launchGraphics;
+  let phase:AccessPhase='engine',failed=false,restoringContext=false,offlineMap=false;
   const track=(step:AccessPhase)=>{if(!dead&&!failed){phase=step;log.record(step)}};
   function fail(code:AccessProblem){
    if(dead||failed)return;
    failed=true;
    if(!navigator.onLine&&['module','map','timeout'].includes(code))code='offline';
+   offlineMap=code==='offline'&&!!mapRetry.current;
    log.record(phase,code);
    setDiagnostic([accessPhases[phase],route,edition.slice(0,7),code].join(' · '));
    if(admission.current){
@@ -303,9 +310,27 @@ export default function Experience(){
    if(location.hash)hash();else setResume(!room.current&&canResumeRoom());
   }
   function visibility(){if(document.hidden)hidden();else visible()}
+  function reconnect(){
+   if(dead||!offlineMap||!mapRetry.current)return;
+   offlineMap=false;setError(undefined);mapRetry.current();
+  }
+  // A normal navigation has a pagehide. A process killed mid-load does not.
+  function leaving(){
+   hidden();
+   if(!failed&&!opened.current)log.record('return');
+  }
+  function returning(){
+   if(!document.hidden&&!opened.current&&!failed)log.record(phase);
+   visible();
+  }
   const prefetch = new AbortController();
   let scene=0,stage=0,voices=0,modules=0,located=false,shown=0;
+  function extras(){
+   if(light){modules=1;return}
+   void prepareModules(prefetch.signal,value=>{modules=value},apple?1:navigator.maxTouchPoints?2:3);
+  }
   function locatedHere(){
+   if(apple&&!located)extras();
    located=locatedRef.current=true;
    track('street');
    queueMicrotask(()=>{
@@ -342,6 +367,7 @@ export default function Experience(){
   const main=async()=>{
    try{
     hash();track('engine');
+    setLightMode(light);setGraphics(preferences);
     const manual=readBookmark()?.date??0;
     saved(manual);
     setInterrupted((readBookmark(true)?.date??0)>manual);
@@ -350,22 +376,23 @@ export default function Experience(){
     const avatar=readAvatar();
     const refer=new URL(location.href).searchParams.get('origen')??'';
     const project=/^[a-z0-9-]{1,60}$/.test(refer)?refer:'';
-    // Load the town in parallel with the engine so the first frame of a
-    // new game already has the platform height and a safe spawn.
-    void getValley().catch(()=>{});
+    // On iOS, let the executable finish first. Keep the map shared between
+    // the engine and spawn logic, even if they both request it.
+    if(!apple)void getValley().catch(()=>{});
     if(project)setLink('/distrito#'+project);
     setTouch(navigator.maxTouchPoints>0||window.matchMedia('(pointer:coarse)').matches);
     setPlayer(avatar);
     const {open}=await import('./engine');
-    if(dead)return;
+    if(dead||failed)return;
+    if(apple)void getValley().catch(()=>{});
     scene=.08;
-    void prepareModules(prefetch.signal,value=>{modules=value},attempt.light?1:navigator.maxTouchPoints?2:3);
+    if(!apple)extras();
     await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
-    if(dead)return;
+    if(dead||failed)return;
     track('renderer');
     api.current=open(surface,avatar,project,{
-     lightweight:attempt.light,
-     preferences:attempt.light?{profile:'performance'}:launchGraphics,graphics(values,pixels){if(!dead){setQuality(values);setResolution(pixels)}},
+     lightweight:light,
+     preferences,graphics(values,pixels){if(!dead){setQuality(values);setResolution(pixels)}},
      paint(f){if(mode.current==='play'||mode.current==='pueblo'||mode.current==='map'||mode.current==='pause'||mode.current==='social'||mode.current==='boutique'||mode.current==='cover'&&f.place.project)setFrame(f)},store,editCar,saved,
      weather(dark,wet){night.current=dark;setDark(dark);setRain(wet)},
      panel,notify,wardrobe(next){setPlayer(next);try{localStorage.setItem(keeper,JSON.stringify(next))}catch{}},switchLight:changeLight,
@@ -388,7 +415,7 @@ export default function Experience(){
       const standard=!project&&!params.has('pueblo')&&params.get('visita')!=='1';
       if(standard||(!project&&town>=0)){
        const locate=()=>{
-        failed=false;deadline=opening.read(performance.now())+65000;track('map');
+        failed=false;offlineMap=false;deadline=opening.read(performance.now())+65000;track('map');
         void getValley().then(data=>{
         if(dead||failed)return;
         locatedHere();mapRetry.current=null;
@@ -438,8 +465,9 @@ export default function Experience(){
     fail(phase==='engine'?'module':'graphics');
    }
   };
-  window.addEventListener('pagehide',hidden);
-  window.addEventListener('pageshow',visible);
+  window.addEventListener('online',reconnect);
+  window.addEventListener('pagehide',leaving);
+  window.addEventListener('pageshow',returning);
   document.addEventListener('visibilitychange',visibility);
   window.addEventListener('keydown',key,true);
   window.addEventListener('hashchange',hash);
@@ -448,8 +476,9 @@ export default function Experience(){
     openingTime.current=Math.min(openingMs,opening.read(performance.now()));
     dead=true;clearInterval(meter);prefetch.abort();epoch.current=Number.NEGATIVE_INFINITY;
     mapRetry.current=null;
-    window.removeEventListener('pagehide',hidden);
-    window.removeEventListener('pageshow',visible);
+    window.removeEventListener('online',reconnect);
+    window.removeEventListener('pagehide',leaving);
+    window.removeEventListener('pageshow',returning);
     document.removeEventListener('visibilitychange',visibility);
     window.removeEventListener('keydown',key,true);
     window.removeEventListener('hashchange',hash);
@@ -622,7 +651,7 @@ export default function Experience(){
   <span>Úsalo si tienes el giro bloqueado.</span>
   {exit}
  </section>}
- <div className={css.viewport}><div inert={rotate} className={css.game} data-view={view} data-war={!!war} data-driving={!!frame?.driving||!!frame?.road?.pursuit||!!frame?.road?.arrest||!!frame?.hunt||!!frame?.landing} data-ready={readyToPlay} data-touch={touch} data-map={showMap} data-left={southpaw}>
+ <div className={css.viewport}><div inert={rotate} className={css.game} data-view={view} data-war={!!war} data-driving={!!frame?.driving||!!frame?.road?.pursuit||!!frame?.road?.arrest||!!frame?.hunt||!!frame?.landing} data-ready={readyToPlay} data-light-entry={lightMode} data-touch={touch} data-map={showMap} data-left={southpaw}>
  <canvas key={attempt.key} ref={canvas} tabIndex={-1} aria-label="Vista en tres dimensiones del Distrito Latech" className={css.scene}/>
  {error?<section className={css.failure} role="alert"><Mark/><h1>{problemCopy[error][0]}</h1>
   <p>{problemCopy[error][1]}</p>
@@ -630,11 +659,11 @@ export default function Experience(){
   <div className={css.retries}>
    <button className={css.gold} onClick={()=>retry()}>{error==='map'?'Reintentar mapa':'Volver a intentar'}</button>
    {error==='module'||error==='offline'?<button className={css.light} onClick={()=>location.reload()}>Recargar página</button>:
-    !attempt.light&&error!=='map'&&<button className={css.light} onClick={()=>retry(true)}>Entrada ligera</button>}
+    !lightMode&&error!=='map'&&<button className={css.light} onClick={()=>retry(true)}>Entrada ligera</button>}
   </div>{exit}</section>:
  <>
  {restoring&&<section className={css.recovering} role="status"><Mark/>Recuperando la imagen…</section>}
- {!ready&&<div inert={view==='social'}><Flight {...progress} destination={inRoom?'Tu sala':destination?.name??arrivalLabel}/>
+ {!ready&&<div inert={view==='social'}><Flight {...progress} destination={lightMode?'Entrada ligera':inRoom?'Tu sala':destination?.name??arrivalLabel}/>
   <div className={css.tools+" "+css.expandLoading}>
    {inviteSoon&&<button className={css.admit} onClick={()=>panel('social')}>{invite?'Ver invitación':'Recuperar sala'}<ChevronRight/></button>}
    {screenButton}

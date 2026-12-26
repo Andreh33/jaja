@@ -119,14 +119,16 @@ function district(
   data: Valley,
   level: GraphicsLevel,
   cinema: boolean,
-  sound?: ValleyAudio,
-  renderer?: T.WebGLRenderer,
+  sound: ValleyAudio | undefined,
+  renderer: T.WebGLRenderer | undefined,
+  light: boolean,
+  apple: boolean,
 ) {
   const masks = masking();
   const fixtures = foundations(data, ground, masks);
   const cars = rush(scene, ground, data, mobile, sound);
   const props = furniture(scene, ground, data, mobile);
-  const pavingMaps = paving({parallel:mobile?2:4,renderer:mobile?renderer:undefined});
+  const pavingMaps = paving({parallel:apple?1:mobile?2:4,renderer:mobile?renderer:undefined,compact:apple});
   pavingMaps.graphics(cinema);
   const clock = { value: 0 };
   textures = { ...textures, paving: pavingMaps, clock };
@@ -195,7 +197,8 @@ function district(
     fixtures.focus(x, z);
     props.focus(x, z);
     homes.update(x, z);
-    if (x > 210) pavingMaps.load();
+    // The base atlas already covers these surfaces in recovery mode.
+    if (!light && x > 210) pavingMaps.load();
     const h = insideHall(x, z, y);
     if (!h || chambers.has(h)) return;
     const group = h === halls[0] ? interiorMontijo(mobile) : h === halls[1] ? interiorPuebla(mobile) : interiorCultura(mobile, h === halls[3]);
@@ -660,6 +663,8 @@ export function extension(
   textures: Textures,
   sound?: ValleyAudio,
   renderer?: T.WebGLRenderer,
+  light = false,
+  apple = false,
 ) {
   let local: ReturnType<typeof district> | undefined,
     disposed = false,
@@ -672,7 +677,7 @@ export function extension(
   let horses: Horses | undefined;
   const load = (data: Valley) => {
     if (disposed || local) return;
-    local = district(scene, ground, mobile, textures, data, level, cinema, sound, renderer);
+    local = district(scene, ground, mobile, textures, data, level, cinema, sound, renderer, light, apple);
     local.cars.bind(() => damage);
     local.props.sync(damage);
     local.roadside.sync(damage);

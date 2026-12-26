@@ -1,5 +1,5 @@
 import {entranceMs} from './preload';
-import {visibleTime} from './access';
+import {appleHandheld,visibleTime} from './access';
 import {streetPreview} from './street-preview';
 import {wetContact} from './weather-contact';
 import {bromas} from './bromas';
@@ -115,13 +115,15 @@ const tmp=new T.Vector3(),right=new T.Vector3();
 const axis=new T.Vector3(0,1,0);
 
 export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks:Hooks):Engine {
+ const apple=appleHandheld(navigator);
+ const limitedEntry=apple||!!hooks.lightweight;
  const touch=navigator.maxTouchPoints>0 || window.matchMedia('(pointer:coarse)').matches;
- const mobile=touch||canvas.clientWidth<660;
+ const mobile=apple||touch||canvas.clientWidth<660;
  const graphics=graphicsController(mobile,hooks.preferences);
  const scene=new T.Scene();
  // The 8K preset supersamples the scene itself. Avoid keeping a second
  // multisampled copy of that entire image on the browser's default surface.
- const renderer=new T.WebGLRenderer({canvas,antialias:!hooks.lightweight&&graphics.current().target!==4320,alpha:false,powerPreference:'high-performance',preserveDrawingBuffer:false});
+ const renderer=new T.WebGLRenderer({canvas,antialias:!limitedEntry&&graphics.current().target!==4320,alpha:false,powerPreference:'high-performance',preserveDrawingBuffer:false});
  renderer.outputColorSpace=T.SRGBColorSpace;
  renderer.toneMapping=T.ACESFilmicToneMapping;
  renderer.toneMappingExposure=1.08;
@@ -129,8 +131,8 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  renderer.shadowMap.type=T.PCFShadowMap;
  const camera=new T.PerspectiveCamera(63,1,.055,835);
  scene.add(camera);
- const preview=streetPreview(renderer,scene,camera,!!hooks.lightweight);
- const film=photometry(renderer,mobile,protectBuffer);
+ const preview=streetPreview(renderer,scene,camera,limitedEntry);
+ const film=photometry(renderer,mobile,protectBuffer,!!hooks.lightweight);
  const coastLine=coast(scene,renderer,mobile);
  const dressing=fittingRoom(scene);
  const city=district();
@@ -197,11 +199,17 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  };
  loading.onLoad=()=>{complete=true};
  report(1,.16);
- const blocks=structures(scene,ground,Math.min(renderer.capabilities.maxTextureSize,hooks.lightweight?2048:Infinity),loading);
+ const blocks=structures(scene,ground,Math.min(renderer.capabilities.maxTextureSize,limitedEntry?2048:Infinity),loading,limitedEntry);
  coastLine.atlas(blocks.atlasSet,blocks.canopy);
  const sound=instrument(ground);
- void sound.voices.preload(value=>hooks.voiceProgress?.(value),hooks.lightweight?1:mobile?2:5);
- const valley=extension(scene,ground,mobile,blocks,sound,renderer);
+ // Keep optional audio out of the texture and geometry allocation burst.
+ // In recovery individual takes are still fetched on demand by the bank.
+ function warmVoices(){
+  if(hooks.lightweight)hooks.voiceProgress?.(1);
+  else void sound.voices.preload(value=>hooks.voiceProgress?.(value),apple?1:mobile?2:5);
+ }
+ if(!apple)warmVoices();
+ const valley=extension(scene,ground,mobile,blocks,sound,renderer,!!hooks.lightweight,apple);
  const carsAbove=cableway(scene,ground,blocks);
  const ornaments=mechanisms(ground,blocks);
  const bridge=lock(scene,ground,blocks);
@@ -751,7 +759,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   scale=graphics.renderScale();pixelTarget=values.target??0;
   const previous=ultra8K;
   const plan=renderPlan(w,h,cap,values,bufferSide,viewport,pixelTarget!==4320||(!failed8K&&supportsCinema()),scale);
-  const area=smallOpening?786432:scenePixelLimit(values,mobile,!!hooks.lightweight);
+  const area=smallOpening?786432:scenePixelLimit(values,mobile,!!hooks.lightweight,apple);
   if(plan.ratio*plan.ratio*w*h>area){
    plan.limited=true;
    plan.ratio=Math.sqrt(area/(w*h));
@@ -1891,6 +1899,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   visitors.update(epoch,camera,people,!playing?null:!driver.driving&&!flying&&!war&&!body.swimming&&!passenger.active&&!fare.travelling&&!gantry.current&&!carsAbove.riding()?body:undefined,wet,blocks.sunset.value);
   if(started&&smallOpening&&valley.prepared(body.x,body.z,body.y,true)){
    smallOpening=false;resize(true);
+   if(apple)warmVoices();
   }
   blocks.prepare(camera,canvas.height);
   if(started||warmFrame>0){
@@ -1930,7 +1939,10 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  applyGraphics();move(start);
  // Start compiling concealed shards, dust and camera tools alongside the
  // first scene. A first impact should only pay for the fracture simulation.
- void film.prepare(scene,camera).then(()=>{programs=true},()=>{programs=true});
+ // On iOS compile the visible passes over the warm frames. Compiling
+ // every hidden shop, vehicle and fracture at once spikes driver memory.
+ if(limitedEntry)programs=true;
+ else void film.prepare(scene,camera).then(()=>{programs=true},()=>{programs=true});
  const observer=new ResizeObserver(()=>{if(!fault&&!disposed&&!document.hidden)resize()});observer.observe(canvas);
  let recovered=false,restoring=false,deadline=0;
  function lost(){
@@ -2179,6 +2191,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    local.dispose();hands.dispose();dressing.dispose();film.dispose();coastLine.dispose();
    clearTimeout(deadline);preview.dispose();
    renderer.resetState();renderer.dispose();
+   if(limitedEntry){renderer.forceContextLoss();canvas.width=canvas.height=1}
   }
  };
 }

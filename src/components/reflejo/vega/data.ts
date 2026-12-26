@@ -93,6 +93,31 @@ export function outerLanes(data: Valley, lines: number[][]) {
     }
   }
 }
+// A network handover can cut off a successful response mid-JSON. Retry the
+// download once, bypassing a truncated cache entry. Both callers share the
+// same pending promise. Never run the scene mutations twice.
+async function downloadValley(): Promise<Valley> {
+  const url = '/district/reflejo/vega/valle.json?v=' + edition;
+  for (let attempt = 0; ; attempt++) {
+    let response: Response | undefined;
+    try {
+      response = await fetch(url, {
+        signal: AbortSignal.timeout?.(25000),
+        ...(attempt ? {cache: 'reload' as const} : {}),
+      });
+      if (!response.ok) throw Error('Mapa no disponible');
+      const data: Valley = await response.json();
+      if (data.plazas?.length !== 3 || !data.tiles || !data.streets?.length) throw Error('Mapa incompleto');
+      return data;
+    } catch (error) {
+      const status = response?.status ?? 0;
+      if (attempt || (status >= 400 && status < 500 && status !== 408 && status !== 429) ||
+          (typeof navigator !== 'undefined' && navigator.onLine === false)) throw error;
+      await new Promise(resolve => setTimeout(resolve, 750));
+    }
+  }
+}
+
 export function getValley() {
   if (pending) return pending;
   const extra = async (name: string) => {
@@ -109,13 +134,8 @@ export function getValley() {
   // Survey and road data have no dependency on the 4 MB geometry file.
   const auxiliary = typeof window !== 'undefined'
     ? Promise.allSettled([extra('alturas'), extra('vias')]) : undefined;
-  return (pending = fetch('/district/reflejo/vega/valle.json?v=' + edition, {
-    signal: AbortSignal.timeout?.(25000),
-  })
-    .then(async (response) => {
-      if (!response.ok) throw Error('Mapa no disponible');
-      const data: Valley = await response.json();
-      if (data.plazas?.length !== 3 || !data.tiles || !data.streets?.length) throw Error('Mapa incompleto');
+  return (pending = downloadValley()
+    .then(async (data) => {
       if (auxiliary) {
         const [heights, roads] = await auxiliary;
         if (heights.status === 'fulfilled') survey(data, heights.value);

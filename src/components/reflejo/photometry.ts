@@ -272,7 +272,7 @@ export function lightBudget(compact:boolean,full:boolean,x:number,y:number,sampl
  };
 }
 
-export function photometry(renderer:T.WebGLRenderer,mobile:boolean,onCinemaFailure?:()=>void){
+export function photometry(renderer:T.WebGLRenderer,mobile:boolean,onCinemaFailure?:()=>void,light=false){
  const gl=renderer.getContext() as WebGL2RenderingContext;
  const memory=(navigator as Navigator&{deviceMemory?:number}).deviceMemory??8;
  const direct:Develop=(scene,camera)=>renderer.render(scene,camera);
@@ -287,9 +287,9 @@ export function photometry(renderer:T.WebGLRenderer,mobile:boolean,onCinemaFailu
   effects=level;
  }
  // The ordinary forward renderer remains usable if float targets are missing.
- if(!renderer.extensions.has('EXT_color_buffer_float')||memory<3)return {
+ if(light||!renderer.extensions.has('EXT_color_buffer_float')||memory<3)return {
   draw:direct,graphics,quality(){},dispose(){},
-  prepare(scene:T.Scene,camera:T.PerspectiveCamera){return renderer.compileAsync(scene,camera)}
+  prepare(scene:T.Scene,camera:T.PerspectiveCamera){return light?Promise.resolve(scene):renderer.compileAsync(scene,camera)}
  };
  const compact=mobile||memory<6;
  const depth=new T.DepthTexture(2,2,T.UnsignedIntType);

@@ -27,8 +27,12 @@ export const presets={
 
 // Keep the default scale, then cap the scene on very dense touch panels.
 // Explicit custom quality and target resolutions remain user-controlled.
-export function scenePixelLimit(values:GraphicsValues,mobile:boolean,light:boolean){
+export function scenePixelLimit(values:GraphicsValues,mobile:boolean,light:boolean,apple=false){
  if(!mobile||values.target)return Infinity;
+ if(apple){
+  if(light)return 786432;
+  if(values===presets.balanced)return 1_240_000;
+ }
  return light?1_600_000:values===presets.balanced?2_000_000:Infinity;
 }
 

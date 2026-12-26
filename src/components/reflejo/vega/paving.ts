@@ -2,7 +2,7 @@ import * as T from 'three';
 import { compressedPaving } from './paving-compression';
 // One ready bit per texture, so a missing normal never hides a loaded colour.
 // Roads: asphalt, cement, sandstone, then their normals. Walls: lime, granite, then normals.
-export function paving(schedule?:{parallel:number;renderer?:T.WebGLRenderer}) {
+export function paving(schedule?:{parallel:number;renderer?:T.WebGLRenderer;compact?:boolean}) {
   const blank = new T.DataTexture(new Uint8Array([128, 128, 255, 255]), 1, 1);
   blank.needsUpdate = true;
   const slot = () => ({ value: blank as T.Texture });
@@ -127,7 +127,13 @@ export function paving(schedule?:{parallel:number;renderer?:T.WebGLRenderer}) {
         }, 650 + i * 80);
         retries.add(timer);
       });
-      jobs.push(()=>i<3&&compressed ? compressed.load(url,accept,()=>jpeg()) : jpeg());
+      // After a transcoder or capability failure keep the base road material
+      // on iOS instead of expanding three 2K JPEGs while memory is tight.
+      function fallback(){
+        if(i<3 && schedule?.compact){active--;finished++;pump();return}
+        jpeg();
+      }
+      jobs.push(()=>i<3&&compressed ? compressed.load(url,accept,fallback) : fallback());
     }
     pump();
   }

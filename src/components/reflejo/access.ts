@@ -20,6 +20,18 @@ export const problemCopy: Record<AccessProblem, [string,string]> = {
   runtime: ['Se interrumpió la partida', 'Vuelve a abrir la vista 3D para continuar.'],
 };
 
+// iPhone browsers can lose the entire web process before a WebGL error
+// reaches the page. A touch count alone also misses early WebKit frames.
+export function appleHandheld(device: Pick<Navigator, 'userAgent' | 'platform' | 'maxTouchPoints'>) {
+  return /iPhone|iPad|iPod/.test(device.userAgent) ||
+    (device.platform === 'MacIntel' && device.maxTouchPoints > 1);
+}
+
+export function lightEntry(apple: boolean, previous: AccessPhase | undefined, flag: string | null) {
+  if (flag === '1' || flag === '0') return flag === '1';
+  return apple && !!previous && ['renderer','map','textures','lighting','street','arrival'].includes(previous);
+}
+
 export function routeKind(hash: boolean, source: boolean) {
   return hash ? 'invitación' : source ? 'distrito' : 'directa';
 }
@@ -29,7 +41,7 @@ export function accessLog(route: Route) {
   let previous: AccessPhase | undefined;
   try {
     const stored = JSON.parse(sessionStorage.getItem(storageKey) ?? 'null');
-    if (stored?.edition === edition && Object.hasOwn(accessPhases, stored.phase)) previous = stored.phase;
+    if (stored?.edition === edition && Object.prototype.hasOwnProperty.call(accessPhases, stored.phase)) previous = stored.phase;
   } catch { /* Optional, including when private storage is unavailable. */ }
   function record(phase: AccessPhase, code?: AccessProblem) {
     const label = phase + '/' + (code ?? '');
