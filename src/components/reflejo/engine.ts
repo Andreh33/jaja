@@ -786,7 +786,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   flying=false;boost=0;flightAge=0;
   valley.focus(place.x,place.z,place.y);
   ground.recover(body,place);
-  yaw=place.yaw;pitch=place.id===depot.id||place.id==='vega-local-pista-saltos'?-.081:place.id==='vega-pueblo-abuelas'?.31:place.id==='vega-local-feria-montijo'?.235:place.id.startsWith('vega-local-pesca-')?-.19:place.id==='vega-local-canastas'?.197:place.id==='vega-puente-molino'?.14:place.id.startsWith('vega-tren-')?-.058:place.id.startsWith('vega-barbano-')?(place.id.endsWith('iglesia')?.28:.168):place.project&&place.id.startsWith('vega-local-')?.124:place.name==='San Pedro Apóstol'?.31:place.name==='Nuestra Señora de la Encarnación'?.385:place.id.startsWith('vega-local-')?.224:place.id.startsWith('vega-plaza-')?.091:place.id==='maqueta'?-.523:place.id==='estudio'?.005:0;
+  yaw=place.yaw;pitch=place.id===depot.id||place.id==='vega-local-ultimo-tren-vestuario'||place.id==='vega-local-pista-saltos'?-.081:place.id==='vega-pueblo-abuelas'?.31:place.id==='vega-local-feria-montijo'?.235:place.id.startsWith('vega-local-pesca-')?-.19:place.id==='vega-local-canastas'?.197:place.id==='vega-puente-molino'?.14:place.id.startsWith('vega-tren-')?-.058:place.id.startsWith('vega-barbano-')?(place.id.endsWith('iglesia')?.28:.168):place.project&&place.id.startsWith('vega-local-')?.124:place.name==='San Pedro Apóstol'?.31:place.name==='Nuestra Señora de la Encarnación'?.385:place.id.startsWith('vega-local-')?.224:place.id.startsWith('vega-plaza-')?.091:place.id==='maqueta'?-.523:place.id==='estudio'?.005:0;
   aim.clear();arrows.clear();mouse.clear();travel.reset();journey.snap();range=0;
   jump=0;coyote=0;
   if(started){room?.sendPose(pose());sound.hit('restore',0,.51)}
@@ -824,9 +824,14 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   const friend=nearMask();if(!friend)return 'Acércate a Cristian en la plaza de Montijo';
   maskUntil=performance.now()+16500;visitors.unmask();talk('mask',friend.body.x,friend.body.z);
  }
- function cue(){
+ function theatrePrompt(){
+  if(war||preparing||farm.riding||driver.driving||driver.passenger||flying||fare.travelling||passenger.active||hunt.active||gantry.current||duel.thrown||duel.heldBy||courtSide||pastime())return '';
+  return troupe.cue();
+ }
+ function cue(story=theatrePrompt()){
   if(farm.riding)return farm.cue();
   if(farmAvailable()){const rural=farm.cue();if(rural)return rural}
+  if(story)return story;
   if(!war&&village.cue())return village.cue();
   if(nearMask())return 'Quitar pasamontañas';
   if(!driver.driving&&!war&&!pastime()&&!hunt.active&&!road.wanted&&!passenger.active&&!flying&&villas.atDoor()&&!life.cue())return 'Construir';
@@ -836,7 +841,6 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   const active=pastime();
   if(active)return active.cue(body)??'Salir';
   if(passenger.active)return passenger.cue(body);
-  if(!war&&!driver.driving&&!flying&&!fare.travelling&&troupe.cue())return troupe.cue();
   const hall=council();
   if(hall)return hall.inside?'Salir':'Entrar';
   if(war)return '';
@@ -885,6 +889,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   }
   if(name==='lever'&&down&&farmAvailable()&&farm.cue()){hooks.panel('farm');return}
   if(!war&&name==='lever'&&down){
+   if(theatrePrompt()&&troupe.interact()){gesture=1.27;sound.hit('bell',0,.32);stamp=0;return}
    if(village.action()){stamp=0;return}
    if(nearMask()){unmask();stamp=0;return}
   }
@@ -895,7 +900,6 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
     const car=waitingCar();
     if(car){void driver.collect(car.id).then(result=>{if(!disposed){hooks.notify(result);stamp=0}});return}
    }
-   if(name==='lever'&&down&&troupe.interact()){gesture=1.27;sound.hit('bell',0,.32);stamp=0;return}
    if(name==='lever'&&down&&jobs.action()){stamp=0;return}
    if(name==='pulse'&&jobs.baton){
     if(down&&swing<=0){
@@ -1706,10 +1710,11 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    hooks.notify((touch?'Toca Taller':'Y · Taller')+' · Entra en Autos RS para comprar y tunear');
   }else if(distanceToShop(body)>23)greeted=false;
   const playingNow=pastime();
+  const story=theatrePrompt();
   const myCars:Place[]=[];
   const addresses=[...villas.places(),...farm.places()];
   if(night&&troupe.waiting)addresses.push(theatreClue);
-  if(troupe.carried)addresses.push({...troupe.destination,id:'ultimo-tren-vestuario',zone:'Puebla de la Calzada',name:'Teatro · Entregar la maleta',hint:'Casa de la Cultura · Última función',yaw:3.0296});
+  if(troupe.carried)addresses.push({...troupe.destination,id:'vega-local-ultimo-tren-vestuario',zone:'Puebla de la Calzada',name:'Teatro · Entregar la maleta',hint:'Casa de la Cultura · Última función',yaw:3.0296});
   for(const title of wallet.titles){
    if(title.depot){
     myCars.push({...depot,id:'my-car-'+title.id,name:models[title.model]+' · '+(title.plate||title.id),zone:'Mis coches',hint:'Depósito · Montijo · Recoge tu vehículo en la ventanilla'});
@@ -1718,7 +1723,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    const car=driver.locate(title.id,title.model);
    if(car)myCars.push({id:'my-car-'+title.id,name:models[title.model]+' · '+(title.plate||title.id),zone:'Mis coches',hint:'En propiedad · Marca la ruta hasta tu vehículo',x:car.x,y:car.y,z:car.z,yaw:car.yaw});
   }
-  hooks.paint({bromas:pranks.panel(),pueblo:{...social.panel(),mask:!!nearMask(),news:news.size,phone:performance.now()<phoneUntil,village:!!village.cue()},riding:farm.button,homes:addresses,myCars,job:war?undefined:village.panel()??jobs.panel(),subtitle:sound.voices.subtitle,workshop,road:road.panel(),hunt:hunt.panel(),landing,boat:canoe.active,angling:fishing.active,activity:fishing.active?fishing.status():canoe.active?canoe.status():playingNow?{...playingNow.status(),button:playingNow===lawn?lawn.button:playingNow===life?life.button:playingNow===fair?fair.button:playingNow===sport?'Tirar':'Beber'}:undefined,court:courtSide?court.status():undefined,hero:room&&!courtSide&&!war&&!driver.driving&&(duel.heldBy||duel.holding||duel.energy<1)?{energy:duel.energy,holding:!!duel.holding,held:!!duel.heldBy}:undefined,perk:!farm.riding&&!hunt.active&&!war&&!driver.driving&&!gantry.current&&(perk||mayor)?{id:perk,time:timer,mayor}:undefined,driving:driver.panel(),leader:room?.squad().host,war:war?.panel(),signals:people.length?markers(people,camera):undefined,relief,pose:pose(),place:nearest,range,people,charge,bridge:opening,station:cue(),ticket:fare.ticket(body),crane:gantry.panel(),inspecting:inspect>0,carrying:workshopView.carrying||!!duel.holding||!!heldCivilian(),lost:ground.broken.size+valley.damage.size});
+  hooks.paint({bromas:pranks.panel(),pueblo:{...social.panel(),mask:!!nearMask(),news:news.size,phone:performance.now()<phoneUntil,village:!story&&!!village.cue()},riding:farm.button,homes:addresses,myCars,job:war||story?undefined:village.panel()??jobs.panel(),subtitle:sound.voices.subtitle,workshop,road:road.panel(),hunt:hunt.panel(),landing,boat:canoe.active,angling:fishing.active,activity:fishing.active?fishing.status():canoe.active?canoe.status():playingNow?{...playingNow.status(),button:playingNow===lawn?lawn.button:playingNow===life?life.button:playingNow===fair?fair.button:playingNow===sport?'Tirar':'Beber'}:undefined,court:courtSide?court.status():undefined,hero:room&&!courtSide&&!war&&!driver.driving&&(duel.heldBy||duel.holding||duel.energy<1)?{energy:duel.energy,holding:!!duel.holding,held:!!duel.heldBy}:undefined,perk:!farm.riding&&!hunt.active&&!war&&!driver.driving&&!gantry.current&&(perk||mayor)?{id:perk,time:timer,mayor}:undefined,driving:driver.panel(),leader:room?.squad().host,war:war?.panel(),signals:people.length?markers(people,camera):undefined,relief,pose:pose(),place:nearest,range,people,charge,bridge:opening,station:cue(story),ticket:fare.ticket(body),crane:gantry.panel(),inspecting:inspect>0,carrying:workshopView.carrying||!!duel.holding||!!heldCivilian(),lost:ground.broken.size+valley.damage.size});
  }
  function applyDetail(){
   const values=graphics.current();
@@ -1972,6 +1977,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   checkpoint:()=>played&&save(true),
   cue(job=false){
    if(!job)return cue();
+   if(theatrePrompt())return '';
    const task=village.panel()??jobs.panel();
    return task?.button??'';
   },

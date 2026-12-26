@@ -109,7 +109,7 @@ export function company(scene:T.Scene,ground:Ground,body:Body,room:()=>RoomClien
  function cue(){
   if(zone==='andén'&&step===0&&gap(body,bag)<3.05&&Math.abs(body.y-.61)<1.6)return 'Recoger la maleta granate';
   if(zone==='teatro'&&step===1&&gap(body,stage)<6.65)return 'Entregar el vestuario';
-  if(zone==='plaza'&&step===1&&gap(body,door)<3.9)return 'Entregar el vestuario';
+  if(zone==='plaza'&&step===1&&gap(body,door)<5.5)return 'Entregar el vestuario';
   if(zone==='romanos'&&gap(body,roman)<3.7)return 'Brindar en Amnis Callis';
   return '';
  }
