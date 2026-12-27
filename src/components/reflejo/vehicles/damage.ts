@@ -1,10 +1,11 @@
 import * as T from 'three'
+import {options} from './custom/catalog'
 import {plumeMaterial} from '../rubble/dust/cloud'
 import type {VehiclePose} from '../network/types'
 import type {VehicleSpec} from './assembly'
 
 const {min,max,cos,sin,exp}=Math
-const n=224,metal=96
+const n=224,metal=96,tailpipe=options.findIndex(o=>o.id==='exhaust')
 const dynamic=(length:number)=>new T.InstancedBufferAttribute(new Float32Array(length*4),4).setUsage(T.DynamicDrawUsage)
 
 /** Two fixed pools for the entire district. Steam leaves the bonnet in
@@ -35,6 +36,28 @@ export function breakdown(scene:T.Scene,light:{wet:T.IUniform<number>;sunset:T.I
  const list=Array.from({length:n},()=>({x:0,y:0,z:0,vx:0,vz:0,age:3,life:0,power:0,phase:0,rubber:false,flame:false}))
  const bits=Array.from({length:metal},()=>({x:0,y:0,z:0,vx:0,vy:0,vz:0,age:3,life:0,angle:0,base:0,glow:false}))
  const fractions=new Map<number,number>()
+ // The driver is the only exhaust emitter. Damp nights make the vapour visible;
+ // reuse the dust pool so changing view or vehicle never creates another emitter.
+ let exhaustCarry=0
+ function exhaust(p:VehiclePose,spec:VehicleSpec,gasPedal:number,dt:number){
+  const cool=Math.min(1,light.wet.value*.8+light.sunset.value*.66)
+  if(cool<.1||spec.motorcycle||spec.length>8||Math.abs(p.speed)>13||dt<=0)return
+  const thrust=min(1,max(0,gasPedal))
+  exhaustCarry+=min(dt,.1)*(7+6*thrust)
+  if(exhaustCarry<1)return
+  exhaustCarry%=1
+  const type=Number(p.tuning?.[tailpipe])||0
+  const x=type===2?0:(type>0&&rand()<.5?-.608:.608)
+  const z=-.5*spec.length-.06
+  const c=cos(p.yaw),s=sin(p.yaw),v=p.speed*.82-1.42-2.2*thrust
+  const gas=list[cursor++%n]
+  gas.rubber=gas.flame=false
+  gas.x=p.x+c*x+s*z; gas.z=p.z-s*x+c*z
+  gas.y=p.y+.33+rand()*.035
+  gas.vx=v*s+.09*(rand()-.5); gas.vz=v*c+.09*(rand()-.5)
+  gas.phase=rand()*6.28;gas.power=0
+  gas.life=(.22+.6*cool)*(.78+rand()*.35);gas.age=0
+ }
  function smoke(p:VehiclePose,bus:boolean,dt:number){
   const power=Math.min(1,Math.max(0,((p.damage??0)-.268)*1.367))
   const fraction=(fractions.get(p.id)??0)+(5.3+power*13.9)*dt
@@ -163,9 +186,9 @@ export function breakdown(scene:T.Scene,light:{wet:T.IUniform<number>;sunset:T.I
   geo.instanceCount=chips.count=0
   for(const p of list)p.life=0
   for(const p of bits)p.life=0
-  fractions.clear();carry=0
+  fractions.clear();carry=exhaustCarry=0
  }
- return {tick,smoke,tyres,hit,landing,clear,dispose(){
+ return {tick,smoke,exhaust,tyres,hit,landing,clear,dispose(){
   clear();engine.removeFromParent();chips.removeFromParent()
   cloud.dispose();chip.dispose();enamel.dispose();chips.dispose();geo.dispose();plane.dispose()
  }}

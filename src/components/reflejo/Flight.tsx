@@ -1,4 +1,5 @@
 import Title from './Title';
+import PulseTitle from './PulseTitle';
 import { memo, useRef, useState } from 'react';
 import css from './Flight.module.css';
 
@@ -75,15 +76,17 @@ export default function Flight({ stage, fraction, destination, light, hidden }: 
   const [audible,setAudible]=useState(false);
   const [broken,setBroken]=useState(false);
   const [repaired,setRepaired]=useState(false);
+  const [landed,arrive]=useState(false);
+  const [origin,aim]=useState<[number,number]>();
+  const stop=()=>{setDone(true);arrive(true)};
   const film=!done&&!hidden&&!light;
   const showing=film&&started;
   const value = Math.max(0, Math.min(1, fraction));
   return (
     <section className={css.flight} aria-label="Abriendo el distrito">
-      <Valley />
-      <WindowLight/>
+      {landed?<div aria-hidden="true" className={css.plaza}/>:<><Valley /><WindowLight/></>}
       {film&&<video ref={video} className={css.film} data-live={showing} playsInline muted={!audible} autoPlay
-        onPlaying={()=>setStarted(true)} onEnded={()=>setDone(true)} onError={()=>setDone(true)}
+        onPlaying={()=>setStarted(true)} onEnded={stop} onError={()=>setDone(true)}
         onTimeUpdate={e=>{
           if(!e.currentTarget.paused&&e.currentTarget.currentTime>0)setStarted(true);
           const t=e.currentTarget.currentTime;
@@ -101,9 +104,9 @@ export default function Flight({ stage, fraction, destination, light, hidden }: 
           setAudible(!audible);
           void el.play().catch(()=>{el.muted=true;setAudible(false)});
         }}>{audible?'Silenciar':'Activar sonido'}</button>
-        <button type="button" aria-label="Saltar intro" onClick={()=>setDone(true)}>Saltar intro <span aria-hidden="true">↗</span></button>
+        <button type="button" aria-label="Saltar intro" onClick={stop}>Saltar intro <span aria-hidden="true">↗</span></button>
       </div>}
-      <div className={css.identity} data-film={showing}>
+      <div className={css.identity} data-film={showing} data-plaza={landed}>
         <div className={css.label}>
           <svg viewBox="0 0 82 66" width="36" height="29" aria-hidden="true" fill="currentColor">
             <path d="M12,30a29,29,0,1,1,58,0Z" />
@@ -112,15 +115,20 @@ export default function Flight({ stage, fraction, destination, light, hidden }: 
           </svg>
           Distrito Latech
         </div>
-        <button type="button" className={css.word} data-hit={broken} aria-label={broken?'Reparar Reflejo':'Pulso sobre Reflejo'} onClick={()=>{
+        <button type="button" className={css.word} data-hit={broken} aria-label={broken?'Reparar Reflejo':'Pulso sobre Reflejo'} onClick={e=>{
           setDone(true);
           if(broken)setRepaired(true);
+          else {
+            const box=e.currentTarget.getBoundingClientRect();
+            const x=(e.clientX-box.left)/box.width,y=(e.clientY-box.top)/box.height;
+            aim(e.detail&&box.width>box.height?[495*Math.max(0,Math.min(1,x)),112*Math.max(0,Math.min(1,y))]:[248,56]);
+          }
           setBroken(!broken);
-        }}>
-          <Title />
+        }} onAnimationEnd={e=>{if(!broken&&e.target instanceof SVGGElement)aim(undefined)}}>
+          {origin?<PulseTitle at={origin} broken={broken}/>:<Title />}
         </button>
         {!showing&&<span className={css.practice}>{broken?'Toca de nuevo para reparar':repaired?'Reparado · Repite el pulso':'Toca el título para usar el pulso'}</span>}
-        {destination&&<span className={css.destination}>{destination}</span>}
+        {destination&&destination!=='Distrito Latech'&&<span className={css.destination}>{destination}</span>}
       </div>
       <div className={css.status}>
         <span role="status">{stages[stage] ?? stages[0]}</span>

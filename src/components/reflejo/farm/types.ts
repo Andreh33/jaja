@@ -30,7 +30,7 @@ export type FarmApi = Pick<Engine,'residence'|'furnish'|'goHome'|'serviceCar'> &
   parcel(deliver:boolean):string;
   visit(place:Place):Promise<string|undefined>;
   mount(breed:number,trial?:boolean):string;
-  tractor(variety:Vegetable):string;
+  tractor(variety:Vegetable,automatic?:boolean):string;
   whistle(breed:number):string;
   home(breed:number):string;
   grant(id:string,bit:number):string;

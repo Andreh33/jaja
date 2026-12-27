@@ -149,3 +149,16 @@ test('dashboard tracks burst tyres independently of motor damage and the repair 
  assert.equal(driver.vehicle,undefined)
  driver.dispose()
 })
+
+test('cold idle emits from behind the car, stops at speed and frees its existing pool',()=>{
+ const scene=new Scene(),light={wet:{value:0},sunset:{value:0}},fx=breakdown(scene,light)
+ const {p,spec}=drive()
+ p.yaw=Math.PI/2;p.speed=0
+ const g=(scene.getObjectByName('Vapor de radiador') as Mesh<InstancedBufferGeometry>).geometry
+ const cycle=()=>{for(let i=0;i<60;i++){fx.exhaust(p,spec,.5,1/60);fx.tick(1/60)}}
+ cycle();assert.equal(g.instanceCount,0)
+ light.sunset.value=1;cycle();assert.ok(g.instanceCount>1&&g.instanceCount<12)
+ for(let i=0;i<g.instanceCount;i++)assert.ok(g.attributes.parcel.getX(i)<p.x-spec.length*.45)
+ p.speed=22;cycle();assert.equal(g.instanceCount,0)
+ fx.dispose()
+})

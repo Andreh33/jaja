@@ -36,6 +36,49 @@ function acquire(key: string, create: () => T.BufferGeometry[]) {
   };
 }
 
+// The closed silhouette batches both mirror shells and the four centre caps
+// as trim. Only the shells sit above the hubs. Keep the intact shared index.
+function damagedSilhouette(source: T.BufferGeometry, missing: number, radius: number) {
+  const index = source.getIndex()!;
+  const position = source.getAttribute('position'), detail = source.getAttribute('detail');
+  const kept: number[] = [];
+  for (let i = 0; i < index.count; i += 3) {
+    const vertex = index.getX(i);
+    if (detail.getX(vertex) === 2 && position.getY(vertex) > 1.5 * radius &&
+        (missing & (position.getX(vertex) > 0 ? 2 : 1))) continue;
+    kept.push(vertex, index.getX(i + 1), index.getX(i + 2));
+  }
+  return source.clone().setIndex(kept);
+}
+
+// wheel.ts authors the tyre at r=.337, with the flat tread ending at x=±.077.
+// Inverse-rotate the car's up axis into each rotating hub. This keeps the patch
+// on the road even at full steer and avoids touching shared rims or calipers.
+function tyreFootprint(surface: T.MeshStandardMaterial) {
+  const compile = surface.onBeforeCompile, key = surface.customProgramCacheKey();
+  const contact = { value: 1 };
+  surface.customProgramCacheKey = () => key + '-tyre-contact';
+  surface.onBeforeCompile = (shader, renderer) => {
+    compile.call(surface, shader, renderer);
+    shader.uniforms.tyreContact = contact;
+    shader.vertexShader = 'uniform float tyreContact;\n' +
+      shader.vertexShader.replace('#include <project_vertex>', `
+      #ifdef USE_INSTANCING
+        if (detail == 14. && tyreContact > 0.) {
+          vec3 up = vec3(instanceMatrix[0].y, instanceMatrix[1].y, instanceMatrix[2].y);
+          up /= max(.0001, length(up));
+          float bearing = .337 * length(up.yz) + .077 * abs(up.x);
+          float gap = max(0., bearing + dot(up, position));
+          float press = (1. - smoothstep(.005, .029, gap)) * smoothstep(.28, .317, length(position.yz));
+          transformed.x += .003 * sign(position.x) * press;
+          transformed -= up * min(.006 * press, bearing + dot(up, transformed));
+        }
+      #endif
+      #include <project_vertex>`);
+  };
+  return contact;
+}
+
 export function customCar(model: number, mobile: boolean, probe?: T.CubeTexture, patrol=false) {
   const id = Number.isInteger(model) && model >= 0 && model < models.length ? model : 0;
   const root = new T.Group(),
@@ -48,6 +91,7 @@ export function customCar(model: number, mobile: boolean, probe?: T.CubeTexture,
   const wrap=patrol?trafficWrap():undefined;
   if(wrap)root.userData.trafficMirror=wrap.mirror;
   const material = finish(probe, mobile, wrap);
+  const tyreContact = tyreFootprint(material.surface);
   const prefix = id + '-' + Number(mobile) + '-';
   const shellPack = acquire(prefix + 'shell', () => {
     const { c, glass, door: panel, pane } = coach(l, mobile);
@@ -108,6 +152,9 @@ export function customCar(model: number, mobile: boolean, probe?: T.CubeTexture,
   const person = mesh(driver, 'Conductor');
   const dashboard = mesh(basic, 'Salpicadero');
   const options = mesh(new T.BufferGeometry(), 'Accesorios');
+  let driverMirror: T.Mesh;
+  let missing = 0, distantMissing = 0;
+  let distancePack: ReturnType<typeof acquire> | undefined;
   const tyres = new T.InstancedMesh(new T.BufferGeometry(), material.surface, 4);
   const pads = new T.InstancedMesh(caliper, material.surface, 4);
   for (const m of [tyres, pads]) {
@@ -253,6 +300,10 @@ export function customCar(model: number, mobile: boolean, probe?: T.CubeTexture,
       tyres.geometry = wheelPack.parts[0];
       if (torn) { clearTyres(); burstTyres(); }
     }
+    fitAccessories(t);
+    wheels();
+  }
+  function fitAccessories(t: Tuning) {
     const key = [
       t.kit,
       t.spoiler,
@@ -265,6 +316,7 @@ export function customCar(model: number, mobile: boolean, probe?: T.CubeTexture,
       t.rear,
       t.diffuser,
       t.mirror,
+      missing & 1,
     ].join('');
     if (key !== mods) {
       mods = key;
@@ -273,16 +325,14 @@ export function customCar(model: number, mobile: boolean, probe?: T.CubeTexture,
       optionPack = acquire(prefix + key, () => {
         const pieces = new Casting(),
           mirrors = new Casting();
-        kit(pieces, mirrors, l, t, mobile);
+        kit(pieces, mirrors, l, t, mobile, !(missing & 1));
         fascia(pieces, l, t, mobile);
         return [bake(pieces), bake(mirrors)];
       });
       options.geometry = optionPack.parts[0];
-      const prior = door.getObjectByName('Retrovisor') as T.Mesh | undefined;
-      if (prior) prior.geometry = optionPack.parts[1];
-      else mesh(optionPack.parts[1], 'Retrovisor', door);
+      if (driverMirror) driverMirror.geometry = optionPack.parts[1];
+      else driverMirror = mesh(optionPack.parts[1], 'Retrovisor', door);
     }
-    wheels();
   }
   tune(decodeStyle(undefined, id));
   function update(
@@ -304,9 +354,17 @@ export function customCar(model: number, mobile: boolean, probe?: T.CubeTexture,
   ) {
     material.drive.set(lights & 1, lights & 10 ? 1 : 0, speed < -0.12 ? 1 : 0);
     material.damage.value = T.MathUtils.clamp(damage, 0, 1);
+    tyreContact.value = airborne ? 0 : 1;
     if(panels!==material.zones.code){
       unpackPanels(panels,material.zones.ends,material.zones.doors);
       material.zones.code=panels;
+      const {x, y} = material.zones.doors;
+      const previous = missing;
+      // +X (doors.y) follows the hinged driver door. The passenger mirror
+      // is part of the kit to avoid another draw call on every street car.
+      missing = Number(x >= .7) | (Number(y >= .7) << 1);
+      driverMirror.visible = !(missing & 2);
+      if ((previous ^ missing) & 1) fitAccessories(decodeStyle(old, id));
     }
     hinge.rotation.y = -1.047 * T.MathUtils.clamp(open, 0, 1);
     const level = distance > (mobile ? 26 : 43) + (low ? -3 : 3) && open < 0.03;
@@ -314,6 +372,14 @@ export function customCar(model: number, mobile: boolean, probe?: T.CubeTexture,
       low = level;
       far.visible = low;
       body.visible = tyres.visible = !low;
+    }
+    if (missing !== distantMissing && (low || !missing)) {
+      distantMissing = missing;
+      distancePack?.release();
+      distancePack = missing
+        ? acquire(prefix + 'distance-' + missing, () => [damagedSilhouette(lowBody, missing, R)])
+        : undefined;
+      far.geometry = distancePack?.parts[0] ?? lowBody;
     }
     far.position.y = body.position.y * 0.498;
     person.visible = occupied && !low && !inside;
@@ -362,6 +428,7 @@ export function customCar(model: number, mobile: boolean, probe?: T.CubeTexture,
     cabin?.dispose();
     wheelPack?.release();
     optionPack?.release();
+    distancePack?.release();
     shadow.geometry.dispose();
     clearTyres();
     tyres.dispose();

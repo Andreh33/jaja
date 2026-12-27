@@ -109,7 +109,7 @@ export function barrio(scene:Scene,ground:Ground,body:Body,wallet:ReturnType<typ
   tick,cancel,cue,dispose:visual.dispose,
   open(value:boolean){fromStreet=value},
   places(){
-   const list=[sites.super,sites.stall,sites.rescue,sites.itv,sites.load,sites.wash,sites.roman];
+   const list=[sites.super,sites.stall,sites.rescue,sites.itv,sites.load,sites.wash,sites.roman,sites.municipal,sites.caravan,sites.hospital,sites.expo];
    const p=destination();if(p)list.push(p);
    return list;
   },

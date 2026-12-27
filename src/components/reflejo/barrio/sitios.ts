@@ -6,9 +6,12 @@ import {tunnel} from '../vehicles/wash';
 import {seats} from '../terrazas-mesas';
 import {practicePlace,strip} from '../vehicles/practice';
 import {address,plots} from '../casa/plan';
+import {expo} from '../exhibicion';
+import {hospital} from '../emergencias/hospital';
+import {municipal,caravan} from '../farm/municipal';
 import {theatreClue} from '../verbena/compania';
 
-export const sites:Record<string,Place> = {};
+export const sites:Record<string,Place> = {expo,hospital,municipal,caravan};
 function add(id:string,name:string,p:Pick<Place,'x'|'z'|'yaw'|'y'>,hint:string,zone='Montijo'){
   sites[id]={...p,id:'vega-vida-'+id,name,zone,hint};
 }

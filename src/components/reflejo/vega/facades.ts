@@ -532,9 +532,14 @@ const colour=`
    float screenDoor=step(.73,decor);
    vec2 sight=p+vSide.zw*vec2(.39,.27);
    float shades=sin(sight.x*35.+salt*3.1+sin(sight.y*1.72)*.43);
-   float foldEdge=abs(sight.x/extent.x-.5+decor*.11);
+   // The top hem stays pinned. Only the free cloth drifts, not the
+   // glazing, jambs or blinds, and every fragment keeps its house phase.
+   float air=neighbourhoodTime*(.86+.44*roomSeed)+salt*13.9;
+   float flutter=(1.-st.y)*(1.-st.y)*nearField*(1.-screenDoor)
+     *(.028+.017*vegaRain)*sin(air+st.y*2.7+.3*shades);
+   float foldEdge=abs((sight.x+flutter)/extent.x-.5+decor*.11);
    float curtain=smoothstep(.043+.164*decor,.221+.279*decor,foldEdge+.186*roomSeed);
-   float fold=cos(sight.x*51.+salt*3.1+sin(sight.y*1.22));
+   float fold=cos((sight.x+flutter)*51.+salt*3.1+sin(sight.y*1.22));
    float shadowFrame=smoothstep(.008,.127,min(edge,.66*rim.y));
    prop*=.54+.46*smoothstep(0.,.052,edge);
    float outside=smoothstep(.052,.37,vSide.w+.091*st.y);
@@ -575,7 +580,21 @@ const colour=`
    float sleeping=smoothstep(.83,.88,sin(phase));
    float tvGlow=.54+.29*sin(phase*25.)+.17*cos(phase*49.);
    float screen=step(.73,decor)*smoothstep(.23,.66,roomSeed);
-   float passingShadow=smoothstep(.68,.76,cos(phase*3.1))*(1.-smoothstep(.056,.24,abs(st.x-.5-.49*sin(phase*4.3))))*(1.-smoothstep(.47,.58,st.y));
+   // Occlude the light behind the glass. Use the same jamb coordinates
+   // for the restored house after a demolition and for the intact version.
+   float passingShadow=0.;
+   if(depthMix>.001&&roomSeed>.35){
+     float visit=smoothstep(.31,.71,cos(phase*4.11));
+     vec2 localWindow=sight-.5*extent;
+     localWindow.x-=.33*extent.x*sin(phase*6.2)+.035*sin(air);
+     localWindow.y-=.036*cos(air*.8);
+     float blurEdge=max(.014,px*2.);
+     float headShape=length((localWindow-vec2(.014,.081))*vec2(1.13,.91))-.115;
+     vec2 shoulders=vec2(localWindow.x*.78,max(0.,localWindow.y+.221));
+     float shape=min(headShape,length(shoulders)-.208);
+     passingShadow=visit*(1.-smoothstep(-blurEdge,blurEdge,shape))*depthMix;
+     diffuseColor.rgb*=1.-.39*passingShadow*(1.-frame);
+   }
    hearth*=1.-.81*sleeping;
    hearth*=mix(vec3(1.21,.77,.57),vec3(.78,1.31,1.72),house);
    hearth*=mix(vec3(1.),furnishings*1.71,depthMix);
@@ -837,7 +856,7 @@ const clearWeather:Weather={sunset:{value:0},wet:{value:0}}
 function finish(weather:Weather,mobile:boolean,skyline?:Skyline){
  const material=new T.MeshStandardMaterial({roughness:.892})
  const sheet=weather.atlasSet
- material.customProgramCacheKey=()=> 'vega-alzado-11-'+Number(!!sheet)+Number(!!skyline)+Number(mobile)
+ material.customProgramCacheKey=()=> 'vega-alzado-12-'+Number(!!sheet)+Number(!!skyline)+Number(mobile)
  material.onBeforeCompile=s=>{
   const options=sheet?'#define HOUSE_ATLAS\n'+pigment+parallax:''
   if(sheet)Object.assign(s.uniforms,{

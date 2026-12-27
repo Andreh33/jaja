@@ -27,6 +27,7 @@ export default function FarmPanel({api,close}:{api:Engine;close:()=>void}) {
   const f=s.farm,revision=f?.revision??0;
   const [tab,go]=useState<Tab>(s.tab);
   const [variety,sow]=useState<Vegetable>('carrot');
+  const [harvestMode,autoHarvest]=useState(false);
   const [feature,selectFeature]=useState<Extension>(s.here==='camp'?'camp':'pool');
   const [plot,choose]=useState(s.nearPlot??f?.plot??0);
   const [breed,pick]=useState(s.breed);
@@ -210,7 +211,11 @@ export default function FarmPanel({api,close}:{api:Engine;close:()=>void}) {
           {workshop&&<div className={css.invoice}>
             <strong>Tractor del huerto</strong>
             <p>Selecciona arriba la semilla. Conduce junto a los bancales y pulsa X o toca «Labor» para arar, sembrar, regar o recoger. Al bajar, el tractor vuelve al almacén.</p>
-            <button className={css.primary} onClick={()=>result(rural.tractor(variety))}>Conducir · {cropInfo.plural}</button>
+            <button aria-pressed={harvestMode} onClick={()=>autoHarvest(!harvestMode)}>
+              {harvestMode&&<Check/>} Recogida automática {harvestMode?'activa':'apagada'}
+            </button>
+            {harvestMode&&<small>Al pasar junto a cada bancal se recogerán los productos maduros que quepan en el almacén.</small>}
+            <button className={css.primary} onClick={()=>result(rural.tractor(variety,harvestMode))}>Conducir · {cropInfo.plural}</button>
           </div>}
           {s.here==='fruit'&&<div className={css.invoice}>
             <strong>Frutería · Ronda del Valle</strong>

@@ -10,6 +10,8 @@ import {barrio} from './verbena/social';
 import {barrio as distritoVivo} from './barrio/distrito';
 import {festivales} from './barrio/verbena';
 import {printStory} from './barrio/hemeroteca';
+import {hospital,hospitalDeCampana} from './emergencias/hospital';
+import {exhibicion} from './exhibicion';
 import {brigada} from './pueblo/brigada';
 import {newsroom} from './verbena/news';
 import type {TownCue} from './verbena/guion';
@@ -308,6 +310,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  const chaseJob=chase(scene,ground,driver,mobile,blocks.probe);
  const speedCheck=radar(scene,ground,()=>valley.ambient());
  const jobs=shift(body,driver,wallet,chaseJob,hooks.notify,()=>hooks.panel('pack'),speedCheck);
+ const clinica=hospitalDeCampana(scene,ground,body,mobile,hooks.notify,()=>sound.hit('bell'),()=>wallet.rewardService(160));
  const crew=brigada(scene,ground,body,valley,mobile,hooks.notify,()=>sound.hit('restore'));
  const news=newsroom(villas,sound.voices.townLine,s=>{
   printStory(s.title,s.place,s.photo);
@@ -376,6 +379,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   else hooks.notify('Acércate a aguas abiertas para lanzar la caña');
  }
  const responseTeam=rescate(scene,ground,driver,sound,mobile);
+ const lab=exhibicion(scene,mobile,sound,hooks.notify,()=>room);
  const fair=feria(scene,ground,mobile,sound,(amount)=>wallet.rewardService(amount),hooks.notify,()=>room);
  const coverMark=coverPing(scene,ground,()=>room,hooks.notify);
  const pranks=bromas({scene,ground,body,camera,driver,room:()=>room,notify:hooks.notify,talk});
@@ -383,7 +387,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  const lawn=silla(scene,ground,body,()=>valley.ambient(),talk);
  const life=living(villas.sites,body,{save:villas.save,home:()=>wallet.house,owner:villas.own,angle:()=>yaw,pitch:()=>pitch,
   talk,scene,ground,stealRadar:road.stealRadar,say:hooks.notify,menu:hooks.panel,pet:(k,x,z)=>sound.voices.pet(k,x,z),hit:k=>sound.hit(k,0,.32)});
- const activities=[fishing,canoe,sport,patio,fair,life,lawn];
+ const activities=[fishing,canoe,sport,patio,fair,life,lawn,lab];
  const pastime=()=>activities.find(g=>g.active);
  const farmAvailable=()=>!jobs.site&&!war&&!preparing&&!courtSide&&!pastime()&&!hunt.active&&!flying&&!driver.driving&&!passenger.active&&!carsAbove.riding()&&!fare.travelling&&!gantry.current&&!duel.heldBy&&!duel.holding&&!duel.thrown&&!road.wanted&&!road.detained&&!body.swimming&&!workshopView.carrying&&!heldCivilian();
  const manageFarmCar:Engine['serviceCar']=(id,action,value,bay)=>{
@@ -813,7 +817,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   camera.aspect=w/h;camera.updateProjectionMatrix();stamp=0;
  }
  function move(place:Place,atServe=false){
-  news.leaving();agenda.cancel();crew.reset();
+  news.leaving();agenda.cancel();crew.reset();clinica.reset();
   farm.leave();
   jobs.finish();reactions.clear();
   village.reset();visitors.stopPursuit();sound.voices.silence();road.reset();roadHits.reset();responseTeam.reset();
@@ -877,6 +881,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   if(story)return story;
   if(!war&&village.cue())return village.cue();
   const rebuild=crew.panel()?.button;if(!war&&rebuild)return rebuild;
+  const triage=clinica.panel()?.button;if(!war&&triage)return triage;
   if(nearMask())return 'Quitar pasamontañas';
   if(!driver.driving&&!war&&!pastime()&&!hunt.active&&!road.wanted&&!passenger.active&&!flying&&villas.atDoor()&&!life.cue())return 'Construir';
   if(driver.passenger)return 'Bajar · '+driver.passenger;
@@ -934,7 +939,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   if(name==='lever'&&down&&farmAvailable()&&farm.cue()){hooks.panel('farm');return}
   if(!war&&name==='lever'&&down){
    if(theatrePrompt()&&troupe.interact()){gesture=1.27;sound.hit('bell',0,.32);stamp=0;return}
-   if(village.action()||crew.action()){stamp=0;return}
+   if(village.action()||crew.action()||clinica.action()){stamp=0;return}
    const hint=agenda.cue();
    if(hint&&cue()===hint){agenda.open(true);hooks.panel('revista');return}
    if(nearMask()){unmask();stamp=0;return}
@@ -1202,7 +1207,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   finally{openingBay=false}
  }
  function save(recovery=false){
-  if(fair.active||life.active||lawn.active)return false;
+  if(fair.active||life.active||lab.active||lawn.active)return false;
   if(room||war||disposed||preparing)return false;
   const at=checkpoint({pose:{...pose(),...(farm.riding?{action:0}:{}),...passenger.checkpoint},avatar:player,night,rain,bridge:opening,perk,timer,
     home:home?compactPose({x:home.x,y:home.y??0,z:home.z,yaw:home.yaw,pitch:0,action:0}):undefined,
@@ -1458,7 +1463,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   if(fair.active){jump=coyote=0;yaw+=fair.step(dt,body,input.forward,input.side);return}
   if(canoe.active){jump=coyote=0;yaw+=canoe.step(dt,input.forward,input.side);return}
   if(life.rc)life.steer(dt,input.forward,input.side);
-  if(lawn.active){body.vx=body.vz=0;jump=coyote=0;return}
+  if(lab.active||lawn.active){body.vx=body.vz=0;jump=coyote=0;return}
   if(life.active||patio.active||landing){body.vx=body.vz=0;jump=coyote=0;ground.advance(body,dt);return}
   if(roadHits.step(dt)){jump=coyote=0;return}
   const forward=input.forward,strafe=input.side;
@@ -1738,6 +1743,9 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   if(store){nearest=store;best=dist(body,store)}
   const address=council()?.place??valley.street(body.x,body.z);
   if(address&&!store){nearest=address;best=0}
+  if(!store&&Math.abs(body.x-hospital.x)<=6.75&&body.z>=hospital.z-1&&body.z<=hospital.z+15&&Math.abs(body.y)<3){
+   nearest=hospital;best=0;
+  }
   const house=villas.where()??farm.here;if(house){nearest=house;best=0}
   const station=passenger.label(body);
   if(station){nearest=station;best=0}
@@ -1773,7 +1781,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    const car=driver.locate(title.id,title.model);
    if(car)myCars.push({id:'my-car-'+title.id,name:models[title.model]+' · '+(title.plate||title.id),zone:'Mis coches',hint:'En propiedad · Marca la ruta hasta tu vehículo',x:car.x,y:car.y,z:car.z,yaw:car.yaw});
   }
-  hooks.paint({bromas:pranks.panel(),pueblo:{...social.panel(),mask:!!nearMask(),news:news.size,phone:performance.now()<phoneUntil,village:!story&&!!village.cue()},riding:farm.button,homes:addresses,myCars,job:war||story?undefined:village.panel()??crew.panel()??jobs.panel(),subtitle:sound.voices.subtitle,workshop,road:road.panel(),hunt:hunt.panel(),landing,boat:canoe.active,angling:fishing.active,activity:fishing.active?fishing.status():canoe.active?canoe.status():playingNow?{...playingNow.status(),button:playingNow===lawn?lawn.button:playingNow===life?life.button:playingNow===fair?fair.button:playingNow===sport?'Tirar':'Beber'}:undefined,court:courtSide?court.status():undefined,hero:room&&!courtSide&&!war&&!driver.driving&&(duel.heldBy||duel.holding||duel.energy<1)?{energy:duel.energy,holding:!!duel.holding,held:!!duel.heldBy}:undefined,perk:!farm.riding&&!hunt.active&&!war&&!driver.driving&&!gantry.current&&(perk||mayor)?{id:perk,time:timer,mayor}:undefined,driving:driver.panel(),leader:room?.squad().host,war:war?.panel(),signals:people.length?markers(people,camera):undefined,relief,pose:pose(),place:nearest,range,people,charge,bridge:opening,station:cue(story),ticket:fare.ticket(body),crane:gantry.panel(),inspecting:inspect>0,carrying:workshopView.carrying||!!duel.holding||!!heldCivilian(),lost:ground.broken.size+valley.damage.size});
+  hooks.paint({bromas:pranks.panel(),pueblo:{...social.panel(),mask:!!nearMask(),news:news.size,phone:performance.now()<phoneUntil,village:!story&&!!village.cue()},riding:farm.button,homes:addresses,myCars,job:war||story?undefined:village.panel()??crew.panel()??clinica.panel()??jobs.panel(),subtitle:sound.voices.subtitle,workshop,road:road.panel(),hunt:hunt.panel(),landing,boat:canoe.active,angling:fishing.active,activity:fishing.active?fishing.status():canoe.active?canoe.status():playingNow?{...playingNow.status(),button:playingNow===lab?lab.button:playingNow===lawn?lawn.button:playingNow===life?life.button:playingNow===fair?fair.button:playingNow===sport?'Tirar':'Beber'}:undefined,court:courtSide?court.status():undefined,hero:room&&!courtSide&&!war&&!driver.driving&&(duel.heldBy||duel.holding||duel.energy<1)?{energy:duel.energy,holding:!!duel.holding,held:!!duel.heldBy}:undefined,perk:!farm.riding&&!hunt.active&&!war&&!driver.driving&&!gantry.current&&(perk||mayor)?{id:perk,time:timer,mayor}:undefined,driving:driver.panel(),leader:room?.squad().host,war:war?.panel(),signals:people.length?markers(people,camera):undefined,relief,pose:pose(),place:nearest,range,people,charge,bridge:opening,station:cue(story),ticket:fare.ticket(body),crane:gantry.panel(),inspecting:inspect>0,carrying:workshopView.carrying||!!duel.holding||!!heldCivilian(),lost:ground.broken.size+valley.damage.size});
  }
  function applyDetail(){
   const values=graphics.current();
@@ -1853,6 +1861,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    busy:!!(war||farm.riding||pastime()||passenger.active||hunt.active||driver.passenger||flying||driver.duty||jobs.uniform||(jobs.site&&!jobs.site.startsWith('mercado'))||road.detained||road.panel().race||fare.travelling||gantry.current||carsAbove.riding()||now<phoneUntil)});
   const unavailable=!!(war||farm.riding||pastime()||passenger.active||hunt.active||driver.driving||flying||jobs.site||road.wanted||road.detained||fare.travelling||gantry.current||carsAbove.riding()||preparing);
   crew.update(playing?dt:0,!room,!unavailable);
+  clinica.update(playing?dt:0,!unavailable,night);
   agenda.tick(elapsed,playing?dt:0,yaw,night,!war);
   events.update(body,epoch/1000,playing?dt:0,night,!war);
   if(greeting>0&&playing&&!unavailable){
@@ -2049,7 +2058,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   cue(job=false){
    if(!job)return cue();
    if(theatrePrompt())return '';
-   const task=village.panel()??crew.panel()??jobs.panel();
+   const task=village.panel()??crew.panel()??clinica.panel()??jobs.panel();
    return task?.button??'';
   },
   barrio:agenda.api,farm:farm.api,
@@ -2192,7 +2201,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    if(value&&carsAbove.riding())carsAbove.leave(body);
    if(room!==value){coverMark.clear();jobs.finish();reactions.clear();hunt.clear();road.reset();leaveActivity();exitCourt();court.clear();duel.clear();gadgets.clear();driver.reset()}
    if(room!==value&&war)finishBattle();
-   attemptAt=0;social.reset();news.reset();village.reset();crew.reset();agenda.cancel();room=value;villas.enter(value,id);setCharacter(player,id);
+   attemptAt=0;social.reset();news.reset();village.reset();crew.reset();clinica.reset();agenda.cancel();room=value;villas.enter(value,id);setCharacter(player,id);
    if(!value){people=[];gantry.leave(true);return}
    if(spawn){
     Object.assign(body,bodyAt(spawn.x,spawn.z,spawn.y));
@@ -2248,7 +2257,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    return new Promise<Blob>((resolve,reject)=>canvas.toBlob(data=>data?resolve(data):reject(new Error('No se pudo guardar la vista.')),'image/jpeg',.96));
   },
   dispose(){
-   events.dispose();crew.dispose();agenda.dispose();village.dispose();social.dispose();news.reset();pranks.dispose();jobs.finish();speedCheck.dispose();chaseJob.dispose();clothes.dispose();
+   events.dispose();crew.dispose();clinica.dispose();agenda.dispose();village.dispose();social.dispose();news.reset();pranks.dispose();jobs.finish();speedCheck.dispose();chaseJob.dispose();clothes.dispose();
    lockMovement(false);
    disposed=true;hunt.dispose();road.dispose();driver.release();leaveShop();cancelAnimationFrame(frame);observer.disconnect();lifetime.abort();
    if(document.pointerLockElement===canvas)document.exitPointerLock();

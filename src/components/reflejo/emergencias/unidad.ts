@@ -20,15 +20,21 @@ function letters(fire:boolean,width:number){
  left.position.set(-width-.02,2.52,1.119);right.position.set(width+.02,2.52,1.119);
  return {left,right,map};
 }
-function responder(fire:boolean,mobile:boolean){
- const g=model(fire?2:0,mobile?2:1);
+export function responder(fire:boolean,mobile:boolean,staff?:'nurse'|'doctor'){
+ const g=model(staff?(staff==='nurse'?1:0):fire?2:0,mobile?2:staff?0:1);
  const palette=[white,fire?0x303443:0xffe251,0x184062,fire?0xca8965:0xecaf88,0x211c18].map(c=>new T.Color(c));
+ if(staff){
+  palette[1].setHex(staff==='doctor'?0x218687:0xe9f3ed);
+  palette[2].setHex(staff==='doctor'?0x123947:0x168386);
+  palette[3].setHex(staff==='doctor'?0xc58a6a:0xe0aa84);
+  palette[4].setHex(staff==='doctor'?0x544238:0x703d2b);
+ }
  const {position,color,dye,joint}=g.attributes;
  for(let i=0;i<position.count;i++){
   const p=rest[joint.getX(i)],y=position.getY(i)+p[1],x=position.getX(i)+p[0],z=position.getZ(i)+p[2];
   position.setXYZ(i,x,y,z);
   const c=palette[dye.getX(i)];
-  if((y>1.143&&y<1.277)||(y>.186&&y<.31))color.setXYZ(i,.93,.97,.22);
+  if(!staff&&((y>1.143&&y<1.277)||(y>.186&&y<.31)))color.setXYZ(i,.93,.97,.22);
   else color.setXYZ(i,color.getX(i)*c.r,color.getY(i)*c.g,color.getZ(i)*c.b);
  }
  g.computeBoundingSphere();
@@ -48,7 +54,14 @@ function responder(fire:boolean,mobile:boolean){
  }
  m.bind(new T.Skeleton(bones));
  const gear=assembly();
- if(fire){
+ if(staff){
+  // Lanyard and ID badge, tucked in front of the scrub top.
+  for(const s of [-1,1])gear.bar([s*.066,1.446,-.067],[0,1.249,-.147],.007,0x114965,5);
+  gear.box(0,1.196,-.139,.085,.109,.012,0xf6f5e6);
+  gear.box(0,1.232,-.147,.086,.029,.006,0x0e6575);
+  gear.box(.016,1.201,-.147,.034,.029,.006,0x608492);
+  gear.box(-.017,1.169,-.147,.029,.008,.006,0x348e7d);
+ }else if(fire){
   gear.put(new T.SphereGeometry(.144,10,6,0,PI*2,0,1.76).scale(1,1.05,1.15),0,1.663,0,amber);
   gear.bar([0,1.631,0],[0,1.651,0],.166,amber,12);
  }else{
@@ -60,8 +73,8 @@ function responder(fire:boolean,mobile:boolean){
  radio.put(new RoundedBoxGeometry(.067,.141,.064,1,.011),0,-.074,-.028,black);
  radio.bar([0,-.144,-.028],[0,-.216,-.028],.008,black,5);
  radio.box(.033,-.11,-.028,.009,.023,.047,amber);
- bones[5].add(radio.mesh('Radio'));
- const ix=fire?2:8;
+ if(!staff)bones[5].add(radio.mesh('Radio'));
+ const ix=staff?1:fire?2:8;
  const prop=gear.mesh('Equipo de intervención');
  const offset=rest[ix];
  prop.position.set(-offset[0],-offset[1],-offset[2]);bones[ix].add(prop);

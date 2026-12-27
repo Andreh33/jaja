@@ -698,6 +698,8 @@ export function cruise({ground,blocks,body,sound,notify,room,active,changed,scen
   if(playing&&pushed.size)settleCars(dt);
   if(effects){
    if(mine&&playing&&!transfer&&!mine.physics.airborne)effects.tyres(mine.car,mine.spec,mine.physics.drift,mine.physics.burning,dt);
+   if(mine&&playing&&exterior&&!transfer&&!mine.physics.airborne&&!mine.bus&&mine.car.id!==hiddenKeys&&mine.car.damage!==1&&repair===0&&!mine.physics.stalled)
+     effects.exhaust(mine.car,mine.spec,gas,dt);
    effects.tick(dt);
    for(const e of lot.values()){
     const p=ride?.motion(e.car.id)??e.car;

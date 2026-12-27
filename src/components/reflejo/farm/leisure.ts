@@ -9,7 +9,7 @@ const waterY=.97,halfX=4.36,halfZ=2.36;
 const stone='#ded2b1',turquoise='#3a9699',pine='#a96d3c',wood='#63381f';
 const zero={x:0,z:0};
 
-function water(x:number,z:number,dusk:{value:number}){
+export function water(x:number,z:number,dusk:{value:number},width=halfX*2,depth=halfZ*2){
   const ripple={value:new T.Vector4(0,0,0,0)},rain={value:0};
   const material=new T.MeshStandardMaterial({color:'#259ca7',roughness:.19,transparent:true,opacity:.61,depthWrite:false});
   material.onBeforeCompile=shader=>{
@@ -32,7 +32,7 @@ function water(x:number,z:number,dusk:{value:number}){
       diffuseColor.a+=fresnel*.36;
       #include <opaque_fragment>`);
   };
-  const mesh=new T.Mesh(new T.PlaneGeometry(halfX*2,halfZ*2),material);
+  const mesh=new T.Mesh(new T.PlaneGeometry(width,depth),material);
   mesh.rotation.x=-Math.PI/2;mesh.position.set(x,waterY,z);mesh.receiveShadow=true;
   return {mesh,tick(seconds:number,wet:boolean,swimmer?:Point){
     rain.value=wet?1:0;

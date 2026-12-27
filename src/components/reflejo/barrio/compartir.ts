@@ -1,5 +1,10 @@
 import type {Entry} from './hemeroteca';
 
+export function ilustracion(entry:Pick<Entry,'title'|'detail'|'image'>){
+ return entry.image||(/montijo|verbena|feria|supermercado|autos rs/i.test(entry.title+' '+entry.detail)
+  ?'/district/reflejo/portada-montijo.webp':'/district/reflejo/portada-vega.webp');
+}
+
 export async function cover(entry:Entry,date:string,club?:string){
  const canvas=document.createElement('canvas');
  canvas.width=1080;canvas.height=1350;
@@ -8,7 +13,7 @@ export async function cover(entry:Entry,date:string,club?:string){
  g.fillStyle='#142e31';g.textAlign='center';g.font='900 155px Georgia';g.fillText('El Reflejo',540,188,970);
  g.fillRect(62,222,956,6);g.fillRect(62,296,956,2);
  g.font='bold 27px monospace';g.fillText('LA VEGA    /    '+date.toUpperCase()+'    /    LATECH',540,270,920);
- const img=new Image();img.src=entry.image??'/district/reflejo/portada-vega.webp';await img.decode();
+ const img=new Image();img.src=ilustracion(entry);await img.decode();
  const w=Math.min(img.width,img.height*956/552),h=w*552/956;
  g.drawImage(img,(img.width-w)/2,(img.height-h)/2,w,h,62,330,956,552);
  g.textAlign='left';g.fillStyle='#a23c27';g.font='bold 30px monospace';g.fillText((club??'Crónica local').toUpperCase(),62,950,940);

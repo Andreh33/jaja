@@ -49,7 +49,7 @@ export function batch(origin:Point) {
   return {put,block,finish};
 }
 
-function label(root:T.Group,text:string,x:number,y:number,z:number,width:number,back='#284d3d') {
+export function label(root:T.Group,text:string,x:number,y:number,z:number,width:number,back='#284d3d') {
   if(typeof document==='undefined')return;
   const canvas=document.createElement('canvas'),g=canvas.getContext('2d');
   if(!g)return;

@@ -22,9 +22,68 @@ import {
   Q,
 } from './layout';
 
-export function kit(c: Casting, door: Casting, l: Layout, t: Tuning, mobile: boolean) {
+export function kit(c: Casting, door: Casting, l: Layout, t: Tuning, mobile: boolean, passengerMirror = true) {
   const { bottom, W, F, J, R, L, arch, B, wall, top, head, C, canopy } = l;
   const { kit, skirt, bonnet, spoiler, diffuser, exhaust, mirror } = t;
+  function wingMirror(target: Casting, s: number) {
+    const mount = canopy(s, l.end - 0.039, 0.043);
+    const raceday = mirror === 4;
+    const x = s * (W + (raceday ? 0.137 : 0.091)),
+      y = mount[1] + (raceday ? 0.172 : 0.092),
+      z = mount[2] - 0.04;
+    const w = raceday ? 0.091 : 0.132,
+      h = raceday ? 0.047 : 0.069;
+    target.line([mount, [s * (W + 0.009), y - 0.037, z], [x, y, z]], raceday ? 0.019 : 0.031, ink, 3);
+    // A wing mirror has a cut back and a thin lower seam, with a much
+    // broader inboard shoulder than the tapered outer end.
+    const housing = (u: number, v: number): Vec => {
+      const a = 2 * PI * u;
+      const dx = w * cos(a) * (1 - 0.088 * sin(a)) * cos(v * 1.569);
+      const dy = h * sin(a) * (1 - 0.124 * s * cos(a)) * cos(v * 1.569);
+      return [
+        x + dx,
+        y + dy + 0.012 * s * cos(a) * cos(v * 1.569),
+        z - 0.066 + 0.139 * sin(v * 1.569) - dx * 0.289 * s,
+      ];
+    };
+    target.panel(mobile ? 10 : 16, 4, housing, [trim, ink, chrome, paint, carbon][mirror]);
+    target.line(
+      points(16, (u) => housing(u, 0)),
+      0.007,
+      ink,
+      16,
+    );
+    target.panel(
+      14,
+      1,
+      (u, v) => {
+        const a = housing(u, 0);
+        return [mix(x, a[0], v), mix(y, a[1], v), mix(z - 0.069, a[2], v)];
+      },
+      ink,
+    );
+    target.panel(
+      mobile ? 5 : 8,
+      mobile ? 4 : 6,
+      (u, v) => {
+        const a = u * 2 - 1,
+          b = v * 2 - 1;
+        const xx = 0.798 * w * a * (1 - 0.218 * b ** 4);
+        const yy = 0.824 * h * b * (1 - 0.213 * a ** 4);
+        return [x + xx, y + yy + 0.008 * a * s, z - 0.079 - xx * 0.289 * s + 0.006 * (a * a + b * b)];
+      },
+      '#00ff55',
+    );
+    target.line(
+      [
+        [x, y, z + 0.077],
+        [x + 0.069 * s, y + 0.002, z + 0.046],
+      ],
+      0.004,
+      bright,
+      1,
+    );
+  }
   for (const s of sides) {
     // Removable body kits share wheel centres and entry sill datums.
     if (kit)
@@ -100,64 +159,7 @@ export function kit(c: Casting, door: Casting, l: Layout, t: Tuning, mobile: boo
           4,
         );
     }
-    const target = s > 0 ? door : c;
-    const mount = canopy(s, l.end - 0.039, 0.043);
-    const raceday = mirror === 4;
-    const x = s * (W + (raceday ? 0.137 : 0.091)),
-      y = mount[1] + (raceday ? 0.172 : 0.092),
-      z = mount[2] - 0.04;
-    const w = raceday ? 0.091 : 0.132,
-      h = raceday ? 0.047 : 0.069;
-    target.line([mount, [s * (W + 0.009), y - 0.037, z], [x, y, z]], raceday ? 0.019 : 0.031, ink, 3);
-    // A wing mirror has a cut back and a thin lower seam, with a much
-    // broader inboard shoulder than the tapered outer end.
-    const housing = (u: number, v: number): Vec => {
-      const a = 2 * PI * u;
-      const dx = w * cos(a) * (1 - 0.088 * sin(a)) * cos(v * 1.569);
-      const dy = h * sin(a) * (1 - 0.124 * s * cos(a)) * cos(v * 1.569);
-      return [
-        x + dx,
-        y + dy + 0.012 * s * cos(a) * cos(v * 1.569),
-        z - 0.066 + 0.139 * sin(v * 1.569) - dx * 0.289 * s,
-      ];
-    };
-    target.panel(mobile ? 10 : 16, 4, housing, [trim, ink, chrome, paint, carbon][mirror]);
-    target.line(
-      points(16, (u) => housing(u, 0)),
-      0.007,
-      ink,
-      16,
-    );
-    target.panel(
-      14,
-      1,
-      (u, v) => {
-        const a = housing(u, 0);
-        return [mix(x, a[0], v), mix(y, a[1], v), mix(z - 0.069, a[2], v)];
-      },
-      ink,
-    );
-    target.panel(
-      mobile ? 5 : 8,
-      mobile ? 4 : 6,
-      (u, v) => {
-        const a = u * 2 - 1,
-          b = v * 2 - 1;
-        const xx = 0.798 * w * a * (1 - 0.218 * b ** 4);
-        const yy = 0.824 * h * b * (1 - 0.213 * a ** 4);
-        return [x + xx, y + yy + 0.008 * a * s, z - 0.079 - xx * 0.289 * s + 0.006 * (a * a + b * b)];
-      },
-      '#00ff55',
-    );
-    target.line(
-      [
-        [x, y, z + 0.077],
-        [x + 0.069 * s, y + 0.002, z + 0.046],
-      ],
-      0.004,
-      bright,
-      1,
-    );
+    if (s > 0 || passengerMirror) wingMirror(s > 0 ? door : c, s);
     if (l.suv) {
       for (const q of [0.057, 0.947]) {
         const z = mix(C + 0.043, l.D - 0.047, q),

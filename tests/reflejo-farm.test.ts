@@ -296,7 +296,7 @@ test('Un plano compartido solo se guarda tras la aceptación y con la misma vers
   assert.deepEqual(events.at(-1),{kind:'vecinos',action:'stale',ticket:6,to:id});
 });
 
-test('El tractor sale del almacén, trabaja un bancal, recoge otro y permite bajar',t=>{
+for(const auto of [false,true])test('El tractor sale del almacén, siembra, recoge y permite bajar · '+(auto?'automático':'manual'),t=>{
   storage(t);
   const scene=new Scene(),ground=new Ground([]),wallet=account(),p=center(0,0),body=bodyAt();
   wallet.welcomeCredit();
@@ -313,7 +313,7 @@ test('El tractor sale del almacén, trabaja un bancal, recoge otro y permite baj
   assert.equal(farm.api.command(buy,0),'');
   assert.ok(farm.api.tractor('tomato'));
   visit(p.x+26.42,p.z+6.6);
-  assert.equal(farm.api.tractor('tomato'),'');
+  assert.equal(farm.api.tractor('tomato',auto),'');
   assert.equal(farm.actionCode,104);
   const drive=(goal:number)=>{
     for(let i=0;i<180&&body.z>p.z+goal+.69;i++){farm.step(.05,1,0,false,false);tick();}
@@ -327,7 +327,10 @@ test('El tractor sale del almacén, trabaja un bancal, recoge otro y permite baj
   assert.equal(wallet.farm!.beds[2].variety,'tomato');
   assert.equal(wallet.farm!.beds[2].soil,'wet');
   drive(-12);
-  farm.action('pulse',true);
+  assert.equal(wallet.farm!.carrots,auto?6:0);
+  if(!auto)farm.action('pulse',true);
+  assert.equal(wallet.farm!.beds[0].soil,'bare');
+  assert.equal(wallet.farm!.beds[2].soil,'wet');
   assert.equal(wallet.farm!.carrots,6);
   farm.action('lever',true);
   for(let i=0;i<20;i++)tick();

@@ -457,11 +457,30 @@
 .practice{text-shadow:0 2px 7px #22140b}
 .word{border:0;background:none;cursor:crosshair;padding:0}
 .word svg{overflow:visible}
-.word path{transform-box:fill-box;transform-origin:center;transition:transform .65s cubic-bezier(.19,.89,.24,1.17),fill .3s}
-.word[data-hit=true] path{transform:translate(-5px,18px) rotate(7deg);fill:#ffd17a}
-.word[data-hit=true] path:nth-child(2n){transform:translate(1px,-17px) rotate(-10deg)}
-.word[data-hit=true] path:first-child{transform:translate(-21px,5px) rotate(-16deg)}
-.word[data-hit=true] path:last-child{transform:translate(21px,-6px) rotate(15deg)}
+.word:active{scale:.95;transition:scale .28s}
+.word:active svg{color:#ffd17a}
+.word:focus-visible{outline:2px solid #ffd17a;outline-offset:6px}
+.shard{animation:reassemble .54s both}
+.shard[data-out=true]{animation:scatter .72s both}
+@keyframes scatter{
+ 0%{transform:none}
+ 30%{transform:var(--lift);animation-timing-function:ease-in;color:white}
+ 72%{transform:var(--floor);color:#ffc85d}
+ 86%{transform:translateY(-8px) var(--rest)}
+ 100%{transform:var(--rest);color:#ffdc91}
+}
+@keyframes reassemble{
+ 0%{transform:var(--rest);color:#ffdc91}
+ 55%{transform:var(--lift)}
+ 100%{transform:none}
+}
+.plaza{position:absolute;inset:0;background:linear-gradient(#12182422,#12182470 58%,#071516f0),url('/district/reflejo/portada-vega.webp') center/cover;animation:glide 14s ease-out both}
+@keyframes glide{from{transform:scale(1.03)}to{transform:scale(1.14)}}
+.identity[data-plaza=true]{left:50%;translate:-50% 0;top:24%;align-items:center;text-align:center;filter:drop-shadow(0 3px 8px #11172288);transform-origin:center}
+.identity[data-plaza=true] .destination{animation:focus .65s .55s both}
+.word[data-hit=true]+.practice{margin-top:1.2em}
+@container glass (max-height:420px){.identity[data-plaza=true]{top:16%;gap:8px}}
+@container glass (max-aspect-ratio:1/1){.identity[data-plaza=true] .word{width:72cqw}}
 @container (max-height:480px){.actions{bottom:26%}.subtitles{bottom:41%}.actions button{padding:.52em .84em}}
 @media (orientation:portrait){.film{object-fit:contain;background:#08121b}.subtitles{bottom:32%}.identity[data-film=true]{scale:.7}}
 

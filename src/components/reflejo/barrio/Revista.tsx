@@ -5,7 +5,7 @@ import type {Engine,View} from '../controls';
 import type {RoomClient} from '../network/types';
 import type {Place} from '../city';
 import {issues} from './hemeroteca';
-import {share,cover} from './compartir';
+import {share,cover,ilustracion} from './compartir';
 import {sites} from './sitios';
 import {basket,foods,cost,usedPrice,type Order} from './vida';
 import {models} from '../vehicles/custom/catalog';
@@ -14,9 +14,9 @@ import css from './Revista.module.css';
 type Props={api:Engine;room:RoomClient|null;night:boolean;light:()=>void;go:()=>void;mark:(point:Place)=>void;panel:(view:View)=>void;back:()=>void;notify:(msg:string)=>void};
 const columns=['Portada','En la calle','Oficios','Fiestas','Vivienda'];
 const topics=[
- ['super','cafe','night','rescue','mayor','dispute'],
+ ['super','cafe','night','hospital','rescue','mayor','dispute'],
  ['stall','load','cars','itv','wash'],
- ['show','roman','fair'],
+ ['show','roman','fair','expo','municipal','caravan'],
  ['visit0','visit1','visit2','visit3','visit4'],
 ];
 const quote=(n:number)=>n.toLocaleString('es-ES')+' €';
@@ -83,7 +83,15 @@ export default function Revista({api,room,night,light,back,go,mark,panel,notify}
  const jump=async()=>{
   wait(true);const issue=await w.visit(current);wait(false);
   if(issue){message(issue);return}
-  go();notify(place.name+' · Pausa → El Reflejo para interactuar');
+  go();
+  const tips:Record<string,string>={
+   municipal:'Baja por los escalones y nada entre las marcas azules',
+   caravan:'Pasa bajo el toldo y sube los dos peldaños',
+   hospital:'Acércate a la mesa para ayudar con las pulseras',
+   expo:'Desde el borde, elige «Jugar a Pulso» y pulsa cuando encajen los aros',
+   show:'Busca la maleta junto al banco del andén',
+  };
+  notify(tips[current]??place.name+' · Pausa → El Reflejo para interactuar');
  };
  const item=(label:string,on:()=>void,disabled=false)=><button disabled={disabled||busy} onClick={on}>{label}<ArrowUpRight size={16}/></button>;
  const order=(label:string,cmd:Order,disabled=false,leave=false)=>item(label,()=>buy(cmd,leave),disabled);
@@ -103,7 +111,7 @@ export default function Revista({api,room,night,light,back,go,mark,panel,notify}
  {!tab?<div className={css.issue}>
    <div className={css.head}><h1>El Reflejo</h1><div>Edición semanal <i>✳</i> {club?.name??'Crónica local'}</div></div>
    <div className={css.feature}>
-    <div role="img" aria-label="Portada de la Vega" className={css.photo} style={{backgroundImage:'url("'+('image' in lead&&lead.image||'/district/reflejo/portada-vega.webp')+'")'}}/>
+    <div role="img" aria-label="Portada de la Vega" className={css.photo} style={{backgroundImage:'url("'+ilustracion(lead)+'")'}}/>
     <h2>{lead.title}</h2><p>{lead.detail}</p>
    </div>
    <aside>
@@ -135,7 +143,7 @@ export default function Revista({api,room,night,light,back,go,mark,panel,notify}
     {item('Ruta de entrega',()=>mark(stop))}{info.close&&order('Entregar · +320 €',{kind:'delivery'})}</>}
    {(current==='show'||current==='fair')&&!night&&item('Anochecer',light)}
    {current==='show'&&<p>De noche, busca la maleta junto al banco del andén. Vuelve con ella a Puebla antes de que comience la obra.</p>}
-   {tab===4&&<p>{info.online?'En sala la parcela de cada casa corresponde a la plaza de su propietario.':'Visita la vivienda piloto sin coste. Para construir desde cero, abre Muros y quita las paredes antes de guardar.'}</p>}
+   {tab===4&&<p>{info.online?'En sala la parcela de cada casa corresponde a la plaza de su propietario.':'Visita la vivienda piloto sin coste. Para construir desde cero, abre Construir y elige «Quitar muros de esta planta».'}</p>}
    {current==='cars'&&<p>{models[model]} · {quote(usedPrice(model))} · Ligero desgaste. Una oferta distinta cada día.</p>}
    {current==='itv'&&car&&<p>Daños {Math.round(car.damage*100)} % · Desgaste {Math.round(car.tyres*100)} % · {car.stalled?'Motor calado':'Motor encendido'}</p>}
    {near&&<div className={css.counter}>
