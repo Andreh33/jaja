@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { cabrillas } from './cauces-cabrillas';
 import { terrainReady } from './altimetry';
+import { reflectedSky } from '../horizon/reflected';
 import { distantShore, willowRoot } from './canchales';
 import type { Masking } from './masking';
 import { channelStart, channelEnd, streamZ, sections, incision } from './cabrillas-lecho';
@@ -100,17 +101,18 @@ function mineral() {
   return texture;
 }
 
-function banks(clock: T.IUniform<number>, wet: T.IUniform<number>, fishing: T.Vector3) {
+function banks(clock: T.IUniform<number>, wet: T.IUniform<number>, fishing: T.Vector3, dusk:T.IUniform<number>) {
   const noise = mineral();
   const mat = new T.MeshStandardMaterial({ roughness: .87, polygonOffset: true, polygonOffsetFactor:-1, polygonOffsetUnits:-1 });
   const swimmer={value:new T.Vector3(0,0,0)};
-  mat.customProgramCacheKey = () => 'vegas-cauces-v3';
+  mat.customProgramCacheKey = () => 'vegas-cauces-v4';
   mat.onBeforeCompile = shader => {
+    shader.uniforms.streamDusk=dusk;
     Object.assign(shader.uniforms, { streamNoise: {value:noise}, streamClock:clock, streamRain:wet, swimmer, streamHook:{value:fishing} });
     shader.vertexShader = 'attribute vec2 channel; varying vec4 vChannel;\n' +
       shader.vertexShader.replace('#include <begin_vertex>',
         '#include <begin_vertex>\n vChannel=vec4(position.xz,channel);');
-    shader.fragmentShader = 'varying vec4 vChannel; uniform sampler2D streamNoise; uniform float streamClock,streamRain; uniform vec3 swimmer,streamHook;\n' +
+    shader.fragmentShader = reflectedSky+'varying vec4 vChannel; uniform sampler2D streamNoise; uniform float streamClock,streamRain,streamDusk; uniform vec3 swimmer,streamHook;\n' +
       shader.fragmentShader.replace('#include <color_fragment>', `
       #include <color_fragment>
       vec2 bankUV = vChannel.xy;
@@ -167,7 +169,9 @@ function banks(clock: T.IUniform<number>, wet: T.IUniform<number>, fishing: T.Ve
       float daylit=min(1.,.04+9.*outgoingLight.g);
       float glint=smoothstep(.35,.76,ripple.g*.56+swell.r*.44);
       vec3 shade=mix(vec3(.041,.060,.026),vec3(.089,.12,.064),glint);
-      vec3 skyOnWater=mix(shade,vec3(.25,.33,.31),glint*deep)*daylit;
+      vec3 skyRay=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
+      vec3 openSky=skyRadiance(skyRay,streamDusk,streamRain,swell.r);
+      vec3 skyOnWater=mix(shade*daylit,openSky*vec3(.47,.63,.54),glint*deep);
       outgoingLight = mix(outgoingLight*.89,skyOnWater,flooded*(.067+streamFresnel*.37));
       #if NUM_DIR_LIGHTS > 0
         vec3 sunLine=reflect(-normalize(vViewPosition),normal);
@@ -302,11 +306,11 @@ function bed(tile: Tile, rivers: Rivers, height: Height, mobile: boolean) {
   return geo;
 }
 
-export function cauces(root: T.Object3D, height: Height, mobile: boolean, wet: T.IUniform<number> = {value:0}, canopy?: T.Texture, masks?: Masking, fishing = new T.Vector3()) {
+export function cauces(root: T.Object3D, height: Height, mobile: boolean, wet: T.IUniform<number> = {value:0}, canopy?: T.Texture, masks?: Masking, fishing = new T.Vector3(), dusk:T.IUniform<number>={value:0}) {
   const group = new T.Group();
   group.name = 'Vegas Bajas · cauces y ramblas';
   root.add(group);
-  const clock = {value:0}, material = banks(clock,wet,fishing);
+  const clock = {value:0}, material = banks(clock,wet,fishing,dusk);
   let horizon: ReturnType<typeof distantShore> | undefined;
   let rootlet: ReturnType<typeof willowRoot> | undefined;
   let bridge: ReturnType<typeof cabrillas> | undefined;

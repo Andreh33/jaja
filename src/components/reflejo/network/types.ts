@@ -31,6 +31,7 @@ export type Change =
   | ({ kind: 'crane'; id: CraneId } & CranePosition);
 export type RoomStatus = 'live' | 'slow' | 'reconnecting' | 'ended';
 export type RoomHandlers = {
+  notice?(label:string):void;
   world(snapshot: World, origin?: string): void;
   players(list: Player[]): void;
   status(status: RoomStatus, message?: string): void;
@@ -39,6 +40,13 @@ export type RoomClient = SquadLink & {
   /** The visible tab has not yet received the post-resume world. */
   readonly resynchronizing?: boolean;
   serverTime():number;
+  club?():import('./club').Club | undefined;
+  raceTarget?():import('./club').RaceTarget | undefined;
+  onClub?(fn:(club:import('./club').Club)=>void):()=>void;
+  story?(kind:import('./club').ClubStory):void;
+  manage?(order:import('./club').ClubOrder):Promise<string>;
+  theatre?(): import('./club').Programme|undefined;
+  perform?(proposal: import('./club').Proposal): Promise<string>;
   play(event:import('./arena').Play):void;
   turns():import('./arena').Delivery[]|undefined;
   readonly id: string;

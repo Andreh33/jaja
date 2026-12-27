@@ -68,6 +68,8 @@ test('Both station batches use finite indexed geometry and keep the train loadin
     assert.equal(root.children.length, 2);
     for (const p of root.children) {
       const mesh = p.children[0] as T.Mesh;
+      assert.equal(mesh.castShadow,true);
+      assert.equal(mesh.receiveShadow,true);
       const geo = mesh.geometry,
         pos = geo.getAttribute('position');
       assert.ok(pos.count > 3000 && pos.count < 30000);

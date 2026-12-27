@@ -16,7 +16,7 @@ function dispose(root:T.Object3D){
     }
   });
 }
-function keyring(){
+export function keyring(halo=true){
   const shell=new Cast();
   shell.ring('#c69e48',[0,.114,0],.082,.011);
   for(const s of [-1,1]){
@@ -26,7 +26,7 @@ function keyring(){
   }
   shell.box('#273541',[0,.085,.026],[.115,.139,.058],undefined,.014);
   shell.box('#f5ca58',[0,.094,.061],[.068,.064,.016],undefined,.007);
-  shell.ring('#ffe197',[0,-.364,0],.28,.012,[Math.PI/2,0,0]);
+  if(halo)shell.ring('#ffe197',[0,-.364,0],.28,.012,[Math.PI/2,0,0]);
   return shell.mesh('Llaves escondidas',.52);
 }
 

@@ -232,7 +232,7 @@ export const roadFinish = `
     }
     normal=vegaBump(px,py,du,dv,normal,slope*proximity);
  }else if(pattern<16.&&proximity>.001&&vegaLift>.5){
-   vec2 atlasUV=vec2(mod(pattern,4.),floor(pattern*.25))*.25+.00390625+fract(vRegion.xy)*.2421875;
+   vec2 atlasUV=vec2(mod(pattern,4.),floor(pattern*.25))*.25+.00390625+fract(atlasPoint)*.2421875;
    vec2 bumps=textureGrad(vegaNormal,atlasUV,stu*.2421875,stv*.2421875).xy*2.-1.;
    normal=vegaBump(px,py,stu,stv,normal,bumps*proximity*(.66+.36*tiles));
  }

@@ -9,6 +9,29 @@ import {rest,type Detail,type Person,type Rig} from './rig';
 // last five columns hold white, outerwear, trousers, complexion and hair.
 const dyes=rest.length*3;
 const columns=dyes+5;
+const {min,max,sin}=Math;
+
+/** Match recorded dialogue to the real 34 ms audio envelope, including
+ * pauses. Ambient conversations share the pose clock with a varied rhythm. */
+export function articulation(person:Person,seconds:number){
+ if(person.stunned)return 0;
+ const voice=person.voicing??0;
+ if(person.recording)return min(1,max(0,(voice-.028)*1.13));
+ const beat=seconds*(19+(person.id%5)*1.59)+person.id;
+ return min(1,max(voice,person.talk*(.53+.35*sin(beat+.74*sin(beat*.41))+.12*sin(beat*1.72))));
+}
+
+function handFlex(person:Person,right:boolean,seconds:number,speech:number){
+ if(person.stunned)return -.33;
+ if(right){
+  if(person.resident?person.resident==='andres'||person.resident==='luis':person.id%8===3||person.id%8===7)return 0;
+  if(person.hostile)return 1;
+ }
+ const side=right?1:-1;
+ const drive=min(1,max(0,(person.speed-1.6)*.47));
+ const fidget=sin(seconds*2.7+side+person.id)*.045;
+ return min(1,max(-.53,.125+drive*.74+fidget-.51*speech-.63*(person.applause??0)));
+}
 const clothes=[
  [0xd7d1b4,0x654937],[0xa7432e,0x203949],[0x344d5c,0xbaa17d],[0x3b8278,0x383a48],
  [0x476d8f,0x323039],[0xc78936,0x49594d],[0xc6b89c,0x34445b],[0x733a4b,0x473a3a],
@@ -59,12 +82,14 @@ const surfaceGLSL=`
  float textile=sin(vSurface.x*396.+vSurface.y*36.)*.033+sin(vSurface.x*221.-vSurface.y*91.)*.02;
  float fibreNoise=fract(sin(dot(floor(vSurface.xy*720.),vec2(12.9898,78.233)))*43758.5453)-.5;
  float strands=1.-step(.5,abs(finishType-2.));
- diffuseColor.rgb*=1.+cotton*textile+visibility*fibreNoise*(cotton*.25+strands*.5);
- diffuseColor.rgb*=1.+strands*.14*sin(1130.*vSurface.x+131.*vSurface.y);
+ float skin=1.-step(.5,abs(finishType-1.));
+ float threadFade=1.-smoothstep(.75,2.4,max(fwidth(thread.x),fwidth(thread.y)));
+ diffuseColor.rgb*=1.+cotton*textile*threadFade+visibility*fibreNoise*(cotton*.25+strands*.5+skin*.087);
+ diffuseColor.rgb*=1.+strands*.14*threadFade*sin(1130.*vSurface.x+131.*vSurface.y);
  diffuseColor.rgb+=vec3(.0028,.0031,.0039)*cotton;
  float dampCloth=damp*(1.-vShelter);
  diffuseColor.rgb*=1.+cotton*(.065*seam*visibility-.19*dampCloth);
- roughnessFactor=clamp(.65+.2*cotton-.23*hide-.37*chrome-.49*glass-.19*dampCloth,.13,.92);
+ roughnessFactor=clamp(.65+.2*cotton-.23*hide-.37*chrome-.49*glass-.082*skin-.115*strands-.19*dampCloth,.13,.92);
  metalnessFactor=.73*chrome;
 `;
 
@@ -90,12 +115,15 @@ const bounceGLSL=`
 function batch(detail:Detail,people:readonly Person[],material:T.Material,depth:T.MeshDepthMaterial){
  const styles=Array.from({length:8},(_,style)=>model(style,detail));
  const locals=neighbours.filter(name=>people.some(p=>p.resident===name));
- for(const name of locals)styles.push(residentModel(name,detail));
+ for(const name of locals)styles.push(residentModel(name,detail,detail===0));
  let vertices=0,indices=0;
  for(const g of styles){
   vertices+=g.attributes.position.count;
   indices+=g.index?.count??0;
  }
+ // One shared close-up slot. Other residents remain drawable with the
+ // street silhouette even when a new character comes into the foreground.
+ if(detail===0&&locals.length){vertices+=portraitVertices;indices+=portraitIndices}
  const mesh=new T.BatchedMesh(people.length,vertices,indices,material);
  mesh.name='Distrito · paseantes · '+detail;
  mesh.sortObjects=mesh.perObjectFrustumCulled=mesh.frustumCulled=false;
@@ -109,6 +137,10 @@ function batch(detail:Detail,people:readonly Person[],material:T.Material,depth:
  }
  return mesh;
 }
+
+// Capacity for the densest haircut, outfit and accessories. The geometry
+// budget is checked against every resident by the crowd tests.
+export const portraitVertices=15800,portraitIndices=25000*3;
 
 export function wardrobe(people:readonly Person[],root:T.Group,irradiance?:ReturnType<typeof radiance>['uniforms'],projected=false){
  const image=new Float32Array(columns*4*Math.max(1,people.length));
@@ -140,12 +172,15 @@ export function wardrobe(people:readonly Person[],root:T.Group,irradiance?:Retur
     .replace('#include <batching_vertex>',poseGLSL)
     .replace('#include <begin_vertex>',`
      #include <begin_vertex>
-     if(expression>0.){
+     if(joint==5.||joint==8.){
+      transformed+=bend.xyz*texelFetch(citizens,ivec2(${dyes+3}+int(joint==8.),citizenId),0).a;
+     }else if(expression>0.){
       float blink=texelFetch(citizens,ivec2(${dyes},citizenId),0).a;
       transformed.y=mix(transformed.y,.1164,expression*blink);
      }else if(expression<0.){
       float syllable=texelFetch(citizens,ivec2(${dyes+1},citizenId),0).a;
-      transformed.y+=expression*.0045*syllable;
+      transformed.y+=expression*.0082*syllable;
+      transformed.z-=expression*.0014*syllable;
      }`);
    if(lit){
     shader.uniforms.damp=damp;
@@ -159,9 +194,10 @@ export function wardrobe(people:readonly Person[],root:T.Group,irradiance?:Retur
      .replace('#include <metalnessmap_fragment>','#include <metalnessmap_fragment>\n'+surfaceGLSL);
     if(portraits){
      Object.assign(shader.uniforms,{readyFabric,localFabric});
-     shader.vertexShader='varying vec4 vTailor;\n'+shader.vertexShader.replace('vSurface = vec3(uv,finish);',
+     shader.vertexShader='varying vec4 vTailor;\nvarying float vSyllable;\n'+shader.vertexShader.replace('vSurface = vec3(uv,finish);',
       `vSurface = vec3(uv,finish);
-       vTailor=vec4(position,texelFetch(citizens,ivec2(${dyes},citizenId),0).a);`);
+       vTailor=vec4(position,texelFetch(citizens,ivec2(${dyes},citizenId),0).a);
+       vSyllable=texelFetch(citizens,ivec2(${dyes+1},citizenId),0).a;`);
      shader.fragmentShader=printShader+shader.fragmentShader.replace('float finishType=vSurface.z;',
       'float finishType=vSurface.z;\n'+applyPrint);
     }
@@ -180,9 +216,16 @@ export function wardrobe(people:readonly Person[],root:T.Group,irradiance?:Retur
  const batches:T.BatchedMesh[]=[];
  const previous=new Int8Array(people.length).fill(-1);
  const counts=[0,0,0];
- function show(id:number,detail:Detail|-1){
+ let slot=-1,owner=-1,original=-1,cached=-1;
+ function show(id:number,detail:Detail|-1,portrait=true){
   const was=previous[id];
-  if(was===detail)return;
+  const resident=people[id]?.resident;
+  const close=detail===0&&resident&&portrait;
+  if(was===detail&&(!resident||!!close===(id===owner)))return;
+  if(owner===id&&!close){
+   batches[0].setGeometryIdAt(owner,original);
+   owner=-1;
+  }
   if(was!==-1){
    batches[was].setVisibleAt(id,false);
    batches[was].visible=--counts[was]>0;
@@ -194,6 +237,20 @@ export function wardrobe(people:readonly Person[],root:T.Group,irradiance?:Retur
     if(projected)batches[detail].castShadow=false;
     root.add(batches[detail]);
    }
+   if(close&&resident&&id!==owner){
+    const mesh=batches[0];
+    if(owner!==-1)mesh.setGeometryIdAt(owner,original);
+    original=mesh.getGeometryIdAt(id);
+    owner=id;
+    if(cached!==id){
+     const face=residentModel(resident,0);
+     if(slot===-1)slot=mesh.addGeometry(face,portraitVertices,portraitIndices);
+     else mesh.setGeometryAt(slot,face);
+     face.dispose();
+     cached=id;
+    }
+    mesh.setGeometryIdAt(id,slot);
+   }
    batches[detail].setVisibleAt(id,true);
    counts[detail]++;
    batches[detail].visible=true;
@@ -201,15 +258,17 @@ export function wardrobe(people:readonly Person[],root:T.Group,irradiance?:Retur
   previous[id]=detail;
  }
  function pose(person:Person,rig:Rig,seconds:number,sheltered=false){
-  const {id,talk,stunned}=person;
+  const {id,stunned}=person;
   let k=id*columns*4;
-  // Alpha in three palette texels is free. Keep eye closure and speech
-  // on the same paused clock as the rest of the pose.
+  // Use the five spare alpha channels of the citizen's palette.
   const phase=(seconds+id*1.737+.7)%(3.07+.37*(id%7));
-  const blink=Math.max(0,1-Math.abs(phase-.078)/.078);
+  const blink=max(0,min(1,phase/.065,(.183-phase)/.118));
+  const mouth=articulation(person,seconds);
   image[k+dyes*4+3]=stunned?.91:.94*blink;
   image[k+dyes*4+11]=Number(sheltered);
-  image[k+dyes*4+7]=Math.max(talk,person.voicing??0)*(.53+.34*Math.sin(24*seconds+id)+.13*Math.sin(39*seconds));
+  image[k+dyes*4+7]=mouth;
+  image[k+dyes*4+15]=handFlex(person,false,seconds,mouth);
+  image[k+dyes*4+19]=handFlex(person,true,seconds,mouth);
   for(const m of rig){
    const e=m.elements;
    for(let j=0;j<3;j++){

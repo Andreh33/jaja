@@ -7,6 +7,8 @@ import { upper as femur, lower as shin, hipWidth, type Chassis } from './chassis
 const {sin,cos,sqrt}=Math
 const down=new Vector3(0,-1,0)
 const cabins={school:measures('school'),kuga:measures('kuga'),occasion:measures('occasion')}
+export type DriverLoad={longitudinal:number;lateral:number;compression:number}
+const streetCabin={...cabins.occasion,wheel:-.355,eye:0,column:.394,head:0,axis:.172,recline:.307}
 const upper=.301, forearm=.253, glove=.084, reach=forearm+glove
 const {smoothstep}=MathUtils
 
@@ -130,19 +132,20 @@ export function drivingPose(c:Chassis,seat:number){
    shoe.rotateX(-.065)
   }
  }
- return function pilot(dt:number,steer:number,time:number,model:Interior['model']|'motorcycle'|'horse'='school',age=1,passenger=false,mount=1){
+ return function pilot(dt:number,steer:number,time:number,model:Interior['model']|'motorcycle'|'horse'='school',age=1,passenger=false,mount=1,load?:DriverLoad,custom=false){
   if(model==='horse'){saddle(steer,time,mount);return}
   if(model==='motorcycle'){ride(steer,time);return}
-  const d=cabins[model]
+  const d=custom?streetCabin:cabins[model]
   const turn=helmAngle(Number.isFinite(steer)?steer:0)
+  const dive=load?.longitudinal??0,bank=load?.lateral??0,squat=load?.compression??0
   const t=(Number.isFinite(time)?time:0)+seat*.847
   glance=MathUtils.damp(glance,turn,8,MathUtils.clamp(dt,0,.12))
   const breath=.003*sin(t*2.18)
   const sit=passenger?0:1-smoothstep(age,0,.382),pull=passenger?0:1-smoothstep(age,.153,.488)
   hips.rotation.set(0,0,0)
-  chest.rotation.set((model==='kuga'?.242:.165)+breath-.323*sit,-.044*glance+.127*pull,.02*glance+.111*sit)
+  chest.rotation.set((model==='kuga'?.242:.165)+breath-.323*sit-.079*dive-.042*squat,-.044*glance+.127*pull,.02*glance+.111*sit+.064*bank)
   chest.position.z=0
-  head.rotation.set(-chest.rotation.x+.008*sin(t*2.7)-.148*sit,-.098*glance+.013*sin(t*1.35)+.133*pull,-.031*glance-.067*sit)
+  head.rotation.set(-chest.rotation.x+.008*sin(t*2.7)-.148*sit,-.098*glance+.013*sin(t*1.35)+.133*pull,-.031*glance-.067*sit-.093*bank)
   // Place the eye centre behind the visor, regardless of tilt or gaze.
   hips.position.set(0,.013,-.078).applyQuaternion(head.quaternion).add(head.position)
     .applyQuaternion(chest.quaternion).add(chest.position).negate()
@@ -160,7 +163,7 @@ export function drivingPose(c:Chassis,seat:number){
   }
   for(const {thigh,calf,shoe,s} of legs){
    // Rest the left boot on the footrest and extend the accelerator ankle.
-   const pedal=!passenger&&s>0?.021*cos(t*2.28):0
+   const pedal=!passenger&&s>0?-.088*dive+.01*cos(t*2.28):0
    const tuck=s<0?1-smoothstep(age,.058,.413):0
    const thighAngle=1.733+(s>0?.015:.049)+tuck*.161
    const shin=passenger?.258:s>0?.727:.633-.432*tuck

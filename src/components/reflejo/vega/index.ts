@@ -5,6 +5,9 @@ import type { GraphicsLevel } from '../graphics';
 import type {TrafficSound} from '../road-audio';
 type ValleyAudio = TrafficSound & Pick<ReturnType<typeof instrument>, 'emit'>;
 import { contours } from './contours';
+import { streetVisibility } from './visibility';
+import { distantTown } from './distant';
+import { townShade } from './town-shade';
 import { dwellings } from './dwellings';
 import { avenidas } from './avenidas';
 import { carmenAmigo, carmenSections } from './carmen-amigo';
@@ -20,7 +23,7 @@ import { barbano, plazaBarbano } from './barbano';
 import { isBarbano } from './atlas';
 import { masking } from './masking';
 import { demolition } from './demolition';
-import { ruins, type Dust } from './remains';
+import { ruins, type Dust, type Scar } from './remains';
 import { FIRST_HOUSE, HOUSE_LIMIT } from '../network/wire';
 import { windowPrints } from './window-prints';
 import { showWindows } from './dealership';
@@ -91,7 +94,7 @@ function release(group: T.Group, common?: T.Texture) {
   for (const mat of materials) mat.dispose();
   group.userData.dispose?.();
 }
-type Patch = { body: T.Mesh; trees?: T.InstancedMesh; detail?: T.Group; shops?: T.Group[]; dist: number; staged?: boolean };
+type Patch = { body: T.Mesh; trees?: T.InstancedMesh; foliageInRange?: boolean; detail?: T.Group; shops?: T.Group[]; dist: number; staged?: boolean };
 
 // Tile distances are measured from the centre of an 80 m square. Even the
 // shortest range covers the corners, shop entrances and the 6 m update step.
@@ -132,24 +135,30 @@ function district(
   pavingMaps.graphics(cinema);
   const clock = { value: 0 };
   textures = { ...textures, paving: pavingMaps, clock };
-  const main = finish(textures);
+  const shade = !light && !apple && !mobile ? townShade(data,masks) : undefined;
+  const main = finish(textures, shade);
   const rain = afterRain(data, mobile, textures, props, masks);
   if (rain && textures.probe) linkStreet(textures.probe,rain.skyline);
   rain?.bind(main, true);
   const root = new T.Group();
   root.name = 'Vegas Bajas';
   const banks = ribera(scene, mobile, textures.canopy);
-  const water = cauces(root, () => 0, mobile, textures.wet, textures.canopy, masks, floatSignal(scene));
+  const water = cauces(root, () => 0, mobile, textures.wet, textures.canopy, masks, floatSignal(scene), textures.sunset);
   const stores = portals(data);
+  let horizon: ReturnType<typeof distantTown> | undefined;
   const houses = demolition(
     data,
     fixtures,
     masks,
     ruins(root, main, data, textures, mobile, rain?.skyline, release),
-    rain?.skyline.damage,
+    (id, scar) => {
+      rain?.skyline.damage(id, scar);
+      horizon?.damage(id, scar, houses.index.tiles[id]);
+      if (shade) shade.damage(scar?.plan.row ?? houses.index.rows[id], !!scar);
+    },
   );
   const homes = dwellings(root, ground, data, main, mobile, fixtures, houses.index, masks);
-  const trains = regional(root, ground, main, mobile, textures.sunset, release, sound);
+  const trains = regional(root, ground, main, mobile, textures.sunset, release, sound, textures.wet);
   const relief = contours(scene, mobile);
   if (ground.extension) ground.extension.relativeRise = relief.relativeRise;
   const port = pass(main);
@@ -241,13 +250,17 @@ function district(
   });
   rain?.grove(grove);
   let crowns: ReturnType<typeof canopy> | undefined;
+  function windEnabled() {
+    return cinema || (!light && !apple && level !== 'performance' && (!mobile || level === 'ultra'));
+  }
   function applyGrove(trees: T.InstancedMesh) {
-    if (cinema && !crowns) {
+    const wind=windEnabled();
+    if (wind && !crowns) {
       crowns = canopy(grove, clock, textures.wet, textures.sunset);
       rain?.grove(crowns.material);
     }
-    trees.material = cinema && crowns ? crowns.material : grove;
-    trees.customDepthMaterial = cinema ? crowns?.depth : undefined;
+    trees.material = wind && crowns ? crowns.material : grove;
+    trees.customDepthMaterial = wind ? crowns?.depth : undefined;
   }
   const leaves = crown(
     { x: 1, y: 0, z: 0, w: 1, d: 1, h: 1, foliage: 'orange', surface: 'plant', color: '#838543' },
@@ -256,6 +269,11 @@ function district(
   const matrix = new T.Matrix4(),
     scale = new T.Vector3();
   const visible = new Map<number, Patch>();
+  const occlusion = streetVisibility(data, visible, masks, relief.relativeRise, relief.range);
+  if (!light) horizon = distantTown(root, data, mobile, visible, places);
+  let shadeBudget = level !== 'performance';
+  let streetRevision = 0;
+  scene.userData.vegaHorizon = 0;
   function remove(patch: Patch) {
     patch.body.removeFromParent();
     patch.body.geometry.dispose();
@@ -276,7 +294,7 @@ function district(
   const far = ultra.streets;
   let ranges = visualRanges(mobile, level, cinema);
   function applyDetail(patch: Patch, x: number, z: number) {
-    if (patch.trees) patch.trees.visible = patch.dist <= ranges.trees;
+    if (patch.trees) patch.foliageInRange = patch.trees.visible = patch.dist <= ranges.trees;
     if (!patch.detail) return;
     // A prepared facade stays hidden until its normal visibility threshold.
     if (patch.staged && patch.dist < ranges.fronts) patch.staged = false;
@@ -315,8 +333,9 @@ function district(
     const inside = insideHall(x, z, y);
     for (const [h, item] of chambers) item.group.visible = inside === h;
     root.visible = (x > 0 || x < -460 || Math.abs(z) > 800) && !inside;
-    if (inside) { streetsReady = true; return; }
+    if (inside) { streetsReady = true; scene.userData.vegaHorizon = 0; return; }
     rain?.update(x, z);
+    if (shade && (settled || shade.origin.z)) shade.update(x, z, shadeBudget);
     const start = performance.now(), budget = mobile ? 2.3 : 3.1;
     const current = sector(field(x), field(z));
     const arriving = !!data.tiles[current] && !visible.has(current);
@@ -374,7 +393,10 @@ function district(
       if (g.visible) g.userData.tick?.(elapsed, textures.sunset.value);
     }
     const moved = Math.hypot(x - lastX, z - lastZ);
-    if (settled && moved < 6) return;
+    if (settled && moved < 6) {
+      scene.userData.vegaHorizon = horizon?.update(x, z, level, streetRevision, start + budget) ?? 0;
+      return;
+    }
     const lead = forecast.sample(x,z,elapsed,onboard);
     const near = ranges.fronts;
     firstStreet=false;
@@ -403,6 +425,7 @@ function district(
         houses.unload(id);
         remove(p);
         visible.delete(id);
+        streetRevision++;
       } else {
         p.body.castShadow = p.dist < 120;
         if (p.trees) p.trees.castShadow = p.dist < 110;
@@ -439,7 +462,7 @@ function district(
         root.add(body);
         if (trees.length) {
           const mesh = new T.InstancedMesh(leaves, grove, trees.length);
-          if (cinema) applyGrove(mesh);
+          if (windEnabled()) applyGrove(mesh);
           for (let j = 0; j < trees.length; j++) {
             const [tx, tz, w, y = 3.54, h = w * 0.92, d = w, angle = 0] = trees[j];
             mesh.setMatrixAt(
@@ -451,12 +474,13 @@ function district(
             );
           }
           mesh.castShadow = dist < 110;
-          mesh.visible = dist <= ranges.trees;
+          patch.foliageInRange = mesh.visible = dist <= ranges.trees;
           mesh.receiveShadow = true;
           root.add(mesh);
           patch.trees = mesh;
         }
         visible.set(id, patch);
+        streetRevision++;
         houses.mount(id);
         built = true;
         if (!immediate && dist < near && performance.now() - start > budget) {
@@ -510,6 +534,8 @@ function district(
     firstStreet = (!data.tiles[current] || visible.has(current)) &&
       (!place || !!place.group || closest>100) &&
       !queue.some(q=>q.dist<Math.min(near,90) && !visible.get(q.id)?.detail);
+    if (settled || scene.userData.vegaHorizon)
+      scene.userData.vegaHorizon = horizon?.update(x, z, level, streetRevision, start + budget) ?? 0;
   }
   const doors = data.places.flatMap((loc, i) => {
     const branch = loc[6],
@@ -603,6 +629,7 @@ function district(
   }
   return {
     props,
+    occlusion,
     roadside: fixtures.roadside,
     houses,
     cars,
@@ -616,13 +643,17 @@ function district(
     street,
     facing,
     update,
-    graphics(level: GraphicsLevel, high: boolean) {
+    graphics(next: GraphicsLevel, high: boolean) {
+      const previousWind=windEnabled();
+      level=next;
       ranges = visualRanges(mobile, level, high);
+      shadeBudget = level !== 'performance';
       if (cinema !== high) {
         cinema = high;
         pavingMaps.graphics(high);
-        for (const patch of visible.values()) if (patch.trees) applyGrove(patch.trees);
       }
+      if(previousWind!==windEnabled())
+        for (const patch of visible.values()) if (patch.trees) applyGrove(patch.trees);
       settled = false;
     },
     dispose() {
@@ -631,6 +662,9 @@ function district(
         release(group);
       }
       chambers.clear();
+      horizon?.dispose();
+      shade?.dispose();
+      delete scene.userData.vegaHorizon;
       homes.dispose();
       houses.dispose();
       trains.dispose();
@@ -700,6 +734,7 @@ export function extension(
   }
   request();
   return {
+    occlusion(camera: T.PerspectiveCamera) { local?.occlusion(camera); },
     graphics(next: GraphicsLevel, high = false) {
       const enabled = next === 'ultra' && high;
       if (disposed || (next === level && cinema === enabled)) return;
@@ -710,6 +745,13 @@ export function extension(
     ambient: () => local?.cars.targets() ?? [],
     watchHorses(watch: Horses) { horses = watch; },
     withdrawAmbient: (id:number) => local?.cars.withdraw(id),
+    sites: (x:number,z:number,radius:number) => local?.houses.sites(x,z,radius) ?? [],
+    workPending: (scar:Scar) => local?.houses.current(scar) ?? false,
+    reconstruct(scar:Scar) {
+      if(!local?.houses.rebuild(scar))return false;
+      for(const key of scar.hits)damage.delete(key);
+      return true;
+    },
     motorDamage: () => damage,
     clubOpen:()=>local?.clubOpen()??false,
     headlights(

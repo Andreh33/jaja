@@ -2,9 +2,9 @@ import {joint} from './rig';
 import {type Pattern,type Vec,type Section,side,skin,hair,tint,fixed,cotton,slacks,brass} from './model-pattern';
 
 const {cos,sin,PI,sqrt,max}=Math;
-const jaw=tint(3,0xe3baa9,1),lip=tint(3,0xce7977,1);
+const jaw=tint(3,0xd39883,1),lip=tint(3,0xd78d84,1);
 const ink=fixed(0x261a18,1),umber=fixed(0x4c3021,1);
-const porcelain=fixed(0xd0bfb0,1),lens=fixed(0x313533,5);
+const porcelain=fixed(0xcbb8a4,1),lens=fixed(0x293030,5);
 const straw=fixed(0xd5b781),reed=fixed(0x835739,3);
 const bone=fixed(0xd8c9a6,4);
 
@@ -25,17 +25,24 @@ function expression(m:Pattern,style:number,width:number,profile:Section[]){
    // Almond-shaped eye aperture with a slightly raised temple.
    const point=(u:number,v:number):Vec=>{
     const f=u*2-1;
-    const x=center+.0135*f,y=.119+.0012*f*s+(v-.41)*(.0005+.009*(1-f*f));
+    const x=center+.014*f,y=.119+.0012*f*s+(v-.41)*(.0004+.0081*(1-f*f));
     return [x,y,face(x,y)-.0018-.0013*(1-f*f)];
    };
    m.expression=1;
    m.panel(m.near?porcelain:umber,m.near?6:4,2,point);
    if(m.near){
     const z=face(center,.12);
-    m.oval(umber,[center,.1198,z-.0033],[.0053,.0045,.0029],8,3);
+    // Reserve a small range within the eyelid weight for pupils. A close
+    // actor can track a target independently of the lid and sclera.
+    m.expression=.96;
+    m.oval(umber,[center,.1198,z-.0033],[.0057,.0045,.0029],8,3);
     m.oval(ink,[center,.12,z-.0056],[.0029,.003,.0013],6,3);
     m.oval(porcelain,[center-.0013,.1217,z-.0069],[.00091,.00084,.00062],5,2);
+    m.expression=1;
     m.cord(ink,[point(.03,1),point(.36,1),point(.69,1),point(.99,1)],[.00053,.00084,.00089,.00045],4);
+    // Lid rolls track the aperture when the eye closes.
+    m.cord(jaw,[point(.06,0),point(.34,0),point(.62,0),point(.95,0)],[.00034,.00096,.00096,.00029],4);
+    m.cord(skin,[point(.08,1.26),point(.36,1.26),point(.69,1.26),point(.96,1.26)],[.00056,.0013,.0013,.00056],4);
    }
    m.expression=0;
   }
@@ -44,7 +51,7 @@ function expression(m:Pattern,style:number,width:number,profile:Section[]){
     const x=s*u*width;
     return [x,y,face(x,y)-.0024];
    });
-   m.cord(tint(4,0xbcb8b2,2),brow,[.0019,.0036,.0031,.00072]);
+   m.cord(tint(4,0xbcb8b2,2),brow,[.0014,.00295,.00261,.00051]);
    const ear=s*.076*width;
    m.oval(skin,[ear,.109,-.001],[.011,.029,.016],8);
    m.oval(jaw,[ear+s*.008,.111,-.003],[.004,.016,.009],6,3);
@@ -73,18 +80,29 @@ function expression(m:Pattern,style:number,width:number,profile:Section[]){
  m.cut(skin,[
   [.081,.005,.007,0,-.091],[.086,.014*nose,.009,0,-.098],[.092,.009,.014,0,-.101],
   [.106,.0075,.011,0,-.098],[.127,.006,.008,0,-.089],[.136,.009,.005,0,-.084]
- ],m.near?9:5);
- if(!m.near)return;
+ ],m.near?11:5,.94,(p,a,k)=>{
+  if(k===1||k===2)p[1]-=.0024*max(0,cos(a));
+  return k<2?.65:1;
+ });
+ if(!m.near){
+  m.panel(tint(3,0x964f46,1),4,1,(u,v)=>{
+   const x=(u-.5)*.043;
+   m.expression=-4*u*(1-u)*(1-v);
+   return [x,.061+.002*(x/.021)**2+(v-.5)*(.0009+.003*4*u*(1-u)),face(x,.061)-.003];
+  });
+  m.expression=0;
+  return;
+ }
  for(const s of side)m.oval(jaw,[s*.007,.085,-.106],[.0035,.0016,.002],5,2);
  const lips=(u:number,v:number):Vec=>{
-  const k=2*u-1,x=.021*k;
-  const y=.061+.002*k*k+(v-.5)*(.0009+.009*(1-k*k))-.0019*Math.exp(-52*k*k);
+  const k=2*u-1,x=(style%2?.0228:.0216)*k;
+  const y=.061+.002*k*k+(v-.5)*(.0009+.009*(1-k*k))-.0013*Math.exp(-52*k*k);
   return [x,y,face(x,y)-.0027-.0013*sin(v*PI)];
  };
  // The lip edge and inside of the mouth meet at the same line. Its
  // corners stay put while the lower lip follows the speaking gesture.
  m.panel(lip,10,2,(u,v)=>lips(u,.56+.44*v));
- m.panel(tint(3,0x65373b,1),10,1,(u,v)=>{
+ m.panel(tint(3,0x4c2631,1),10,1,(u,v)=>{
   m.expression=-(1-v)*4*u*(1-u);
   return lips(u,.42+.14*v);
  });
@@ -112,12 +130,12 @@ function expression(m:Pattern,style:number,width:number,profile:Section[]){
  }
 }
 
-function coiffure(m:Pattern,style:number,width:number){
+function coiffure(m:Pattern,style:number,width:number,croppedForHat=false){
  const cropped=style===0||style===3||style===7;
  const cap=style===2||style===4,hat=style===6;
- const curls=style===1,bob=style===7;
- const size=width*(curls?1.13:1);
- const n=m.count(20,10,6);
+ const curls=style===1&&!croppedForHat,bob=style===7;
+ const size=width*(curls?1.13:cap||hat?.955:1.027);
+ const n=m.count(24,10,6);
  const locks:Section[]=[
   [.092,.081,.099,0,.006],[.17,.085,.103,0,.006],[.21,.074,.09,0,.006],
   [.238,.048,.057,0,.007],[.246,.019,.027,0,.007]
@@ -130,6 +148,11 @@ function coiffure(m:Pattern,style:number,width:number){
    p[0]*=.966;p[2]*=.949;
   }
   if(k===1)p[1]+=.019*max(0,cos(a));
+  if(k>0&&(cap||hat)){p[1]=.158+(p[1]-.158)*.66;p[2]*=.926}
+  else if(m.near&&k<4){
+   p[0]+=.0018*sin(10*a+k)*sin(a);
+   p[2]-=.0018*sin(10*a+k)*cos(a);
+  }
   if(!cap&&!hat)p[1]+=(curls?.016:cropped?.006:.009)*(k/4);
   return .73+.19*k/4+.084*sin(7*a+.5*k);
  });
@@ -141,6 +164,13 @@ function coiffure(m:Pattern,style:number,width:number){
     p[1]+=(k?0:.013)*sin(3*a);
     return .94+.09*sin(4*a);
    });
+   if(m.near)for(let i=0;i<5;i++){
+    const dx=.074+.006*sin(4*i),depth=.065-.028*i;
+    m.cord(tint(4,i%2?0xd4c0ac:0xf9eecc,2),
+     [[s*.061,.187,depth*.7],[s*dx,.154,depth],[s*.097,.112,depth+.005],
+      [s*.089,.073,depth-.003],[s*(.075+.008*sin(i)),height+.009*cos(i*4),depth]],
+     [.003,.0056,.0048,.004,.00064],3);
+   }
    if(m.near&&curls)for(let i=0;i<5;i++){
     const a=1.09+.425*i;
     m.oval(hair,[s*.086*sin(a),.171+.018*cos(7*a),-.094*cos(a)],[.026,.041,.034],6,3);
@@ -162,7 +192,7 @@ function coiffure(m:Pattern,style:number,width:number){
  const crown:Section[]=hat?[[.166,.094,.105],[.183,.095,.105],[.239,.084,.093],[.25,.071,.08]]:
   [[.164,.087,.111],[.181,.095,.114],[.219,.081,.098],[.244,.053,.058],[.252,.012,.016]];
  m.cut(fabric,m.far?[crown[0],crown[2],crown[crown.length-1]]:crown,n,.93,(p,a,k)=>{
-  if(style===2){p[1]-=.024*max(0,cos(a));p[2]-=.027*max(0,cos(a))*sin(k*.94);}
+  if(style===2){p[1]-=.024*max(0,cos(a))*(1-k/(m.far?2:4));p[2]-=.018*max(0,cos(a))*sin(k*PI/(m.far?2:4));}
   return .89+.09*cos(a*6);
  });
  if(hat){
@@ -180,7 +210,7 @@ function coiffure(m:Pattern,style:number,width:number){
  }
 }
 
-export function portrait(m:Pattern,style:number){
+export function portrait(m:Pattern,style:number,croppedForHat=false){
  m.joint=joint.head;
  const width=[1,.94,1.055,.928,1.017,.962,.993,.94][style];
  const profile:Section[]=[
@@ -190,11 +220,18 @@ export function portrait(m:Pattern,style:number){
   [.195,.074,.087,0,.005],[.223,.049,.063,0,.006],[.232,.026,.036,0,.005]
  ];
  const ids=m.near?profile.map((_,i)=>i):m.far?[1,4,8,10]:[0,2,4,6,8,9,10];
- m.cut(skin,ids.map(i=>profile[i]),m.count(24,12,6),1,(p,a,k)=>{
-  p[0]*=width;
-  return (ids[k]<2?.81:1)-.059*sin(a)**2;
+ m.cut(skin,ids.map(i=>profile[i]),m.count(28,12,6),1,(p,a,k)=>{
+  const front=max(0,cos(a)),x=Math.abs(p[0]),row=ids[k];
+  const arch=Math.exp(-(((x-.032)/.019)**2))*front;
+  const hollow=row===6?arch:0;
+  const cheek=row===5?arch:0;
+  p[2]+=.0023*hollow-.0026*cheek-(row===7?.0024*arch:0);
+  p[0]*=width*(row<4?1+(style%2?-.048:.026):1);
+  m.expression=row<3?-.79*front:0;
+  return (row<2?.73:1)-.095*sin(a)**2-.31*hollow-.052*cheek;
  });
- m.cut(tint(3,0xe9d4c7,1),[[-.067,.06,.059,0,.013],[.026,.052,.054,0,.01],[.094,.056,.054,0,.007]],m.count(12,8,5),1,undefined,false);
+ m.expression=0;
+ m.cut(tint(3,0xe9d4c7,1),[[-.067,.06,.059,0,.013],[.026,.052,.054,0,.01],[.094,.056,.054,0,.007]],m.count(12,8,5),1,(_,a,k)=>.86+.11*k-.22*max(0,cos(a)),false);
  if(!m.far)expression(m,style,width,profile);
- coiffure(m,style,width);
+ coiffure(m,style,width,croppedForHat);
 }

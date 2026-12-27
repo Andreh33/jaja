@@ -67,7 +67,7 @@ export function haircut(m:Pattern,who:Resident){
    start+(crown-start)*sin(theta)+lift*sin(theta)+wave,
    .004-cos(a)*(depth+lift+wave)*fullness];
  };
- const rows=m.count(14,7,4),n=m.count(66,24,10);
+ const rows=m.streetPortrait?9:m.count(14,7,4),n=m.streetPortrait?32:m.count(66,24,10);
  const slices:Section[]=Array.from({length:rows+1},(_,i)=>[i,.01,.01]);
  const fade:Section[]=[[0,.01,.01],[1,.01,.01],[2,.01,.01]];
  m.cut(fixed(ivan?0x645146:0x584134,2),fade,n,1,(p,a,k)=>{
@@ -84,23 +84,23 @@ export function haircut(m:Pattern,who:Resident){
  if(m.far)return;
  // Swept layered strands, graduated down the temples. The quiff on Luis
  // has a higher arc, Andrés wears a neat side part, Iván a lighter fringe.
- const strands=m.near?228:27;
+ const strands=m.streetPortrait?64:m.near?174:27;
  for(let i=0;i<strands;i++){
   const t=(i+.5)/strands,a=(2*t-1)*PI+.028*sin(41.8*i);
   const f=max(0,cos(a)),w=sin(i*36.7);
   const shade=ivan?[0x42332a,0x524033,0x382a23,0x594638]:luis?[0x46362d,0x382a23,0x4f3c30,0x31261f]:[0x33231c,0x47352c,0x382b22,0x251916];
-  const count=m.near?10:5;
+  const count=m.streetPortrait?6:m.near?10:5;
   const path:Vec[]=[],width:number[]=[];
   for(let k=0;k<count;k++){
    const h=k/(count-1),v=(.63+.18*w+.14*sin(i*1.6))*h;
    const comb=f*(luis?-.53:ivan?-.19:.54);
    const phi=a-comb*(sin(h*2.7)+.42*h)+.026*sin(h*7+i)+.08*h+.075*w*h;
-   const p=lock(phi,v,.0011+.001*w+.0019*sin(h*PI+i*3.1));
+   const p=lock(phi,v,(m.streetPortrait?.0022:.0011)+.001*w+.0019*sin(h*PI+i*3.1));
    const frill=luis?.009*sin(h*PI*2+.45)+.006*sin(7*a)+.005*w:ivan?-.004+.005*w:-.005+.005*sin(a*2)+.005*w;
    p[1]+=f*frill*(1-h)**2;
    p[2]-=f*((luis?.009:.0035)*sin(h*PI)+.0025*sin(h*5+i));
    path.push(p);
-   width.push(.00011+(m.near?.00147:.0033)*sin(PI*h)**.52*(1+.48*w));
+   width.push(.00011+(m.streetPortrait?.00193:m.near?.00156:.0033)*sin(PI*h)**.52*(1+.48*w));
   }
   m.cord(fixed(shade[i%4],2),path,width,3);
  }

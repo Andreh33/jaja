@@ -7,10 +7,10 @@ import {limbs} from './model-limbs';
 
 import {accessories} from './model-accessories';
 
-export function model(style:number,detail:Detail):BufferGeometry{
+export function model(style:number,detail:Detail,uniform?:'work'|'braces'):BufferGeometry{
  const m=new Pattern(detail);
- torso(m,style);
- portrait(m,style);
+ torso(m,style,uniform);
+ portrait(m,style,uniform==='work');
  limbs(m,style);
  accessories(m,style);
  return m.bake();

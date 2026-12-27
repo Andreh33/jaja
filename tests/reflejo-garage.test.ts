@@ -720,3 +720,26 @@ test('Depósito de Montijo · dos solicitudes simultáneas sólo entregan una ma
  await parties[0].api.collect(0);
  assert.equal(output.length,1);
 });
+
+test('Una colisión deja la marca en su panel, sobrevive al guardado y se elimina al reparar',t=>{
+ memory(t);
+ const {api}=street(t,[5]);
+ assert.ok(api.enter());
+ api.frame(1,true);
+ const v=api.vehicle!;
+ api.damageFromPatrol(.35,{x:v.x+1,z:v.z});
+ const snapshot=api.parking(),code=snapshot.panels?.[0][1]??0;
+ assert.ok(code>0);assert.equal(code&0xff0fff,0);
+ assert.ok(checkpoint(saveData(snapshot)));
+ const stored=readBookmark();
+ assert.deepEqual(stored?.fleet.panels,snapshot.panels);
+ const next=street(t,[5]);
+ next.api.loadGarage(stored!.fleet);
+ assert.deepEqual(next.api.parking().panels,snapshot.panels);
+ next.api.vehicle!.speed=0;
+ next.api.control('repair',true);
+ for(let i=0;i<70;i++)next.api.step(.1,0,0,false);
+ assert.equal(next.api.parking().panels,undefined);
+ assert.ok(!checkpoint(saveData({...snapshot,panels:[[0,0xffffff+1]]})));
+ assert.ok(!checkpoint(saveData({...snapshot,panels:[[0,1],[0,2]]})));
+});

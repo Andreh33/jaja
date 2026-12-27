@@ -14,6 +14,8 @@ import {comercios} from './comercios'
 import {escaparates} from './escaparates'
 import type {atlas} from '../surfaces'
 import {pigment} from '../pigment'
+import {reflectedSky} from '../horizon/reflected'
+import {parallax} from '../parallax'
 import {claim,type Masking,type Slice} from './masking'
 
 /** One street-facing cadastral edge. The photometric front lies along +Z
@@ -138,6 +140,14 @@ const relief=`
  range/=1.+.49*houseCinema;
  if(recipe>=0.&&mapped>.001&&range<116.){
    float power=mapped*(1.-smoothstep(42.,116.,range));
+   if((recipe==2.||recipe==7.) && uReliefSteps>0. && range<8.5 && bumpOn>.5){
+     mat3 frame=reliefBasis(dU,dV,normal,gradX,gradY);
+     float height=(recipe==7.?.028/1.65:.012/1.05)*.69;
+     float reliefFade=(1.-smoothstep(2.4,8.5,range))*reliefMix;
+     vec3 shiftedUV=reliefHitUV(facadeRelief,recipe,pav,gradX,gradY,frame,normalize(vViewPosition),height*reliefFade);
+     pav=shiftedUV.xy;
+     diffuseColor.rgb*=mix(shiftedUV.z,1.,max(vegaDusk,vegaRain));
+   }
    vec3 tint=readPigment(recipe,pav,gradX,gradY);
    float lift=detailValue(recipe,tint);
    vec3 grained=grainColour(recipe,tint,lift,power*grainWeight);
@@ -266,18 +276,13 @@ vec3 laneInGlass(vec2 glance,float paneY,float salt){
  vec3 incoming=normalize(vHousePoint-cameraPosition);
  vec3 ray=reflect(incoming,axis);
  float height=vHousePoint.y;
- float altitude=max(0.,ray.y);
- float haze=vegaRain*.55;
- vec3 sky=mix(vec3(.58,.537,.481),vec3(.133,.312,.561),smoothstep(.0,.53,altitude));
- sky=mix(sky,vec3(.525,.563,.601),haze);
+ vec3 sky=skyRadiance(ray,vegaDusk,vegaRain,.38)*vec3(.68,.73,.77);
  vec3 sunDirection=normalize(vec3(.72,.389,.52));
- float sun=max(0.,dot(ray,sunDirection));
- sky+=vec3(3.2,2.38,1.34)*pow(sun,193.)*(1.-vegaRain);
+ sky+=3.2*solarLobe(ray,vegaDusk,vegaRain,193.);
  float floorHit=height/max(.001,-ray.y);
  float floorNoise=stain(vHousePoint.xz*.19+ray.xz*min(floorHit,17.));
  vec3 lane=mix(vec3(.238,.207,.185),vec3(.512,.458,.403),floorNoise)*(.92-.317*vegaRain);
- sky=mix(sky,lane,smoothstep(.03,.31,-ray.y));
- sky=mix(sky,vec3(.024,.039,.096)*(.86+.48*altitude),vegaDusk);
+ sky=mix(sky,mix(lane,vec3(.024,.039,.066),vegaDusk),smoothstep(.03,.31,-ray.y));
  float cover=0.;
  vec3 wall=vec3(0.);
  float depth=0.;
@@ -329,7 +334,7 @@ vec3 laneInGlass(vec2 glance,float paneY,float salt){
  float iron=repeatAt(block.x,.16,.019,.018)*smoothstep(.16,.29,frame.y);
  float unlit=opening*(1.-shutter);
  vec3 plaster=mix(mix(vec3(.62,.44,.28),vec3(.819,.756,.646),afar),wall/max(cover,.001),surveyed);
- float solar=clamp(dot(-axis,sunDirection),0.,1.);
+ float solar=clamp(dot(-axis,sunDirection),0.,1.)*(1.-vegaRain*.83);
  vec3 day=plaster*(.291+.662*solar)*(1.-.86*unlit-.17*opening*iron+.16*cornice);
  day+=vec3(.062,.066,.089)*unlit;
  vec3 night=plaster*.052+vec3(.96,.44,.12)*smoothstep(.46,.79,room)*unlit;
@@ -354,7 +359,7 @@ float paneDust(vec2 p,float edge,float salt,float proximity){
 // Trace the view from the aperture into a shallow room in metres. The
 // side wall, floor and ceiling stop the ray before the back wall. A second
 // plane puts the furniture in front of it, without a mesh per window.
-vec3 roomLight(vec2 p,vec2 extent,vec2 glance,float seed,float choice,float aa){
+vec3 roomLight(vec2 p,vec2 extent,vec2 glance,float seed,float choice,float aa,float house){
  vec2 origin=vec2(p.x-.5*extent.x,p.y+(extent.y>1.82?.12:.79));
  vec2 slope=glance*inversesqrt(max(.036,1.-dot(glance,glance)));
  float width=max(.5*extent.x+.26,1.52+.8*choice);
@@ -371,11 +376,35 @@ vec3 roomLight(vec2 p,vec2 extent,vec2 glance,float seed,float choice,float aa){
  vec3 plaster=mix(vec3(.86,.64,.41),vec3(.44,.67,.67),choice);
  vec3 room=mix(plaster,vec3(.22,.14,.088),floorLine)*shade;
  if(d>=depth-.001){
-   vec2 rim=abs(wall-vec2((choice-.5)*1.3,1.58))-vec2(.48,.345);
+   bool lounge=choice>.73&&seed>.23;
+   vec2 point=wall-vec2((choice-.5)*1.3,lounge?1.32:1.58);
+   vec2 rim=abs(point)-(lounge?vec2(.722,.406):vec2(.48,.345));
    float art=max(rim.x,rim.y);
    room=mix(room,vec3(.11,.065,.037),1.-smoothstep(-aa,aa,art));
-   room=mix(room,mix(vec3(.13,.21,.17),vec3(.69,.49,.271),smoothstep(1.43,1.72,wall.y)),
-     1.-smoothstep(-.07-aa,-.07+aa,art));
+   if(lounge){
+     // Keep the picture on the back wall. Cut fragments retain the same
+     // room phase, unlike view-space noise which slides as the player turns.
+     float phase=neighbourhoodTime*(.48+.31*house)+37.11*house;
+     float hue=.5+.46*sin(phase+.42*cos(phase*2.7));
+     vec3 screen=mix(vec3(.316,1.65,3.8),vec3(3.43,1.085,.414),hue);
+     float scene=.58+.42*smoothstep(-.2,.45,sin(phase*2.3+point.x*4.)+point.y*3.);
+     room=mix(room,screen*scene,1.-smoothstep(-.03-aa,-.03+aa,art));
+     room+=screen*.083*vegaDusk*(1.-smoothstep(0.,.61,art));
+   }else{
+     room=mix(room,mix(vec3(.13,.21,.17),vec3(.69,.49,.271),smoothstep(1.43,1.72,wall.y)),
+       1.-smoothstep(-.07-aa,-.07+aa,art));
+   }
+   #ifndef HOUSE_MOBILE
+    // Narrow bookshelf with varied rows beside the picture, where the
+    // view actually reaches the rear wall instead of a side reveal.
+    if(choice<.56&&wall.x>.55&&wall.x<1.46&&wall.y<2.08){
+      vec2 slot=floor(wall*vec2(13.,2.501));
+      float book=granule(slot+seed);
+      float spine=1.-smoothstep(.26+.098*book-aa,.26+.098*book+aa,mod(wall.y,.4));
+      room=mix(vec3(.127,.072,.054),mix(vec3(.13,.22,.21),vec3(.69,.34,.151),book),spine);
+      room*=1.-.52*repeatAt(wall.x,1./13.,.004,aa);
+    }
+   #endif
  }
  vec2 q=origin+1.35*slope;
  q.x*=choice>.5?1.:-1.;
@@ -428,6 +457,17 @@ const colour=`
       float drip=stain(world*vec2(29.,1.641));
       prop*=1.-.139*(1.-smoothstep(0.,.542,extent.y-p.y))*(.48+drip);
       prop*=.811+.189*smoothstep(0.,.079,rim.x);
+      #ifndef HOUSE_MOBILE
+       if(nearField>.01&&extent.y>.45){
+         // Patches of old lime break through at splash height, especially
+         // on the shaded edges of a plinth. Coordinates survive demolition.
+         float corner=1.-smoothstep(.035,.46,rim.x);
+         float worn=nearField*max(stainLow,corner*.77)*(1.-smoothstep(.18,1.34,vHousePoint.y));
+         float chalk=smoothstep(.618,.733,grit*.28+bloom*.45+drip*.27);
+         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.21,.156,.118),worn*chalk);
+         prop*=1.-.214*worn*vegaRain;
+       }
+      #endif
     }else if(id==15.||id==2.){
       float slab=id==2.?.661:.479;
       float fleck=granule(floor(p*161.));
@@ -458,6 +498,13 @@ const colour=`
    prop=1.-join*.729+lift*.142+(shine-.082)*fade;
    prop*=1.-.19*(1.-smoothstep(.0,.175,rim.y));
    prop*=.67+.33*smoothstep(0.,.055,edge);
+   if(id==4.){
+     // Woven pull slots on every blade. Suppress subpixel repetition
+     // before it turns into a crawling stripe in the distance.
+     float gap=repeatAt(p.x,.056,.016,px)*repeatAt(u-.004,.043,.0019,px)*nearField;
+     prop*=1.-.66*gap;
+     totalEmissiveRadiance+=vec3(.29,.144,.051)*gap*vegaDusk*smoothstep(.39,.75,salt);
+   }
    roughnessFactor=.457;
    metalnessFactor=.162;
  }else if(id==5.||id==8.){
@@ -500,7 +547,7 @@ const colour=`
    float depthMix=(1.-smoothstep(12.,34.,length(vViewPosition)))*(1.-curtain);
    vec3 furnishings=vec3(.54,.42,.29);
    if(depthMix>.002){
-     furnishings=roomLight(p,extent,vSide.zw,roomSeed,decor,max(.005,px*1.63));
+     furnishings=roomLight(p,extent,vSide.zw,roomSeed,decor,max(.005,px*1.63),house);
      glass=mix(glass,furnishings*.137,depthMix);
    }
    float light=(.761+.193*shades+.123*fold)*(.53+.54*roomSeed);
@@ -532,7 +579,9 @@ const colour=`
    hearth*=1.-.81*sleeping;
    hearth*=mix(vec3(1.21,.77,.57),vec3(.78,1.31,1.72),house);
    hearth*=mix(vec3(1.),furnishings*1.71,depthMix);
-   hearth=mix(hearth,vec3(.11,.18,.27)*tvGlow,screen*.67);
+   vec3 tvTint=mix(vec3(.072,.171,.35),vec3(.366,.126,.055),
+     .5+.46*sin(neighbourhoodTime*(.48+.31*house)+37.11*house));
+   hearth=mix(hearth,tvTint*tvGlow,screen*.67);
    hearth*=1.-.45*passingShadow;
    float glint=(.094+.249*decor+.094*g+.043*vegaRain)*(1.-frame)*recess*(1.-.52*valance);
    float film=paneDust(p,edge,salt,nearField)*(1.-frame);
@@ -788,10 +837,11 @@ const clearWeather:Weather={sunset:{value:0},wet:{value:0}}
 function finish(weather:Weather,mobile:boolean,skyline?:Skyline){
  const material=new T.MeshStandardMaterial({roughness:.892})
  const sheet=weather.atlasSet
- material.customProgramCacheKey=()=> 'vega-alzado-8-'+Number(!!sheet)+Number(!!skyline)+Number(mobile)
+ material.customProgramCacheKey=()=> 'vega-alzado-11-'+Number(!!sheet)+Number(!!skyline)+Number(mobile)
  material.onBeforeCompile=s=>{
-  const options=sheet?'#define HOUSE_ATLAS\n'+pigment:''
+  const options=sheet?'#define HOUSE_ATLAS\n'+pigment+parallax:''
   if(sheet)Object.assign(s.uniforms,{
+   uReliefSteps:sheet.reliefSteps??{value:0},
    houseCinema:weather.paving?.cinema??{value:0},
    finishSheet:sheet.albedo,mapped:sheet.active,facadeRelief:sheet.normalSheet,bumpOn:sheet.heightActive,
    scansOn:weather.paving?.faces??{value:0},houseLime:weather.paving?.lime??sheet.albedo,houseStone:weather.paving?.granite??sheet.albedo,
@@ -804,7 +854,7 @@ function finish(weather:Weather,mobile:boolean,skyline?:Skyline){
   s.uniforms.vegaRain=weather.wet
   s.uniforms.neighbourhoodTime=weather.clock??{value:0}
   s.vertexShader=vertex+s.vertexShader.replace('#include <color_vertex>','#include <color_vertex>\n'+setup)
-  s.fragmentShader=options+(skyline?'\n#define HOUSE_SKYLINE\n':'')+(mobile?'\n#define HOUSE_MOBILE\n':'')+surface+s.fragmentShader
+  s.fragmentShader=options+(skyline?'\n#define HOUSE_SKYLINE\n':'')+(mobile?'\n#define HOUSE_MOBILE\n':'')+reflectedSky+surface+s.fragmentShader
     .replace('#include <metalnessmap_fragment>','#include <metalnessmap_fragment>\n'+colour)
     .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n'+relief)
  }
@@ -2240,18 +2290,31 @@ function masonry(f:Front,mobile:boolean){
    run(x2,.492,.178,.261,.306,.122,0xb6b1a3,metal)
    put(x2,.536,.183,.131,.051,0,black,ribbed)
    run(x2,.298,.159,.044,.512,.096,slate,metal)
+   // A narrow return at the eaves and oxidized sockets join the vertical
+   // rainpipe. Flat applied details share the existing trim draw call.
+   put(x,cap-.098,.242,.112,.166,0,modern?0x656969:0x695747,metal,.49,.96)
+   put(x,cap-.028,.243,.142,.037,0,modern?slate:0x9a8b7b,metal)
+   for(let i=1.96;i<cap-.4;i+=2.402){
+    put(x,i,.232,.081,.081,0,modern?slate:0x706152,metal,.538,.951)
+    put(x,i+.036,.237,.097,.016,0,0x535550,metal)
+   }
+   put(x,.206,.296,.057,.032,0,black,iron,.45,.57)
   })
  }
  if(w>4.5&&!shed&&h>3.049){
   optional(()=>{
    const y=min(3.196,h-.296)
-   const n=5
+   const n=mobile?5:8
+   const droop=.054+.115*salt
    for(let j=0;j<n;j++){
     const s=j/n,t=(j+1)/n
-    const a=sin(s*PI)*.104,b=sin(t*PI)*.104
+    const a=sin(s*PI)*droop,b=sin(t*PI)*droop
     put((s+t-1)*half,y-.5*(a+b),.226,Math.hypot(w/n,b-a)+.006,.021,.022,0x4c4943,iron,.894,.791,Math.atan2(a-b,w/n))
+    if(!mobile&&salt>.42)put((s+t-1)*half,y-.062-.64*(a+b),.23,Math.hypot(w/n,1.28*(b-a))+.006,.013,0,0x322f2d,iron,.78,.853,Math.atan2(1.28*(a-b),w/n))
    }
-   run((rng()-.5)*(w-.72),y-.081,.261,.223,.181,.113,0x696b65,metal)
+   const cableX=(rng()-.5)*(w-.72)
+   run(cableX,y-sin((cableX/w+.5)*PI)*droop,.261,.223,.181,.113,0x696b65,metal)
+   if(!mobile)for(const s of [-1,1])put(s*(half-.185),y-.067,.234,.046,.183,0,0x686b66,metal)
   })
  }
 

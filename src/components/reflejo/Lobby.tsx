@@ -4,8 +4,10 @@ import { browseRooms } from './network/http';
 import { formatCode, inviteFromText, nicknameKey, normalizeNickname, validNickname, type OpenRoom } from './network/invitations';
 import type { Choice } from './Salon';
 import styles from './Lobby.module.css';
+import {ClubLobby} from './network/ClubPanel';
+import type {ClubDesign} from './network/club';
 
-export type Admission = (choice: Choice, nickname: string, key?: string, listed?: boolean) => void;
+export type Admission = (choice: Choice, nickname: string, key?: string, listed?: boolean,club?:ClubDesign) => void;
 
 function Directory({ busy, join }: { busy: boolean; join(key: string): void }) {
   const [rooms, setRooms] = useState<OpenRoom[]>([]);
@@ -74,7 +76,7 @@ export function Lobby({ invite, recover, busy, message, enter, solo }: {
   const [link, setLink] = useState('');
   const [error, setError] = useState('');
   const [pending, setPending] = useState<Choice>();
-  function submit(action: Choice, key?: string) {
+  function submit(action: Choice, key?: string,club?:ClubDesign) {
     if (busy) return;
     const nickname = normalizeNickname(name);
     if (!validNickname(nickname)) {
@@ -93,7 +95,7 @@ export function Lobby({ invite, recover, busy, message, enter, solo }: {
     setError('');
     setPending(action);
     setName(nickname);
-    enter(action, nickname, key, listed);
+    enter(action, nickname, key, club?false:listed,club);
   }
 
   return <div className={styles.lobby}>
@@ -128,6 +130,7 @@ export function Lobby({ invite, recover, busy, message, enter, solo }: {
           <button type="submit" disabled={busy} aria-label="Unirme con enlace o código">Unirme<ArrowRight/></button>
         </div>
       </form>
+      <ClubLobby busy={busy} create={club=>submit('create',undefined,club)} join={key=>submit('join',key)}/>
       <div className={styles.creator}>
         <div className={styles.switch} role="group" aria-label="Visibilidad de la nueva sala">
           <button aria-pressed={!listed} disabled={busy} onClick={() => setListed(false)}><LockKeyhole/>Privada</button>

@@ -105,13 +105,24 @@ test('Cambiar la calidad en parado conserva el mapa, los accesos y la navegació
       valley.graphics('ultra', true);
       tick(3160, -840);
       const tree = root.children.find(node => node instanceof T.InstancedMesh &&
-        node.material.name === 'Vegas Bajas · Copas 8K') as T.InstancedMesh;
+        node.material.name === 'Vegas Bajas · Copas al viento') as T.InstancedMesh;
       assert.ok(tree?.customDepthMaterial);
-      const geometry = tree.geometry;
+      const geometry = tree.geometry, depth = tree.customDepthMaterial;
       valley.graphics('ultra', false);
       tick(3160, -840);
       assert.equal(tree.geometry, geometry);
+      assert.equal(tree.customDepthMaterial, depth);
+      valley.graphics('balanced');
+      tick(3160, -840);
+      assert.equal(tree.customDepthMaterial, mobile ? undefined : depth);
+      valley.graphics('performance');
+      tick(3160, -840);
+      assert.equal(tree.geometry, geometry);
       assert.equal(tree.customDepthMaterial, undefined);
+      valley.graphics('ultra');
+      tick(3160, -840);
+      assert.equal(tree.customDepthMaterial, depth);
+      assert.equal(tree.geometry, geometry);
       valley.graphics('performance');
       const river = () => tick(3803.64, 4508.58);
       river();

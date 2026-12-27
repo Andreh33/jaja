@@ -1,4 +1,4 @@
-import { catalog, local, world, plots, type Kind, type Design } from './plan';
+import { catalog, local, world, plots, lift, rise, type Kind, type Design, type Level } from './plan';
 import type { build } from './model';
 import type { Body } from '../ground';
 import { playmates,type PlayHooks } from './playmates';
@@ -69,7 +69,7 @@ type Focus = {
   name: string;
   pet?: ReturnType<typeof build>['pets'][number];
 };
-function clear(p: Design, a: Point, b: Point) {
+function clear(p: Level, a: Point, b: Point) {
   const dx = b.x - a.x,
     dz = b.z - a.z;
   for (const [key, w] of Object.entries(p.walls)) {
@@ -88,7 +88,7 @@ export function living(sites: Map<number, Site>, body: Body, hooks: Hooks) {
     origin: Point = { x: 0, z: 0 },
     elapsed = 0;
   function nearest() {
-    if (body.y < -0.1 || body.y > 1.3) return;
+    if (body.y < -0.1 || body.y > rise + 1.3) return;
     let best = Infinity,
       choice: Focus | undefined;
     for (const [plot, site] of sites) {
@@ -98,6 +98,7 @@ export function living(sites: Map<number, Site>, body: Body, hooks: Hooks) {
       const plan = site.plan,
         aim = hooks.angle() - plots[plot][4];
       for (const [index, o] of plan.objects.entries()) {
+        if (Math.abs(body.y - lift(o) - .12) > 1.18) continue;
         const k = o.kind,
           c = catalog[k],
           pet = c.layer === 3 ? site.model.pets.find((a) => a.kind === k) : undefined;
@@ -120,7 +121,7 @@ export function living(sites: Map<number, Site>, body: Body, hooks: Hooks) {
         if (forward < 0.12 && dist > 0.56) continue;
         const up = Math.atan2((pet ? 0.32 : c.height * 0.69) - 1.5, dist);
         const score = (1 - forward) * 2.6 + dist * 0.28 + Math.abs(hooks.pitch() - up) * 0.87;
-        if (score >= best || !clear(plan, p, at)) continue;
+        if (score >= best || !clear(o.floor ? plan.upper! : plan, p, at)) continue;
         best = score;
         choice = { plot, index, site, pet, name: label };
       }
@@ -176,7 +177,7 @@ export function living(sites: Map<number, Site>, body: Body, hooks: Hooks) {
       const pt = world(plot, x, z);
       seat = {
         ...pt,
-        y: bed ? 1.095 : k === 'pool' ? 1.31 : k === 'bath' ? 0.967 : k === 'stool' ? 1.55 : 1.368,
+        y: lift(o) + (bed ? 1.095 : k === 'pool' ? 1.31 : k === 'bath' ? 0.967 : k === 'stool' ? 1.55 : 1.368),
         yaw: pt.yaw + a + Math.PI,
         plot,
         index,
@@ -187,7 +188,7 @@ export function living(sites: Map<number, Site>, body: Body, hooks: Hooks) {
       if (plot === hooks.owner()) {
         let range = 6;
         site.plan.objects.forEach((v, i) => {
-          if (!screens.has(v.kind) || !clear(site.plan, o, v)) return;
+          if (v.floor !== o.floor || !screens.has(v.kind) || !clear(o.floor ? site.plan.upper! : site.plan, o, v)) return;
           const d = Math.hypot(v.x - o.x, v.z - o.z);
           if (d < range) {
             range = d;
@@ -269,7 +270,7 @@ export function living(sites: Map<number, Site>, body: Body, hooks: Hooks) {
     for (const [plot, site] of sites) {
       const at = local(plot, p);
       const item = site.plan.objects.find(
-        (o) => seats.has(o.kind) && Math.hypot(at.x - o.x, at.z - o.z) < 0.73,
+        (o) => seats.has(o.kind) && Math.abs(p.y - lift(o) - 1.28) < .82 && Math.hypot(at.x - o.x, at.z - o.z) < 0.73,
       );
       if (item) return plots[plot][4] + (item.angle * Math.PI) / 12 + Math.PI;
     }

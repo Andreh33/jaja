@@ -1,4 +1,4 @@
-import {BellRing,Check,DoorOpen,Egg,Heart,KeyRound,Refrigerator,X} from 'lucide-react';
+import {Armchair,Dog,BellRing,Check,DoorOpen,Egg,Heart,KeyRound,Refrigerator,X} from 'lucide-react';
 import type {PrankState,PrankAction} from './index';
 import css from './Bromas.module.css';
 
@@ -34,6 +34,21 @@ export default function Bromas({state,act}:Props){
       </button>}
       <button onClick={()=>act('fridge')} disabled={!foot||state.seconds<=5}><Refrigerator/>{state.seconds<=5?'Nueva ronda en '+state.seconds+' s':'Lanzar nevera'}</button>
     </div>
+    {!inRoom&&<>
+      <p>En una plaza despejada y a pie, recupera el llavero de Chispa o guarda tres sitios para las vecinas. Tienes 26 segundos.</p>
+      <div className={css.actions}>
+        {(['puppy','chairs'] as const).map(kind=>{
+          const active=state.challenge===kind;
+          const time=state.best?.[kind]??0;
+          return <button key={kind} onClick={()=>act(kind)}
+            disabled={!active&&(!foot||!!state.challenge)}>
+            {kind==='puppy'?<Dog/>:<Armchair/>}
+            {active?'Dejar el reto':kind==='puppy'?'Chispa y las llaves':'Guárdame el sitio'}
+            {!active&&time>0?' · '+(time/10).toFixed(1).replace('.',',')+' s':''}
+          </button>;
+        })}
+      </div>
+    </>}
     {requirements&&<p>{requirements}</p>}
     {inRoom&&incoming===undefined&&partner===undefined&&<p>{location?location+' · Acércate a tu pareja a menos de 6 m.':'Para la boda, reuníos en un ayuntamiento.'}</p>}
     <p>Apunta antes de abrir el menú. Lanza un huevo a la fachada o toca el timbre desde cerca y corre 12 metros.</p>

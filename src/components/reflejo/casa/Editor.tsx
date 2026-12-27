@@ -20,6 +20,7 @@ import type { Engine } from '../controls';
 import { models } from '../vehicles/custom/catalog';
 import {
   initial,
+  upstairs,
   catalog,
   plots,
   kinds,
@@ -35,7 +36,7 @@ import {
   type Design,
   type Furnishing,
 } from './plan';
-import { tools, applyBrush, furnishSample, type Tool } from './decorate';
+import { tools, applyBrush, furnishSample, furnishSuite, extendHome, type Tool } from './decorate';
 import Preview from './Preview';
 import { Drawing } from './Drawing';
 import css from './Editor.module.css';
@@ -72,6 +73,9 @@ export default function Editor({ api, close, visiting = false, rural }: {
     return saved?.base===base?saved.plan:undefined;
   });
   const [plan, set] = useState(() => resumed??before??initial(info.plot));
+  const [upper, switchFloor] = useState(false);
+  const high = !!plan.upper && upper;
+  const level = high ? plan.upper! : plan;
   const [past, back] = useState<Design[]>([]),
     [future, forward] = useState<Design[]>([]);
   const [tab, open] = useState(0),
@@ -166,6 +170,7 @@ export default function Editor({ api, close, visiting = false, rural }: {
     if (!list.length) return;
     clear();
     set(list[list.length - 1]);
+    if (!list[list.length - 1].upper) switchFloor(false);
     if (redo) {
       back([...past, plan]);
       forward(future.slice(0, -1));
@@ -220,7 +225,7 @@ export default function Editor({ api, close, visiting = false, rural }: {
       const idx = node ? Number(node.getAttribute('data-item')) : -1;
       if (!tab && kind) {
         const p = structuredClone(plan),
-          issue = addToPlan(p, placeObject(p, kind, x, z, angle));
+          issue = addToPlan(p, placeObject(p, kind, x, z, angle, undefined,high?1:undefined));
         change(p, issue);
         if (!issue) {
           select(p.objects.length - 1);
@@ -253,7 +258,7 @@ export default function Editor({ api, close, visiting = false, rural }: {
         z: Math.round((z + drag.z) * 20) / 20,
       });
     else {
-      const issue = applyBrush(p, tool, color, x, z);
+      const issue = applyBrush(p, tool, color, x, z,high);
       tell(issue);
       if (issue) return;
     }
@@ -319,13 +324,29 @@ export default function Editor({ api, close, visiting = false, rural }: {
       </div>
     );
   }
+  function chooseLevel(toUpper:boolean){
+    if(busy)return;
+    clear();
+    if(toUpper && !plan.upper){
+      if(visiting)return;
+      const next=extendHome(plan);
+      const issue=problems(next);
+      if(issue){tell(issue);return}
+      change(next);
+      if(next.objects.some((o,i)=>o.x!==plan.objects[i].x))tell('Hemos recolocado las herramientas junto a la pared del garaje. Puedes deshacerlo.');
+    }
+    switchFloor(toUpper);
+    if(toUpper && (group==='Garaje'||group==='Mascotas'))filter('Dormitorio');
+    if(mode===2)show(1);
+    if(tab===3)open(0);
+  }
   return (
     <div className={css.editor} role="dialog" aria-modal="true" aria-label="Casa y garaje">
       <header>
         <House />
         <div>
           <b>{visiting?'Casa de un amigo':rural?'Casa de campo':'Casa y garaje'}</b>
-          <small>80 m² · Patio · Dos plazas</small>
+          <small>{plan.upper?'160 m² · Patio · Terraza':'80 m² · Patio'} · Dos plazas</small>
         </div>
         <div className={css.place}>
           {rural ? <b>{rural}</b> : visiting||info.online ? (
@@ -361,6 +382,11 @@ export default function Editor({ api, close, visiting = false, rural }: {
             <button title="Rehacer" disabled={!future.length} onClick={() => undo(true)}>
               <Redo2 />
             </button>
+            {(plan.upper||!visiting) && <div role="group" className={css.levels} aria-label="Planta que estás editando">
+              <button aria-pressed={!high} onClick={()=>chooseLevel(false)}>Baja</button>
+              <button aria-pressed={high} onClick={()=>chooseLevel(true)}
+                title={plan.upper?'Planta alta y terraza':'Añadir planta alta sin coste'}>{plan.upper?'Alta':'+ Alta'}</button>
+            </div>}
             {['Plano', '3D interior', 'Exterior'].map((m, i) => (
               <button
                 key={m}
@@ -376,10 +402,11 @@ export default function Editor({ api, close, visiting = false, rural }: {
           </div>
           <div className={css.scene}>
             {mode ? (
-              <Preview plan={plan} cut={mode === 1} />
+              <Preview plan={plan} cut={mode === 1} high={high} />
             ) : (
               <Drawing
                 plan={ghost ?? plan}
+                high={high}
                 selected={selected}
                 draw={draw}
                 end={finish}
@@ -393,7 +420,7 @@ export default function Editor({ api, close, visiting = false, rural }: {
           <div role="status" className={css.note} data-warning={!!message}>
             {message ||
               (mode
-                ? 'Arrastra para girar la vista'
+                ? 'Arrastra para girar · Pellizca o usa la rueda para acercarte'
                 : tab === 3
                   ? 'Aparca junto a tu casa o llama a la grúa'
                   : tab
@@ -406,7 +433,8 @@ export default function Editor({ api, close, visiting = false, rural }: {
                       ? 'Toca el plano para colocar · ' + catalog[kind].name
                       : current
                         ? 'Arrastra o toca para mover · ' + catalog[current.kind].name
-                        : 'Cada cuadro mide 1 m² · Elige un mueble o toca uno para moverlo')}
+                        : high?'Planta alta · Sal a la terraza por los dos pasos de la derecha'
+                        : plan.upper?'Cada cuadro mide 1 m² · Sube por el fondo del garaje':'Cada cuadro mide 1 m² · Añade la planta alta sin coste')}
           </div>
         </section>
         <div className={css.side}>
@@ -420,6 +448,7 @@ export default function Editor({ api, close, visiting = false, rural }: {
                   onClick={() => {
                     clear();
                     open(i);
+                    if(i===3)switchFloor(false);
                     brush(i === 2 ? 'tile' : 'wall');
                     show(0);
                   }}
@@ -493,21 +522,21 @@ export default function Editor({ api, close, visiting = false, rural }: {
                   </div>
                 )}
                 {visiting?<><p>Arrastra los muebles en el plano. Puedes girarlos y deshacer los cambios.</p>
-                  {plan.objects.map((item,i)=>catalog[item.kind].layer===3?null:
+                  {plan.objects.map((item,i)=>catalog[item.kind].layer===3||!!item.floor!==high?null:
                     <button key={i} className={css.item} aria-pressed={selected===i}
                       onClick={()=>{select(i);show(0)}}>{catalog[item.kind].name}<small>Posición {item.x} · {item.z}</small></button>)}</>:<>
-                {!plan.objects.length && (
+                {(!plan.objects.length || (high && !plan.objects.some(o=>o.floor))) && (
                   <button
                     className={css.sample}
                     onClick={() => {
                       const p = structuredClone(plan);
                       clear();
-                      const issue = furnishSample(p);
+                      const issue = plan.objects.length ? furnishSuite(p) : furnishSample(p);
                       change(p, issue);
                       if (!issue) show(1);
                     }}
                   >
-                    Probar casa amueblada <ArrowUpRight />
+                    {plan.objects.length?'Amueblar la planta alta':'Probar casa amueblada'} <ArrowUpRight />
                   </button>
                 )}
                 <select
@@ -518,7 +547,7 @@ export default function Editor({ api, close, visiting = false, rural }: {
                     filter(e.target.value);
                   }}
                 >
-                  {[...groups, 'Almacén'].map((s) => (
+                  {[...groups, 'Almacén'].filter(s=>!high||!(s==='Garaje'||s==='Mascotas')).map((s) => (
                     <option key={s}>{s}</option>
                   ))}
                 </select>
@@ -538,11 +567,11 @@ export default function Editor({ api, close, visiting = false, rural }: {
                       </label>
                     ) : null,
                   )}
-                {group === 'Almacén' && !kinds.some((k) => stock(plan, k) > 0) && (
+                {group === 'Almacén' && !kinds.some((k) => (!high||upstairs(k)) && stock(plan, k) > 0) && (
                   <p>Aquí se guardan las piezas compradas que retires del plano.</p>
                 )}
                 {kinds
-                  .filter((k) => (group === 'Almacén' ? stock(plan, k) > 0 : catalog[k].group === group))
+                  .filter((k) => (!high||upstairs(k)) && (group === 'Almacén' ? stock(plan, k) > 0 : catalog[k].group === group))
                   .map((k) => {
                     const a = catalog[k],
                       owned = stock(plan, k),
@@ -574,6 +603,13 @@ export default function Editor({ api, close, visiting = false, rural }: {
             )}
             {(tab === 1 || tab === 2) && (
               <>
+                {tab===1&&!visiting&&<div className={css.row}>
+                  <button disabled={busy||Object.keys(level.walls).length===0}
+                    onClick={()=>{
+                      clear();
+                      change(high?{...plan,upper:{...level,walls:{}}}:{...plan,walls:{}});
+                    }}>Quitar muros de esta planta</button>
+                </div>}
                 <div className={css.tools}>
                   {(Object.keys(tools) as Tool[])
                     .filter((_, i) => (tab === 1 ? i < 6 : i >= 6))
@@ -593,14 +629,14 @@ export default function Editor({ api, close, visiting = false, rural }: {
                 </div>
                 {tool !== 'remove' && (
                   <>
-                    <b>{finishes[tool === 'ceiling' ? plan.ceiling : color]}</b>
-                    {palette(tool === 'ceiling' ? plan.ceiling : color, (c) => {
+                    <b>{finishes[tool === 'ceiling' ? level.ceiling : color]}</b>
+                    {palette(tool === 'ceiling' ? level.ceiling : color, (c) => {
                       paint(c);
-                      if (tool === 'ceiling') change({ ...plan, ceiling: c });
+                      if (tool === 'ceiling') change(high ? { ...plan,upper:{...level,ceiling:c} } : { ...plan, ceiling: c });
                     })}
                   </>
                 )}
-                <p>Obra y acabados incluidos. Los pasos de entrada, patio y garaje se mantienen libres.</p>
+                <p>{high?'Edita los tabiques de la planta alta o cambia el pavimento de la terraza.':'Obra y acabados incluidos. Mantén libres los accesos y la escalera.'}</p>
               </>
             )}
             {tab === 3 && (

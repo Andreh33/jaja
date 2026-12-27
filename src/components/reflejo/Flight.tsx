@@ -1,5 +1,5 @@
 import Title from './Title';
-import { memo } from 'react';
+import { memo, useRef, useState } from 'react';
 import css from './Flight.module.css';
 
 const stages = [
@@ -67,13 +67,43 @@ const WindowLight = memo(function WindowLight(){
   </div>
 });
 
-export default function Flight({ stage, fraction, destination }: { stage: number; fraction: number; destination?: string }) {
+export default function Flight({ stage, fraction, destination, light, hidden }: { light?:boolean; hidden?:boolean; stage: number; fraction: number; destination?: string }) {
+  const video=useRef<HTMLVideoElement>(null);
+  const [cut,setCut]=useState(0);
+  const [done,setDone]=useState(false);
+  const [started,setStarted]=useState(false);
+  const [audible,setAudible]=useState(false);
+  const [broken,setBroken]=useState(false);
+  const [repaired,setRepaired]=useState(false);
+  const film=!done&&!hidden&&!light;
+  const showing=film&&started;
   const value = Math.max(0, Math.min(1, fraction));
   return (
     <section className={css.flight} aria-label="Abriendo el distrito">
       <Valley />
       <WindowLight/>
-      <div className={css.identity}>
+      {film&&<video ref={video} className={css.film} data-live={showing} playsInline muted={!audible} autoPlay
+        onPlaying={()=>setStarted(true)} onEnded={()=>setDone(true)} onError={()=>setDone(true)}
+        onTimeUpdate={e=>{
+          if(!e.currentTarget.paused&&e.currentTarget.currentTime>0)setStarted(true);
+          const t=e.currentTarget.currentTime;
+          setCut(t<4.8?0:t<8.48?1:t<8.69?0:t<11?2:t<12?0:t<16?3:4);
+        }}>
+        <source media="(max-width: 1000px), (pointer:coarse)" src="/district/reflejo/el-ultimo-tren-m.mp4" type="video/mp4"/>
+        <source src="/district/reflejo/el-ultimo-tren.mp4" type="video/mp4"/>
+      </video>}
+      {showing&&<div className={css.subtitles}>{['','¿Vienes a correr esta noche?','¿A pie o con la Guardia Civil detrás?','Plaza de España  /  Montijo','Plaza de España  /  Puebla de la Calzada'][cut]}</div>}
+      {film&&<div className={css.actions}>
+        <button type="button" aria-pressed={audible} onClick={()=>{
+          const el=video.current;
+          if(!el)return;
+          el.muted=audible;
+          setAudible(!audible);
+          void el.play().catch(()=>{el.muted=true;setAudible(false)});
+        }}>{audible?'Silenciar':'Activar sonido'}</button>
+        <button type="button" aria-label="Saltar intro" onClick={()=>setDone(true)}>Saltar intro <span aria-hidden="true">↗</span></button>
+      </div>}
+      <div className={css.identity} data-film={showing}>
         <div className={css.label}>
           <svg viewBox="0 0 82 66" width="36" height="29" aria-hidden="true" fill="currentColor">
             <path d="M12,30a29,29,0,1,1,58,0Z" />
@@ -82,9 +112,14 @@ export default function Flight({ stage, fraction, destination }: { stage: number
           </svg>
           Distrito Latech
         </div>
-        <div className={css.word} aria-label="Reflejo">
+        <button type="button" className={css.word} data-hit={broken} aria-label={broken?'Reparar Reflejo':'Pulso sobre Reflejo'} onClick={()=>{
+          setDone(true);
+          if(broken)setRepaired(true);
+          setBroken(!broken);
+        }}>
           <Title />
-        </div>
+        </button>
+        {!showing&&<span className={css.practice}>{broken?'Toca de nuevo para reparar':repaired?'Reparado · Repite el pulso':'Toca el título para usar el pulso'}</span>}
         {destination&&<span className={css.destination}>{destination}</span>}
       </div>
       <div className={css.status}>

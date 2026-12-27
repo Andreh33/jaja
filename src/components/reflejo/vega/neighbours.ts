@@ -419,6 +419,7 @@ export function neighbours(scene: T.Scene, ground: Ground, mobile: boolean, soun
       if(slot<cast.length)routes.set(slot++, path);
     }
   }
+  let lastPortrait = -1;
   let last = 0,
     disposed = false;
   function update(epochMs: number, camera: T.Camera, peers:readonly Player[]=[],target?:Body|null,wet=0,night=0) {
@@ -431,6 +432,18 @@ export function neighbours(scene: T.Scene, ground: Ground, mobile: boolean, soun
     populate();
     view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     frustum.setFromProjectionMatrix(view);
+    // Choose a single close-up by angular size, including camera zoom.
+    const portraitReach=(mobile?3.1:4.7)*camera.projectionMatrix.elements[5]/1.28;
+    let portrait=-1,nearest=Infinity;
+    for(const p of cast)if(p.resident){
+      sphere.center.set(p.body.x,p.body.y+1.5+(ground.extension?.relativeRise?.(p.body.x,p.body.z)??0),p.body.z);
+      const gap=sphere.center.distanceTo(viewer)/p.scale;
+      if(gap<nearest&&gap<portraitReach*(lastPortrait===p.id?1.19:1)&&frustum.intersectsSphere(sphere)){
+        nearest=gap;
+        portrait=p.id;
+      }
+    }
+    lastPortrait=portrait;
     const dt = min(0.12, max(0.001, (epochMs - last) * 0.001));
     const seconds = epochMs * 0.001;
     last = epochMs;
@@ -461,7 +474,7 @@ export function neighbours(scene: T.Scene, ground: Ground, mobile: boolean, soun
         active.push(person);
         if(d<=far){
           clothing.pose(person,fig.rig,seconds,wet>0&&sheltered(ground,body.x,body.y,body.z));
-          clothing.show(id,level);
+          clothing.show(id,level,portrait===id);
           shadow.draw(person,fig.rig,d);
           if(sound?.enabled&&fig.thump>1&&d<21)sound.emit('vault',new T.Vector3(body.x,body.y,body.z),.33,.68);
         }else clothing.show(id,-1);
@@ -567,7 +580,7 @@ export function neighbours(scene: T.Scene, ground: Ground, mobile: boolean, soun
         }
       } else if (dodge) person.look -= Math.sign(dodge) * .54;
       if(d<37&&ground.safe(body))active.push(person);
-      sphere.center.set(body.x, body.y + 0.96, body.z);
+      sphere.center.set(body.x, body.y + 0.96 + (ground.extension?.relativeRise?.(body.x,body.z)??0), body.z);
       if (
         (near && hypot(body.x - viewer.x, body.z - viewer.z) < 0.24) ||
         !frustum.intersectsSphere(sphere) || !ground.safe(body) || (visit&&inTraffic(body,cars.cars))
@@ -577,7 +590,8 @@ export function neighbours(scene: T.Scene, ground: Ground, mobile: boolean, soun
       }
       const close = (mobile ? 7 : 11) + (levels[id] === 0 ? 1.66 : 0);
       const mid = (mobile ? 19 : 31) + (levels[id] === 1 ? 2.54 : 0);
-      const level: Detail = d < close ? 0 : d < mid ? 1 : 2;
+      const range = sphere.center.distanceTo(viewer);
+      const level: Detail = range < close || portrait===id ? 0 : range < mid ? 1 : 2;
       const age = (epochMs - seen[id]) * 0.001;
       const figure = figures[id];
       streetHeight = visit||returning[id]||path?body.y:undefined;
@@ -589,7 +603,7 @@ export function neighbours(scene: T.Scene, ground: Ground, mobile: boolean, soun
         seen[id] = epochMs;
         clothing.pose(person, figure.rig, seconds,wet>0&&sheltered(ground,body.x,body.y,body.z));
       }
-      clothing.show(id, level);
+      clothing.show(id, level, portrait===id);
       if ((purchase||path?.bag) && d < 36) bags.draw(person, figure.rig, seconds,purchase);
       shadow.draw(person, figure.rig, d);
     }

@@ -1,4 +1,6 @@
 import { publicCode } from './invitations';
+import {depart} from './departure';
+import {nextControl, type Club, type ClubOrder, type Proposal} from './club';
 import {Arena} from './arena';
 import type { Avatar, Player, RoomClient, RoomHandlers, RoomStatus } from './types';
 import { ROOM_GRACE_MS, type Peer, type RoomReply, type Sync } from './wire';
@@ -32,6 +34,17 @@ export function liveRoom(initial: RoomReply, room: SavedRoom, handlers: RoomHand
   const squad = new Squad(mine.seat, () => schedule(0), value => direct.squad(value));
   const fleet = new Fleet(playerId, () => schedule(0));
   let vote:Sync['vote'],showcase:RoomReply['showcase'];
+  let club=initial.club,programme=initial.programme;
+  const subscribers=new Set<(club:Club)=>void>();
+  type Job={order?:ClubOrder;programme?:Proposal;version?:number;resolve:(error:string)=>void};
+  const jobs:Job[]=[];
+  function queue(item:Omit<Job,'resolve'>):Promise<string>{
+    if(stopped||hidden||jobs.length>=6)return Promise.resolve('La sala todavía no está lista.');
+    return new Promise(resolve=>{jobs.push({...item,version:club?.version,resolve});schedule(0)});
+  }
+  function cancelJobs(){
+    for(const job of jobs.splice(0))job.resolve('La confirmación sigue pendiente. Revisa la sala al volver.');
+  }
   let boarding: {value:NonNullable<Sync['cabin']>|null;resolve:(seat:number)=>void}|undefined;
   function cancelBoarding(){
     boarding?.resolve(0);
@@ -114,6 +127,8 @@ export function liveRoom(initial: RoomReply, room: SavedRoom, handlers: RoomHand
   function stop() {
     if (stopped) return;
     stopped = true;
+    cancelJobs();
+    subscribers.clear();
     cancelBoarding();
     fleet.cancel();
     cancel();
@@ -127,7 +142,7 @@ export function liveRoom(initial: RoomReply, room: SavedRoom, handlers: RoomHand
 
   function end(message?: string) {
     stop();
-    forgetRoom(token);
+    forgetRoom(token,connection);
     announce('ended', message ?? 'Tu plaza ha caducado. Puedes continuar a solas.');
   }
 
@@ -156,7 +171,7 @@ export function liveRoom(initial: RoomReply, room: SavedRoom, handlers: RoomHand
   }
 
   function cadence() {
-    if (avatar || vote || boarding || direct.dirty || fleet.immediate) return 20;
+    if (jobs.length || avatar || vote || boarding || direct.dirty || fleet.immediate) return 20;
     if (squad.active || arena.active) return 190;
     if (direct.negotiating && performance.now() - lastRemote > 1400) return 275;
     if (!peers.some(p => p.online)) {
@@ -182,6 +197,34 @@ export function liveRoom(initial: RoomReply, room: SavedRoom, handlers: RoomHand
     peers = reply.peers.filter(p => p.id !== playerId);
     for(const p of peers)if(p.turns)arena.receive(p,p.turns,reply===initial||!p.online);
     showcase=reply.showcase;
+    if(reply.programme && (!programme || reply.programme.at >= programme.at))programme=reply.programme;
+    if(reply.club && (!club || reply.club.version>club.version)){
+      const before=club;
+      club=reply.club;
+      if(club.founder===playerId&&club.requests.length>(before?.requests.length??0))
+        handlers.notice?.('Nueva solicitud · Abre Multijugador para aprobar la plaza.');
+      const duel=club.duel,prev=before?.duel;
+      if(duel){
+        const winner=club.members.find(m=>m.id===duel.winner);
+        if(winner&&duel.winner!==prev?.winner)handlers.notice?.(winner.name+' gana el pique de Colón.');
+        else if(duel.opponent===playerId&&duel.id!==prev?.id)handlers.notice?.('Te retan a un pique · Abre Multijugador.');
+        else if([duel.host,duel.opponent].includes(playerId)){
+          if(duel.start&&!prev?.start)handlers.notice?.('¡En posición! Salida en cinco segundos.');
+          else if(duel.accepted&&!prev?.accepted)handlers.notice?.('Pique aceptado · Acércate a la salida de Colón.');
+          else if(duel.progress[playerId]!==prev?.progress[playerId]){
+            const next=nextControl(duel,playerId,reply.now);
+            if(next)handlers.notice?.(duel.start?'Siguiente control · '+next.name:'Aparcado · Esperando al rival.');
+          }
+        }
+      }
+      if(club.party?.winner&&club.party.winner!==before?.party?.winner)
+        handlers.notice?.('Ganador del concurso · '+club.members.find(m=>m.id===club!.party?.winner)?.name);
+      else if(club.party&&club.party.id!==before?.party?.id&&club.party.host!==playerId)
+        handlers.notice?.('Nuevo concurso · Entradas en Multijugador.');
+      if(club.auction&&club.auction.id!==before?.auction?.id&&club.auction.seller!==playerId)
+        handlers.notice?.('Subasta abierta · Puedes pujar durante un minuto.');
+      for(const listener of subscribers)listener(club);
+    }
     fleet.update(reply.vehicles, peers, now, latency, sent, reply === initial);
     if (motion.players(peers, playerId, now) || reply.vehicles?.some(v => Math.abs(v.speed) > .05)) lastRemote = now;
     direct.update(peers, playerId);
@@ -197,6 +240,32 @@ export function liveRoom(initial: RoomReply, room: SavedRoom, handlers: RoomHand
     if (previous !== revision || sent && sent.kind !== 'drive') direct.broadcast(pose, revision, history.time(now), true, fleet.local);
   }
 
+  let lastCheck=-Infinity,started=0;
+  function checkActivities(now:number){
+    if(!club||jobs.length||now-lastCheck<750)return;
+    const at=Date.now()+offset;
+    const {auction,party,duel}=club;
+    let order:ClubOrder|undefined;
+    if(duel?.accepted&&!duel.winner&&[duel.host,duel.opponent].includes(playerId)){
+      if(duel.start&&at>=duel.start&&started!==duel.start&&at<duel.ends){
+        started=duel.start;
+        if(at-started<4000)handlers.notice?.('¡Ya! · Primer control en Concepción Arenal.');
+      }
+      const gate=duel.progress[playerId];
+      const target=nextControl(duel,playerId,at),car=fleet.local;
+      if(target&&car&&Math.abs(car.y)<5&&(car.damage??0)<1&&
+        ((gate===0&&Math.abs(car.speed)<2)||(duel.start&&at>=duel.start))&&
+        Math.hypot(car.x-target.x,car.z-target.z)<21)
+        order={kind:'gate',id:duel.id,gate};
+    }
+    if(!order&&auction&&at>=auction.ends)order={kind:'settleAuction',id:auction.id};
+    if(!order&&party&&!party.closed&&at>=party.ends)order={kind:'closeEvent',id:party.id};
+    if(order){
+      lastCheck=now;
+      void queue({order});
+    }
+  }
+
   async function sync() {
     if (stopped || request || hidden) return;
     if (Date.now() >= room.until) return end();
@@ -204,17 +273,19 @@ export function liveRoom(initial: RoomReply, room: SavedRoom, handlers: RoomHand
     const now = lastSent = performance.now();
     const start = Date.now();
     const changed = moved(pose, delivered) || fresh;
-    const sendPose = !!vote || !!boarding?.value || heartbeat || pose.hold?.id !== delivered.hold?.id ||
+    checkActivities(now);
+    const job=jobs[0];
+    const sendPose = !!job || !!vote || !!boarding?.value || heartbeat || pose.hold?.id !== delivered.hold?.id ||
       (pose.hold ? (changed || now - lastPose > 380) && (viaHttp() || now - lastPose > 1100)
         : (changed || settle) && (viaHttp() || now - lastPose > 2400));
     const refreshing = refreshWorld;
     const ticket=boarding;
     const input: Sync = {
-      vote,cabin:ticket?.value,
+      vote,cabin:ticket?.value,clubVersion:job?.version??club?.version,order:job?.order,programme:job?.programme,
       action: 'sync', id, connection, revision: refreshing ? 0x7fffffff : revision, frame: ++frame,
       pose: sendPose ? pose : undefined,
       trace: sendPose ? history.trace(now) : undefined,
-      drive: fleet.request(history.time(now), now, viaHttp()),
+      drive: fleet.request(history.time(now), now, viaHttp()||job?.order?.kind==='gate'),
       squad: squad.request(), turns: arena.request(),
       avatar, command: changes.command(seq), signals: direct.signals,
     };
@@ -224,7 +295,7 @@ export function liveRoom(initial: RoomReply, room: SavedRoom, handlers: RoomHand
     const readOnly = !ticket && !refreshing && !input.turns && !input.squad && !input.drive && !input.command && !input.signals && !input.pose && !input.avatar &&
       !failures && now - lastWrite < 2500 && room.until - start > 37_000;
     try {
-      const reply = await exchange(readOnly ? { action: 'peek', id, connection, revision } : input, token, active.signal);
+      const reply = await exchange(readOnly ? { action: 'peek', id, connection, revision, clubVersion:club?.version } : input, token, active.signal);
       if (stopped || active.signal.aborted) return;
       const self = reply.peers.find(p => p.id === playerId && p.connection === connection);
       const older = !self || reply.id !== id || reply.playerId !== playerId || self.frame < confirmed ||
@@ -275,6 +346,10 @@ export function liveRoom(initial: RoomReply, room: SavedRoom, handlers: RoomHand
       arena.ack(input.turns);
       squad.update(reply, input.squad);
       apply(reply, latency * .5, input.drive);
+      if(job && jobs[0]===job){
+        jobs.shift();
+        job.resolve(reply.orderError??'');
+      }
       if(ticket&&ticket===boarding){
         boarding=undefined;
         const car=reply.vehicles?.find(v=>v.id===ticket.value?.car&&v.driver===ticket.value.driver);
@@ -306,6 +381,7 @@ export function liveRoom(initial: RoomReply, room: SavedRoom, handlers: RoomHand
   function pause() {
     if (stopped || hidden) return;
     hidden = true;
+    cancelJobs();
     squad.pause();
     cancelBoarding();
     fleet.cancel();
@@ -368,6 +444,16 @@ export function liveRoom(initial: RoomReply, room: SavedRoom, handlers: RoomHand
     id, playerId, code: publicCode.test(room.invite) ? room.invite : undefined,
     inviteUrl: location.origin + '/distrito/reflejo' + (publicCode.test(room.invite) ? '#abierta=' : '#sala=') + room.invite,
     serverTime:()=>Date.now()+offset,
+    club:()=>club,
+    raceTarget:()=>nextControl(club?.duel,playerId,Date.now()+offset),
+    onClub(fn){subscribers.add(fn);return ()=>{subscribers.delete(fn)}},
+    theatre:()=>programme,
+    perform:proposal=>queue({programme:proposal}),
+    manage:order=>queue({order}),
+    story(story){
+      if(!club||jobs.some(job=>job.order?.kind==='publish'&&job.order.story===story))return;
+      void queue({order:{kind:'publish',story}});
+    },
     play(event){
       if(stopped||hidden)return;
       const turns=arena.send(event);
@@ -396,6 +482,7 @@ export function liveRoom(initial: RoomReply, room: SavedRoom, handlers: RoomHand
     vehicles: now => stopped ? [] : fleet.vehicles(now),
     sendPose(value, timestamp) {
       if (stopped || hidden) return;
+      if(club?.duel)checkActivities(performance.now());
       const next = compactPose(value);
       if (!validPose(next)) return;
       const tick = performance.now();
@@ -424,36 +511,8 @@ export function liveRoom(initial: RoomReply, room: SavedRoom, handlers: RoomHand
     async leave() {
       if (stopped) return;
       stop();
-      forgetRoom(token);
-      // Leaving just after a large collapse can span multiple batches. Flush
-      // queued batches first, then include the last one in the release request.
-      // A stalled connection must not keep the player in the menu indefinitely.
-      const controller = new AbortController();
-      const deadline = setTimeout(() => controller.abort(), 1800);
-      let command = changes.command(seq, performance.now(), true);
-      try {
-        while (command && changes.queued) {
-          const reply = await exchange({
-            action: 'sync', id, connection, revision, frame: ++frame, command,
-          }, token, controller.signal);
-          if (reply.seq < command.seq) break;
-          changes.ack(reply.seq);
-          command = changes.command(reply.seq, performance.now(), true);
-        }
-      } catch {
-        // A lost response can be retried safely with the same sequence number.
-      } finally {
-        clearTimeout(deadline);
-      }
-      try {
-        const now = performance.now();
-        await exchange({
-          action: 'leave', id, connection, frame: ++frame, command,
-          drive: fleet.request(history.time(now), now, true, 'leave'),
-        }, token);
-      } catch {
-        // The server also frees the slot when heartbeats cease.
-      }
+      const now=performance.now();
+      await depart(room,changes,seq,frame,revision,fleet.request(history.time(now),now,true,'leave'));
     },
     dispose() {
       if (stopped) return;

@@ -36,3 +36,32 @@ test('En sala se conservan altura, giro e impulso vertical y se rechazan datos i
  assert.equal(compactCar(p).climb,3.72);assert.ok(validCar(p));
  for(const patch of [{climb:1e6},{roll:NaN},{lift:-1},{pitch:Infinity}])assert.ok(!validCar({...p,...patch}));
 });
+
+test('Al aterrizar se comprimen los amortiguadores y la carrocería recupera la altura sin otro salto',()=>{
+ for(const hz of [20,60,120]){
+  const pose={x:strip.x,y:.068,z:strip.z-31,speed:19,id:10,lights:0,yaw:0,steer:0};
+  const ground=new Ground([]);ground.extension={roof:practiceSurface,paving:practiceSurface,blocked:()=>false};
+  const mode=vehiclePhysics(ground,trafficSpec(pose,6));
+  let lowest=0,highest=0,landings=0;
+  for(let i=0;i<7*hz;i++){
+   mode.step(pose,1/hz,landings?0:1,0,landings>0);
+   if(mode.landing)landings++;
+   if(landings){lowest=Math.min(lowest,mode.heave);highest=Math.max(highest,mode.heave)}
+  }
+  assert.equal(landings,1);assert.ok(lowest<-.025&&lowest>-.13);assert.ok(highest>.002);
+  assert.ok(Math.abs(mode.heave)<.0001);
+ }
+});
+
+test('Una pendiente constante no mantiene los amortiguadores hundidos',()=>{
+ for(const hz of [20,60,120]){
+  const pose={x:1000,y:.6,z:0,speed:14,id:10,lights:0,yaw:0,steer:0};
+  const ground=new Ground([]);
+  const grade=(_x:number,z:number)=>.6+.112*z;
+  ground.extension={roof:grade,paving:grade,blocked:()=>false};
+  const mode=vehiclePhysics(ground,trafficSpec(pose,6));
+  for(let i=0;i<hz*2;i++)mode.step(pose,1/hz,.24,0,false);
+  assert.ok(pose.y>2&&mode.pitch<-.08);
+  assert.ok(Math.abs(mode.heave)<.0002);
+ }
+});

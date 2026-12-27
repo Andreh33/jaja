@@ -5,11 +5,14 @@ import {dimensions,rideHeight} from '../vehicles/custom/catalog';
 import {frames} from '../vehicles/custom/chassis';
 import {gap,type Persona,type XZ} from './sitios';
 import type {Motor,taximetro} from './negocios';
+import {gestures} from './gestos';
+import type {TownMouth} from '../street-voices';
 import {figura} from './figura';
+import {apoyo} from './apoyo';
 import {detour,follow,type Diversion,type Walk} from './desvio';
 
 type Trip=ReturnType<typeof taximetro>['fare'];
-type Player=ReturnType<typeof figura>&{last:number};
+type Player=ReturnType<typeof figura>&{last:number;step:ReturnType<typeof gestures>};
 const {atan2,cos,sin,PI,min,max,abs}=Math;
 const clamp=(v:number)=>min(1,max(0,v));
 const wrap=(v:number)=>atan2(sin(v),cos(v));
@@ -50,12 +53,6 @@ function baggage(){
  f.box(-.135,.495,.163,.061,.123,.018,0xf2ba49);
  return f.mesh('Maleta de cabina');
 }
-function shadow(){
- const g=new T.CircleGeometry(.288,16);
- const m=new T.MeshBasicMaterial({transparent:true,opacity:.288,color:0x35271d,depthWrite:false});
- const sh=new T.Mesh(g,m);sh.rotation.x=-PI/2;sh.position.y=.008;sh.scale.x=.84;
- return sh;
-}
 function icebox(n:Persona){
  const a=assembly();
  const wood=0xb68859,blue=0x143a54,zinc=0xd5d4cb;
@@ -92,8 +89,9 @@ function icebox(n:Persona){
  return actor;
 }
 
-export function vecinos(scene:T.Scene,ground:Ground,mobile:boolean,nodes:Persona[]){
- const root=new T.Group(),cast=new Map<Persona,Player>(),speaking=new Map<Persona,number>();
+export function vecinos(scene:T.Scene,ground:Ground,mobile:boolean,nodes:Persona[],
+ mouths:ReadonlyMap<Persona,TownMouth>=new Map(),familiarity:(n:Persona)=>number=()=>0){
+ const root=new T.Group(),cast=new Map<Persona,Player>();
  const hosts=new Map<string,T.Object3D>();
  const taxi=meter();taxi.root.visible=false;root.add(taxi.root);
  root.name='Vegas Bajas · Cosas de pueblo';scene.add(root);
@@ -155,7 +153,7 @@ export function vecinos(scene:T.Scene,ground:Ground,mobile:boolean,nodes:Persona
    }
    if(!a){
     if(built>=1&&!rider)continue;
-    a={...figura(n,mobile),last:0};
+    a={...figura(n,mobile),last:0,step:gestures(n)};
     if(n.role==='pescadera'||n.role==='carnicero'){
      const crates=icebox(n);
      crates.position.set(n.x-crates.position.x,0,n.z-crates.position.z);
@@ -164,7 +162,7 @@ export function vecinos(scene:T.Scene,ground:Ground,mobile:boolean,nodes:Persona
     if(n.role==='viajera'){
      const bag=baggage();bag.position.x=.58;a.root.add(bag);
     }
-    if(n.role!=='abuela')a.root.add(shadow());
+    if(n.role!=='abuela')a.root.add(apoyo([0,-.038,.38,.35]));
     root.add(a.root);cast.set(n,a);built++;
    }
    const acting=a.root;
@@ -216,18 +214,24 @@ export function vecinos(scene:T.Scene,ground:Ground,mobile:boolean,nodes:Persona
     if(free)acting.position.set(x,y,z);
     walking=free&&t<1?1:0;acting.rotation.y=angle+PI+.67*max(0,t-.65);
    }
-   const facing=atan2(p.x-n.x,p.z-n.z);
-   const look=min(.7,max(-.7,wrap(facing-n.yaw)));
-   const waving=!rider&&!alighting&&((n.role==='fiestero'&&!!car)||(n.role==='viajera'&&d<14&&!!car)||n.role==='pregunton'&&d<5);
-   const wave=waving?.42+.31*sin(clock*2.1):0;
-   const speed=n.role==='fiestero'&&night?1.18:1;
    if(d<14||rider||alighting||clock-a.last>.08){
-    a.pose(clock*speed,sitting?.2*abs(sin(clock*.71)):walking?0:look,(speaking.get(n)??0)>clock,wave,walking,sitting);
+    const facing=wrap(atan2(p.x-n.x,p.z-n.z)-n.yaw);
+    let partner:number|undefined;
+    if(n.role==='abuela'||n.role==='pescadera'||n.role==='carnicero'){
+     for(const [other,voice] of mouths){
+      if(other===n||!voice.speaking||gap(n,other)>12||!visible(other))continue;
+      partner=wrap(atan2(other.x-n.x,other.z-n.z)-n.yaw);
+      break;
+     }
+    }
+    const look=sitting?.2*abs(sin(clock*.71)):rider||alighting?0:facing;
+    const state=a.step(clock,look,d,!!car,night,!rider&&!alighting,d<17&&familiarity(n)>0,mouths.get(n),partner);
+    a.pose(clock,state,walking,sitting);
     a.last=clock;
    }
 
   }
  }
- return {update,visible,sleep,detour:divert,walking:(clock:number)=>(!!left&&clock<left.until)||!!last?.walk,speak(n:Persona,until:number){speaking.set(n,until)},
+ return {update,visible,sleep,detour:divert,walking:(clock:number)=>(!!left&&clock<left.until)||!!last?.walk,
   dispose(){for(const actor of cast.values())actor.skeleton.dispose();root.traverse(o=>{if(o instanceof T.Mesh&&o.material instanceof T.MeshBasicMaterial)o.material.map?.dispose()});recycle(root);hosts.clear();cast.clear()}};
 }

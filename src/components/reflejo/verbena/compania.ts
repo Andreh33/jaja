@@ -17,7 +17,7 @@ const onPlatform=(u:number,v:number)=>railPoint(stops[0].distance+u,1,v);
 const bag=onPlatform(-22.54,5.21);
 const roman={x:6167.52,z:3038.4};
 const gap=(p:{x:number;z:number},q:{x:number;z:number})=>Math.hypot(p.x-q.x,p.z-q.z);
-const day=(ms:number)=>Math.floor((ms+3600000)/86400000);
+import {performanceDay as day} from '../network/club';
 type Message=Extract<DistrictEvent,{kind:'company'}>;
 
 // One performance per evening. A ticket is a shared story beat, never a
@@ -84,8 +84,20 @@ export function company(scene:T.Scene,ground:Ground,body:Body,room:()=>RoomClien
  let cast:ReturnType<typeof wardrobe>|undefined,shade:ReturnType<typeof contact>|undefined;
  const actors=people.map(o=>motion(ground,o));
  let step=0,evening=-1,previous='',clock=0,zone='',last='',waited=false,recently=false,signal=0;
+ let performing=false,retry=0;
  function load(now:number){
-  const date=day(now),key='reflejo.ultimo-tren.2.'+(room()?.id??'solo');
+  const online=room();
+  const date=day(now),key='reflejo.ultimo-tren.2.'+(online?.id??'solo');
+  if(online?.theatre){
+   const state=online.theatre();
+   const changed=previous!==key||date!==evening;
+   if(changed){waited=performing=false;retry=0}
+   const next=state?.evening===date?state.step:0;
+   recently=state?.lastMiss===date-1;
+   if(!changed&&step!==next&&next>=2)report(next===2);
+   previous=key;evening=date;step=next;
+   return;
+  }
   if(date===evening&&previous===key)return;
   evening=date;previous=key;step=0;waited=recently=false;
   try{
@@ -101,12 +113,28 @@ export function company(scene:T.Scene,ground:Ground,body:Body,room:()=>RoomClien
   if(step>=2)report(step===2);
   if(broadcast)room()?.play({kind:'company',at:Math.round(clock),step,evening});
  }
+ function propose(target:number,message:string){
+  const online=room();
+  if(!online?.perform){advance(target);notify(message);return}
+  if(performing||clock<retry)return;
+  performing=true;
+  const date=evening;
+  void online.perform({evening:date,step:target}).then(error=>{
+   if(room()!==online||date!==evening)return;
+   performing=false;
+   load(online.serverTime());
+   if(step===target)notify(message);
+   else if(error){retry=clock+5000;if(target!==3)notify(error)}
+  });
+ }
  function receive(e:Message){
+  if(room()?.theatre)return;
   const now=room()?.serverTime()??Date.now();load(now);
   if(e.evening!==evening||Math.abs(e.at-now)>12000)return;
   advance(e.step,false);
  }
  function cue(){
+  if(performing)return '';
   if(zone==='andén'&&step===0&&gap(body,bag)<3.05&&Math.abs(body.y-.61)<1.6)return 'Recoger la maleta granate';
   if(zone==='teatro'&&step===1&&gap(body,stage)<6.65)return 'Entregar el vestuario';
   if(zone==='plaza'&&step===1&&gap(body,door)<5.5)return 'Entregar el vestuario';
@@ -116,8 +144,8 @@ export function company(scene:T.Scene,ground:Ground,body:Body,room:()=>RoomClien
  function interact(){
   if(!cue())return false;
   if(zone==='romanos'){signal=clock+4800;notify('¡Salve, Barbaño! · Los figurantes te dedican el ensayo')}
-  else if(step===0){advance(1);notify('Lleva el vestuario al teatro · Casa de la Cultura de Puebla')}
-  else if(step===1){advance(2);notify('¡A tiempo para el estreno! · Entra a ver la función')}
+  else if(step===0)propose(1,'Lleva el vestuario al teatro · Casa de la Cultura de Puebla');
+  else if(step===1)propose(2,'¡A tiempo para el estreno! · Entra a ver la función');
   return true;
  }
  function update(epoch:number,camera:T.PerspectiveCamera,night:boolean,wet:number,live:boolean){
@@ -162,7 +190,7 @@ export function company(scene:T.Scene,ground:Ground,body:Body,room:()=>RoomClien
    person(1,roman.x+.37,paseo,roman.z-.907,Math.PI-.343,.6,cheering?1:0);
    person(2,roman.x+Math.sin(seconds*.43)*1.27,paseo,roman.z+1.15,.33,.41,cheering?1:0);
   }else if(zone==='teatro'){
-   if(step===0&&night&&body.y< -4){advance(3);notify('Falta el vestido · La actriz sale a escena con el mantel')}
+   if(step===0&&night&&body.y< -4)propose(3,'Falta el vestido · La actriz sale a escena con el mantel');
    const x=1.61*Math.sin(seconds*.59),p=teatro.point(x,-4.74);
    person(0,p.x,civicLevel+.26,p.z,teatro.yaw+Math.PI,.48+.4*Math.sin(seconds*3.7));
    person(1,stage.x+2.7,civicLevel+.26,stage.z,teatro.yaw+Math.PI,.04,Math.sin(seconds*.96)>.5?1:0);

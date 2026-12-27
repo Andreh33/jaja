@@ -28,6 +28,10 @@ export const houseOrigin = (p:Point) => at(p, 3, -18);
 export const stable = (p: Point, stall: number) => at(p, -26 + stall * 5, -12, Math.PI);
 export const vegetable = (p: Point, bed: number) => at(p, 28 + (bed % 2)*6, -12 + Math.floor(bed / 2)*7);
 export const store = (p: Point) => at(p, 29, 4);
+export const poolSite = (p:Point) => at(p,31,21);
+export const campSite = (p:Point) => at(p,1,9.5);
+export const poolGate = (p:Point) => at(p,23.7,21,-Math.PI/2);
+export const campGate = (p:Point) => at(p,1,13.3);
 export const arena = (breed:number) => at(orea, breed ? 2 : -2, -3, Math.PI);
 
 export function address(plot:number, seat:number, name = plots[plot].name as string): Place {
@@ -47,7 +51,7 @@ export function gardenDoor(plot:number,seat:number):Place {
 export const orea: Place = { id:'finca-orea', name:'Granja Orea · Monturas', zone:'Mirador',
   x:-92,z:-45.5,yaw:0,hint:'Prueba a Bruma o a Canelo en el picadero.' };
 export const fruit: Place = { id:'vega-finca-fruta', name:'Frutería · Ronda del Valle', zone:'Montijo',
-  x:3242.82,z:-956.45,yaw:1.044,hint:'Entrega cuatro o seis zanahorias.' };
+  x:3242.82,z:-956.45,yaw:1.044,hint:'Vende cajas de cuatro o seis hortalizas.' };
 export const hardware: Place = { id:'vega-finca-herrajes', name:'González del Viejo · Colón, 24', zone:'Montijo',
   x:3180.99,z:-125.63,yaw:1.24857,hint:'Recoge los herrajes de la cubierta.' };
 export const panels: Place = { id:'vega-finca-paneles', name:'Panelex · Carmen Amigo, 62', zone:'Puebla de la Calzada',

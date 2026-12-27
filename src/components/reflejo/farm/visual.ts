@@ -6,10 +6,16 @@ import { at, distance, fruit, orea, type Point } from './land';
 import { horse, type HorseLook, type HorsePose } from './horse';
 import { blanketRack, homestead, marketBox, plants } from './yard';
 import type { Estate } from './protocol';
+import {recreation} from './leisure';
+import {tractorModel} from './tractor';
+import type {Vegetable} from './produce';
 
 type Site = {
   building:ReturnType<typeof homestead>;
   garden?:ReturnType<typeof plants>;
+  outdoor?:ReturnType<typeof recreation>;
+  clearOutdoor?:()=>void;
+  amenities?:string;
   design:Design;
   clear:()=>void;
   marker:string;
@@ -20,46 +26,71 @@ type Rig = ReturnType<typeof horse> & {mark:string;last:number;pose:HorsePose;bo
 export type PlayerModel=ReturnType<typeof figure>;
 export type Sound=(type:'wood'|'stone'|'water'|'bell'|'restore'|'foot'|'swoop',pan:number,volume:number,pitch?:number)=>void;
 
-export function landscape(scene:Scene,ground:Ground,body:Body,mobile:boolean,sound:Sound) {
+export function landscape(scene:Scene,ground:Ground,body:Body,mobile:boolean,sound:Sound,dusk?:{value:number}) {
   const sites=new Map<string,Site>(),rigs=new Map<string,Rig>();
-  let box:ReturnType<typeof marketBox>|undefined,frame=0,roofBeat=0;
+  const machines=new Map<string,{model:ReturnType<typeof tractorModel>;last:number}>();
+  let box:ReturnType<typeof marketBox>|undefined,frame=0,roofBeat=0,fireBeat=0;
   let rack:ReturnType<typeof blanketRack>|undefined;
   function clear(site:Site) {
     site.clear();site.building.dispose();site.garden?.dispose();
+    site.clearOutdoor?.();site.outdoor?.dispose();
   }
-  function begin(sold:boolean,delivered:boolean,home?:Point) {
+  function begin(sold:boolean,delivered:boolean,home?:Point,product:Vegetable='carrot') {
     frame++;
+    for(const [key,rig] of machines){
+      if(frame>rig.last+8){rig.model.dispose();machines.delete(key);}
+      else rig.model.root.visible=false;
+    }
     for(const site of sites.values())site.active=false;
     for(const [key,rig] of rigs) {
       if(frame>rig.last+16) {rig.dispose();rigs.delete(key);}
       else rig.root.visible=false;
     }
     const show=sold&&distance(body,fruit)<75;
-    if(show&&!box){box=marketBox();scene.add(box.root);}
-    else if(!show&&box){box.dispose();box=undefined;}
+    if(box&&(!show||box.variety!==product)){box.dispose();box=undefined;}
+    if(show&&!box){box=marketBox(product);scene.add(box.root);}
     const where=!delivered?undefined:distance(body,orea)<73?at(orea,-3.3,-7.2):
       home&&distance(body,home)<73?at(home,-17.07,-10.9):undefined;
     if(rack&&(!where||distance(rack.root.position,where)>.01)){rack.dispose();rack=undefined;}
     if(where&&!rack){rack=blanketRack(where);scene.add(rack.root);}
   }
-  function estate(key:string,point:Point,plot:number,design:Design,roof:Estate['roof'],stages:Estate['stages'],dt:number,epoch:number,raining:boolean) {
+  function estate(key:string,point:Point,plot:number,design:Design,roof:Estate['roof'],stages:Estate['stages'],dt:number,epoch:number,raining:boolean,
+    varieties?:Estate['varieties'],leisure?:Estate['leisure']) {
     const d=distance(point,body);
     let site=sites.get(key);
     if(d>(site?209:154))return;
     const mark=[plot,point.x,point.z,roof].join('/');
     if(!site||site.marker!==mark||site.design!==design){
       if(site)clear(site);
-      const building=homestead(point,plot,design,roof);
+      const building=homestead(point,plot,design,roof,dusk);
       const release=ground.fixtures(building.parts);
       scene.add(building.root);
       site={building,design,clear:release,marker:mark,harvest:'',active:true};
       sites.set(key,site);
     }
     site.active=true;
-    const harvest=stages.join(',');
+    const harvest=stages.join(',')+(varieties?.join(',')??'');
     if(harvest!==site.harvest) {
-      site.garden?.dispose();site.garden=plants(point,stages);
+      site.garden?.dispose();site.garden=plants(point,stages,varieties);
       scene.add(site.garden.root);site.harvest=harvest;
+    }
+    const amenities=leisure?Number(leisure.pool)+'/'+Number(leisure.camp):'';
+    if(amenities!==site.amenities){
+      site.clearOutdoor?.();site.outdoor?.dispose();
+      site.outdoor=leisure?recreation(point,leisure,dusk):undefined;
+      site.clearOutdoor=site.outdoor?.mount(ground);
+      if(site.outdoor)scene.add(site.outdoor.root);
+      site.amenities=amenities;
+    }
+    if(site.outdoor&&leisure&&d<93){
+      site.outdoor.tick(epoch,leisure,raining,body.swimming?body:undefined);
+      if(leisure.lit&&epoch>=fireBeat){
+        const near=distance(body,at(point,1,9.5));
+        if(near<9){
+          fireBeat=epoch+170+Math.random()*580;
+          sound('wood',Math.random()-.5,.083*(1-near/10),1.49+Math.random()*.54);
+        }
+      }
     }
     if(d<48)site.building.tick(dt,epoch/1000);
     if(roof!=='none'&&raining&&epoch>roofBeat) {
@@ -70,6 +101,15 @@ export function landscape(scene:Scene,ground:Ground,body:Body,mobile:boolean,sou
         sound('water',Math.random()-.5,.091*(1-near/10),1.25+Math.random()*.6);
       }
     }
+  }
+  function tractor(key:string,pose:HorsePose,travel=0){
+    if(distance(body,pose)>(mobile?63:103))return;
+    let rig=machines.get(key);
+    if(!rig){
+      rig={model:tractorModel(),last:frame};
+      scene.add(rig.model.root);machines.set(key,rig);
+    }
+    rig.last=frame;rig.model.root.visible=true;rig.model.update(pose,pose.turn,travel);
   }
   function finish() {
     for(const [key,site] of sites)if(!site.active){clear(site);sites.delete(key);}
@@ -105,11 +145,13 @@ export function landscape(scene:Scene,ground:Ground,body:Body,mobile:boolean,sou
     return points;
   }
   function dispose() {
+    for(const {model} of machines.values())model.dispose();
+    machines.clear();
     rack?.dispose();rack=undefined;
     box?.dispose();box=undefined;
     for(const site of sites.values())clear(site);
     for(const rig of rigs.values())rig.dispose();
     rigs.clear();sites.clear();
   }
-  return {begin,estate,finish,mount,rider,obstacles,dispose};
+  return {begin,estate,finish,mount,rider,tractor,obstacles,dispose};
 }

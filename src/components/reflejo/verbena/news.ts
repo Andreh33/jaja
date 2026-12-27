@@ -1,5 +1,5 @@
 import type { homes } from '../casa/world';
-import { local } from '../casa/plan';
+import { local, rise } from '../casa/plan';
 import type { TownCue, Talk } from './guion';
 type Report = Extract<TownCue, `news${string}`>;
 const headlines: Partial<Record<TownCue, [Report, string]>> = {
@@ -85,7 +85,7 @@ function paint(
   g.fillRect(0, 354, 640 * phase, 6);
   g.restore();
 }
-export function newsroom(houses: ReturnType<typeof homes>, say: Talk) {
+export function newsroom(houses: ReturnType<typeof homes>, say: Talk, published?:(s:Story)=>void) {
   const feed: Story[] = [];
   let pending: Story | undefined,
     when = 0,
@@ -115,7 +115,7 @@ export function newsroom(houses: ReturnType<typeof homes>, say: Talk) {
     here: string,
     lost: number,
     pursuit: boolean,
-    body: { x: number; z: number },
+    body: { x: number; y?: number; z: number },
   ) {
     now = time;
     place = here;
@@ -142,6 +142,7 @@ export function newsroom(houses: ReturnType<typeof homes>, say: Talk) {
           /* no image for this edition */
         }
       feed.unshift(pending);
+      published?.(pending);
       if (feed.length > 7) feed.pop();
       pending = undefined;
       lastShot = time;
@@ -173,7 +174,9 @@ export function newsroom(houses: ReturnType<typeof homes>, say: Talk) {
       if (
         story &&
         story !== announced &&
-        site.plan.objects.some((o) => o.kind === 'tv' && !o.off && Math.hypot(p.x - o.x, p.z - o.z) < 4.2)
+        site.plan.objects.some((o) => o.kind === 'tv' && !o.off &&
+          !!o.floor === (!!site.plan.upper && (body.y ?? 0) > rise - .74) &&
+          Math.hypot(p.x - o.x, p.z - o.z) < 4.2)
       ) {
         say(story.cue, body.x, body.z);
         announced = story;
@@ -186,6 +189,15 @@ export function newsroom(houses: ReturnType<typeof homes>, say: Talk) {
   }
   return {
     note,
+    leaving(){
+      // Don't illustrate a headline with the next town when the player
+      // travels from a paused transaction before its first draw.
+      if(!pending)return;
+      feed.unshift(pending);
+      if(feed.length>7)feed.pop();
+      published?.(pending);pending=undefined;index=0;storyAt=now;
+    },
+    headline(title:string){submit('newsMarket',title);when=now},
     theatre(delivered:boolean){submit('newsHome',delivered?'El vestido llega a tiempo al teatro':'Un mantel salva la función de Puebla')},
     afterDraw,
     get size() {

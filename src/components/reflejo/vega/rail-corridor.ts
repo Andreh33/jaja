@@ -735,7 +735,8 @@ export function railCorridor(root: T.Group, material: T.Material, mobile: boolea
       const mesh = batch.build(material);
       if (i === 0) mesh.geometry.setDrawRange(hideScreen ? 6 : 0, Infinity);
       mesh.name = 'Vía regional · ' + i;
-      mesh.castShadow = false;
+      // Near contact wires, piers and the overpass share the town shadow map.
+      mesh.castShadow = detailed;
       root.add(mesh);
       active.set(i, { mesh, detailed });
     }

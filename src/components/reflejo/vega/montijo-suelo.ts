@@ -8,6 +8,7 @@ import { cajalLevel, cajalMouth } from './montijo-cajal';
 // Axis of the bandstand, in metres relative to the plaza's unrotated origin.
 export type PlanPoint = [number, number];
 export const angle = 0.191;
+export const bandstandApothem = 4.122;
 const c = Math.cos(angle), s = Math.sin(angle);
 export const localPoint = (u: number, v: number): PlanPoint => [u*c+v*s, v*c-u*s];
 export const gardens = [

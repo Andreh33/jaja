@@ -5,7 +5,7 @@ export function roaming(plan: Design, o: Furnishing) {
   const kind = o.kind as Pet,
     r = kind === 'dog' ? 0.29 : kind === 'cat' ? 0.2 : 0.145;
   const solids = plan.objects
-    .filter((a) => catalog[a.kind].layer === 0)
+    .filter((a) => !a.floor && catalog[a.kind].layer === 0)
     .map((a) => ({ ...a, c: Math.cos((a.angle * Math.PI) / 12), s: Math.sin((a.angle * Math.PI) / 12) }));
   const walls = Object.entries(plan.walls)
     .filter(([, w]) => w.kind !== 'door' && w.kind !== 'arch')

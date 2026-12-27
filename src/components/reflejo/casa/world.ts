@@ -3,7 +3,7 @@ import type { Ground, Body } from '../ground';
 import type { account } from '../vehicles/account';
 import type { RoomClient } from '../controls';
 import { savedRoom } from '../network/session';
-import { plots, address, local, world, validPlan, problems, type Design } from './plan';
+import { plots, address, initial, local, world, validPlan, problems, rise, type Design } from './plan';
 import { build } from './model';
 import { roaming, type Pet } from './pets';
 
@@ -26,6 +26,7 @@ export function homes(
   body: Body,
   speak: (kind: Pet, x: number, z: number) => void,
   notify: (message: string) => void,
+  dusk?: { value: number },
 ) {
   let room: RoomClient | null = null,
     seat = 0,
@@ -39,6 +40,7 @@ export function homes(
   const rural = new Map<number,Design>();
   const townOwners=new Map<number,string>(),ruralOwners=new Map<number,string>();
   let ruralCodes:string[] = [], ruralDirty=false, ruralDue=0, ruralBusy=false;
+  let showcase:number|undefined;
   let nextPet = 0,
     lastFrame = 0;
   const own = () => (room ? seat : wallet.plot);
@@ -55,6 +57,7 @@ export function homes(
   }
   function enter(next: RoomClient | null, id: number) {
     for (const key of sites.keys()) remove(key);
+    showcase=undefined;
     generation++;
     writing = false;
     lastSync = 0;
@@ -170,7 +173,7 @@ export function homes(
       const [, , x, z, yaw] = plots[i],
         dist = Math.hypot(body.x - x, body.z - z);
       if (!site.model && dist < 165) {
-        const model = build(site.plan);
+        const model = build(site.plan, false, undefined, false, dusk);
         site.model = model;
         model.root.name = 'Vegas Bajas · Casa ' + (i + 1);
         const origin = world(i, 0, 0);
@@ -192,7 +195,7 @@ export function homes(
         const pets = site.model.pets,
           pet = pets[Math.floor(epoch / 11000) % pets.length];
         const p = world(i, pet.root.position.x, pet.root.position.z);
-        if (pet.root.visible && Math.hypot(body.x - p.x, body.z - p.z) < 8) {
+        if (pet.root.visible && Math.hypot(body.x - p.x, body.z - p.z, body.y) < 8) {
           speak(pet.kind, p.x, p.z);
           nextPet = now + 10000 + Math.random() * 8000;
         }
@@ -201,6 +204,25 @@ export function homes(
   }
   return {
     enter,
+    tour(index:number){
+      if(room||!Number.isInteger(index)||!plots[index])return;
+      if(showcase!==undefined)remove(showcase);
+      showcase=undefined;
+      if(index===own()&&wallet.house)return;
+      showcase=index;
+      const model=initial(index);
+      if(index%2===1)delete model.upper;
+      const accent=[11,2,9,13,6][index];
+      for(const wall of Object.values(model.walls))if(wall.color===11)wall.color=accent;
+      model.stock={sofa:1,bed:1,table:1,lamp:1};
+      model.objects=[
+        {kind:'sofa',x:2,z:10.85,angle:12,color:6},
+        {kind:'bed',x:2,z:5.7,angle:0,color:8},
+        {kind:'table',x:7.3,z:9.75,angle:0,color:1},
+        {kind:'lamp',x:3.57,z:10.9,angle:0,color:9},
+      ];
+      install(index,model);
+    },
     occupants(players:readonly {id:string;seat:number}[]) {
       for (const p of players) {
         if(p.seat===seat)continue;
@@ -221,6 +243,7 @@ export function homes(
     },
     step,
     sites,
+    get preview(){return showcase},
     own,
     info() {
       return {
@@ -239,18 +262,19 @@ export function homes(
     places() {
       return Array.from(sites.keys()).map((i) => ({
         ...address(i),
-        name: i === own() ? 'Mi casa y garaje' : 'Casa de J' + (i + 1),
+        name: i===showcase?'Vivienda piloto':i === own() ? 'Mi casa y garaje' : 'Casa de J' + (i + 1),
       }));
     },
     where() {
-      for (const i of sites.keys()) {
+      for (const [i, site] of sites) {
         const p = local(i, body);
+        const upper = site.plan.upper && body.y > rise - 0.12 && p.z >= 4;
         if (p.x >= 0 && p.x <= 18 && p.z >= 0 && p.z <= 13)
           return {
             ...address(i),
             name:
-              (p.z < 4 ? 'Patio' : p.x >= 10 ? 'Garaje' : 'Casa') +
-              (i === own() ? ' · Mi parcela' : ' · J' + (i + 1)),
+              (upper ? (p.x >= 10 ? 'Terraza' : 'Planta alta') : p.z < 4 ? 'Patio' : p.x >= 10 ? 'Garaje' : 'Casa') +
+              (i===showcase?' · Vivienda piloto':i === own() ? ' · Mi parcela' : ' · J' + (i + 1)),
           };
       }
     },
@@ -263,6 +287,7 @@ export function homes(
           return 'Deja un espacio para que la mascota pueda pasear';
       const error = wallet.furnish(p);
       if (error) return error;
+      showcase=undefined;
       if (!room) for (const i of sites.keys()) remove(i);
       install(own(), p);
       dirty = true;

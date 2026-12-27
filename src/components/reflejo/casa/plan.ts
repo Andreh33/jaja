@@ -25,7 +25,7 @@ export function address(i: number): Place {
     name: 'Casa ' + (i + 1) + ' · ' + plots[i][1],
     zone: plots[i][0],
     ...world(i, 5.5, 17),
-    hint: 'Vivienda de 80 m² · Patio y garaje doble',
+    hint: 'Vivienda con patio y garaje doble',
   };
 }
 export const swatches = [
@@ -136,6 +136,7 @@ export type Kind = keyof typeof catalog;
 export const kinds = Object.keys(catalog) as Kind[];
 export type Furnishing = {
   kind: Kind;
+  floor?: 1;
   x: number;
   z: number;
   angle: number;
@@ -145,18 +146,59 @@ export type Furnishing = {
   gear?: number;
 };
 export type Wall = { kind: 'wall' | 'window' | 'door' | 'glass' | 'arch'; color: number };
-export type Design = {
-  plot: number;
+export type Level = {
   walls: Record<string, Wall>;
   tiles: number[];
-  objects: Furnishing[];
   ceiling: number;
+};
+export type Design = Level & {
+  plot: number;
+  upper?: Level;
+  objects: Furnishing[];
   stock: Partial<Record<Kind, number>>;
 };
+export const rise = 3.34;
+export const stair = { west: 11.5, east: 16.75, back: 4.1, front: 5.5, steps: 18 };
+export const lift = (item: Furnishing) => (item.floor ? rise : 0);
+export const floorCell = (x: number, z: number, up: boolean) =>
+  (Math.floor(z) - (up ? 4 : 0)) * 18 + Math.floor(x);
+export const opening = (x: number, z: number, v: boolean) => v && x === 10 && (z === 6 || z === 9);
+export const upstairs = (kind: Kind) => !['Mascotas', 'Garaje'].includes(catalog[kind].group);
 export const keyFor = (x: number, z: number, v: boolean) => [x, z, v ? 1 : 0].join('/');
 export const edge = (x: number, z: number, v: boolean) => (v ? x === 0 || x === 18 : z === 4 || z === 12);
 export const fixedEntry = (x: number, z: number, v: boolean) =>
   (!v && ((z === 12 && (x === 5 || x >= 10)) || (z === 4 && x === 5))) || (v && x === 10 && z === 9);
+export function suite(): Level {
+  const walls: Level['walls'] = {};
+  for (let z = 4; z <= 12; z++)
+    for (let x = 0; x <= 10; x++)
+      for (const vertical of [false, true]) {
+        if (vertical ? z === 12 : x === 10) continue;
+        if (opening(x, z, vertical)) continue;
+        const exterior = vertical ? x === 0 || x === 10 : z === 4 || z === 12;
+        if (
+          !exterior &&
+          !(vertical ? (x === 5 && z !== 9) || (x === 8 && z < 8) : z === 8 && x < 8 && x !== 3 && x !== 6)
+        )
+          continue;
+        const glazed =
+          exterior &&
+          (vertical
+            ? z === 5 || z === 10
+            : z === 12
+              ? [1, 2, 3, 6, 7, 8].includes(x)
+              : [1, 2, 6, 9].includes(x));
+        const kind = glazed ? (z === 12 || x === 10 ? 'glass' : 'window') : 'wall';
+        walls[keyFor(x, z, vertical)] = { kind, color: exterior ? 11 : vertical && x === 5 ? 12 : 0 };
+      }
+  return {
+    ceiling: 11,
+    walls,
+    tiles: Array.from({ length: 144 }, (_, i) =>
+      i % 18 >= 10 ? 14 : i < 72 && i % 18 >= 5 && i % 18 < 8 ? 16 : 12,
+    ),
+  };
+}
 export function initial(plot = 0): Design {
   const walls: Design['walls'] = {};
   for (let z = 4; z <= 12; z++)
@@ -178,6 +220,7 @@ export function initial(plot = 0): Design {
   return {
     plot,
     walls,
+    upper: suite(),
     objects: [],
     stock: {},
     ceiling: 11,
@@ -191,39 +234,38 @@ const has = (kind: string) => Object.hasOwn(catalog, kind);
 export function petName(name: unknown): name is string {
   return typeof name === 'string' && name.length <= 18 && /^[\p{L}\p{M}\p{N} .'-]*$/u.test(name);
 }
-export function validPlan(p: Design): boolean {
+function validLevel(p: Level, up: boolean) {
   if (
     !p ||
-    !num(p.plot, 5) ||
     !num(p.ceiling, swatches.length) ||
     !Array.isArray(p.tiles) ||
-    p.tiles.length !== 216 ||
+    p.tiles.length !== (up ? 144 : 216) ||
     !p.tiles.every((t) => num(t, swatches.length))
   )
     return false;
-  if (
-    !p.walls ||
-    typeof p.walls !== 'object' ||
-    Array.isArray(p.walls) ||
-    Object.keys(p.walls).length > 314
-  )
+  if (!p.walls || typeof p.walls !== 'object' || Array.isArray(p.walls) || Object.keys(p.walls).length > 314)
     return false;
   for (const [key, w] of Object.entries(p.walls)) {
     const [x, z, v] = key.split('/').map(Number);
     if (
       !w ||
-      !num(x, 19) ||
+      !num(x, up ? 11 : 19) ||
       !num(z, 13) ||
       z < 4 ||
       !num(v, 2) ||
       keyFor(x, z, !!v) !== key ||
-      fixedEntry(x, z, !!v) ||
-      (v ? z === 12 : x === 18) ||
+      (up ? opening(x, z, !!v) : fixedEntry(x, z, !!v)) ||
+      (v ? z === 12 : x === (up ? 10 : 18)) ||
       !num(w.color, swatches.length) ||
       !['wall', 'door', 'window', 'glass', 'arch'].includes(w.kind)
     )
       return false;
   }
+  return true;
+}
+export function validPlan(p: Design): boolean {
+  if (!p || !num(p.plot, 5) || !validLevel(p, false) || (p.upper !== undefined && !validLevel(p.upper, true)))
+    return false;
   if (
     !p.stock ||
     typeof p.stock !== 'object' ||
@@ -239,6 +281,7 @@ export function validPlan(p: Design): boolean {
       !o ||
       typeof o.kind !== 'string' ||
       !has(o.kind) ||
+      (o.floor !== undefined && (o.floor !== 1 || !p.upper || !upstairs(o.kind))) ||
       !num(o.color, swatches.length) ||
       !num(o.angle, 24) ||
       !Number.isFinite(o.x) ||
@@ -250,7 +293,7 @@ export function validPlan(p: Design): boolean {
       (o.off !== undefined && typeof o.off !== 'boolean')
     )
       return false;
-    if (o.gear !== undefined && (!num(o.gear,16) || catalog[o.kind].layer !== 3)) return false;
+    if (o.gear !== undefined && (!num(o.gear, 16) || catalog[o.kind].layer !== 3)) return false;
     if (o.name !== undefined && (!petName(o.name) || catalog[o.kind].layer !== 3)) return false;
     counts[o.kind] = (counts[o.kind] ?? 0) + 1;
     if (counts[o.kind]! > (p.stock[o.kind] ?? 0) || (catalog[o.kind].layer === 3 && counts[o.kind]! > 1))
@@ -271,8 +314,9 @@ export function placeObject(
   z: number,
   angle = 0,
   color = catalog[kind].paint,
+  floor?: 1,
 ): Furnishing {
-  return { kind, x, z, angle, color };
+  return { kind, x, z, angle, color, ...(floor ? { floor } : {}) };
 }
 export function stock(plan: Design, kind: Kind) {
   return (plan.stock[kind] ?? 0) - plan.objects.filter((o) => o.kind === kind).length;
@@ -292,15 +336,21 @@ function overlaps(a: Box, b: Box) {
         2,
   );
 }
-export function problems(plan: Design) {
+function conflicts(plan: Design, level: Level, up: boolean) {
   const walls: Box[] = [];
-  for (const [key, w] of Object.entries(plan.walls)) {
-    if (w.kind === 'arch' || w.kind === 'door') continue;
+  const voidBox: Box = up
+    ? { x: 13.6, z: 5.1, w: 7.18, d: 2.2, angle: 0 }
+    : { x: 14.65, z: 4.79, w: 6.53, d: 1.55, angle: 0 };
+  for (const [key, w] of Object.entries(level.walls)) {
     const [x, z, v] = key.split('/').map(Number);
-    walls.push({ x: x + (v ? 0 : 0.5), z: z + (v ? 0.5 : 0), angle: 0, w: v ? 0.11 : 1, d: v ? 1 : 0.11 });
+    const wall = { x: x + (v ? 0 : 0.5), z: z + (v ? 0.5 : 0), angle: 0, w: v ? 0.11 : 1, d: v ? 1 : 0.11 };
+    if (plan.upper && !up && !edge(x, z, !!v) && overlaps(wall, voidBox))
+      return 'Deja libre la escalera del fondo del garaje';
+    if (w.kind !== 'arch' && w.kind !== 'door') walls.push(wall);
   }
   const placed: Box[][] = [[], [], [], []];
   for (const o of plan.objects) {
+    if (!!o.floor !== up) continue;
     const b = box(o),
       a = (o.angle * Math.PI) / 12,
       c = Math.abs(Math.cos(a)),
@@ -309,20 +359,45 @@ export function problems(plan: Design) {
       t = (s * b.w + c * b.d) / 2;
     const name = catalog[o.kind].name,
       l = catalog[o.kind].layer;
-    if (b.x < r - 0.001 || b.x > 18 - r + 0.001 || b.z < t - 0.001 || b.z > 12 - t + 0.001)
+    if (up && !upstairs(o.kind)) return name + ' necesita la planta baja';
+    if (b.x < r - 0.001 || b.x > 18 - r + 0.001 || b.z < t + (up ? 4 : 0) - 0.001 || b.z > 12 - t + 0.001)
       return name + ' fuera de la parcela';
-    if ((o.kind === 'canopy' && b.z + t > 4) || (['pendant', 'spot'].includes(o.kind) && b.z - t < 4))
-      return name + ' necesita ' + (o.kind === 'canopy' ? 'patio' : 'techo');
+    if (
+      plan.upper &&
+      (overlaps(b, voidBox) ||
+        overlaps(
+          b,
+          up
+            ? { x: 10.59, z: 6.44, w: 1.18, d: 1.02, angle: 0 }
+            : { x: 17.27, z: 5.81, w: 1.34, d: 1.56, angle: 0 },
+        ))
+    )
+      return name + ' bloquea la escalera del garaje. Muévelo o guárdalo antes de continuar';
+    if (
+      (o.kind === 'canopy' && (up ? b.x - r < 10 : b.z + t > 4)) ||
+      (['pendant', 'spot'].includes(o.kind) && (b.z - t < 4 || (up && b.x + r > 10)))
+    )
+      return name + ' necesita ' + (o.kind === 'canopy' ? 'patio o terraza' : 'techo');
     if (l === 3 && (b.x > 9.6 || b.z < 4.4 || b.x < 0.4 || b.z > 11.6))
       return 'Coloca la mascota dentro de la vivienda';
     if (l !== 1 && walls.some((w) => overlaps(b, w))) return name + ' atraviesa una pared';
-    if (placed[l].some((p) => overlaps(p, b)))
-      return 'Deja un poco más de sitio para ' + name.toLowerCase();
-    if (!l && [4, 12].some((z) => overlaps(b, { x: 5.5, z, w: 1, d: 1.55, angle: 0 })))
+    if (placed[l].some((p) => overlaps(p, b))) return 'Deja un poco más de sitio para ' + name.toLowerCase();
+    if (!up && !l && [4, 12].some((z) => overlaps(b, { x: 5.5, z, w: 1, d: 1.55, angle: 0 })))
       return 'Deja libre la entrada';
-    if (!l && overlaps(b, { x: 10, z: 9.5, w: 1.7, d: 1, angle: 0 })) return 'Deja libre el paso al garaje';
+    if (!l && (up ? [6.5, 9.5] : [9.5]).some((z) => overlaps(b, { x: 10, z, w: 1.7, d: 1, angle: 0 })))
+      return up ? 'Deja libre el paso a la terraza' : 'Deja libre el paso al garaje';
     placed[l].push(b);
   }
+  return '';
+}
+export function problems(plan: Design) {
+  if (!plan.upper && plan.objects.some((o) => o.floor)) return 'Añade primero la planta alta';
+  const issue = conflicts(plan, plan, false) || (plan.upper && conflicts(plan, plan.upper, true));
+  if (issue) return issue;
+  // Keep the published room design below the existing 31 kB payload limit,
+  // even when a plan is entirely tiled, divided and furnished.
+  if (plan.upper && JSON.stringify(plan).length > 30700)
+    return 'El plano es demasiado grande para compartirlo. Retira algún tabique';
   return '';
 }
 export function addToPlan(plan: Design, o: Furnishing) {

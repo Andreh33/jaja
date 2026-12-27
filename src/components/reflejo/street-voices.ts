@@ -1,4 +1,5 @@
 import {puebloScenes,puebloLines,type TownCue} from './verbena/guion';
+import {knownResidents} from './pueblo/memoria';
 import {Vector3} from 'three';
 import type {Ground} from './ground';
 import type {Person} from './paseantes/rig';
@@ -6,7 +7,8 @@ import type {VoiceCue} from './voice-lines';
 import type {PreviewTake} from './voice-preview';
 import {voiceBank,voiceChannel} from './voice-bank';
 
-type Speaker = {person?:Person;cue:VoiceCue;end:number;mouth:number};
+export type TownMouth={speaking:boolean;opening:number};
+type Speaker = {actor?:TownMouth;person?:Person;cue:VoiceCue;end:number;mouth:number};
 type Reply = {person:Person;from?:Person;id?:string;other?:string;cue:'escape'|'answer';at:number};
 type Signal = 'hello'|'horn'|'drift';
 type PlayerEvent = 'fish'|'pursuit'|'arrest'|'garage'|'station'|'officerStop'|'officerFine'|'officerBackup';
@@ -39,15 +41,15 @@ export function streetVoices(ground:Ground,random=Math.random) {
       if(casual(cue))heardTopics.set(cue,Number(sessionStorage.getItem('reflejo.cue.'+cue))||0);
     }
   }catch{ /* private browsing */ }
-  const queue:{line?:string;cue:TownCue;x?:number;z?:number;expiry:number}[]=[];
-  function townLine(cue:TownCue,x?:number,z?:number,line?:string){
+  const queue:{actor?:TownMouth;line?:string;cue:TownCue;x?:number;z?:number;expiry:number}[]=[];
+  function townLine(cue:TownCue,x?:number,z?:number,line?:string,actor?:TownMouth){
     const now=performance.now();
     if(cue==='call'){silence();queue.length=0;until=0;quiet=now+8000}
     else if(now<quiet&&!cue.startsWith('news'))return;
     if(casual(cue)&&Date.now()-(heardTopics.get(cue)??0)<93000)return;
     if(queue.some(e=>e.cue===cue))return;
     if(queue.length>=3)queue.shift();
-    queue.push({cue,x,z,line,expiry:now+8500});
+    queue.push({cue,x,z,line,actor,expiry:now+8500});
   }
   function speakLocal(){
     const now=performance.now();
@@ -57,7 +59,11 @@ export function streetVoices(ground:Ground,random=Math.random) {
     if(item.expiry<now)return;
     if(speaker)end();reply=undefined;
     // Never flash a random script line while an improvised take is loading.
-    const selected=channel.enabled?bank.select(cue,512,item.line):undefined;
+    // A suggested line is optional for town encounters. Use another real
+    // take of the same situation if the specific line was never recorded.
+    const suggested=item.line&&/^(grannyPolice|grannyGossip|family|market|haggle)$/.test(cue);
+    const exact=suggested&&!bank.recorded(item.line!)?undefined:item.line;
+    const selected=channel.enabled?bank.select(cue,512,exact):undefined;
     if(selected)caption=selected.line.text;
     else {
       const lines=puebloLines.filter(l=>l[1]===cue&&(!item.line||item.line===l[0]));
@@ -71,7 +77,7 @@ export function streetVoices(ground:Ground,random=Math.random) {
       try{sessionStorage.setItem('reflejo.cue.'+cue,String(Date.now()))}catch{ /* storage disabled */ }
     }
     until=now+Math.max(2600,caption.length*58);
-    if(selected&&playChoice(selected)&&x!==undefined&&z!==undefined){
+    if(selected&&playChoice(selected,undefined,undefined,item.actor)&&x!==undefined&&z!==undefined){
       delta.set(x-listener.x,0,z-listener.z);
       const d=delta.length();
       channel.position(.9/(1+(d/14)**2),delta.dot(right)/Math.max(1,d));
@@ -79,12 +85,18 @@ export function streetVoices(ground:Ground,random=Math.random) {
   }
   const grudges=new WeakMap<Person,number>();
   function end(){
-    if(speaker?.person)speaker.person.voicing=0;
+    if(speaker?.actor){speaker.actor.speaking=false;speaker.actor.opening=0}
+    if(speaker?.person){
+      speaker.person.voicing=0;
+      speaker.person.recording=false;
+    }
     speaker=undefined;subtitle='';
     channel.stop();
   }
   function silence(){
     if(speaker)end();
+    if(waving){waving.wave=0;waving=undefined}
+    people=[];
     reply=undefined;pending.length=0;live=false;
   }
   function distance(p:Person) {
@@ -109,13 +121,13 @@ export function streetVoices(ground:Ground,random=Math.random) {
     const choice=bank.select(cue,person?person.id+(town?256:0):512,id,other);
     return choice?playChoice(choice,person,partner):false;
   }
-  function playChoice(choice:NonNullable<ReturnType<typeof bank.select>>,person?:Person,partner?:Person){
+  function playChoice(choice:NonNullable<ReturnType<typeof bank.select>>,person?:Person,partner?:Person,actor?:TownMouth){
     if(!channel.enabled)return false;
     const cue=choice.line.cue;
     end();reply=undefined;
     // Reserve the channel during the short download window. Captions, lip
     // motion and replies wait until the browser has actually started audio.
-    const speaking:Speaker={person,cue,end:time+.9,mouth:0};
+    const speaking:Speaker={person,cue,actor,end:time+.9,mouth:0};
     speaker=speaking;
     if(person)spatial(person);
     else channel.position(.93,0);
@@ -129,6 +141,8 @@ export function streetVoices(ground:Ground,random=Math.random) {
       ambientAt=time+duration+8+random()*5;
       dialogueAt=time+duration+(dialogue?5+random()*3:priority[cue]?5:1.75);
       speaking.mouth=time+duration;
+      if(person)person.recording=true;
+      if(actor)actor.speaking=true;
       speaking.end=time+Math.max(duration+.08,length);
       if(partner)reply={cue:'answer',at:time+duration+.17,person:partner,from:person,id:'L'+choice.line.id.slice(1),other:choice.clip.voice};
     });
@@ -158,15 +172,40 @@ export function streetVoices(ground:Ground,random=Math.random) {
     }
     return candidate;
   }
+  // A greeting is a single physical response, even if a recording is missing.
+  const friends=knownResidents();
+  let waving:Person|undefined,waveAt=0;
+  function acknowledge(person:Person){
+    if(waving)waving.wave=0;
+    waving=person;waveAt=time;
+  }
+  function greet(){
+    const person=waving;
+    if(!person)return;
+    const t=time-waveAt;
+    if(t<0||t>1.68||person.stunned||person.hostile||!people.includes(person)){
+      person.wave=0;waving=undefined;return;
+    }
+    const a=Math.max(0,Math.min(1,(t-.15)/.36,(1.68-t)/.52));
+    person.wave=a*a*(3-2*a);
+  }
   function signal(cue:Signal){
-    if(!live||time<signals[cue]||(speaker && priority[speaker.cue]>=1) )return;
+    if((!live&&cue!=='hello')||time<signals[cue]||cue!=='hello'&&speaker&&priority[speaker.cue]>=1)return;
     signals[cue]=time+.5;
     const person=neighbour(cue==='hello'?7:14);
     if(!person)return;
     signals[cue]=time+(cue==='drift'?14:4);
     const role=person.resident;
-    if(cue==='hello'&&(grudges.get(person)??0)>time&&bank.has('escape')){start(person,'escape');return}
-    start(person,cue==='hello'&&role&&bank.has(role)?role:cue);
+    if(cue==='hello'&&(grudges.get(person)??0)>time){
+      if(live&&!speaker&&bank.has('escape'))start(person,'escape');
+      return;
+    }
+    if(cue==='hello'&&!person.hostile){
+      if(role)friends.add(role);
+      acknowledge(person);
+    }
+    if(live&&(!speaker||priority[speaker.cue]<1))start(person,cue==='hello'&&role&&bank.has(role)?role:cue);
+    return person;
   }
   function event(cue:PlayerEvent){
     if(!live||!channel.enabled||speaker?.cue===cue)return;
@@ -233,18 +272,28 @@ export function streetVoices(ground:Ground,random=Math.random) {
   }
   function update(now:number,roster:readonly Person[],eye:Vector3,direction:Vector3,
                   inTown:boolean,rain:boolean,dark:boolean,slow:boolean){
-    if(!channel.enabled){if(live)silence();speakLocal();return}
+    if(!channel.enabled){
+      if(live)silence();
+      time=now;people=roster;listener.copy(eye);
+      greet();speakLocal();return;
+    }
     if(!live || town!==inTown || listener.distanceToSquared(eye)>35**2){
       if(town!==inTown||listener.distanceToSquared(eye)>35**2)cooldown.clear();
       silence();dialogueAt=now+.8;ambientAt=now+2.5;town=inTown;
     }
     live=true;time=now;people=roster;
+    greet();
     listener.copy(eye);right.set(-direction.z,0,direction.x).normalize();
     forward.set(direction.x,0,direction.z).normalize();
     if(speaker){
       const p=speaker.person;
       if(p&&(!roster.includes(p)||distance(p)>32)){end();reply=undefined}
       else if(time>=speaker.end)end();
+      else if(speaker.actor?.speaking){
+        const actor=speaker.actor;
+        actor.speaking=time<speaker.mouth;
+        actor.opening=actor.speaking?Math.max(0,Math.min(1,(channel.articulation()-.028)*1.13)):0;
+      }
       else if(p){
         p.voicing=time<speaker.mouth ? channel.articulation() : 0;
         if(time>=spatialAt)spatial(p);
@@ -268,7 +317,10 @@ export function streetVoices(ground:Ground,random=Math.random) {
     }else if(slow){
       if(time>=ambientAt){
         const friend=people.find(p=>p.resident&&(grudges.get(p)??0)<=time&&canTalk(p)&&(cooldown.get(p)??0)<=time&&distance(p)<8&&bank.has(p.resident)&&clear(p,8));
-        if(friend?.resident&&start(friend,friend.resident))return;
+        if(friend?.resident&&start(friend,friend.resident)){
+          if(friends.has(friend.resident)&&!friend.hostile)acknowledge(friend);
+          return;
+        }
       }
       if(time>=dialogueAt&&conversation())return;
       if(time>=ambientAt)chatter(rain,dark);

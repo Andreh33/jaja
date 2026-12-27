@@ -9,6 +9,7 @@ import { powers } from './powers/catalog';
 import { models } from './vehicles/custom/catalog';
 
 export type Parking = {
+  panels?: [id:number,code:number][];
   recent?: number[];
   impounded?: number[];
   tanks?: [number,number][];
@@ -74,6 +75,10 @@ function valid(b: Bookmark) {
       (Array.isArray(f.recent) &&
         f.recent.length <= models.length &&
         f.recent.every((id) => f.cars.some((v) => v.id === id)))) &&
+    (f.panels === undefined || (Array.isArray(f.panels) && f.panels.length <= f.cars.length &&
+      f.panels.every(pair => Array.isArray(pair) && pair.length === 2 && f.cars.some(v => v.id === pair[0]) &&
+        Number.isSafeInteger(pair[1]) && pair[1] > 0 && pair[1] <= 0xffffff) &&
+      new Set(f.panels.map(([id]) => id)).size === f.panels.length)) &&
     (f.tanks === undefined || (Array.isArray(f.tanks) && f.tanks.length <= f.cars.length &&
       f.tanks.every(pair => Array.isArray(pair) && pair.length === 2 && f.cars.some(v => v.id === pair[0]) &&
         Number.isFinite(pair[1]) && pair[1] >= 0 && pair[1] <= 50))) &&

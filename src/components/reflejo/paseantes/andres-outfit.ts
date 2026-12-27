@@ -158,7 +158,7 @@ export function longSleeve(m: Pattern, s: number, pullover: boolean) {
   if(!m.near) m.cut(black,m.far?[lower[0],lower[8]]:[lower[0],lower[3],lower[8]],m.far?4:7,.93);
   if(m.near)m.cut(knits,[[hem-.004,.033,.04],[hem+.033,.037,.044]],10,.94,undefined,false);
   if(pullover && s<0) m.cut(fixed(0xce936f,1),[[-.257,.024,.029],[-.18,.03,.033]],m.count(10,6,4));
-  bareHand(m,s);
+  bareHand(m,s,!pullover);
 }
 
 export function andresOutfit(m: Pattern) {

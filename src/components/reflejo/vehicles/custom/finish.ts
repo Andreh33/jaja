@@ -307,6 +307,7 @@ export function finish(probe?: T.CubeTexture, mobile = false, wrap?: ReturnType<
   const drive = new T.Vector3(),
     spec = new T.Vector4();
   const damage = { value: 0 };
+  const zones={ends:new T.Vector4(0,0,0,0),doors:new T.Vector2(),code:0};
   const weatherYard = new T.Vector2();
   for (const mat of [surface, glass]) {
     const pane = mat === glass;
@@ -363,7 +364,7 @@ export function finish(probe?: T.CubeTexture, mobile = false, wrap?: ReturnType<
         );
       if (!pane) s.fragmentShader = s.fragmentShader.replace('#include <lights_physical_fragment>', polish);
     };
-    wear(mat, damage, pane, 'car');
+    wear(mat, damage, pane, 'car',zones);
   }
   function tune(t: Tuning) {
     colour.setHex(paint[t.paint]);
@@ -384,5 +385,5 @@ export function finish(probe?: T.CubeTexture, mobile = false, wrap?: ReturnType<
     alloy.setHex(t.rim ? rimColors[t.rim] : [0xaeb4bb, 0xab8856, 0x343a44, 0xaeb4bb, 0x343a44][t.wheels]);
     under.setHex(glowColors[glowIndex(t)]);
   }
-  return { surface, glass, tune, drive, damage, under, weatherYard };
+  return { surface, glass, tune, drive, damage, under, weatherYard, zones };
 }

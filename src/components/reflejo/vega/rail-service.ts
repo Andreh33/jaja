@@ -141,9 +141,11 @@ export function regional(
   sunset: { value: number },
   release: (g: Group) => void,
   sound?: Pick<ReturnType<typeof instrument>, 'emit'>,
+  wet?: {value:number},
 ) {
   let line: ReturnType<typeof railCorridor> | undefined;
-  let platforms: Group | undefined, unmount: (() => void) | undefined;
+  const platforms = new Map<RailStop,Group>();
+  let unmount: (() => void) | undefined;
   const units = lines.map(() => ({
     train: undefined as ReturnType<typeof fenfeTrain> | undefined,
     glint: undefined as ReturnType<typeof railGlint> | undefined,
@@ -161,12 +163,18 @@ export function regional(
         unmount = ground.fixtures(line.parts);
       }
       line?.update(x, z, onboard);
-      const visit = area && stops.some((p) => Math.hypot(x - p.x, z - p.z) < 565);
-      if (visit && !platforms) {
-        platforms = railStops(mobile, sunset);
-        root.add(platforms);
+      // The stations are over a kilometre apart. Do not construct both
+      // platforms, forecourts and label atlases on the same arrival frame.
+      for (const stop of stops) {
+        const visit = area && Math.hypot(x - stop.x, z - stop.z) < 565;
+        let platform = platforms.get(stop);
+        if (visit && !platform) {
+          platform = railStops(mobile,sunset,wet,stop);
+          root.add(platform);
+          platforms.set(stop,platform);
+        }
+        if (platform) platform.visible = visit;
       }
-      if (platforms) platforms.visible = visit;
       for (const [index, unit] of units.entries()) {
         const status = service(epoch, index);
         const pose = trainPoint(status);
@@ -214,7 +222,8 @@ export function regional(
     dispose() {
       unmount?.();
       for (const unit of units) { unit.glint?.dispose(); unit.train?.dispose(); }
-      if (platforms) release(platforms);
+      for (const platform of platforms.values()) release(platform);
+      platforms.clear();
       line?.dispose();
     },
   };

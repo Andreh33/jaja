@@ -4,6 +4,7 @@ import { build } from '../casa/model';
 import type { Design } from '../casa/plan';
 import { at, houseOrigin, plots, stable, vegetable, type Point } from './land';
 import type { Crop, Estate } from './protocol';
+import type { Vegetable } from './produce';
 
 type Shape = 'box'|'stone'|'pole'|'leaf'|'light'|'shadow';
 const wood='#875434', cream='#f3dfb2', trim='#482d21', steel='#355148', pine='#a97648', dark='#242e2b';
@@ -12,7 +13,7 @@ const { PI,cos,sin }=Math;
 
 // One draw per geometry family. Raised beds are a separate batch so crop
 // growth never replaces door collisions, appliances or moving pets.
-function batch(origin:Point) {
+export function batch(origin:Point) {
   const root=new T.Group(), parts:Part[]=[], transform=new T.Object3D();
   root.name='Vegas Bajas · Campo';
   const sets=new Map<Shape,{m:T.Matrix4;c:string}[]>(), dispose:(()=>void)[]=[];
@@ -66,9 +67,9 @@ function label(root:T.Group,text:string,x:number,y:number,z:number,width:number,
   return ()=>{texture.dispose();material.dispose();board.geometry.dispose();};
 }
 
-export function homestead(p:Point,plot:number,design:Design,roof:Estate['roof']) {
+export function homestead(p:Point,plot:number,design:Design,roof:Estate['roof'],dusk?:{value:number}) {
   const origin=houseOrigin(p);
-  const home=build(design,false,origin);
+  const home=build(design,false,origin,false,dusk);
   home.root.position.set(origin.x-p.x,0,origin.z-p.z);
   const {put,block,finish}=batch(p);
   const zero={x:0,z:0};
@@ -213,7 +214,7 @@ export function homestead(p:Point,plot:number,design:Design,roof:Estate['roof'])
   };
 }
 
-export function plants(p:Point,stages:Crop[]) {
+export function plants(p:Point,stages:Crop[],varieties?:Vegetable[]) {
   const {put,finish}=batch(p);
   stages.forEach((stage,i)=>{
     const {x,z}=vegetable({x:0,z:0},i);
@@ -228,6 +229,32 @@ export function plants(p:Point,stages:Crop[]) {
         put(px,.294,pz,.138,.059,.127,wet?tea:cream,'stone');
         const r=stage==='ready'?1:stage==='leaves'?.71:stage==='sprout'?.28:0;
         if(!r)continue;
+        const variety=varieties?.[i]??'carrot';
+        if(variety==='tomato'){
+          put(px,.98,pz,.045,1.43,.045,pine,'pole');
+          put(px+.045,.29+.64*r,pz,.038,1.31*r,.041,'#446632','pole');
+          for(let l=0;l<10;l++){
+            const a=l*2.4,x=px+cos(a)*r*.18,z=pz+sin(a)*r*.18,y=.28+(.32+l*.105)*r;
+            put(x,y,z,.47*r,.17*r,.23*r,l%2?'#376634':'#6c942b','leaf',-a,.18,.38);
+            if(l%2&&r>.3)put(x,y-.1,z,.19*r,.17*r,.19*r,r===1?'#dd4025':'#849332','leaf');
+          }
+          continue;
+        }
+        if(variety==='pumpkin'){
+          if(r>.3)for(let l=0;l<9;l++){
+            const a=l*Math.PI*2/9;
+            put(px+cos(a)*r*.19,.28+.21*r,pz+sin(a)*r*.19,.36*r,.49*r,.212*r,r===1?'#f49320':'#78953a','leaf',-a);
+          }
+          put(px,.28+.55*r,pz,.082*r,.177*r,.094*r,'#466237','pole',0,.19);
+        }
+        if(variety!=='carrot'){
+          for(let l=0;l<12;l++){
+            const a=l*2.4,pumpkin=variety==='pumpkin',spread=pumpkin?.35:l*.021;
+            put(px+cos(a)*r*spread,.27+r*(pumpkin?.09:.31-l*.009),pz+sin(a)*r*spread,.21*r,.45*r,.39*r,
+              pumpkin?'#507338':l<4?'#c3d66b':l<8?'#97ba42':'#72a336','leaf',-a,.09,pumpkin?1.31:.33+l*.057);
+          }
+          continue;
+        }
         if(r===1)put(px,.32,pz,.34,.42,.33,'#f77c27','leaf');
         for(let l=0;l<9;l++) {
           const a=l*2.4;
@@ -239,7 +266,7 @@ export function plants(p:Point,stages:Crop[]) {
   return finish();
 }
 
-export function marketBox() {
+export function marketBox(variety:Vegetable='carrot') {
   const {put,finish}=batch(at({x:3239.63,z:-958.29},1.6,.18));
   for(const s of [-1,1]) {
     put(s*.62,.44,0,.1,.86,.72,pine);
@@ -247,12 +274,25 @@ export function marketBox() {
   }
   put(0,.47,0,1.27,.094,.72,trim);
   for(let i=0;i<6;i++) {
+    if(variety!=='carrot'){
+      const x=(i%3-1)*.368,z=i<3?-.139:.139;
+      const pumpkin=variety==='pumpkin',lettuce=variety==='lettuce';
+      put(x,.782,z,.302,.277,.266,pumpkin?'#df7918':lettuce?'#adc759':'#d63720','leaf');
+      if(!lettuce)put(x,.918,z,.058,.086,.055,'#3b5f25','pole');
+      for(let j=0;j<7;j++){
+        const a=j*PI*2/7;
+        put(x+cos(a)*(pumpkin||lettuce?.098:.052),lettuce?.819:pumpkin?.771:.903,
+          z+sin(a)*(pumpkin||lettuce?.087:.052),pumpkin?.156:.118,lettuce?.296:pumpkin?.271:.029,.116,
+          pumpkin?'#e68417':lettuce?'#76a441':'#49813c','leaf',-a,0,lettuce?.377:0);
+      }
+      continue;
+    }
     put((i-2.5)*.186,.82,0,.14,.5,.136,'#ef7a25','leaf',0,-.52);
     put((i-2.5)*.186,1.12,-.14,.11,.32,.19,'#638033','leaf',0,-.38);
   }
   const box=finish();
   box.root.rotation.y=1.044;
-  return box;
+  return {...box,variety};
 }
 
 // After the optional Correos delivery the same woven stripe can be seen

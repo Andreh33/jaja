@@ -296,6 +296,46 @@ test('Un plano compartido solo se guarda tras la aceptación y con la misma vers
   assert.deepEqual(events.at(-1),{kind:'vecinos',action:'stale',ticket:6,to:id});
 });
 
+test('El tractor sale del almacén, trabaja un bancal, recoge otro y permite bajar',t=>{
+  storage(t);
+  const scene=new Scene(),ground=new Ground([]),wallet=account(),p=center(0,0),body=bodyAt();
+  wallet.welcomeCredit();
+  const base=foundations(JSON.parse(readFileSync('public/district/reflejo/vega/valle.json','utf8')),ground);
+  const villas=homes(scene,ground,wallet,body,()=>{},()=>{});
+  const farm=createFarm({scene,ground,body,mobile:true,wallet,villas,room:()=>null,players:()=>[],
+    sound:()=>{},notify:()=>{},rain:()=>false,panel:()=>true,available:()=>true,mounted:()=>{},
+    serviceCar:()=>undefined,visit:async()=>undefined});
+  t.after(()=>{farm.dispose();villas.dispose();});
+  let ms=100;
+  const tick=()=>farm.frame(.05,ms/1000,ms+=50,true,true);
+  const visit=(x:number,z:number)=>{base.focus(x,z);ground.recover(body,{x,z});tick();};
+  visit(p.x,p.z+15);
+  assert.equal(farm.api.command(buy,0),'');
+  assert.ok(farm.api.tractor('tomato'));
+  visit(p.x+26.42,p.z+6.6);
+  assert.equal(farm.api.tractor('tomato'),'');
+  assert.equal(farm.actionCode,104);
+  const drive=(goal:number)=>{
+    for(let i=0;i<180&&body.z>p.z+goal+.69;i++){farm.step(.05,1,0,false,false);tick();}
+    farm.action('leap',true);
+    for(let i=0;i<10;i++){farm.step(.05,0,0,false,true);tick();}
+    farm.action('leap',false);
+    assert.ok(Math.abs(body.z-p.z-goal)<.4,JSON.stringify(body));
+  };
+  drive(-5);
+  for(let i=0;i<3;i++)farm.action('pulse',true);
+  assert.equal(wallet.farm!.beds[2].variety,'tomato');
+  assert.equal(wallet.farm!.beds[2].soil,'wet');
+  drive(-12);
+  farm.action('pulse',true);
+  assert.equal(wallet.farm!.carrots,6);
+  farm.action('lever',true);
+  for(let i=0;i<20;i++)tick();
+  assert.ok(!farm.riding);
+  assert.ok(ground.safe(body,true));
+  assert.equal(account().farm?.carrots,6);
+});
+
 test('Ruta completa desde el acceso, cosecha, compra y salida de la sala',t=>{
   storage(t);
   const scene=new Scene(),ground=new Ground([]),wallet=account(),p=center(0,0),body=bodyAt();

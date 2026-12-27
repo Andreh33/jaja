@@ -1,4 +1,5 @@
 import { joint, rest } from './rig';
+import { phoneGrip } from './model-limbs';
 import { fixed, side, type Pattern, type Section, type Vec } from './model-pattern';
 
 const { sin, cos, abs, PI, max } = Math;
@@ -16,9 +17,13 @@ export function articulated(j: number, lower: Section[], upper: Section[]) {
 
 export function bareNeck(m: Pattern) {
   m.joint = joint.head;
-  m.cut(skin, [[-.067,.062,.061,0,.011], [.012,.052,.055,0,.009],
-    [.053,.052,.056,0,.008],[.079,.056,.055,0,.009]], m.count(15,8,5), 1,
-    (_,a,k) => .96-.17*cos(a)-.125*k, false);
+  m.cut(skin, [[-.067,.064,.061,0,.011], [.012,.048,.053,0,.009],
+    [.053,.049,.054,0,.008],[.079,.056,.055,0,.009]], m.count(15,8,5), 1,
+    (p,a,k) => {
+      const sinew=Math.exp(-((Math.abs(a-PI)-2.38+.175*k)**2)*13);
+      if(m.near)p[2]-=.0032*sinew;
+      return .93-.21*cos(a)-.135*k+.091*sinew;
+    }, false);
 }
 
 // Alternating facets pick up small silver highlights without modelling
@@ -32,7 +37,7 @@ export function silverChain(m: Pattern, n: number, width: number, at: (t: number
   m.cord(silver,path,sizes,m.near ? 4 : 3);
 }
 
-export function bareHand(m: Pattern, s: number) {
+export function bareHand(m: Pattern, s: number, device=false) {
   m.joint = s < 0 ? joint.leftHand : joint.rightHand;
   if (!m.near) {
     m.cut(skin, [[-.158,.015,.025,-s*.014],[-.079,.023,.04],[.018,.021,.029]],m.far?4:6,.76);
@@ -40,6 +45,7 @@ export function bareHand(m: Pattern, s: number) {
   }
   m.cut(skin, [[-.098,.015,.032,-s*.002],[-.079,.021,.04],[-.041,.022,.04],
     [-.014,.02,.031],[.018,.024,.029]], 9,.78, (_,a) => .948+.052*sin(a)*s);
+  if(device&&s>0){phoneGrip(m,skin);return}
   // Progressively curl the fingers from index to little finger. The thumb
   // projects forwards, leaving the back of the hand clear of the fingers.
   for (let i=0; i<4; i++) {
@@ -131,7 +137,7 @@ function arm(m: Pattern, s: number, light: boolean) {
     const a=t*2*PI;
     return [.026*sin(a),-.229+.006*cos(a),-.033*cos(a)];
   });
-  bareHand(m,s);
+  bareHand(m,s,light);
 }
 
 type Outfit = 'ivan' | 'andres' | 'cristian' | 'luis';

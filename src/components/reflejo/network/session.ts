@@ -40,8 +40,9 @@ export function rememberRoom(room: SavedRoom) {
   try { sessionStorage.setItem(key, JSON.stringify({ ...room, layout: room.layout || roomLayout() || undefined })); } catch { /* Optional recovery. */ }
 }
 
-export function forgetRoom(token: string) {
+export function forgetRoom(token: string,connection?:string) {
   try {
-    if (savedRoom()?.token === token) sessionStorage.removeItem(key);
+    const saved=savedRoom();
+    if (saved?.token === token&&(!connection||connection===saved.connection)) sessionStorage.removeItem(key);
   } catch { /* Optional recovery. */ }
 }

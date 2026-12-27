@@ -65,7 +65,7 @@ export function roadTraffic(
         group,
         bind,
         spin: 0,
-        rearSpin: 0, flat: false,
+        rearSpin: 0, flat: false, panels: 0, airborne:false,
         suspension: undefined as readonly number[] | undefined,
         door: 0,
         ...empty(),
@@ -86,7 +86,7 @@ export function roadTraffic(
   }
   // Parking never resumes autonomous motion. Only an explicit confiscation
   // or resetting the world returns a service to its timetable.
-  function pose(p: VehiclePose, pitch: number, roll: number, spin: number, driven: boolean, door: number, rearSpin = spin, suspension?: readonly number[], flat = false) {
+  function pose(p: VehiclePose, pitch: number, roll: number, spin: number, driven: boolean, door: number, rearSpin = spin, suspension?: readonly number[], flat = false, panels=0, airborne=false) {
     const u = byId.get(p.id);
     if (!u) return;
     if (!u.claimed) {
@@ -101,6 +101,7 @@ export function roadTraffic(
     u.rearSpin = rearSpin;
     u.suspension = suspension;
     u.flat = flat;
+    u.panels = panels;u.airborne = airborne;
     u.door = driven ? door : 0;
     sync(u, pitch, roll);
   }
@@ -288,6 +289,8 @@ export function roadTraffic(
           u.claimed ? u.rearSpin : spin,
           u.claimed ? u.suspension : undefined,
           u.claimed && u.flat,
+          u.claimed ? u.panels : 0,
+          u.claimed && u.airborne,
         );
       }
     }

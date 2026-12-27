@@ -1,5 +1,7 @@
 import * as T from 'three';
 import { roadInk, roadWear } from '../road-wear';
+import { reflectedSky } from '../horizon/reflected';
+import { stoneFinish } from './stone-finish';
 import { crown } from '../orchard';
 import { plazaBreeze } from './montijo-breeze';
 import { pueblaPalms } from './montijo-palms';
@@ -42,7 +44,7 @@ const shader = `
   varying float vFinish;
   uniform vec2 uPuebla;
 `;
-const grain = `
+const grain = stoneFinish + `
 float dust(vec2 s) {
  vec3 p=fract(s.xyx*vec3(.1432,.1783,.1387));
  p+=dot(p,p.yzx+31.179);
@@ -64,6 +66,7 @@ vec3 plane=inverseTransformDirection(normal,viewMatrix);
 vec3 axes=abs(plane);
 vec2 face=axes.y>.72 ? vSite.xz : vec2(dot(vSite.xz,normalize(vec2(plane.z,-plane.x)+.0001)),vSite.y);
 int k=int(vFinish+.5);
+float pavingLift=0.;
 if(k==${roadInk})diffuseColor.rgb=trafficPaint(diffuseColor.rgb,vSite.xz);
 if(k==1||k==3||k==6||k==7||k==2){
  float wash=chip(face*1.52)*.078+chip(face*5.87)*.06+chip(face*20.)*.086;
@@ -98,10 +101,20 @@ if(k==1||k==3||k==6||k==7||k==2){
   float flecks=(dust(floor(face*268.))-.5)*(1.-smoothstep(.001,.006,px));
   diffuseColor.rgb*=1.08+coarse*(.145*worn-.53*line-.3*seam)+.19*grainy*(1.-smoothstep(.012,.06,px))+.4*flecks;
   diffuseColor.rgb+=vec3(.014,.017,.024)*coarse*worn;
-  roughnessFactor=.69+.13*grainy+.14*line;
+  float nearby=1.-smoothstep(.012,.065,px);
+  float shoulder=1.-smoothstep(.008,.028+filterWidth,curve);
+  pavingLift=nearby*(.88*grainy+.19*flecks-1.22*shoulder-1.48*line-2.67*seam);
+  diffuseColor.rgb*=1.+nearby*(.034*shoulder-.034*line+.09*worn);
+  roughnessFactor=.655+.16*grainy+.14*line+.08*seam;
  }
  if(k==6) diffuseColor.rgb*=1.039-.176*joint(face*vec2(1.82,3.88),.012);
- if(k==1) diffuseColor.rgb*=1.-.079*chip(vec2(face.x*6.,face.y*.44))-.079*splash;
+ if(k==1) {
+  float drip=chip(vec2(face.x*6.,face.y*.44));
+  float lime=chip(face*71.)-.5;
+  float nearby=1.-smoothstep(.004,.028,max(fwidth(face.x),fwidth(face.y)));
+  diffuseColor.rgb*=1.-.079*drip-.079*splash+.17*lime*nearby;
+  pavingLift=(lime*.44+wash)*nearby;
+ }
 }
 if(k>=16&&k<=20){
  vec2 p=face;
@@ -118,6 +131,7 @@ if(k>=16&&k<=20){
   block+=.072*vec2(chips,relief);
   float line=joint(block,.027);
   diffuseColor.rgb*=.888+(.31*(dust(floor(block))-.5)-.462*line)*coarse;
+  pavingLift=coarse*(2.9*chips+1.7*relief-5.3*line);
   roughnessFactor=.927;
  }else if(k==20){
   diffuseColor.rgb*=.87+chips*.36+.18*relief;
@@ -127,14 +141,17 @@ if(k>=16&&k<=20){
   float seam=joint(q,.009);
   diffuseColor.rgb*=1.016+coarse*(.125*(dust(floor(q))-.5)-.322*seam);
   roughnessFactor=.731+.14*chips;
+  pavingLift=(1.-smoothstep(.011,.05,px))*(.8*chips+.26*flecks-2.38*seam);
  }
 }
+normal=stoneRelief(-vViewPosition,normal,pavingLift);
 if(k==4){
  vec3 ray=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
  float light=smoothstep(-.06,.53,ray.y);
  float interior=smoothstep(.15,.8,dust(floor(face*.55)))*.21;
  diffuseColor.rgb*=.26+light*.64+interior;
- totalEmissiveRadiance+=vec3(.093,.14,.196)*light*(1.-uPuebla.y)+vec3(1.,.51,.169)*uPuebla.y*interior;
+ vec3 outdoors=skyRadiance(ray,uPuebla.y,pueblaRain,.37)+solarLobe(ray,uPuebla.y,pueblaRain,148.);
+ totalEmissiveRadiance+=outdoors*vec3(.244,.252,.263)*light+vec3(1.,.51,.169)*uPuebla.y*interior;
  roughnessFactor=.213;
 }
 if(k==5){
@@ -175,13 +192,32 @@ if(k==8){
  float foam=(1.-smoothstep(.014,.252,reach))*smoothstep(.08,.86,eddy+.23*wave);
  wave+=sin(reach*53.-t*9.4+nozzle*.33)*(1.-smoothstep(.05,.39,reach));
  float caustic=smoothstep(1.15,1.7,wave);
+ // Cross-ripples refract the joints of the basin, getting darker where
+ // the stone coping occludes the sky. Reflection is analytic, no capture.
+ float waterEdge=smoothstep(3.43,4.05,d);
+ vec2 warped=q+.032*vec2(wave,cos(t*3.1-d*9.3)+eddy);
+ float braid=sin(warped.x*9.7+warped.y*12.1-t*.58)*cos(warped.y*11.4+t*.71)+wave*.32;
+ float causticNet=1.-smoothstep(.0,.21,abs(braid));
+ float poolTile=joint(warped*4.,.018);
+ float blueNoise=chip(warped*2.7+vec2(.031,.01)*t);
+ diffuseColor.rgb*=mix(vec3(.48,.675,.69),vec3(.39,.55,.49),waterEdge)
+                  *(.82+.21*blueNoise+.28*causticNet-.096*poolTile);
  vec2 slope=.043*vec2(wave,cos(d*15.3-t*6.3+eddy*2.1));
  normal=normalize(normal+mat3(viewMatrix)*vec3(slope.x,0.,slope.y));
  float grazing=1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.);
- vec3 sky=vec3(.22,.41,.58)*(1.-uPuebla.y)*grazing*grazing;
+ vec3 reflected=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
+ vec2 skyCoord=reflected.xz/max(.06,reflected.y);
+ float skyView=smoothstep(.22,.44,reflected.y+.16*(chip(skyCoord*2.4)-.5));
+ float cloud=chip(skyCoord*.47);
+ vec3 reflectedTrees=vec3(.066,.107,.075)*(1.-.86*uPuebla.y);
+ vec3 sky=mix(reflectedTrees,skyRadiance(reflected,uPuebla.y,pueblaRain,cloud),skyView);
+ sky=sky*(.16+.84*grazing*grazing)+3.7*solarLobe(reflected,uPuebla.y,pueblaRain,128.)*skyView;
+ float lips=1.-smoothstep(.0,.033,abs(d-3.85+.023*wave));
+ foam+=.26*lips*(.6+.4*eddy);
+ diffuseColor.rgb*=1.-.38*grazing;
  totalEmissiveRadiance+=sky+vec3(.17,.65,.68)*(.044+.18*caustic+uPuebla.y*(.55+.24*cos(d*3.)));
  totalEmissiveRadiance+=vec3(.48,.73,.77)*foam;
- roughnessFactor=.174+.16*foam;
+ roughnessFactor=.117+.045*eddy+.17*foam;
  diffuseColor.rgb*=.878+.18*wave+.15*eddy;
 }
 if(k==9){
@@ -1289,7 +1325,7 @@ function plantings(
 function mist(f: Yard, root: T.Group, mobile: boolean, clock: T.IUniform<T.Vector2>) {
   const data: number[] = [];
   const streams: number[] = [];
-  const count = mobile ? 180 : 520;
+  const count = mobile ? 232 : 872;
   for (let i = 0; i < count; i++) {
     const a = i * 2.39,
       b = 0.25 + f.random();
@@ -1327,7 +1363,7 @@ function mist(f: Yard, root: T.Group, mobile: boolean, clock: T.IUniform<T.Vecto
      }
      vec4 mv=modelViewMatrix*vec4(p,1.);
      gl_Position=projectionMatrix*mv;
-     gl_PointSize=clamp(17.*stream.z/(-mv.z),.1,4.);
+     gl_PointSize=clamp((14.+12.*t)*stream.z/max(.1,-mv.z),.1,4.);
      alpha=(.5+.24*uPuebla.y)*(1.-smoothstep(20.,34.,-mv.z));
     }`,
     fragmentShader: `
@@ -1348,7 +1384,7 @@ function mist(f: Yard, root: T.Group, mobile: boolean, clock: T.IUniform<T.Vecto
   ps.name = 'Rocío de la fuente';
   root.add(ps);
 }
-export function puebla(mobile: boolean, texture?: T.Texture): T.Group {
+export function puebla(mobile: boolean, texture?: T.Texture, weather?:{wet:T.IUniform<number>}): T.Group {
   const root = new T.Group();
   root.name = 'Plaza de España · Puebla de la Calzada';
   const f = new Yard(),
@@ -1365,9 +1401,10 @@ export function puebla(mobile: boolean, texture?: T.Texture): T.Group {
   plantings(f, root, mobile, texture, clock);
   const mat = new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: 0.833 });
   mat.userData.vegaPaving = true;
-  mat.customProgramCacheKey = () => 'puebla-6';
+  mat.customProgramCacheKey = () => 'puebla-8';
   mat.onBeforeCompile = (s) => {
     s.uniforms.uPuebla = clock;
+    s.uniforms.pueblaRain = weather?.wet ?? {value:0};
     s.vertexShader =
       shader +
       '\nattribute float coat;\n' +
@@ -1388,6 +1425,7 @@ export function puebla(mobile: boolean, texture?: T.Texture): T.Group {
   `,
       );
     s.fragmentShader =
+      reflectedSky+'uniform float pueblaRain;\n'+
       shader +
       roadWear +
       grain +

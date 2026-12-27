@@ -9,7 +9,7 @@ export function canopy(
   sunset: T.IUniform<number>,
 ) {
   const material = base.clone();
-  material.name = 'Vegas Bajas · Copas 8K';
+  material.name = 'Vegas Bajas · Copas al viento';
   const depth = new T.MeshDepthMaterial({
     depthPacking: T.RGBADepthPacking,
     map: base.map,
@@ -29,7 +29,10 @@ export function canopy(
       float gust=sin(crown.x*.75+crown.z*.43+vegaWind*1.6)+.5*sin(crown.z*.347-vegaWind*2.7);
       float flutter=sin(dot(crown,vec3(4.32,4.8,2.94))+vegaWind*4.4);
       float push=flex*(.79+vegaRain*.81);
-      transformed+=push*vec3(gust+.39*flutter,.46*flutter,.35*gust+.46*flutter);
+      vec2 wind=vec2(gust+.39*flutter,.35*gust+.46*flutter);
+      // A street's trees share a wind direction despite randomized yaw.
+      vec2 local=vec2(dot(wind,normalize(instanceMatrix[0].xz)),dot(wind,normalize(instanceMatrix[2].xz)));
+      transformed+=push*vec3(local.x,.46*flutter,local.y);
       `);
   }
   depth.onBeforeCompile = bend;
@@ -51,7 +54,7 @@ export function canopy(
       `)
       .replace('#include <color_fragment>', `
         #include <color_fragment>
-        totalEmissiveRadiance+=diffuseColor.rgb*vec3(.11,.14,.08)*(1.-.91*vegaDusk);
+        totalEmissiveRadiance+=diffuseColor.rgb*vec3(.11,.14,.08)*(1.-.91*vegaDusk)*(1.-.58*vegaRain);
       `);
   };
   return { material, depth };

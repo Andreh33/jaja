@@ -5,6 +5,8 @@ import {mobileSun} from './visibility';
 import {reflectionLayer,reflectionLimit} from './shopglass';
 import {skyFragment} from './horizon/sky';
 import { horizon } from './horizon';
+import { valleyHaze } from './horizon/air';
+import { reflectedSky } from './horizon/reflected';
 import { bounds,clamp, sea } from './ground';
 import type { GraphicsLevel } from './graphics';
 
@@ -64,7 +66,8 @@ export function sunShadows(sun:T.DirectionalLight,lightDir:T.Vector3,mobile:bool
   const x=anchor.dot(right),y=anchor.dot(up);
   sun.target.position.copy(anchor).addScaledVector(right,Math.round(x/unit)*unit-x)
    .addScaledVector(up,Math.round(y/unit)*unit-y);
-  if(film){
+  if(film||!mobile){
+   // Stabilise the depth origin as well as both texture axes while driving.
    const z=anchor.dot(lightDir);
    sun.target.position.addScaledVector(lightDir,Math.round(z/unit)*unit-z);
   }
@@ -131,6 +134,9 @@ const skyVertex=`
  void main(){
   vRay=position;
   gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+  // Keep the 390 m dome in the reflection probe, but draw the sky at
+  // infinity so it never paints over the real skyline or the railway.
+  gl_Position.z=gl_Position.w;
  }`;
 
 // Keep the planar projection used by Reflector. Cut away solid land before
@@ -158,6 +164,7 @@ const waterVertex=`
   gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.);
  }`;
 const waterFragment=(mobile:boolean)=>`
+ ${reflectedSky}
  varying vec4 vUv;
  varying vec3 vP;
  uniform sampler2D tDiffuse;
@@ -207,9 +214,8 @@ const waterFragment=(mobile:boolean)=>`
  }
  vec3 N=normalize(vec3(norm.x*.067,1.,norm.y*.078));
  float fresnel=pow(1.-clamp(dot(N,eye),0.,1.),3.);
- vec3 sky=mix(vec3(.56,.76,.82),vec3(.065,.092,.204),dusk);
+ vec3 sky=skyRadiance(reflect(-eye,N),dusk,storm,.44);
  float amber=smoothstep(.04,.39,dusk)*(1.-smoothstep(.59,.955,dusk))*(1.-storm*.79);
- sky=mix(sky,vec3(1.13,.331,.115),amber*.81);
  vec3 sea=mix(vec3(.029,.123,.136),vec3(.004,.028,.052),dusk);
  vec2 uv=vUv.xy/max(vUv.w,.001)+norm*vec2(.004,.015);
  vec3 glass=mirrored>.5?texture2D(tDiffuse,clamp(uv,.001,.999)).rgb:sky;
@@ -228,7 +234,7 @@ const waterFragment=(mobile:boolean)=>`
  float dotSpec=max(0.,dot(lightDir,reflect(-eye,N)));
  vec3 glitter=mix(vec3(1.78,1.02,.504),vec3(.118,.181,.274),dusk);
  glitter=mix(glitter,vec3(1.89,.566,.144),amber);
- water+=(1.-.86*storm)*(.198*pow(dotSpec,42.)+2.92*pow(dotSpec,264.))*glitter;
+ water+=(1.-storm)*(1.-storm)*(.198*pow(dotSpec,42.)+2.92*pow(dotSpec,264.))*glitter;
  water+=vec3(.44,.55,.57)*min(foam*nearBand,1.)*(1.-.88*dusk);
  water*=1.-.22*storm;
  water=mix(water,sky,smoothstep(83.,255.,length(cameraPosition-vP)));
@@ -310,6 +316,10 @@ export function coast(scene:T.Scene,renderer:T.WebGLRenderer,mobile:boolean){
  const ember=new T.Color('#ff9a54'),glow=new T.Color('#ffab67'),slate=new T.Color('#8397ad');
  const stormLight=new T.Color('#c7daf2'),violet=new T.Color('#bbafcf');
  const wetFog=new T.Color();
+ const highSky=new T.Color('#c0d0d5'),softEvening=new T.Color('#f5b27c');
+ const earthLight=new T.Color('#c4b8aa'),groundShade=new T.Color('#666682'),rainShade=new T.Color('#879aa6');
+ const broadHaze=new T.Color();
+ let visibility=0;
  return {
   splash,atlas:background.atlas,waterLens:(cam:T.Camera)=>water.getReflectionCamera(cam),
   restore(){
@@ -335,17 +345,26 @@ export function coast(scene:T.Scene,renderer:T.WebGLRenderer,mobile:boolean){
    const pulse=smooth(wet,.65,.99)*smooth(age,0,.138)*(1-smooth(age,.138,.75));
    thunderhead.value.set(Math.sin(angle),.254,Math.cos(angle),pulse);
    sky.position.copy(cam.position);
-   scene.environmentIntensity=(.338-.267*u)*(1.-.36*wet);
+   scene.environmentIntensity=(.344-.277*u)*(1.-.38*wet);
+   // The ambient bounce from the ground cools after sunset. Avoid flat,
+   // chalky highlights on plaster and wet, highly reflective façades.
+   hemi.groundColor.copy(earthLight).lerp(groundShade,u).lerp(rainShade,wet*.72);
+   rim.color.setRGB(.47,.78,1.).lerp(violet,u*.64).lerp(stormLight,wet);
    sun.intensity=(4.62-3.68*u)*(1-.61*wet);
    sun.color.copy(evening).lerp(moon,u).lerp(ember,amber).lerp(stormLight,wet*.57);
-   rim.intensity=.19-.076*u+.393*pulse;
+   rim.intensity=.264-.092*u+.12*amber+.393*pulse;
    hemi.color.copy(tintDay).lerp(tintNight,u).lerp(violet,amber*.69).lerp(stormLight,pulse*.55);
    hemi.intensity=.769-.364*u+.274*pulse;
    const interior=cam.position.z< -72&&cam.position.z> -152&&Math.abs(cam.position.x)<77?T.MathUtils.smoothstep(-cam.position.y,.1,3.7):0;
-   const haze=cam.position.x>350?(mobile?.00583:.00536):.00672;
+   const valley=smooth(cam.position.x,350,920);
+   const reach=scene.userData.vegaHorizon??0;
+   const goal=valleyHaze(reach,mobile,cam.position.y);
+   visibility=visibility?T.MathUtils.damp(visibility,goal,3.8,dt):goal;
+   const haze=T.MathUtils.lerp(.00672,visibility,valley);
    fog.density=T.MathUtils.lerp(T.MathUtils.lerp(haze,.0117,wet),.0126,interior);
    wetFog.copy(slate).lerp(landDark,u);
-   fog.color.copy(landDay).lerp(landDark,u).lerp(glow,amber*.83).lerp(wetFog,wet*.72)
+   broadHaze.copy(highSky).lerp(softEvening,amber);
+   fog.color.copy(landDay).lerp(broadHaze,valley*.42).lerp(landDark,u).lerp(glow,amber*.83).lerp(wetFog,wet*.72)
     .lerp(stormLight,.14*pulse).lerp(tunnelColour,interior);
    background.update(dt,time,cam,u,wet);
    uniforms.seconds.value=time;uniforms.dusk.value=u;uniforms.storm.value=wet;

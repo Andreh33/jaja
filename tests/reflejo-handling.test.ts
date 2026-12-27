@@ -143,3 +143,20 @@ test('curved panes have complete coordinates and use separate rear and windscree
     }
   }
 });
+
+test('El contravolante recupera antes el eje trasero y las reacciones del conductor se amortiguan',()=>{
+ const trial=(direction:number)=>{
+  const {mode,pose}=vehicle(1,21);
+  for(let i=0;i<21;i++)mode.step(pose,1/60,1,1,true);
+  const initial=Math.abs(mode.slipAngle);
+  for(let i=0;i<8;i++)mode.step(pose,1/60,0,direction,false);
+  assert.ok(Math.abs(mode.slipAngle)<initial);
+  return Math.abs(mode.slipAngle);
+ };
+ assert.ok(trial(-1)<trial(0)*.75);
+ const {mode,run}=vehicle(0,0);
+ mode.bump(.5,.4,.45);run(.05);
+ assert.ok(Math.abs(mode.inertia.lateral)>.035&&mode.inertia.longitudinal>.22);
+ run(2);
+ assert.ok(Math.abs(mode.inertia.lateral)+Math.abs(mode.inertia.longitudinal)<.001);
+});

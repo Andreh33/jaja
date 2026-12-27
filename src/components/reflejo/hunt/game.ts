@@ -96,6 +96,7 @@ export function hunting({scene,camera,ground,mobile,body,wallet,sound,room,notif
    score:board.find(r=>r.seat===book.mine)!.count,total,leader:board[0],players:board.length,winning:board[0].seat===book.mine};
  }
  return {get active(){return !!land},get crouched(){return low},get drop(){return offset*.58},
+  get alignment(){return alignment},
   get zoom(){return 1-.34*alignment},aim(down:boolean){scope=!!land&&down},
   join,spot,stop,receive,load,fire,update,panel,lower(){if(land)low=!low},
   clear(){stop();book.reset()},dispose(){gun?.dispose();backdrop.dispose()}};

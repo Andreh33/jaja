@@ -3,6 +3,7 @@ import { ArrowRight, Check, Copy, DoorOpen, MessageCircle, Share2, UsersRound, X
 import type { Player,RoomClient } from './controls';
 import { figurines, glazes } from './figures/catalog';
 import { Lobby, type Admission } from './Lobby';
+import {ClubPanel} from './network/ClubPanel';
 import { formatCode } from './network/invitations';
 import styles from './Lobby.module.css';
 import css from './Experience.module.css';
@@ -60,7 +61,8 @@ export function Salon({host,fighting,start,stop,meet,room,players,invite,recover
  <button disabled={busy} onClick={close} aria-label="Cerrar sala"><X/></button>
  </header>
  {room?<div className={css.party}>
- <small><UsersRound/>{room.code?'Pública':'Privada'} · {connected} de 5 en línea</small>
+ <small><UsersRound/>{room.club?.()?'Cuadrilla privada':room.code?'Pública':'Privada'} · {connected} de 5 en línea</small>
+ {room.club?.()&&<ClubPanel room={room} notify={notify}/>}
  <div className={css.tokens+' '+styles.members}>{Array.from({length:5},(_,i)=>{
  const p=players.find(player=>player.seat===i);
  const current=p?.id===room.playerId;
@@ -71,7 +73,7 @@ export function Salon({host,fighting,start,stop,meet,room,players,invite,recover
  {host?<button className={css.warStart} disabled={busy} onClick={fighting?stop:start}>{busy?'Preparando…':fighting?'Volver al modo libre':'Guerra con amigos'} <ArrowRight/></button>:<p>{fighting?'Guerra en equipo · Compartís la vida y las bajas.':'El anfitrión puede iniciar Guerra para todos desde esta sala.'}</p>}
  {connected>1&&<div className={css.meet}>{players.filter(p=>p.online&&p.id!==room.playerId).map(p=><button key={p.id} onClick={()=>meet(p.id)} className={css.light}>Ir con {name(p)}<ArrowRight size={16}/></button>)}</div>}
  <div className={styles.invitation}><canvas ref={qr} width={360} height={360} aria-label="Código QR de invitación a esta sala"/>
- <div><h3>Invitar a la sala</h3>{room.code?<p>Código público <b>{formatCode(room.code)}</b></p>:<p>Comparte el enlace o enseña el QR a quienes quieras invitar.</p>}
+ <div><h3>Invitar a la sala</h3>{room.code?<p>Código público <b>{formatCode(room.code)}</b></p>:room.club?.()?<p>El enlace sirve para pedir plaza. Tras la aprobación, vuelve a abrirlo en el mismo navegador.</p>:<p>Comparte el enlace o enseña el QR a quienes quieras invitar.</p>}
  <div className={styles.actions}>
  <button onClick={()=>void copy()} className={css.light}>{copied?<Check/>:<Copy/>}{copied?'Copiado':'Copiar enlace'}</button>
  <a href={"https://wa.me/?text="+encodeURIComponent("¿Jugamos a Reflejo? Entra en mi sala " +room.inviteUrl)} target="_blank" rel="noopener noreferrer" aria-label="Invitar por WhatsApp" title="Invitar por WhatsApp"><MessageCircle/>WhatsApp</a>

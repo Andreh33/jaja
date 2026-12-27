@@ -1,9 +1,10 @@
 import type { Engine, Place } from '../controls';
 import type { FarmCommand, FarmSave } from './state';
 import type { Estate, Request } from './protocol';
+import type {Vegetable} from './produce';
 
-export type Tab = 'land'|'garden'|'horses'|'room';
-export type Visit = 'estate'|'gate'|'shop'|'boxes'|'beds'|'house'|'orea'|'fruit'|'hardware'|'panels'|'office';
+export type Tab = 'land'|'garden'|'horses'|'room'|'leisure';
+export type Visit = 'estate'|'gate'|'shop'|'boxes'|'beds'|'house'|'orea'|'fruit'|'hardware'|'panels'|'office'|'pool'|'camp';
 export type FarmSnapshot = {
   farm?: FarmSave;
   town: ReturnType<Engine['residence']>;
@@ -29,6 +30,7 @@ export type FarmApi = Pick<Engine,'residence'|'furnish'|'goHome'|'serviceCar'> &
   parcel(deliver:boolean):string;
   visit(place:Place):Promise<string|undefined>;
   mount(breed:number,trial?:boolean):string;
+  tractor(variety:Vegetable):string;
   whistle(breed:number):string;
   home(breed:number):string;
   grant(id:string,bit:number):string;

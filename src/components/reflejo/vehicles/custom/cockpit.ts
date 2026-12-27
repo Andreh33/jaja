@@ -380,9 +380,9 @@ export function cockpit(l: Layout, mobile: boolean) {
   root.add(fixed, column, screens.root);
   return {
     root,
-    update(steer: number, speed: number, rpm: number, light: number, damage: number) {
-      wheel.rotation.z = T.MathUtils.clamp(steer, -1, 1) * 1.916;
-      screens.update(speed, rpm, light, damage);
+    update(steer: number, speed: number, rpm: number, light: number, damage: number, suspension?:readonly number[]) {
+      wheel.rotation.z = T.MathUtils.clamp(steer, -1, 1) * 1.72;
+      screens.update(speed, rpm, light, damage, suspension);
     },
     dispose() {
       fixed.geometry.dispose();

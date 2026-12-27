@@ -1,4 +1,8 @@
 import type {Scene} from 'three';
+import {memoria} from './memoria';
+import type {Resident} from '../paseantes/portrait-plaza';
+import type {TownMouth} from '../street-voices';
+import type {TownCue} from '../verbena/guion';
 import type {Ground} from '../ground';
 import type {JobPanel} from '../jobs/shift';
 import {balconies,elders,gap,ranks,type Persona} from './sitios';
@@ -6,7 +10,7 @@ import {counter,mercado,sellers,taximetro,type Cue,type Motor,type Position,type
 
 type District={night:boolean;wanted:boolean;busy:boolean;damage:number;broken?:ReadonlySet<number>};
 type Cast=ReturnType<typeof import('./vecinos').vecinos>;
-type Talk=(cue:Cue,x?:number,z?:number)=>void;
+type Talk=(cue:Cue,x?:number,z?:number,line?:string,actor?:TownMouth)=>void;
 const {abs,sin,cos}=Math;
 const everyone=[...elders,...ranks,...sellers,...balconies];
 const atFoot=(p:Position)=>elders.find(n=>gap(p,n)<3.65&&abs(n.y-p.y)<1.9);
@@ -14,11 +18,35 @@ export function pueblo(scene:Scene,ground:Ground,body:Position&{swimming?:boolea
  notify:(s:string)=>void,talk:Talk){
  let cast:Cast|undefined,loading=false,disposed=false,retry=0,clock=0,quiet=0;
  let crime=0,wanted=false,damage=-1,busy=false;
+ let stateNight=false;
  let cars=driver.carHits,walkers=driver.pedestrianHits;
  const cooling=new Map<Persona,number>();
+ const stories=new Set<string>();
+ const memory=memoria();
+ const mouths=new Map<Persona,TownMouth>();
+ function remember(cue:TownCue,x=body.x,z=body.z,friend?:Resident){
+  memory.remember(cue,x,z,driver.vehicle&&driver.carOnly?driver.selected:undefined,friend);
+ }
  const ready=(n:Persona)=>clock>=(cooling.get(n)??0);
  const say=(line:Cue,n:Persona)=>{
-  quiet=clock+5;cast?.speak(n,clock+3.4);talk(line,n.x,n.z);
+  quiet=clock+5;
+  // Taxi lines follow the actor after boarding, even when the caller
+  // passes an updated world position rather than the original stand.
+  const key='stand' in n?ranks.find(r=>r.stand===n.stand)??n:n;
+  let mouth=mouths.get(key);
+  if(!mouth){mouth={speaking:false,opening:0};mouths.set(key,mouth)}
+  const familiar=memory.familiarity(key);
+  const knownCar=driver.carOnly&&driver.vehicle&&memory.seenCar(driver.selected,n.x,n.z);
+  const id=line==='family'&&familiar===1?'Z21':
+   line==='haggle'&&familiar===1?'Z42':
+   line==='market'&&stateNight?'Z39':
+   line==='grannyPolice'&&knownCar?'Z06':
+   line==='grannyGossip'&&memory.recentCar(n)?'Z18':undefined;
+  // Context-specific first impressions give way to the regular take
+  // rotation, even in a long play session in the same neighbourhood.
+  const preferred=id&&!stories.has(id)?id:undefined;
+  if(preferred)stories.add(preferred);
+  talk(line,n.x,n.z,preferred,mouth);
  };
  const market=mercado(wallet,notify,say),taxi=taximetro(driver,wallet,notify,say,
   (car,goal,broken)=>cast?.detour(car,goal,broken));
@@ -26,7 +54,7 @@ export function pueblo(scene:Scene,ground:Ground,body:Position&{swimming?:boolea
   if(loading||cast||disposed||clock<retry)return;
   loading=true;
   void import('./vecinos').then(({vecinos})=>{
-   if(!disposed)cast=vecinos(scene,ground,mobile,everyone);
+   if(!disposed)cast=vecinos(scene,ground,mobile,everyone,mouths,memory.familiarity);
   }).catch(()=>{retry=clock+5}).finally(()=>{loading=false});
  }
  function current(){
@@ -40,11 +68,17 @@ export function pueblo(scene:Scene,ground:Ground,body:Position&{swimming?:boolea
   const local=current();
   if(local?.role==='pregunton'){
    if(!ready(local))return;
-   return {title:'El vecino de la fuente',hint:'«A ti te conozco yo…»',button:'Saludar'};
+   const visits=memory.familiarity(local);
+   return {title:'El vecino de la fuente',hint:memory.rumor(local)??(visits>=3?'Ya eres de la familia':visits?'Se acuerda de tu última visita':'«A ti te conozco yo…»'),button:'Saludar'};
   }
-  if(local)return market.panel(local);
+  if(local){
+   const offer=market.panel(local);
+   if(offer&&!market.deal&&memory.familiarity(local)>0)offer.title+=' · Cliente habitual';
+   return offer;
+  }
   const cab=taxi.panel(body);
-  if(!cab&&balcony())return {title:'Desde el balcón',hint:'La vecina quiere contarte una cosa',button:'Escuchar chisme'};
+  const granny=!cab&&balcony();
+  if(granny)return {title:'Desde el balcón',hint:memory.rumor(granny)??'La vecina quiere contarte una cosa',button:'Escuchar chisme'};
   return cab;
  }
  function cue(){return panel()?.button??''}
@@ -64,7 +98,7 @@ export function pueblo(scene:Scene,ground:Ground,body:Position&{swimming?:boolea
  function update(dt:number,state:District){
   if(disposed||dt<=0)return;
   busy=state.busy;wanted=state.wanted;
-  clock+=dt;
+  clock+=dt;stateNight=state.night;
   const crash=driver.carHits>cars||driver.pedestrianHits>walkers;
   const vandalism=damage>=0&&state.damage>damage;
   damage=state.damage;cars=driver.carHits;walkers=driver.pedestrianHits;
@@ -114,5 +148,5 @@ export function pueblo(scene:Scene,ground:Ground,body:Position&{swimming?:boolea
   market.reset();taxi.reset();cast?.sleep();
   cars=driver.carHits;walkers=driver.pedestrianHits;crime=0;damage=-1;quiet=clock+.75;
  }
- return {get riding(){return !!taxi.fare},update,action,panel,cue,reset,dispose(){disposed=true;cast?.dispose();cast=undefined}};
+ return {remember,get riding(){return !!taxi.fare},update,action,panel,cue,reset,dispose(){disposed=true;memory.flush();mouths.clear();cast?.dispose();cast=undefined}};
 }

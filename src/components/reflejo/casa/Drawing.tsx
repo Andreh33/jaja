@@ -1,5 +1,5 @@
 import type { PointerEvent } from 'react';
-import { catalog, swatches, type Design, type Furnishing } from './plan';
+import { catalog, swatches, stair, type Design, type Furnishing } from './plan';
 function SymbolItem({ o, active, index }: { o: Furnishing; active: boolean; index: number }) {
   const { w, d, layer, name } = catalog[o.kind],
     bed = o.kind === 'bed' || o.kind === 'single',
@@ -68,69 +68,94 @@ function SymbolItem({ o, active, index }: { o: Furnishing; active: boolean; inde
 type Event = PointerEvent<SVGSVGElement>;
 export function Drawing({
   plan,
+  high,
   selected,
   draw,
   end,
   cancel,
 }: {
   plan: Design;
+  high: boolean;
   selected: number;
   draw: (e: Event, start: boolean) => void;
   end: () => void;
   cancel: () => void;
 }) {
+  const level = high ? plan.upper! : plan;
   return (
     <svg
-      viewBox="-.5 -.6 19 13.45"
+      viewBox={high ? '-.5 3.4 19 9.3' : '-.5 -.6 19 13.45'}
       onPointerDown={(e) => draw(e, true)}
       onPointerMove={(e) => draw(e, false)}
       onPointerUp={end}
       onPointerCancel={cancel}
-      aria-label="Plano de la parcela"
+      aria-label={high ? 'Plano de la planta alta y terraza' : 'Plano de la planta baja y patio'}
     >
       <defs>
         <pattern id="slats" width="1" height=".25" patternUnits="userSpaceOnUse">
           <path d="M0 .24H1M.28 0v.24" stroke="#17100a33" strokeWidth=".017" />
         </pattern>
       </defs>
-      <rect width="18.2" height="12.2" x="-.1" y="-.1" fill="#202c2b" />
-      {plan.tiles.map((t, i) => (
-        <g key={i} transform={'translate(' + (i % 18) + ' ' + Math.floor(i / 18) + ')'}>
+      <rect width="18.2" height={high ? 8.2 : 12.2} x="-.1" y={high ? 3.9 : -0.1} fill="#202c2b" />
+      {level.tiles.map((t, i) => (
+        <g key={i} transform={'translate(' + (i % 18) + ' ' + (Math.floor(i / 18) + (high ? 4 : 0)) + ')'}>
           <rect width=".989" height=".989" fill={swatches[t]} />
           {t === 12 && <rect width="1" height="1" fill="url(#slats)" />}
         </g>
       ))}
       <g textAnchor="middle" fontSize=".31" fontWeight="600" letterSpacing=".05" fill="#10232a99">
-        <text x="15" y="2.1">
-          PATIO · 72 M²
-        </text>
+        {!high && (
+          <text x="15" y="2.1">
+            PATIO · 72 M²
+          </text>
+        )}
         <text x="14" y="8.2">
-          GARAJE DOBLE
+          {high ? 'TERRAZA' : 'GARAJE DOBLE'}
         </text>
-        <text x="5.5" y="12.57" fill="#ffda91">
-          ▲ ENTRADA
-        </text>
+        {!high && (
+          <text x="5.5" y="12.57" fill="#ffda91">
+            ▲ ENTRADA
+          </text>
+        )}
       </g>
-      <path
-        d="M10.8 6v5h2.5V6M14.7 6v5h2.5V6"
-        fill="none"
-        stroke="#fff9"
-        strokeWidth=".06"
-        strokeDasharray=".16 .13"
-      />
-      {Object.entries(plan.walls).map(([key, w]) => {
+      {plan.upper && (
+        <g>
+          <rect
+            x={stair.west}
+            y={stair.back}
+            width={stair.east - stair.west}
+            height={stair.front - stair.back}
+            fill="#644833"
+          />
+          {Array.from({ length: stair.steps }, (_, i) => (
+            <path
+              key={i}
+              d={`M${stair.west + (i * (stair.east - stair.west)) / stair.steps} 4.1v1.4`}
+              stroke="#fff9"
+              strokeWidth=".03"
+            />
+          ))}
+          <rect x="12.9" y="4.48" width="2.44" height=".64" fill="#183538" rx=".15" />
+          <text x="14.12" y="4.92" textAnchor="middle" fill="#fff5c3" fontSize=".35" fontWeight="600">
+            {high ? 'Bajar →' : '← Subir'}
+          </text>
+        </g>
+      )}
+      {!high && (
+        <path
+          d="M10.8 6v5h2.5V6M14.7 6v5h2.5V6"
+          fill="none"
+          stroke="#fff9"
+          strokeWidth=".06"
+          strokeDasharray=".16 .13"
+        />
+      )}
+      {Object.entries(level.walls).map(([key, w]) => {
         const [x, z, v] = key.split('/').map(Number),
           opening = w.kind === 'door' || w.kind === 'arch';
         return (
           <g key={key} transform={'translate(' + x + ' ' + z + ') rotate(' + (v ? 90 : 0) + ')'}>
-            <rect
-              x="-.04"
-              y="-.108"
-              height=".216"
-              width="1.08"
-              fill="#152021"
-              opacity={opening ? 0.2 : 1}
-            />
+            <rect x="-.04" y="-.108" height=".216" width="1.08" fill="#152021" opacity={opening ? 0.2 : 1} />
             <rect y="-.064" height=".128" width="1" fill={swatches[w.color]} opacity={opening ? 0.4 : 1} />
             {['glass', 'window'].includes(w.kind) && (
               <rect x=".1" y="-.07" height=".14" width=".8" fill="#6ecede" />
@@ -143,7 +168,7 @@ export function Drawing({
       })}
       {[1, 2, 0, 3].map((l) =>
         plan.objects.map((o, i) =>
-          catalog[o.kind].layer === l ? (
+          !!o.floor === high && catalog[o.kind].layer === l ? (
             <SymbolItem key={i} index={i} o={o} active={selected === i} />
           ) : null,
         ),

@@ -88,7 +88,10 @@ test('The shared street material unpacks building finishes before sampling the 1
   paint.onBeforeCompile(shader,{} as T.WebGLRenderer);
   const src=shader.fragmentShader;
   const start=src.indexOf('float elevationCode=');
-  assert.ok(start>0&&start<src.indexOf('vec3 tint=pickSurface'));
+  const sampling=src.indexOf('vec3 tint=readPigment(clamp(pattern,0.,15.),atlasPoint,atlasDx,atlasDy)');
+  const gradient=src.indexOf('vec2 atlasDx=dFdx(atlasPoint)');
+  const hit=src.indexOf('reliefHitUV(vegaNormal');
+  assert.ok(start>0&&start<gradient&&gradient<hit&&hit<sampling);
   assert.ok(src.includes('elevationCode>=0. && !gl_FrontFacing'));
   assert.ok(src.includes('courses>.5 && length(vViewPosition)>28.'));
   paint.dispose();

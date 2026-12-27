@@ -4,7 +4,7 @@ import type {CranePanel} from './gantries';
 import type { Place } from './city';
 import type { Avatar, Player, Pose, RoomClient, World } from './network/types';
 
-export type View='arrival'|'cover'|'play'|'pause'|'map'|'help'|'fitting'|'social'|'postcard'|'print'|'pack'|'boutique'|'garage'|'house'|'farm'|'pueblo';
+export type View='arrival'|'cover'|'play'|'pause'|'map'|'help'|'fitting'|'social'|'postcard'|'print'|'pack'|'boutique'|'garage'|'house'|'farm'|'pueblo'|'revista';
 export type CarEdit={model:number;style:Tuning;id:number|null;balance:number;owned:boolean};
 export type Action='power'|'unequip'|'gas'|'serviceBrake'|'reverse'|'inspect'|'pulse'|'leap'|'repair'|'grab'|'lever'|'hello'|'focus'|'dash'|'flight'|'lower';
 export type Frame={
@@ -28,6 +28,7 @@ export type Exhibit={id:string;branch?:Place;active:boolean;detail:boolean;ready
 export type ExhibitCommand='court'|'equip'|'toggle'|'detail'|'closer'|'wider'|'reset';
 export type Hooks={
  preferences?:GraphicsSettings;
+ fov?:number;
  graphics?(values:GraphicsValues,resolution:string):void;
  editCar?(edit:CarEdit):void;
  saved?(date:number):void;
@@ -45,6 +46,7 @@ export type Hooks={
  loaded(places:Place[]):void;
 }
 export type Engine={
+ barrio:import('./barrio/distrito').Barrio;
  farm:import('./farm/types').FarmApi;
  surroundingsReady(essential?:boolean):boolean;
  broma(action:import('./bromas').PrankAction):void;
@@ -64,6 +66,7 @@ export type Engine={
  licensed():boolean;
  exam(answers:number[]):void;
  setGraphics(settings:GraphicsSettings):void;
+ setFov(value:number):void;
  save():boolean;load(recovery?:boolean):Promise<boolean>;
  checkpoint?():boolean;
  cue?(job?:boolean):string;
@@ -84,7 +87,7 @@ export type Engine={
 export const commands:Record<string,Action>={
  KeyZ:'power',KeyT:'inspect',KeyG:'flight',KeyR:'repair',Space:'leap',KeyF:'grab',KeyE:'lever',KeyQ:'hello',KeyV:'focus',ShiftLeft:'dash',ShiftRight:'dash',KeyX:'pulse',
 };
-export const menus:Record<string,View>={KeyM:'map',Tab:'pack',KeyH:'help',KeyP:'pause',KeyI:'social',KeyC:'postcard',KeyB:'fitting'};
+export const menus:Record<string,View>={Digit9:'revista',KeyM:'map',Tab:'pack',KeyH:'help',KeyP:'pause',KeyI:'social',KeyC:'postcard',KeyB:'fitting'};
 export const keys=[
  ['A caballo','W para avanzar, A y D para girar. Mayús para subir el ritmo, X cambia de aire, S o espacio frena. V cambia la cámara y E desmonta al parar.'],
  ['Pausa · Trabajos','Elige sede y pulsa E junto a la entrada. Baja de la moto con E y entrega a pie con E. En una persecución, usa el pulso a pie para dar con la porra.'],
@@ -93,6 +96,6 @@ export const keys=[
  ['W A S D','Caminar'],['Tab','Mochila y equipo de pesca'],['E en el coto','Empezar o abandonar la caza · Clic o X para disparar'],['Derecho o F','Mantén para apuntar con la escopeta'],['Ctrl · R','Agacharte en el coto · Recargar'],['Pescando','F en canoa para pescar · Clic o X para coger el cebo y de nuevo para lanzar'],['Captura','X para guardar el pez o R para soltarlo'],['Ratón','Mirar · arrastra si el cursor está libre'],
  ['Ctrl izquierdo','Guerra · Un toque para agacharte, dos rápidos para tumbarte'],
  ['Espacio en Guerra','Incorpórate un paso por pulsación. De pie, salta.'],
- ['Clic · X','Pulso · mantén para cargar'],['Derecho · F','Coger o soltar una pieza'],['R','Reconstruir lo que miras'],['Espacio','Saltar'],['Mayús','Correr'],['E','Conducir motos, coches y autobuses, bajar, entrar en tiendas o usar mecanismos'],['Y','Entrar en Autos RS junto al mecánico · Comprar y tunear dentro del local'],['J','En una avenida, detente y reta a dos rivales · Pulsa de nuevo para cancelar'],['N','Nitro de 3 segundos tras 10 victorias'],['K','Arrancar el motor sin carnet · Consigue el carnet en Ágora'],['O','Cambiar emisora · Tras Chope, radio apagada'],['U · Z','Maletero en parado · Guardar piezas o pasarlas a la mochila'],['Al volante','W/S gas y reversa · A/D girar · Espacio freno · F luces · Q claxon · V cámara · R reparar en parado'],['G','Desplegar o plegar el ala'],['En vuelo','Avanza mirando arriba o abajo · Espacio para subir'],['Z','Usar el poder equipado en una tienda'],['F o derecho','Sujetar o soltar a un amigo en modo libre'],['Clic o X','Golpear o lanzar · mantén para cargar'],['E en pista','Jugar al tenis · clic para sacar y devolver'],['V','Primera persona o cámara exterior'],['T','Mirar el reloj'],['Q','Saludar'],['M','Mapa y viaje rápido'],['B','Cambiar de avatar'],['I','Sala e invitaciones'],['L','Día o noche'],['C','Hacer una foto'],['Esc · P','Pausa']
+ ['Clic · X','Pulso · mantén para cargar'],['Derecho · F','Coger o soltar una pieza'],['R','Reconstruir lo que miras'],['Espacio','Saltar'],['Mayús','Correr'],['E','Conducir motos, coches y autobuses, bajar, entrar en tiendas o usar mecanismos'],['Y','Entrar en Autos RS junto al mecánico · Comprar y tunear dentro del local'],['J','En una avenida, detente y reta a dos rivales · Pulsa de nuevo para cancelar'],['N','Nitro de 3 segundos tras 10 victorias'],['K','Arrancar el motor sin carnet · Consigue el carnet en Ágora'],['O','Cambiar emisora · Tras Chope, radio apagada'],['U · Z','Maletero en parado · Guardar piezas o pasarlas a la mochila'],['Al volante','W/S gas y reversa · A/D girar · Espacio freno · F luces · Q claxon · V cámara · R reparar en parado'],['G','Desplegar o plegar el ala'],['En vuelo','Avanza mirando arriba o abajo · Espacio para subir'],['Z','Usar el poder equipado en una tienda'],['F o derecho','Sujetar o soltar a un amigo en modo libre'],['Clic o X','Golpear o lanzar · mantén para cargar'],['E en pista','Jugar al tenis · clic para sacar y devolver'],['V','Primera persona o cámara exterior'],['T','Mirar el reloj'],['Q','Saludar'],['M','Mapa y viaje rápido'],['9','El Reflejo · Revista y agenda'],['B','Cambiar de avatar'],['I','Sala e invitaciones'],['L','Día o noche'],['C','Hacer una foto'],['Esc · P','Pausa']
 ] as const;
 export type { Avatar, Player, Pose, RoomClient, World, Place };

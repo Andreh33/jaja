@@ -18,6 +18,7 @@ uniform vec2 clipping;
 uniform vec2 pixel;
 uniform int taps;
 uniform bool cinema;
+uniform bool bounce;
 float zAt(vec2 uv) {
  float d=textureLod(depthImage,uv,0.).r;
  return clipping.x/(clipping.y-d);
@@ -35,14 +36,15 @@ float depthGuide(float z){
 }
 `;
 const visibility=decode+`
-vec4 packFields(float visibility,float guide,float scattering){
+uniform sampler2D hdr;
+vec4 packFields(float visibility,float guide,float scattering,float warmth){
  // Two 8-bit channels store fractional log depth without allocating a
  // floating-point guide. Quantise explicitly before the RGBA8 conversion.
  if(cinema){
   float g=guide*255.;
   return vec4(visibility,floor(g)/255.,scattering,fract(g));
  }
- return vec4(visibility,guide,scattering,1.);
+ return vec4(visibility,guide,scattering,clamp((128.+127.*warmth)/255.,0.,1.));
 }
 #ifdef SUN_SHAFTS
 uniform highp sampler2DShadow directSun;
@@ -71,7 +73,7 @@ float atmosphere(vec3 eyePoint){
   float dist=span*t;
   vec3 q=start+stepRay*dist;
   float border=max(abs(q.x-.5),abs(q.y-.5));
-  float lit=texture(directSun,q-vec3(0.,0.,.000183));
+  float lit=textureGrad(directSun,q-vec3(0.,0.,.000183),vec2(0.),vec2(0.));
   float visible=mix(lit,.54,smoothstep(.429,.496,border));
   float haze=(1.-dist*.0188)*smoothstep(.15,1.67,dist);
   density+=visible*haze;
@@ -102,7 +104,7 @@ void main(){
   const float horizonStart=27.;
  #endif
  if(range>=horizonEnd||range<.119){
-   gl_FragColor=packFields(1.,guide,scattering);
+   gl_FragColor=packFields(1.,guide,scattering,0.);
    return;
  }
  // At twice the linear resolution a one-pixel baseline amplifies depth
@@ -118,7 +120,10 @@ void main(){
  float px=min(.175/pixel.y,radius*lens.y*.5/(range*pixel.y));
  float angle=6.283185307*weave(gl_FragCoord.xy);
  vec2 dir=vec2(cos(angle),sin(angle));
- float sum=0.;
+ float sum=0.,bleed=0.;
+ // Sample reflected colour on the existing depth spiral. Keep one signed
+ // warm/cool component in the spare byte of the guide. No temporal history.
+ bool gather=bounce&&range<18.;
  float jitter=.83+.27*weave(gl_FragCoord.yx);
  float offset=cinema?.0016+.0014*range:.0023+.0019*range;
  float minSpan=cinema?.019:.037;
@@ -131,12 +136,19 @@ void main(){
   float horizon=max(0.,(dot(n,v)-offset)*inversesqrt(max(.0000001,dd))-.032);
   float power=clamp(1.-dd/(radius*radius),0.,1.);
   vec2 safe=step(abs(q-.5),vec2(.4999));
-  sum+=horizon*power*safe.x*safe.y;
+  float hit=horizon*power*safe.x*safe.y;
+  sum+=hit;
+  if(gather&&k%3==1&&hit>.001){
+   vec3 lit=textureLod(hdr,q,0.).rgb;
+   float energy=(lit.r-lit.b)/(.19+dot(lit,vec3(.48,.32,.2)));
+   bleed+=hit*clamp(energy,-.95,.95);
+  }
   dir=mat2(-.737368879,.675490294,-.675490294,-.737368879)*dir;
  }
  float occ=sum*(3.28/float(taps));
  occ*=1.-smoothstep(horizonStart,horizonEnd,range);
- gl_FragColor=packFields(exp(-occ),guide,scattering);
+  float bounceTint=bleed*(11./float(taps))*(1.-smoothstep(8.,18.,range));
+ gl_FragColor=packFields(exp(-occ),guide,scattering,bounceTint);
 }`;
 const develop=decode+`
 uniform sampler2D hdr;
@@ -147,7 +159,7 @@ uniform float gain;
 uniform float night;
 uniform float printLight;
 uniform float localDetail;
-vec2 transmission(float guide){
+vec3 transmission(float guide){
  vec2 texel=1./size;
  vec2 base=floor(uv0*size-.5);
  vec2 delta=uv0*size-.5-base;
@@ -155,7 +167,7 @@ vec2 transmission(float guide){
  // reject unrelated surfaces completely at silhouettes, even if none
  // of the four guide samples belong to the foreground (thin railings).
  float tolerance=cinema?.0028+min(.006,fwidth(guide)*texel.y/pixel.y):1.;
- float w=cinema?.006:.0003,a=w,shaft=0.;
+ float w=cinema?.006:.0003,a=w,shaft=0.,warmth=0.;
  for(int i=0;i<4;i++){
    vec2 shift=vec2(float(i%2),float(i/2));
    vec4 c=textureLod(contacts,(base+shift+.5)*texel,0.);
@@ -167,10 +179,11 @@ vec2 transmission(float guide){
    }else{
     float deltaZ=84.*(c.g-guide);
     weight/=1.+deltaZ*deltaZ;
+    if(bounce)warmth+=weight*(c.a*255.-128.)/127.;
    }
    w+=weight;a+=weight*c.r;shaft+=weight*c.b;
  }
- return vec2(a,shaft)/w;
+ return vec3(a,shaft,warmth)/w;
 }
 void main(){
  vec3 colour=texture2D(hdr,uv0).rgb;
@@ -184,7 +197,8 @@ void main(){
   vec3 avg=(a+b+c+d)*.25;
   vec3 spread=max(max(a,b),max(c,d))-min(min(a,b),min(c,d));
   vec3 weight=1.-smoothstep(vec3(.09),vec3(.62),spread/(.15+avg));
-  vec3 delta=clamp(colour-avg,-.22*colour,.22*colour);
+  vec3 limit=.22*max(colour,vec3(0.));
+  vec3 delta=clamp(colour-avg,-limit,limit);
   // Use the same four samples to smooth stair steps on diagonal edges.
   // Blend along the edge, leaving flat regions and straight trim sharp.
   const vec3 luma=vec3(.2126,.7152,.0722);
@@ -198,7 +212,8 @@ void main(){
    vec3 bound=.42*(.12+colour);
    colour+=edge*clamp(pair-colour,-bound,bound);
   }
-  colour+=weight*delta*localDetail;
+  // Avoid sharpening the same pixels where we just resolved an edge.
+  colour+=weight*delta*localDetail*(1.-2.*edge);
  }
  float luminance=dot(colour,vec3(.2126,.7152,.0722));
  float fog=0.;
@@ -208,16 +223,22 @@ void main(){
   #ifdef HANDHELD
    // At the horizon the contact weight is already zero. One sample
    // preserves distant sunbeams without four depth-aware lookups per pixel.
-   vec2 fields=z>=39.&&!cinema?vec2(1.,textureLod(contacts,uv0,0.).b):transmission(guide);
+   vec3 fields=z>=39.&&!cinema?vec3(1.,textureLod(contacts,uv0,0.).b,0.):transmission(guide);
   #else
-   vec2 fields=transmission(guide);
+   vec3 fields=transmission(guide);
   #endif
   float ambient=z<74.?fields.r:1.;
   float contact=clamp((1.-ambient)*strength,0.,.77);
   // Occlusion applies to diffuse light. Protect chrome and lamps from
   // being darkened as strongly as the panel or pavement beneath them.
-  if(cinema)contact*=1.-.72*smoothstep(.64,2.4,luminance);
+  contact*=1.-.72*smoothstep(.64,2.4,luminance);
   colour*=1.-contact*mix(vec3(.984,.938,.839),vec3(.842),smoothstep(.19,1.27,luminance));
+  // Bright plaster receives much less chromatic spill than deep corners.
+  if(bounce){
+   float room=1.-smoothstep(.15,.83,luminance);
+   float tint=fields.b*room*min(1.,contact*3.);
+   colour+=min(colour+.03,vec3(.35))*(vec3(.088,.025,-.054)*tint+.075*abs(tint));
+  }
   fog=fields.g;
  }
  // Lift indirect exposure under the eaves without bleaching sunlit plaster.
@@ -228,7 +249,7 @@ void main(){
  colour=mix(vec3(dot(colour,vec3(.2126,.7152,.0722))),colour,.976+printLight*.024);
  vec3 dust=mix(vec3(1.,.641,.362),vec3(.118,.179,.31),night);
  colour=colour*(1.-fog*.148)+dust*fog*(.439-.124*night);
- if(cinema){
+ if(cinema||localDetail>.29){
   // Subtle cool fill outdoors, neutral fill in the showroom. Compress
   // only the brightest highlights before ACES, keeping RGB ratios.
   vec3 fill=mix(vec3(.016,.029,.045),vec3(.024),printLight);
@@ -293,7 +314,10 @@ export function photometry(renderer:T.WebGLRenderer,mobile:boolean,onCinemaFailu
  };
  const compact=mobile||memory<6;
  const depth=new T.DepthTexture(2,2,T.UnsignedIntType);
- const counts=Array.from(gl.getInternalformatParameter(gl.RENDERBUFFER,gl.RGBA16F,gl.SAMPLES) as Int32Array);
+ // A missing multisample count does not rule out a single-sample surface.
+ let counts:number[]=[];
+ try{counts=Array.from(gl.getInternalformatParameter(gl.RENDERBUFFER,gl.RGBA16F,gl.SAMPLES)??[])}
+ catch{ /* A rejected capability probe must not block first paint. */ }
  const samples=counts.filter(x=>x<=4&&x>0).sort((a,b)=>a-b)[0]??0;
  const source=new T.WebGLRenderTarget(2,2,{type:T.HalfFloatType,samples,depthTexture:depth,magFilter:T.LinearFilter,minFilter:T.LinearFilter});
  source.texture.name='Radiancia';
@@ -307,7 +331,7 @@ export function photometry(renderer:T.WebGLRenderer,mobile:boolean,onCinemaFailu
   lens:{value:new T.Vector4()},clipping:{value:new T.Vector2()},
   pixel:{value:new T.Vector2()},size:{value:new T.Vector2()},
   directSun:{value:null as T.DepthTexture|null},eyeToSun:{value:new T.Matrix4()},sunVector:{value:new T.Vector3()},
-  aerial:{value:0},taps:{value:0},steps:{value:0},cinema:{value:false},
+  aerial:{value:0},taps:{value:0},steps:{value:0},cinema:{value:false},bounce:{value:false},
   localDetail:{value:0},strength:{value:1.28},gain:{value:1},night:{value:0},printLight:{value:0}
  };
  const props={uniforms,vertexShader,depthTest:false,depthWrite:false,blending:T.NoBlending};
@@ -328,7 +352,7 @@ export function photometry(renderer:T.WebGLRenderer,mobile:boolean,onCinemaFailu
    return !verify||gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE;
   }catch(error){
    // Only contain allocation failures. Never mask a scene render error.
-   if(!requested8K||!onCinemaFailure||!verify)throw error;
+   if(!verify||(!mobile&&(!requested8K||!onCinemaFailure)))throw error;
    return false;
   }
  }
@@ -355,9 +379,16 @@ export function photometry(renderer:T.WebGLRenderer,mobile:boolean,onCinemaFailu
   uniforms.night.value=night;
   uniforms.gain.value=gain;
   uniforms.cinema.value=cinema;
+  // At 8K the alpha channel carries extra depth precision. Handheld and
+  // adaptive recovery paths keep their lightweight depth-only pass.
+  uniforms.bounce.value=full&&!cinema&&!compact&&level!=='performance';
   // Keep the handheld path light. Desktop Balanced can use the same
   // bounded diagonal filter as Ultra without allocating a history buffer.
-  uniforms.localDetail.value=cinema?.34:detail?.43:level==='balanced'&&!compact?.22:0;
+  // Native Ultra also exceeds the MSAA budget on a 4K monitor. Resolve
+  // diagonal edges in the existing pass without a second 4K attachment.
+  // Profiles that still have MSAA need only restrained texture contrast.
+  uniforms.localDetail.value=level==='performance'?0:cinema?.34:detail?.43:
+   compact?0:level==='ultra'?(aa?.31:.41):.22;
   uniforms.printLight.value=interior?1:0;
   uniforms.strength.value=interior?1.31:1.39;
   // Keep the scene in linear HDR on every live profile. Switching all
@@ -407,7 +438,13 @@ export function photometry(renderer:T.WebGLRenderer,mobile:boolean,onCinemaFailu
    onCinemaFailure();
    return direct(scene,camera);
   }
-  if(!usable)return direct(scene,camera);
+  if(!usable){
+   // Drop failed attachments before falling back to the default canvas.
+   // Never retry the same allocation on every frame of a handheld session.
+   source.setSize(2,2);
+   occlusion.setSize(2,2);
+   return direct(scene,camera);
+  }
   uniforms.contacts.value=uniforms.taps.value?occlusion.texture:source.texture;
   panel.material=finish;
   renderer.render(panel,presenter);

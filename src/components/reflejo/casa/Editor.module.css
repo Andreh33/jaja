@@ -105,6 +105,12 @@
 .editor .place {
   margin-right: auto;
   max-width: 40%;
+  min-width: 0;
+}
+.editor .place select {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
 }
 .editor main {
   flex: 1;
@@ -127,6 +133,13 @@
   padding: 4px;
   border-radius: 13px;
   gap: 4px;
+  max-width: 100%;
+}
+.levels {
+  display: flex;
+  gap: 2px;
+  padding-inline: 5px;
+  border-inline: 1px solid var(--line);
 }
 .scene {
   position: relative;
@@ -252,6 +265,13 @@
   min-height: 44px;
 }
 @media (max-height: 570px), (max-width: 820px) {
+  .bar, .levels {
+    gap: 1px;
+    padding: 2px;
+  }
+  .editor.editor .bar button {
+    padding-inline: 5px;
+  }
   .editor main {
     grid-template-columns: minmax(0, 1fr) clamp(238px, 34%, 296px);
   }
@@ -316,6 +336,12 @@
   }
   .editor .place {
     max-width: 34%;
+  }
+}
+@media (max-width: 375px), (orientation: landscape) and (max-width: 650px) {
+  .editor.editor .bar button {
+    padding-inline: 3px;
+    font-size: 10px;
   }
 }
 

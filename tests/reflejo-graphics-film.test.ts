@@ -20,7 +20,7 @@ test('Film · light quality respects compact, adaptive and native-density limits
 });
 
 // Record renders, target changes and uniforms without creating a DOM or GPU.
-function harness(mobile=false,float=true,onCinemaFailure?:()=>void){
+function harness(mobile=false,float=true,onCinemaFailure?:()=>void,sampleProbe=()=>new Int32Array([8,4]) as Int32Array|null){
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(63,1.6,.055,835);
   const sun=new T.DirectionalLight();
   sun.castShadow=true;
@@ -36,7 +36,7 @@ function harness(mobile=false,float=true,onCinemaFailure?:()=>void){
   const warmed=new Set<T.Material>();
   const calls:{target:T.WebGLRenderTarget|null;material?:T.ShaderMaterial}[]=[];
   const gl={
-    getInternalformatParameter:()=>new Int32Array([8,4]),
+    getInternalformatParameter:sampleProbe,
     FRAMEBUFFER_COMPLETE:1,
     checkFramebufferStatus:()=>invalid.has(current?.texture.name??'')?0:1
   };
@@ -70,6 +70,35 @@ function harness(mobile=false,float=true,onCinemaFailure?:()=>void){
   return {film,renderer,scene,camera,targets,warmed,draw,size,invalid,failures,depth};
 }
 
+test('Móvil permite arrancar sin consulta de muestras y se recupera de una reserva HDR rechazada',()=>{
+  for(const probe of [()=>null,()=>{throw Error('Unsupported')}]) {
+    const {film,draw,size,targets,failures}=harness(true,true,undefined,probe);
+    film.graphics('ultra');size.set(568,320);
+    assert.equal(draw()[0].target!.samples,0);
+    size.set(1240,880);
+    failures.add('Radiancia');
+    assert.equal(draw()[0].target,null);
+    assert.equal(draw().length,1);
+    for(const target of targets)assert.equal(target.width*target.height,4);
+    film.dispose();
+  }
+});
+
+test('Ultra nativo a 4K conserva el filtro de contornos al perder MSAA y al girar',()=>{
+  const {film,size,targets,draw}=harness();
+  film.graphics('ultra');
+  for(const [w,h] of [[1920,1080],[3840,2160],[2160,3840],[1920,1080]]){
+    size.set(w,h);
+    const [main,,finish]=draw();
+    assert.equal(main.target?.samples,w*h<3780000?4:0);
+    assert.ok(finish.material!.uniforms.localDetail.value>0);
+    assert.equal(targets.size,2);
+  }
+  film.graphics('performance');
+  assert.equal(draw()[1].material!.uniforms.localDetail.value,0);
+  film.dispose();
+});
+
 test('Film · 8K uses two targets, no multisampling and at most 12 MiB of contact data',()=>{
   for(const [w,h] of [[7680,4320],[4320,7680],[7680,2560],[5760,5760]]){
     const {film,size,targets,draw}=harness();
@@ -86,6 +115,7 @@ test('Film · 8K uses two targets, no multisampling and at most 12 MiB of contac
     assert.ok(fields.width*fields.height*4<=12*1024*1024);
     assert.equal(u.cinema.value,true);
     assert.equal(u.taps.value,26);
+    assert.equal(u.bounce.value,false,'8K reserves the fourth channel for fine depth');
     assert.equal(u.steps.value,32);
     const wide=fields.width;
     film.quality(false);
@@ -195,6 +225,7 @@ for(const mobile of [false,true])test('Film · live changes preserve night, gain
       assert.ok(warmed.has(calls[1].material!));
       assert.equal(calls[1].target,guide);
       assert.equal(u.contacts.value,guide.texture);
+      assert.equal(u.bounce.value,!mobile&&quality,'adaptive recovery and handheld keep the depth-only pass');
       assert.equal(u.directSun.value,depth);
       assert.equal(u.taps.value,mobile?(full?8:6):(full?17:10));
       assert.equal(u.steps.value,mobile?(full?7:4):(full?23:12));

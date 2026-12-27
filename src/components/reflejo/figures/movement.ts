@@ -5,7 +5,7 @@ import {swimmer} from './swim'
 import {WALK_SPEED,RUN_SPEED} from '../ground'
 import {Euler,MathUtils,Quaternion,Vector3,type Object3D} from 'three'
 import {mannerisms} from './mannerisms'
-import {drivingPose} from './pilot'
+import {drivingPose,type DriverLoad} from './pilot'
 import type {Interior} from '../vehicles/interior'
 import {upper,lower,hipWidth,hipHeight,ankle,type Chassis} from './chassis'
 import {dampness,H,TAU} from './kiln'
@@ -101,7 +101,7 @@ export function movement(c:Chassis,mechanism:ReturnType<typeof skull>,cast:Cast,
  const bounds=cast.root.getObjectByName('Traje') as import('three').SkinnedMesh
  const standing=bounds.boundingSphere!.clone()
  let seated=false,seatAge=0,airLead=1,brace=0,load=0,loadAge=1
- function pilot(dt:number,steer:number,time:number,model?:Interior['model']|'motorcycle'|'horse',passenger=false,mount=1){
+ function pilot(dt:number,steer:number,time:number,model?:Interior['model']|'motorcycle'|'horse',passenger=false,mount=1,loads?:DriverLoad,custom=false){
   if(!seated){
    seated=true
    low=prone=0
@@ -118,7 +118,7 @@ export function movement(c:Chassis,mechanism:ReturnType<typeof skull>,cast:Cast,
    signal.value=.085
   }
   seatAge=Math.min(1,seatAge+clamp(dt,0,.12))
-  sit(dt,steer,time,model,seatAge,passenger,mount)
+  sit(dt,steer,time,model,seatAge,passenger,mount,loads,custom)
   update(time,dt,0,0,0,0,0)
  }
  function animate(dt:number,m:Motion){

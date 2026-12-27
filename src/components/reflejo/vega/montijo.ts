@@ -3,10 +3,11 @@ import type { Part } from '../city'
 import { barrierBase } from './barriers'
 import { claim, type Masking, type Slice } from './masking'
 import { roadWear } from '../road-wear'
+import { stoneFinish } from './stone-finish'
 import { cajalMouth, cajalPaving, cajalUV } from './montijo-cajal'
 import { plazaBreeze } from './montijo-breeze'
 import { montijoCentre, montijoPalms } from './montijo-palms'
-import { angle, arcade as porchRing, gardens, localPoint, outerRing, paving as grade, sueloMontijo } from './montijo-suelo'
+import { angle, bandstandApothem, arcade as porchRing, gardens, localPoint, outerRing, paving as grade, sueloMontijo } from './montijo-suelo'
 
 // A single filtered stone surface, including hairline joints. No stacked
 // stripe geometry, narrow floating drain slots or texture-sized depth bias.
@@ -16,13 +17,14 @@ function graniteFinish(map:T.Texture) {
     polygonOffset:true,polygonOffsetFactor:0,polygonOffsetUnits:-1,
   })
   mat.userData.vegaPaving=true
-  mat.customProgramCacheKey=()=> 'montijo-pavement-2'
+  mat.customProgramCacheKey=()=> 'montijo-pavement-3'
   mat.onBeforeCompile=shader=>{
     shader.vertexShader='attribute float pavingId; varying vec4 vStone;\n'+shader.vertexShader
       .replace('#include <begin_vertex>',`#include <begin_vertex>
         vStone=vec4(uv/.82,position.y,pavingId);`)
     shader.fragmentShader=`
       varying vec4 vStone;
+      ${stoneFinish}
       ${roadWear}
       float stoneRandom(vec2 cell) {
         vec3 p=fract(vec3(cell.xyx)*vec3(.1031,.11369,.13787));
@@ -145,7 +147,15 @@ function graniteFinish(map:T.Texture) {
         }
       `)
       .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
-        roughnessFactor=clamp(.801+lip*.163+.068*tone*fade.x*fade.y-.362*grate,.34,1.);
+        roughnessFactor=clamp(.742+lip*.182+.11*tone*fade.x*fade.y-.362*grate,.31,1.);
+      `)
+      .replace('#include <normal_fragment_begin>',`#include <normal_fragment_begin>
+        float depthFade=1.-smoothstep(.008,.038,pixel);
+        float joins=-3.13*lip-1.55*bevel-2.75*cut;
+        float quartz=dot(sampledDiffuseColor.rgb-vec3(.67),vec3(.29,.57,.14));
+        float finishLift=(joins+.74*quartz-4.1*grate+tone*.62)*depthFade;
+        normal=stoneRelief(-vViewPosition,normal,finishLift);
+        roughnessFactor=clamp(roughnessFactor-quartz*.26*depthFade,.28,1.);
       `)
   }
   return mat
@@ -1054,7 +1064,7 @@ export function montijo(mobile: boolean, foliage?: T.Texture, masks?: Masking): 
     }
   }
   function bandstand(){
-    const d=4.122,half=d*Math.tan(pi/8)
+    const d=bandstandApothem,half=d*Math.tan(pi/8)
     const levels=[.767,.593,.420,.246]
     const path:Pair[]=[]
     for(let i=0;i<8;i++){
@@ -1183,7 +1193,7 @@ export function montijo(mobile: boolean, foliage?: T.Texture, masks?: Masking): 
       }
     }
   }
-  at(0,0,.191,bandstand)
+  at(0,0,angle,bandstand)
 
   // Cast-iron turned pieces. Adjacent collars share their rings to avoid
   // stacks of hidden caps. The flutes catch sunlight along the shaft.

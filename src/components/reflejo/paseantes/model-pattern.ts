@@ -29,7 +29,7 @@ export class Pattern{
  private finishes:number[]=[];
  private coords:number[]=[];
  private faces:number[]=[];
- constructor(readonly lod:Detail){}
+ constructor(readonly lod:Detail,readonly streetPortrait=false){}
  get near(){return this.lod===0;}
  get far(){return this.lod===2;}
  count(near:number,mid:number,far:number){return this.near?near:this.far?far:mid;}
@@ -135,10 +135,12 @@ export class Pattern{
   g.setIndex(this.faces);
   g.setAttribute('position',new T.Float32BufferAttribute(this.positions,3));
   g.setAttribute('color',new T.Float32BufferAttribute(this.colours,3));
-  g.setAttribute('joint',new T.Float32BufferAttribute(this.joints,1));
-  g.setAttribute('dye',new T.Float32BufferAttribute(this.dyes,1));
-  g.setAttribute('expression',new T.Float32BufferAttribute(this.expressionWeights,1));
-  g.setAttribute('finish',new T.Float32BufferAttribute(this.finishes,1));
+  // Palette, joint and material IDs all fit in one byte. Signed normalised
+  // weights retain submillimetre accuracy for the largest jaw motion.
+  g.setAttribute('joint',new T.Uint8BufferAttribute(this.joints,1));
+  g.setAttribute('dye',new T.Uint8BufferAttribute(this.dyes,1));
+  g.setAttribute('expression',new T.Int8BufferAttribute(this.expressionWeights.map(e=>Math.round(127*e)),1,true));
+  g.setAttribute('finish',new T.Uint8BufferAttribute(this.finishes,1));
   g.setAttribute('uv',new T.Float32BufferAttribute(this.coords,2));
   // The sleeve and trouser are continuous strips. Compute their normals
   // before changing coordinate frames at cuffs, elbows and knees.
@@ -149,6 +151,15 @@ export class Pattern{
    const positions=g.getAttribute('position'),joints=g.getAttribute('joint');
    for(let i=0;i<joints.count;i++){
     const j=this.joints[i];
+    if((j===joint.leftHand||j===joint.rightHand)&&this.finishes[i]===1){
+     // Store a rest-to-grip blend shape in unused components of the hand
+     // weights. No new bones or GPU attributes for the crowd.
+     const y=positions.getY(i),z=positions.getZ(i),s=j===joint.leftHand?-1:1;
+     const flex=Math.max(0,Math.min(1,(-y-.091)/.073));
+     const roll=Math.min(1.1,.94+z*4.3);
+     weights.setXYZ(i,-s*flex*(.034-.014*flex)*roll,flex*flex*.059*roll,-z*flex*.113);
+     continue;
+    }
     const arm=j===joint.leftArm||j===joint.rightArm;
     if(!arm&&j!==joint.leftThigh&&j!==joint.rightThigh)continue;
     const length=rest[j][1]-rest[j+1][1];

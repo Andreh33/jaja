@@ -168,6 +168,26 @@ export function demolition(
   }
   return {
     index,
+    // Snapshot identity is a repair token. Newly destroyed panels replace
+    // the scar, so stale work orders can never erase a later impact.
+    sites(x:number,z:number,radius:number) {
+      const nearby: Scar[]=[];
+      if (scars.size) for(const row of fixtures.nearby(x,z,radius)){
+        const scar=scars.get(row[4]);
+        if(scar && loaded.has(index.tiles[row[4]]))nearby.push(scar);
+      }
+      return nearby;
+    },
+    current(scar:Scar) {
+      const id=scar.plan.row[4];
+      return scars.get(id)===scar && loaded.has(index.tiles[id]);
+    },
+    rebuild(scar:Scar) {
+      const id=scar.plan.row[4];
+      if(scars.get(id)!==scar || !loaded.has(index.tiles[id]))return false;
+      change(scar.plan.row,new Set());
+      return true;
+    },
     mount,
     unload,
     damage,

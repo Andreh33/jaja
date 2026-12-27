@@ -80,6 +80,22 @@ export function breakdown(scene:T.Scene,light:{wet:T.IUniform<number>;sunset:T.I
    }
   }
  }
+ function landing(p:VehiclePose,spec:VehicleSpec,force:number,soil:boolean){
+  const s=sin(p.yaw),c=cos(p.yaw),energy=min(1,force/9);
+  // A pair of low, broad contact plumes, one per tyre. Reuse the
+  // radiator pool and keep the dust below the cockpit on tarmac.
+  for(const a of [-1,1])for(const b of [-1,1]){
+   const back=a*spec.wheelbase*.5,side=b*spec.track*.5
+   for(let j=0;j<(soil?6:2);j++){
+    const gas=list[cursor++%n]
+    gas.rubber=true;gas.flame=false;gas.power=soil?.46:.19
+    gas.age=0;gas.phase=rand()*6.28;gas.life=(soil?.84:.37)*energy*(.74+rand()*.45)
+    gas.x=p.x+s*back+c*side;gas.y=p.y+.067;gas.z=p.z+c*back-s*side
+    const across=b*(.68+rand()*1.23)*energy,along=.15*p.speed
+    gas.vx=c*across+s*along;gas.vz=c*along-s*across
+   }
+  }
+ }
  function hit(point:T.Vector3,strength:number){
   for(let i=0;i<6+strength*22;i++){
    const bit=bits[eject++%metal]
@@ -149,7 +165,7 @@ export function breakdown(scene:T.Scene,light:{wet:T.IUniform<number>;sunset:T.I
   for(const p of bits)p.life=0
   fractions.clear();carry=0
  }
- return {tick,smoke,tyres,hit,clear,dispose(){
+ return {tick,smoke,tyres,hit,landing,clear,dispose(){
   clear();engine.removeFromParent();chips.removeFromParent()
   cloud.dispose();chip.dispose();enamel.dispose();chips.dispose();geo.dispose();plane.dispose()
  }}

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { appleHandheld, lightEntry } from '../src/components/reflejo/access';
+import { appleHandheld, lightEntry, recoverStartup, RendererStartError } from '../src/components/reflejo/access';
 import { presets, scenePixelLimit } from '../src/components/reflejo/graphics';
 import { getValley } from '../src/components/reflejo/vega/data';
 
@@ -24,9 +24,24 @@ test('El intento ligero queda acotado al arranque interrumpido, sin tocar el per
   for(const phase of ['return','ready','engine','play',undefined] as const)assert.equal(lightEntry(true,phase,null),false);
   assert.equal(lightEntry(true,undefined,'1'),true);
   assert.equal(scenePixelLimit(presets.balanced,true,false,true),1240000);
+  const customized={...presets.balanced,shadows:'ultra' as const};
+  assert.equal(scenePixelLimit(customized,true,false,true),1240000);
+  assert.equal(scenePixelLimit({...customized,scale:95},true,false,true),Infinity);
+  assert.equal(scenePixelLimit({...customized,target:1440},true,false,true),Infinity);
   assert.equal(scenePixelLimit(presets.performance,true,true,true),786432);
   assert.equal(scenePixelLimit(presets.ultra,true,false,true),Infinity);
   assert.equal(scenePixelLimit(presets.balanced,false,false),Infinity);
+});
+
+test('Solo se renueva un lienzo móvil si falla al crearse y sin anular la elección del usuario',()=>{
+  const cause=new TypeError('precision');
+  const error=new RendererStartError(cause);
+  assert.equal(error.cause,cause);
+  assert.equal(recoverStartup(error,true,0,null),true);
+  assert.equal(recoverStartup(error,true,1,null),false);
+  assert.equal(recoverStartup(error,true,0,'0'),false);
+  assert.equal(recoverStartup(error,false,0,null),false);
+  assert.equal(recoverStartup(cause,true,0,null),false);
 });
 
 test('Dos solicitudes usan la misma descarga y se recuperan de un mapa truncado sin reutilizar la caché',async t=>{

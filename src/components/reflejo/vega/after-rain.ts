@@ -3,6 +3,8 @@ import * as T from 'three';
 import type { Furniture } from './furniture';
 const lampCount = 12;
 import { poolSource } from '../pools';
+import { angle, bandstandApothem } from './montijo-suelo';
+import { plazaLift } from './puebla-suelo';
 import { period, side } from '../rainfall';
 import { marketPlot, field, sector, type Valley, type Shell } from './data';
 import type { RainInputs, Textures } from './geometry';
@@ -186,16 +188,9 @@ const header = `
  vec3 vegaSky(vec3 eye,vec2 distort,vec2 position){
    vec3 ray=reflect(-eye,normalize(vec3(distort.x,1.,distort.y)));
    float altitude=clamp(ray.y,0.,1.);
-   vec3 rayLight=normalize(vec3(.72,.389,.52));
-   float sun=pow(max(0.,dot(ray,rayLight)),85.);
-   vec3 sky=mix(vec3(.97,.785,.615),vec3(.143,.454,.846),smoothstep(.0,.68,altitude));
    vec2 weatherUV=ray.xz/(altitude+.18);
    float grey=textureLod(basins,weatherUV*.15+vec2(.48,.2),2.).r;
-   sky=mix(sky,vec3(.96,.915,.885),.57*smoothstep(.55,.78,grey));
-   sky=mix(sky,vec3(.31,.43,.54),.66*valleyRain);
-   sky+=vec3(1.71,1.,.51)*sun*(1.-.72*valleyRain);
-   sky=mix(sky,vec3(.022,.049,.112)+.032*grey,valleyNight);
-   sky=eveningWater(sky,altitude,valleyNight,valleyRain);
+   vec3 sky=skyRadiance(ray,valleyNight,valleyRain,grey)+1.71*solarLobe(ray,valleyNight,valleyRain,85.);
    float cover=0.;
    vec3 wall=vec3(0.);
    float depth=0.;
@@ -205,7 +200,7 @@ const header = `
     vec2 sampleAt=(position-valleyLower+ray.xz*path)/128.;
     vec4 shape=textureLod(streetProfile,sampleAt,0.);
     float rise=shape.a*42.5;
-    float part=(1.-cover)*smoothstep(.32,1.3,rise)*smoothstep(-.4,.58,rise-path*altitude);
+    float part=(1.-cover)*smoothstep(.32,1.3,rise)*smoothstep(-.4,.58,rise-vRainSite.y-path*altitude);
     depth+=path*part;
     wall+=shape.rgb*shape.rgb*part;
     cover+=part;
@@ -214,7 +209,7 @@ const header = `
    if(cover>.001){
     depth/=cover;
     vec2 at=position+ray.xz*depth;
-    vec2 room=vec2(dot(at,vec2(.383,.674)),depth*altitude*.322);
+    vec2 room=vec2(dot(at,vec2(.383,.674)),(vRainSite.y+depth*altitude)*.322);
     vec2 frame=abs(fract(room)-.5);
     float window=(1.-smoothstep(.16,.27,frame.x))*(1.-smoothstep(.17,.33,frame.y));
     float glow=textureLod(uNoise,(floor(room)+.5)/256.,0.).g;
@@ -231,17 +226,38 @@ const header = `
    if(dot(offset,offset)<405.){
     vec2 dir=normalize(ray.xz+vec2(.0001));
     float pivot=-dot(offset,dir);
-    float delta=4.38*4.38-dot(offset,offset)+pivot*pivot;
-    float along=pivot-sqrt(max(.0,delta));
-    float yHit=along*altitude/max(.001,length(ray.xz));
-    float rock=smoothstep(.0,.32,delta)*smoothstep(.0,.16,along)*(1.-smoothstep(.53,.73,yHit));
+    float along,coverage;
+    if(fountain){
+     float delta=4.38*4.38-dot(offset,offset)+pivot*pivot;
+     along=pivot-sqrt(max(.0,delta));
+     coverage=smoothstep(.0,.32,delta);
+    }else{
+     // Ray versus four slabs, the same octagonal plan as the kiosk itself.
+     // This path is only reached in puddles within 20 metres of the stage.
+     const vec2 axis=vec2(${Math.cos(angle).toFixed(8)},${Math.sin(angle).toFixed(8)});
+     vec2 o=mat2(axis.x,axis.y,-axis.y,axis.x)*offset;
+     vec2 d=mat2(axis.x,axis.y,-axis.y,axis.x)*dir;
+     vec4 origin=vec4(o,(o.xx+vec2(1.,-1.)*o.yy)*.70710678);
+     vec4 travel=vec4(d,(d.xx+vec2(1.,-1.)*d.yy)*.70710678);
+     vec4 inv=(step(vec4(0.),travel)*2.-1.)/max(abs(travel),vec4(.00001));
+     vec4 a=(-${bandstandApothem}-origin)*inv,b=(${bandstandApothem}-origin)*inv;
+     vec4 entry=min(a,b),leave=max(a,b);
+     along=max(max(entry.x,entry.y),max(entry.z,entry.w));
+     coverage=smoothstep(.0,.25,min(min(leave.x,leave.y),min(leave.z,leave.w))-along);
+    }
+    float blend=1.-smoothstep(292.,404.,dot(offset,offset));
+    float slope=altitude/max(.001,length(ray.xz));
+    float datum=vRainSite.y-(fountain?${plazaLift.toFixed(5)}:0.);
+    float yHit=datum+along*slope;
+    float top=fountain?.679:.76;
+    float rock=coverage*blend*smoothstep(.0,.16,along)*(1.-smoothstep(top-.048,top+.033,yHit));
     vec3 base=mix(vec3(.171,.158,.138),vec3(.417,.364,.266),smoothstep(.41,.59,yHit));
     if(fountain){
      base+=vec3(.027,.27,.39)*smoothstep(.44,.67,yHit)*valleyNight;
      vec2 q=offset+dir*pivot;
      float jet=1.-smoothstep(.18,.65,length(q));
-     float height=altitude*pivot/max(.001,length(ray.xz));
-     sky+=vec3(.22,.49,.59)*jet*smoothstep(.46,1.3,height)*(1.-smoothstep(3.,4.7,height));
+     float height=datum+slope*pivot;
+     sky+=vec3(.22,.49,.59)*blend*jet*smoothstep(.46,1.3,height)*(1.-smoothstep(3.,4.7,height));
     }
     sky=mix(sky,base*mix(1.,.165,valleyNight),rock);
    }
@@ -250,7 +266,7 @@ const header = `
     for(int j=0;j<${lampCount};j++){
      vec3 bulb=valleyLights[j];
      if(bulb.y<0.)break;
-     vec3 source=bulb-vec3(position.x,0.,position.y);
+     vec3 source=bulb-vRainSite.xyz;
      float facing=dot(ray,normalize(source));
      float lobe=1./(1.+max(0.,1.-facing)*449.);
      gold+=lobe*lobe*1.39*valleyGate[j];
@@ -355,7 +371,7 @@ const shine = `
   outgoingLight+=on*illumination*(diffuseColor.rgb*1.201+vec3(.048,.043,.039));
  }
  if(valleyBasin>.001){
-  vec3 eye=normalize(cameraPosition-vRainSite.xyz);
+  vec3 eye=inverseTransformDirection(normalize(vViewPosition),viewMatrix);
   vec3 mirrored=vegaSky(eye,valleyWave,valleyPos);
   vec3 pool=puddleLight(outgoingLight,totalSpecular,mirrored,eye.y,valleyRoad,valleyGrit);
   outgoingLight=mix(outgoingLight,pool,valleyBasin);

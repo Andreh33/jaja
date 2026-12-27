@@ -5,8 +5,10 @@ import type {Ground} from './ground';
 import {wetContact} from './weather-contact';
 import type {Target} from './vehicles/force-impact';
 import { catchment, period, side } from './rainfall';
+import { reflectedSky } from './horizon/reflected';
 
 export const poolSource=`
+${reflectedSky}
 uniform sampler2D basins;
 uniform sampler2D streetProfile;
 uniform float waterTime;
@@ -50,11 +52,6 @@ vec3 tyreWash(vec2 p){
   sum.z+=crest*gain;
  }
  return sum;
-}
-
-vec3 eveningWater(vec3 sky,float altitude,float dusk,float rain){
- float low=smoothstep(.04,.39,dusk)*(1.-smoothstep(.59,.955,dusk));
- return mix(sky,vec3(1.37,.362,.089),low*(1.-rain*.79)*.78*exp(-max(0.,altitude)*3.54));
 }
 
 // A shallow film over rough stone still transmits the colour and texture
@@ -166,11 +163,8 @@ const optical=`
   vec3 direction=normalize(cameraPosition-vStreet);
   vec2 deflection=(.031*rippled+.129*disturbance+.0167*grain.rg)*rippleGain;
   vec3 glance=reflect(-direction,normalize(vec3(deflection.x,1.,deflection.y)));
-  vec3 sky=mix(vec3(.945,.714,.521),vec3(.238,.479,.695),smoothstep(.0,.68,glance.y));
-  sky=mix(sky,vec3(.028,.052,.113),uDusk);
-  sky=eveningWater(sky,glance.y,uDusk,uWet);
-  float gold=pow(max(0.,dot(glance,normalize(vec3(.72,.389,.52)))),72.);
-  sky+=mix(vec3(1.59,.861,.341),vec3(.084,.117,.198),uDusk)*gold;
+  vec3 sky=skyRadiance(glance,uDusk,uWet,.31);
+  sky+=1.59*solarLobe(glance,uDusk,uWet,72.);
   vec3 incoming=sky;
   float opacity=0.;
   // Sample a static silhouette profile rather than rendering the street.

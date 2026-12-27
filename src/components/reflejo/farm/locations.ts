@@ -1,7 +1,7 @@
 import type { Body, Ground } from '../ground';
 import { oficinas } from '../vega/oficinas';
 import type { PublicHorse } from './protocol';
-import { at, distance, center, plots, orea, fruit, hardware, panels, stable, store, vegetable, type Point } from './land';
+import { at, distance, center, plots, orea, fruit, hardware, panels, stable, store, vegetable, poolSite, campSite, type Point } from './land';
 import type { Visit } from './types';
 import type { HorsePose } from './horse';
 
@@ -21,6 +21,8 @@ export function locate(body:Point,seat:number) {
       return here('beds',plot,nearest);
     }
     if(distance(body,store(p))<6.9)return here('shop',plot);
+    if(distance(body,campSite(p))<5.6)return here('camp',plot);
+    if(distance(body,poolSite(p))<7.9)return here('pool',plot);
     if(distance(body,at(p,8.5,-5.7))<3.3)return here('house',plot);
     if(x< -7&&z<15&&z> -21)return here('boxes',plot,x>=-23.5?1:0);
     if(z>19)return here('gate',plot);

@@ -274,11 +274,20 @@ export class Ground {
   return a;
  }
  local(x:number,z:number,r:number){return this.area(x-r,z-r,x+r,z+r)}
+ private readonly pools=new Set<{x:number;z:number;halfX:number;halfZ:number;level:number}>();
+ pool(x:number,z:number,halfX:number,halfZ:number,level:number){
+  const area={x,z,halfX,halfZ,level};
+  this.pools.add(area);
+  return ()=>{this.pools.delete(area)};
+ }
+ private poolLevel(x:number,z:number){
+  for(const p of this.pools)if(Math.abs(x-p.x)<p.halfX&&Math.abs(z-p.z)<p.halfZ)return p.level;
+ }
  waterLevel(x:number,z:number){
-  return waterAt(x,z)?sea:this.extension?.water?.(x,z);
+  return (this.pools.size?this.poolLevel(x,z):undefined)??(waterAt(x,z)?sea:this.extension?.water?.(x,z));
  }
  inWater(x:number,z:number,y:number){
-  if(y>.068)return false;
+  if(y>.068)return this.pools.size>0&&y<(this.poolLevel(x,z)??-Infinity)+.02;
   const surface=this.waterLevel(x,z);
   return surface!==undefined&&y<surface+.02;
  }

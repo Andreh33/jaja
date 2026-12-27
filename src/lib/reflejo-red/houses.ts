@@ -52,8 +52,12 @@ export function houseService(client: Client) {
         objects: [],
       };
       for (const [key, { kind, color }] of Object.entries(value.walls)) shared.walls[key] = { kind, color };
-      for (const { kind, x, z, color, angle, off, name, gear } of value.objects) {
-        shared.objects.push({ kind, x, z, color, angle, off, name, gear });
+      if (value.upper) {
+        shared.upper = { ceiling: value.upper.ceiling, tiles: value.upper.tiles, walls: {} };
+        for (const [key, { kind, color }] of Object.entries(value.upper.walls)) shared.upper.walls[key] = { kind, color };
+      }
+      for (const { kind, x, z, color, angle, off, name, gear, floor } of value.objects) {
+        shared.objects.push({ kind, x, z, color, angle, off, name, gear, floor });
         shared.stock[kind] = (shared.stock[kind] ?? 0) + 1;
       }
       const data = JSON.stringify(shared);

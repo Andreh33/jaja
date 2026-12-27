@@ -5,14 +5,16 @@ import { oficinas } from '../vega/oficinas';
 import { catalog } from '../casa/plan';
 import Editor from '../casa/Editor';
 import { address, at, boxDoor, center, fruit, gardenDoor, hardware, orea, panels, plots, store } from './land';
-import { blankets, breeds, capacity, harvestTime, petKinds, price, stage, type FarmCommand } from './state';
+import { blankets, breeds, capacity, petKinds, price, stage, type FarmCommand } from './state';
+import {campGate,poolGate} from './land';
+import {vegetables,vegetablesInfo,growTime,quantity,extensionPrices,type Vegetable,type Extension} from './produce';
 import type { Crop, Request } from './protocol';
 import type { Tab } from './types';
 import Preview from './Preview';
 import css from './Panel.module.css';
 
 const money=(n:number)=>n.toLocaleString('es-ES',{useGrouping:'always'})+' €';
-const tabs:[Tab,string][]=[['land','Finca'],['garden','Huerto'],['horses','Monturas'],['room','Sala']];
+const tabs:[Tab,string][]=[['land','Finca'],['garden','Huerto'],['horses','Monturas'],['leisure','Ocio'],['room','Sala']];
 const cropNames:Record<Crop,string>={bare:'Tierra',furrow:'Surco',sown:'Sin regar',wet:'Semillas',sprout:'Brote',leaves:'Hojas',ready:'Maduras'};
 const next:Partial<Record<Crop,[Request['action'],string]>>={
   bare:['dig','Abrir surco'],furrow:['seed','Sembrar'],sown:['water','Regar'],ready:['harvest','Recoger 6'],
@@ -24,6 +26,8 @@ export default function FarmPanel({api,close}:{api:Engine;close:()=>void}) {
   const [s,update]=useState(()=>rural.read());
   const f=s.farm,revision=f?.revision??0;
   const [tab,go]=useState<Tab>(s.tab);
+  const [variety,sow]=useState<Vegetable>('carrot');
+  const [feature,selectFeature]=useState<Extension>(s.here==='camp'?'camp':'pool');
   const [plot,choose]=useState(s.nearPlot??f?.plot??0);
   const [breed,pick]=useState(s.breed);
   const [editing,edit]=useState(false),[busy,wait]=useState(false);
@@ -103,8 +107,11 @@ export default function FarmPanel({api,close}:{api:Engine;close:()=>void}) {
     return <button disabled={disabled} className={css.primary} onClick={()=>{tell('');confirm(key);}}>{title}<ArrowUpRight/></button>;
   }
   if(editing&&f)return <Editor api={rural} rural={plots[f.plot].name} close={()=>{update(rural.read());edit(false);}}/>;
-  const title=tab==='land'?plots[plot].name:tab==='garden'?'Del surco a la mesa':tab==='room'?'Compartir la finca':h?.name??breeds[breed].name;
-  const subtitle=tab==='land'?plots[plot].zone:tab==='garden'?'Zanahorias · 12 minutos':tab==='room'?'Permisos por persona':breeds[breed].coat;
+  const featureName=feature==='pool'?'Piscina':'Campamento',fee=extensionPrices[feature];
+  const installed=f?.leisure?.[feature],ready=f?.leisure?.picnicUntil??0;
+  const cropInfo=vegetablesInfo[variety];
+  const title=tab==='land'?plots[plot].name:tab==='garden'?'Del surco a la mesa':tab==='room'?'Compartir la finca':tab==='leisure'?featureName:h?.name??breeds[breed].name;
+  const subtitle=tab==='land'?plots[plot].zone:tab==='garden'?cropInfo.name+' · '+cropInfo.minutes+' min':tab==='room'?'Permisos por persona':tab==='leisure'?installed?'En tu finca':'Ampliar la parcela':breeds[breed].coat;
   const workshop=owned&&s.here==='shop';
   return <section className={css.shell} aria-label="Finca y caballos" role="dialog" aria-modal="true">
     <div className={css.layout}>
@@ -118,7 +125,7 @@ export default function FarmPanel({api,close}:{api:Engine;close:()=>void}) {
       </header>
       <div className={css.view}>
         <div><small>{subtitle}</small><h2>{title}</h2></div>
-        <Preview tab={tab} plot={plot} breed={breed} blanket={blanket} farm={f}
+        <Preview tab={tab} plot={plot} breed={breed} blanket={blanket} farm={f} feature={feature}
           stages={tab==='land'&&!active?['ready','bare','bare','bare']:planted}/>
         <span><Rotate3D/>Arrastra para girar</span>
       </div>
@@ -138,7 +145,9 @@ export default function FarmPanel({api,close}:{api:Engine;close:()=>void}) {
             {path(here?localSpot(8.5,-2.5):address(plot,s.seat),here?'Ir al porche':'Ir a mi finca',true)}
             <button onClick={()=>edit(true)}><Home/>Casa y garaje</button>
             <button onClick={()=>show('garden')}><Sprout/>Huerto</button>
+            {path(localSpot(26.42,6.6,Math.PI/2),'Ir al tractor')}
             <button onClick={()=>show('horses')}>Caballos</button>
+            <button onClick={()=>show('leisure')}>Piscina y acampada</button>
           </div>
           {s.town.design&&petKinds.map(kind=>{
             const city=s.town.design?.objects.find(o=>o.kind===kind);
@@ -158,15 +167,55 @@ export default function FarmPanel({api,close}:{api:Engine;close:()=>void}) {
           </>}
           {!f&&<button onClick={()=>show('horses')}>Probar una montura gratis<ArrowUpRight/></button>}
         </>}
+        {tab==='leisure'&&<>
+          <div className={css.actions}>
+            {(['pool','camp'] as const).map(k=><button key={k} aria-pressed={feature===k} onClick={()=>{stop();selectFeature(k);}}>
+              {k==='pool'?'Piscina':'Campamento'}{f?.leisure?.[k]&&<Check/>}
+            </button>)}
+          </div>
+          <p>{feature==='pool'?'Entra en el agua por los escalones de piedra. Para salir, nada hacia la escalera o salta por el borde.':
+            'Monta una tienda junto al porche. Puedes encender la hoguera y cocinar para dos con tu cosecha.'}</p>
+          {!f?<button className={css.primary} onClick={()=>show('land')}>Elegir finca</button>:
+            !installed?<>
+              <div className={css.line}><span>{featureName} con mobiliario</span><strong>{money(fee)}</strong></div>
+              {!owned?path(address(primary,s.seat),'Ir a mi finca',true):
+                choice('build'+feature,()=>command({kind:'extend',feature}),fee>balance?'Faltan '+money(fee):'Construir · '+money(fee),
+                  featureName+' · Te quedarán '+money(balance-fee),fee>balance)}
+              {owned&&s.here===feature&&path(localSpot(8.5,-2.5),'Dejar libre la zona de obras')}
+            </>:!owned||s.here!==feature?path({...address(primary,s.seat),...(feature==='pool'?poolGate(p):campGate(p))},
+              feature==='pool'?'Ir a la escalera':'Ir al campamento',true):feature==='pool'?
+              <button className={css.primary} onClick={close}>Volver al agua</button>:<>
+                <button aria-pressed={f.leisure?.lit} onClick={()=>command({kind:'fire'})}>{f.leisure?.lit?'Apagar':'Encender'} la hoguera</button>
+                <h3>Crema de calabaza para dos</h3>
+                {ready>s.now?<p>La mesa está servida. Quedan {Math.ceil((ready-s.now)/60000)} min para que se enfríe.</p>:<>
+                  <p>Necesitas una zanahoria, un tomate y una calabaza.</p>
+                  <button className={css.primary} disabled={!f.leisure?.lit||!f.carrots||!f.produce?.tomato||!f.produce.pumpkin}
+                    onClick={()=>command({kind:'cook'})}>Cocinar a la lumbre</button>
+                  <button onClick={()=>show('garden')}>Ver el huerto</button>
+                </>}
+              </>}
+          {installed&&<button onClick={()=>show('room')}><Users/>Compartir la finca</button>}
+        </>}
         {tab==='garden'&&(!f?<><p>El huerto incluye cuatro bancales, semillas y una hilera lista para recoger nada más llegar.</p>
           <button className={css.primary} onClick={()=>show('land')}>Ver fincas</button></>:<>
           <div className={css.stock}>
-            <span>Semillas<b>{f.seeds}</b></span><span>Zanahorias<b>{f.carrots} / {capacity}</b></span><span>Pienso<b>{f.feed}</b></span>
+            <span>Semillas<b>{f.seeds}</b></span><span>{cropInfo.name}<b>{quantity(f,variety)} / {capacity}</b></span><span>Pienso<b>{f.feed}</b></span>
           </div>
+          <div className={css.produce}>{vegetables.map(v=>
+            <button key={v} aria-pressed={v===variety} onClick={()=>{sow(v);stop();}}>
+              <span><b style={{color:vegetablesInfo[v].color}}>{vegetablesInfo[v].name}</b>
+                <small>{vegetablesInfo[v].minutes} min · {vegetablesInfo[v].unit} €/ud.</small></span>
+              <strong>{quantity(f,v)}</strong>
+            </button>)}</div>
+          {workshop&&<div className={css.invoice}>
+            <strong>Tractor del huerto</strong>
+            <p>Selecciona arriba la semilla. Conduce junto a los bancales y pulsa X o toca «Labor» para arar, sembrar, regar o recoger. Al bajar, el tractor vuelve al almacén.</p>
+            <button className={css.primary} onClick={()=>result(rural.tractor(variety))}>Conducir · {cropInfo.plural}</button>
+          </div>}
           {s.here==='fruit'&&<div className={css.invoice}>
             <strong>Frutería · Ronda del Valle</strong>
-            <div className={css.actions}>{([4,6] as const).map(amount=><button key={amount} className={css.primary} disabled={f.carrots<amount} onClick={()=>command({kind:'deliver',amount})}>
-              Entregar {amount} · +{amount*15} €
+            <div className={css.actions}>{([4,6] as const).map(amount=><button key={amount} className={css.primary} disabled={quantity(f,variety)<amount} onClick={()=>command({kind:'deliver',amount,variety})}>
+              Vender {amount} {cropInfo.plural} · +{amount*cropInfo.unit} €
             </button>)}</div>
           </div>}
           {s.here==='hardware'&&f.roof==='none'&&<button className={css.primary} onClick={()=>command({kind:'fittings'})}>Recoger herrajes</button>}
@@ -175,21 +224,22 @@ export default function FarmPanel({api,close}:{api:Engine;close:()=>void}) {
           <div className={css.list}>
             {f.beds.map((b,i)=>{
               const status=planted[i],action=next[status];
-              const sec=Math.max(0,Math.ceil((b.watered+harvestTime-s.now)/1000));
+              const sec=Math.max(0,Math.ceil((b.watered+growTime(b.variety)-s.now)/1000));
               return <div key={i} className={css.line} data-active={s.here==='beds'&&s.bed===i}>
-                <span>{i+1} · {cropNames[status]}
+                <span>{i+1} · {status!=='bare'&&status!=='furrow'&&vegetablesInfo[b.variety??'carrot'].name+' · '}{cropNames[status]}
                   {!action?<small>Faltan {Math.floor(sec/60)} min {sec%60} s</small>:b.last&&status==='bare'?<small>Última cosecha · {b.last}</small>:null}</span>
-                {action&&<button disabled={!owned||s.here!=='beds'||status==='furrow'&&!f.seeds} onClick={()=>command({kind:'bed',bed:i,action:action[0] as 'dig'|'seed'|'water'|'harvest'})}>{action[1]}</button>}
+                {action&&<button disabled={!owned||s.here!=='beds'||status==='furrow'&&!f.seeds} onClick={()=>command({kind:'bed',bed:i,variety,action:action[0] as 'dig'|'seed'|'water'|'harvest'})}>{status==='furrow'?'Sembrar '+cropInfo.plural:action[1]}</button>}
               </div>;
             })}
           </div>
-          <p>El riego inicia el cultivo. La lluvia también sirve. Las zanahorias te esperan aunque cierres el juego.</p>
+          <p>Elige la variedad y abre un surco. El riego o la lluvia inician el cultivo. La cosecha crece aunque cierres el juego.</p>
           <div className={css.actions}>
             <button aria-pressed={f.irrigation} disabled={!owned} onClick={()=>command({kind:'irrigate'})}>Riego automático {f.irrigation?'activo':'apagado'}</button>
             <button disabled={!owned||balance<20} onClick={()=>command({kind:'seeds'})}>Semillas · 20 €</button>
             <button disabled={!owned||balance<20} onClick={()=>command({kind:'feedBag'})}>4 de pienso · 20 €</button>
           </div>
-          {s.here!=='fruit'&&path(fruit,'Frutería · 4 por 60 € o 6 por 90 €')}
+          {s.here!=='fruit'&&path(fruit,'Vender en la frutería de Montijo')}
+          {!workshop&&path(localSpot(26.42,6.6,Math.PI/2),'Recoger tractor en el almacén')}
           <h3>Cubierta para el campo</h3>
           {f.roof==='none'?path(hardware,'Herrajes · Colón, 24'):f.roof==='fittings'?path(panels,'Paneles · Carmen Amigo, 62'):
             f.roof==='panels'?workshop?<div className={css.actions}>
@@ -257,6 +307,8 @@ export default function FarmPanel({api,close}:{api:Engine;close:()=>void}) {
             return <div key={g.id} className={css.invoice}>
               <strong>{plots[b.plot].name} · {g.name}</strong>
               {!g.here?path(address(b.plot,g.seat),'Visitar finca'):<>
+                {b.leisure?.pool&&path({...address(b.plot,g.seat),...poolGate(center(b.plot,g.seat))},'Ir a la piscina')}
+                {b.leisure?.camp&&path({...address(b.plot,g.seat),...campGate(center(b.plot,g.seat))},'Ir al campamento')}
                 {!rights&&<p>El dueño puede darte permiso para ayudar o montar desde aquí.</p>}
                 {b.horses.map(v=><div key={v.breed}>
                   <span>{v.name} · Box {v.stall+1}</span><div className={css.actions}>
@@ -273,7 +325,7 @@ export default function FarmPanel({api,close}:{api:Engine;close:()=>void}) {
                 {!!(rights&1)&&!g.nearBeds&&path(gardenDoor(b.plot,g.seat),'Ir a los bancales')}
                 {!!(rights&1)&&g.nearBeds&&b.stages.map((crop,i)=>{
                   const action=next[crop];
-                  return <div key={i} className={css.line}><span>{i+1} · {cropNames[crop]}<small>{b.last[i]&&'Última cosecha · '+b.last[i]}</small></span>
+                  return <div key={i} className={css.line}><span>{i+1} · {vegetablesInfo[b.varieties?.[i]??'carrot'].name} · {cropNames[crop]}<small>{b.last[i]&&'Última cosecha · '+b.last[i]}</small></span>
                     {action&&<button onClick={()=>result(rural.help(g.id,action[0],i,b.revision))}>{action[1]}</button>}</div>;
                 })}
               </>}

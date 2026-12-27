@@ -1,4 +1,5 @@
 import { roadInk, roadWear } from '../road-wear';
+import { shadeGLSL, type townShade } from './town-shade';
 import { fieldShader } from './parcelas';
 import { settFinish } from './adoquines';
 import { elevation, exteriorFinish, unpackElevation } from './medianeras';
@@ -18,6 +19,7 @@ import * as T from 'three';
 import { ironwork, returns } from './ironwork';
 import { claim, type Masking, type Slice } from './masking';
 import { pigment } from '../pigment';
+import { parallax } from '../parallax';
 import { edge, segments, type Shell, type Block, type Valley } from './data';
 import { roofIndices, roofPoints } from './cubiertas';
 import type { Front } from './facades';
@@ -28,11 +30,19 @@ export type Textures = Pick<ReturnType<typeof structures>, 'atlasSet' | 'wet' | 
   clock?:T.IUniform<number>;
 };
 export type RainInputs = ReturnType<typeof structures>['rainSurface'];
-export function finish({ atlasSet, wet, sunset, paving: p }: Textures) {
+export function finish({ atlasSet, wet, sunset, paving: p }: Textures, shade?:ReturnType<typeof townShade>) {
   const paint = new T.MeshStandardMaterial({ roughness: 0.89, vertexColors: true, side: T.DoubleSide });
-  paint.customProgramCacheKey = () => 'vega-piedra-aseos-campos-fachadas-hogar-12';
+  paint.customProgramCacheKey = () => 'vega-piedra-aseos-campos-fachadas-hogar-15-'+Number(!!shade);
   paint.onBeforeCompile = (s) => {
+    if (shade) {
+      s.defines={...s.defines,TOWN_SHADE:1};
+      s.uniforms.townHeights={value:shade.texture};
+      s.uniforms.townOrigin={value:shade.origin};
+      s.fragmentShader='uniform sampler2D townHeights; uniform vec3 townOrigin;\n'+s.fragmentShader
+        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n'+shadeGLSL);
+    }
     Object.assign(s.uniforms, {
+      uReliefSteps: atlasSet.reliefSteps ?? {value:0},
       vegaNormal: atlasSet.normalSheet,
       vegaLift: atlasSet.heightActive,
       vegaScans: p?.amount ?? { value: 0 },
@@ -61,7 +71,7 @@ export function finish({ atlasSet, wet, sunset, paving: p }: Textures) {
       pigment +
       roadWear +
       fieldShader +
-      pavingHead +
+      pavingHead + parallax +
       'varying vec3 vRegion; uniform float storm; uniform float dusk;\n' +
       s.fragmentShader
         .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + roadFinish + settFinish + shedFinish +
@@ -77,15 +87,44 @@ export function finish({ atlasSet, wet, sunset, paving: p }: Textures) {
    // metres in the face plane. Do not project the outside pavement indoors.
    vec2 bathAA=max(fwidth(vRegion.xy),vec2(.0001));
    vec2 fieldSlope=vec2(0.);
-   vec3 tint=pickSurface(clamp(pattern,0.,15.),pattern==18.?vStreetWorld.xz*.19:vRegion.xy);
+   vec2 atlasPoint=pattern==18.?vStreetWorld.xz*.19:vRegion.xy;
+   vec2 atlasDx=dFdx(atlasPoint),atlasDy=dFdy(atlasPoint);
+   vec3 wallDx=dFdx(-vViewPosition),wallDy=dFdy(-vViewPosition);
+   float wallDistance=length(vViewPosition);
+   if(uReliefSteps>0.&&vegaLift>.5&&mapped>.5&&wallDistance<8.5&&(pattern==2.||pattern==7.||pattern==8.)){
+     // The face plane is independent of the filtered, interpolated normal.
+     vec3 face=cross(wallDx,wallDy);
+     face*=inversesqrt(max(1.e-24,dot(face,face)));
+     mat3 frame=reliefBasis(wallDx,wallDy,face,atlasDx,atlasDy);
+     float depth=pattern==7.?.028/1.65:pattern==8.?.012/2.22:.012/1.05;
+     float mask=(1.-smoothstep(2.4,8.5,wallDistance))*(1.-smoothstep(.017,.086,max(length(atlasDx),length(atlasDy))));
+     vec3 shiftedUV=reliefHitUV(vegaNormal,pattern,atlasPoint,atlasDx,atlasDy,frame,normalize(vViewPosition),depth*.69*mask);
+     atlasPoint=shiftedUV.xy;
+     diffuseColor.rgb*=mix(shiftedUV.z,1.,max(storm,dusk));
+   }
+   vec3 tint=readPigment(clamp(pattern,0.,15.),atlasPoint,atlasDx,atlasDy);
    float lift=detailValue(clamp(pattern,0.,15.),tint);
    float road=1.-step(.4,abs(pattern-3.));
    float tiles=1.-step(.4,abs(pattern-7.));
    float stone=1.-step(.4,abs(pattern-1.));
-   float nearDetail=1.-smoothstep(68.,205.,length(vViewPosition));
+   float nearDetail=1.-smoothstep(68.,205.,wallDistance);
    float amount=pattern>=16.?0.:mapped*nearDetail;
    diffuseColor.rgb*=grainColour(clamp(pattern,0.,15.),tint,lift,amount*(.84+.37*tiles));
    ${exteriorFinish}
+   // Keep the sunlit clay close to its filtered albedo when the atlas fades.
+   // Subtle variations at the scale of whole roof slopes survive the mip chain.
+   float middle=smoothstep(35.,132.,wallDistance);
+   if(tiles>.5){
+     vec2 overhang=vStreetWorld.xz*mat2(.062,.039,-.039,.062);
+     float weather=.5+.5*sin(overhang.x+.37*sin(overhang.y))*cos(overhang.y);
+     diffuseColor.rgb*=mix(vec3(1.),vec3(.785,.773,.757)+.138*weather,middle);
+   }else if(elevationCode>=0.&&!gl_FrontFacing){
+     float floorShade=1.-smoothstep(-.2,3.8,vStreetWorld.y);
+     diffuseColor.rgb*=1.-middle*(.094+.198*floorShade);
+   }else if(road>.5||stone>.5&&vStreetWorld.y<.14){
+     vec3 tone=road>.5?vec3(.776,.842,.984):vec3(.764,.795,.845);
+     diffuseColor.rgb*=mix(vec3(1.),tone,middle);
+   }
    diffuseColor.rgb*=1.-storm*(road*.36+stone*.21);
    if(pattern==${roadInk}.)diffuseColor.rgb=trafficPaint(diffuseColor.rgb,vStreetWorld.xz)*(1.-storm*.21);
    if(pattern==17.)totalEmissiveRadiance+=vec3(1.,.62,.23)*(.27+3.*dusk);

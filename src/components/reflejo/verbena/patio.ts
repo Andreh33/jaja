@@ -20,7 +20,7 @@ export function formation(plan?: Design) {
     { x: 6, z: 1.55 },
     { x: 8, z: 2.31 },
   ];
-  const solids = plan?.objects.filter((o) => o.z < 4.8 && catalog[o.kind].layer === 0);
+  const solids = plan?.objects.filter((o) => !o.floor && o.z < 4.8 && catalog[o.kind].layer === 0);
   if (!solids?.length) return anchors;
   const slots: Position[] = [];
   for (const anchor of anchors) {

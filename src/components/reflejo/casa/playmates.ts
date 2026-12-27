@@ -115,7 +115,7 @@ function walker(scene:T.Scene,ground:Ground,item:Furnishing,body:Body,at:{x:numb
 function prank(site:Site,pet:Animal,body:Body,plot:number,hooks:PlayHooks) {
   const model=site.model!;
   const from=pet.root.position.clone();
-  const candidates=site.plan.objects.filter(o=>o.kind==='low'||o.kind==='table')
+  const candidates=site.plan.objects.filter(o=>!o.floor && (o.kind==='low'||o.kind==='table'))
     .sort((a,b)=>gap(a,from)-gap(b,from));
   const table=candidates.find(o=>{
     if(gap(o,from)>5.6)return false;

@@ -6,6 +6,9 @@ import type { homes } from '../casa/world';
 import { initial, petName } from '../casa/plan';
 import { plots, center, at, distance, arena, address, vegetable, fruit, orea, hardware, panels, type Point } from './land';
 import { breeds, stage, type FarmCommand, type Horse } from './state';
+import {poolGate,poolSite,campGate,campSite} from './land';
+import {vegetablesInfo,isVegetable,type Vegetable} from './produce';
+import {tractorAction,parkTractor,tractorDrive,tractorPilot,implement} from './tractor';
 import { type PublicHorse, type Estate, type FarmEvent, type Request, permissions } from './protocol';
 import { type MountPosition, horseSpace, sideSpace, reins, mountAction } from './motion';
 import { landscape, type PlayerModel, type Sound } from './visual';
@@ -17,7 +20,7 @@ type Options = {
   scene:Scene;ground:Ground;body:Body;mobile:boolean;
   wallet:ReturnType<typeof account>;villas:ReturnType<typeof homes>;
   room:()=>RoomClient|null;players:()=>Player[];
-  sound:Sound;rain:()=>boolean;notify:(msg:string)=>void;
+  sound:Sound;dusk?:{value:number};rain:()=>boolean;notify:(msg:string)=>void;
   available:()=>boolean;panel:()=>boolean;mounted:(yaw:number)=>void;
   visit:FarmApi['visit'];serviceCar:Engine['serviceCar'];
 };
@@ -27,6 +30,7 @@ type Ride = {
 };
 type Guest = {state:Estate;seat:number;time:number};
 const selfOwner='self',trial='trial';
+const machine='tractor';
 const starter=initial();
 const zero:Estate['stages']=['ready','bare','bare','bare'];
 const riderName=(p:Player)=>p.nickname?.trim()||'J'+(p.seat+1);
@@ -37,8 +41,9 @@ const wait='Termina primero la actividad y acércate a pie';
 
 export function createFarm(opt:Options) {
   const {scene,body,ground,mobile,wallet,villas,room,players,sound,notify}=opt;
-  const land=landscape(scene,ground,body,mobile,sound);
+  const land=landscape(scene,ground,body,mobile,sound,opt.dusk);
   let farm=wallet.farm,ride:Ride|undefined;
+  let seeds:Vegetable='carrot';
   let now=0,epoch=Date.now(),nextSend=0,nextRain=0,nextCue=0,guests=0;
   let note='',noteUntil=0,requested:{id:string;breed:number;until:number}|undefined;
   const grants=new Map<string,number>(),visitors=new Map<string,Guest>();
@@ -71,6 +76,8 @@ export function createFarm(opt:Options) {
     const client=room();
     if(!client||!players().some(p=>p.online))return;
     client.play({kind:'farm',op:'state',plot:farm.plot,revision:farm.revision,horses:personal,
+      ...(farm.beds.some(b=>b.variety&&b.variety!=='carrot')?{varieties:farm.beds.map(b=>b.variety??'carrot')}:{}),
+      ...(farm.leisure?{leisure:farm.leisure}:{}),
       grants:roles(),stages:farm.beds.map(b=>stage(b,Date.now())),last:farm.beds.map(b=>b.last==='Tú'?'Propietario':b.last??''),
       roof:farm.roof==='stables'||farm.roof==='shed'?farm.roof:'none'});
   }
@@ -101,7 +108,15 @@ export function createFarm(opt:Options) {
       if(loc?.plot!==cmd.plot)return 'Visita la finca antes de comprarla';
       if(loans.size)return 'Espera a que vuelvan las monturas prestadas';
     } else if(cmd.kind==='deliver') {
-      if(loc?.here!=='fruit')return 'Lleva las zanahorias a la frutería';
+      if(loc?.here!=='fruit')return 'Lleva la cosecha a la frutería';
+    } else if(cmd.kind==='extend'){
+      if(!onSite)return 'Visita primero tu finca';
+      const pool=cmd.feature==='pool',site=pool?poolSite(home()):campSite(home());
+      const inside=(p:Point)=>Math.abs(p.x-site.x)<(pool?7.1:6.14)&&Math.abs(p.z-site.z)<(pool?4.7:4.19);
+      if(inside(body)||players().some(p=>p.online&&inside(p.pose))||land.obstacles().some(inside))
+        return 'Deja libre la zona de obras. Puedes construir desde el porche';
+    } else if(cmd.kind==='fire'||cmd.kind==='cook'){
+      if(!onSite||loc?.here!=='camp')return 'Acércate a la hoguera';
     } else if(cmd.kind==='fittings'||cmd.kind==='panels') {
       if(loc?.here!==(cmd.kind==='fittings'?'hardware':'panels'))return 'Recoge el encargo junto a la tienda';
     } else if(cmd.kind==='horse'||cmd.kind==='care') {
@@ -117,8 +132,10 @@ export function createFarm(opt:Options) {
     if(!error) {
       sound(cmd.kind==='bed'&&cmd.action==='water'?'water':'restore',0,.35);
       if(cmd.kind==='care')label(local(cmd.breed)!.name+' · Vínculo '+local(cmd.breed)!.bond+' %');
-      if(cmd.kind==='deliver')label('La frutera coloca tu caja en el escaparate. +'+cmd.amount*15+' €');
-      if(cmd.kind==='bed'&&cmd.action==='harvest')label('Guardas seis zanahorias en el cajón del huerto');
+      if(cmd.kind==='deliver')label('Caja vendida · +'+cmd.amount*vegetablesInfo[cmd.variety??'carrot'].unit+' €');
+      if(cmd.kind==='bed'&&cmd.action==='harvest')label('Guardas seis '+vegetablesInfo[farm?.beds[cmd.bed].variety??'carrot'].plural+' en el almacén');
+      if(cmd.kind==='cook')label('Crema de calabaza para dos · Mesa lista durante cinco minutos');
+      if(cmd.kind==='extend')label(cmd.feature==='pool'?'Piscina construida junto a la entrada':'Campamento instalado junto al porche');
     }
     return error;
   }
@@ -135,6 +152,31 @@ export function createFarm(opt:Options) {
     notify(animal.name+(mobile?' · Mueve la palanca y toca Paso para cambiar de aire':' · W para avanzar · Mayús acelera · Espacio frena · E desmonta'));
     publish();
     return '';
+  }
+  function drive(variety:Vegetable){
+    if(!opt.available()||ride||!opt.panel()||!farm||!isVegetable(variety))return wait;
+    const loc=location();
+    if(loc?.plot!==farm.plot||loc.here!=='shop')return 'Recoge el tractor junto al almacén';
+    const p={...parkTractor(home()),y:0};
+    p.y=ground.floor(p.x,p.z,0);
+    const control=tractorDrive(p,home());
+    if(!control.clear(ground,p.x,p.z,p.y,p.yaw,(x,z)=>players().some(p=>p.online&&Math.hypot(p.pose.x-x,p.pose.z-z)<.66)))
+      return 'Despeja el lateral del almacén';
+    seeds=variety;
+    ride={owner:machine,control,look:{name:'Tractor',breed:0,brushed:true,blanket:0},side:-1,age:1,mud:false,bob:0};
+    Object.assign(body,{x:p.x,y:p.y,z:p.z},stopped);
+    opt.mounted(p.yaw);
+    notify(mobile?'Acércate a un bancal y toca Labor':'W y S para avanzar o retroceder · X para trabajar · E para bajar');
+    return '';
+  }
+  function work(){
+    if(!farm||ride?.owner!==machine||ride.exit)return;
+    const tool=implement(farm,body,home(),seeds,Date.now());
+    if(!tool)return notify('Acércate por el lateral de un bancal');
+    if(!tool.action)return notify('El cultivo aún está creciendo');
+    const error=commit({kind:'bed',bed:tool.bed,action:tool.action,variety:seeds});
+    if(!error)sound(tool.action==='water'?'water':'wood',0,.39,.69);
+    notify(error||'Bancal '+(tool.bed+1)+' · '+tool.title);
   }
   function sendRelease(owner:string,breed:number) {
     const guest=visitors.get(owner);
@@ -154,7 +196,7 @@ export function createFarm(opt:Options) {
         const error=commit({kind:'return',breed,mud:r.mud});
         if(error)notify(error);
       }
-    } else if(r.owner!==trial)sendRelease(r.owner,breed);
+    } else if(r.owner!==trial&&r.owner!==machine)sendRelease(r.owner,breed);
     publish();
   }
   function dismount() {
@@ -168,7 +210,7 @@ export function createFarm(opt:Options) {
     if(ride.owner===selfOwner)hitches.set(ride.look.breed,where);
   }
   function leave() {
-    if(ride)notify('Montura devuelta a la cuadra');
+    if(ride)notify(ride.owner===machine?'Tractor devuelto al almacén':'Montura devuelta a la cuadra');
     park(true);
     requested=undefined;
   }
@@ -197,6 +239,10 @@ export function createFarm(opt:Options) {
     if(up)ride.control.brake(true);
     const {delta,warn}=ride.control.step(ground,body,dt,forward,side,sprint,(x,z)=>obstructions.some(o=>
       Math.hypot(o.x-x,o.z-z)<.76 && Math.hypot(o.x-body.x,o.z-body.z)>.6));
+    if(ride.owner===machine){
+      if(warn&&now>nextCue){nextCue=now+1800;notify('Maniobra con marcha atrás dentro de la finca');}
+      return delta;
+    }
     if(ride.control.speed>1&&opt.rain())ride.mud=true;
     if(warn&&now>nextCue){nextCue=now+2400;notify(ride.owner===trial?'Prueba en el picadero de Orea':'Aminora y gira hacia el paso libre');}
     return delta;
@@ -206,7 +252,10 @@ export function createFarm(opt:Options) {
     if(command==='leap'){ride.control.brake(down);return;}
     if(!down)return;
     if(command==='lever')dismount();
-    if(command==='pulse')notify(ride.control.cycle());
+    if(command==='pulse'){
+      if(ride.owner===machine)work();
+      else notify(ride.control.cycle());
+    }
   }
   function mountedPose():HorsePose|undefined {
     if(!ride)return;
@@ -216,14 +265,22 @@ export function createFarm(opt:Options) {
   function player(model:PlayerModel,dt:number,time:number,playing:boolean) {
     const p=mountedPose();
     if(!ride||!p)return false;
+    if(ride.owner===machine){
+      land.tractor('local',p,playing?dt*(-body.vx*Math.sin(p.yaw)-body.vz*Math.cos(p.yaw)):0);
+      tractorPilot(model,p,dt,time);return true;
+    }
     ride.bob=land.mount('local',ride.look,p,dt,time,playing);
     land.rider(model,p,ride.bob,dt,time,ride.side*Math.max(.001,ride.age));
     return true;
   }
   function peer(model:PlayerModel,id:string,seat:number,v:Pose,last:Pose,dt:number,time:number,playing:boolean) {
     const breed=mountAction.findIndex(a=>a===v.action);
-    if(breed<0)return false;
+    if(breed<0&&v.action!==tractorAction)return false;
     const p:HorsePose={...v,graze:0,turn:0,mounted:true,speed:Math.min(10,distance(v,last)/Math.max(.001,dt))};
+    if(v.action===tractorAction){
+      land.tractor(id,p,playing?p.speed*dt:0);
+      tractorPilot(model,p,dt,time);return true;
+    }
     const find=(h:PublicHorse)=>h.rider===seat&&h.breed===breed;
     let look:HorseLook|undefined=personal.find(find);
     if(!look)for(const guest of visitors.values()){
@@ -266,7 +323,7 @@ export function createFarm(opt:Options) {
     if(!(rights&permissions.garden)||distance(p.pose,vegetable(home(),index))>10)return respond('Pide permiso para ayudar junto al bancal');
     const who=riderName(p);
     const issue=commit({kind:'bed',bed:index,action,actor:petName(who)?who:guestName(p.seat)});
-    if(!issue)notify(who+(action==='harvest'?' recogió seis zanahorias':' ha trabajado en tu huerto'));
+    if(!issue)notify(who+(action==='harvest'?' recogió la cosecha':' ha trabajado en tu huerto'));
     respond(issue||'Bancal actualizado. La cosecha se guarda en la finca');
   }
   function receive(from:string,seat:number,event:FarmEvent) {
@@ -344,7 +401,8 @@ export function createFarm(opt:Options) {
         if(error)notify(error);
       }
     }
-    land.begin(!!farm?.sold,wallet.oreaParcel==='delivered',farm?home():undefined);
+    land.begin(!!farm?.sold,wallet.oreaParcel==='delivered',farm?home():undefined,farm?.lastSale);
+    if(farm&&ride?.owner!==machine)land.tractor('local',idle({...parkTractor(home()),y:0}));
     void villas.country(now,visitors.size>0);
     if(distance(body,orea)<78)for(let breed=0;breed<2;breed++){
       if(ride?.owner===trial&&ride.look.breed===breed)continue;
@@ -357,7 +415,7 @@ export function createFarm(opt:Options) {
       if(distance(p,body)>216)continue;
       const f=farm?.plot===i?farm:undefined;
       land.estate('me'+i,p,i,f?.design??starter,f?.roof==='stables'||f?.roof==='shed'?f.roof:'none',
-        f?f.beds.map(b=>stage(b,Date.now())):zero,dt,epoch,raining);
+        f?f.beds.map(b=>stage(b,Date.now())):zero,dt,epoch,raining,f?.beds.map(b=>b.variety??'carrot'),f?.leisure);
     }
     if(farm)for(const h of farm.horses) {
       if(loans.has(h.breed)||ride?.owner===selfOwner&&ride.look.breed===h.breed)continue;
@@ -375,7 +433,8 @@ export function createFarm(opt:Options) {
     }
     for(const [id,g] of visitors){
       const {plot,roof,stages,horses}=g.state,p=center(plot,g.seat);
-      land.estate(id,p,plot,villas.rural.get(g.seat)??starter,roof,stages,dt,epoch,raining);
+      if(validPerson(id)?.pose.action!==tractorAction)land.tractor(id,idle({...parkTractor(p),y:0}));
+      land.estate(id,p,plot,villas.rural.get(g.seat)??starter,roof,stages,dt,epoch,raining,g.state.varieties,g.state.leisure);
       for(const h of horses)if(h.rider<0&&!(ride?.owner===id&&ride.look.breed===h.breed)){
         land.mount(id+h.breed,h,routine(p,h,epoch),dt,time,playing);
       }
@@ -390,6 +449,7 @@ export function createFarm(opt:Options) {
     const animal=farm?.horses.find(h=>distance(body,roster(h.breed)!)<5.2&&!loans.has(h.breed));
     if(animal){tab='horses';breed=animal.breed;}
     else if(visitor)tab='room';
+    else if((loc?.here==='pool'||loc?.here==='camp')&&farm?.plot===loc.plot&&farm?.leisure?.[loc.here])tab='leisure';
     else if(loc?.here==='orea'||loc?.here==='office'||loc?.here==='boxes'&&farm?.plot===loc.plot) {
       tab='horses';breed=loc.here==='orea'?+(body.x>orea.x):farm?.horses.find(h=>h.stall===loc.index)?.breed??0;
     }
@@ -397,18 +457,24 @@ export function createFarm(opt:Options) {
     return {tab,breed,animal,visitor,loc};
   }
   function cue() {
+    if(ride?.owner===machine&&farm){
+      const tool=implement(farm,body,home(),seeds,Date.now());
+      return tool?'Bancal '+(tool.bed+1)+' · '+tool.title:'Tractor · '+(ride.control.speed>.12?'Frenar':'Bajar');
+    }
     if(ride)return ride.look.name+' · '+ride.control.air+' · '+(ride.control.speed>.12?'Frenar':'Desmontar');
     const {animal,visitor,loc}=focus();
     if(animal)return 'Montar · '+animal.name;
     if(visitor)return 'Visitar finca';
     if(loc?.here==='orea')return wallet.oreaParcel==='carrying'?'Entregar manta':'Probar monturas';
     if(loc?.here==='office'&&wallet.oreaParcel==='office')return 'Paquete para Orea';
-    if(loc?.here==='fruit'&&farm)return 'Entregar zanahorias';
+    if(loc?.here==='fruit'&&farm)return 'Vender cosecha';
     if(loc?.here==='hardware'&&farm?.roof==='none')return 'Recoger herrajes';
     if(loc?.here==='panels'&&farm?.roof==='fittings')return 'Recoger cubierta';
     if(loc?.plot===undefined)return '';
     if(loc.plot!==farm?.plot)return 'Visitar '+plots[loc.plot].name;
-    if(loc.here==='shop')return 'Almacén';
+    if(loc.here==='shop')return distance(body,parkTractor(home()))<3?'Tractor del huerto':'Almacén';
+    if(loc.here==='pool'&&farm.leisure?.pool)return 'Piscina';
+    if(loc.here==='camp'&&farm.leisure?.camp)return 'Campamento';
     if(loc.here==='beds')return 'Bancal '+(loc.index+1);
     if(loc.here==='boxes')return 'Caballos';
     if(loc.here==='house')return 'Casa de campo';
@@ -433,6 +499,8 @@ export function createFarm(opt:Options) {
     const list=[orea,...plots.map((plot,i)=>address(i,own(),i===farm?.plot?'Mi finca · '+plot.name:plot.name+' · Finca en venta'))];
     if(farm) {
       list.push(fruit);
+      if(farm.leisure?.pool)list.push({...address(farm.plot,own()),...poolGate(home()),id:'vega-finca-piscina',name:'Mi piscina',hint:'Entra y sal por los escalones de piedra.'});
+      if(farm.leisure?.camp)list.push({...address(farm.plot,own()),...campGate(home()),id:'vega-finca-campamento',name:'Mi campamento',hint:'Enciende la hoguera y prepara la cena.'});
       if(farm.roof==='none')list.push(hardware);
       else if(farm.roof==='fittings')list.push(panels);
       for(const [breed,p] of hitches) {
@@ -444,7 +512,7 @@ export function createFarm(opt:Options) {
     return list;
   }
   const api:FarmApi={
-    read,command:userCommand,visit:opt.visit,mount,help,
+    read,command:userCommand,visit:opt.visit,mount,help,tractor:drive,
     parcel(deliver){
       if(!opt.available()||ride)return wait;
       if(location()?.here!==(deliver?'orea':'office'))return 'Acércate al mostrador';
@@ -484,9 +552,9 @@ export function createFarm(opt:Options) {
     api,player,peer,frame,leave,reset,cue,receive,step,action,places,
     get riding(){return !!ride;},
     get button(){return ride?.control.air;},
-    get eye(){return ride?1.59+.782*ride.age+ride.bob*.47:1.59;},
+    get eye(){return ride?.owner===machine?1.78:ride?1.59+.782*ride.age+ride.bob*.47:1.59;},
     get heading(){return ride?.control.yaw;},
-    get actionCode(){return ride?mountAction[ride.look.breed]:undefined;},
+    get actionCode(){return ride?.owner===machine?tractorAction:ride?mountAction[ride.look.breed]:undefined;},
     get garage(){return farm?at(home(),15,-9.8):undefined;},
     get here() {
       const spot=location();

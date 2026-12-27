@@ -40,6 +40,9 @@ export type SquadInput = {
   events?: SquadEvent[];
 };
 export type Sync = Credentials & {
+  order?: import('./club').ClubOrder;
+  programme?: import('./club').Proposal;
+  clubVersion?:number;
   turns?:import('./arena').Turn[];
   squad?: SquadInput;
   action: 'sync';
@@ -56,14 +59,17 @@ export type Sync = Credentials & {
 };
 
 export type RequestData =
-  | { action: 'create' | 'join'; nickname?: string; listed?: boolean; sky?: Sky; invite: string; connection: string; avatar: Avatar; pose: Pose; rtc: boolean }
+  | { action: 'create' | 'join'; club?: import('./club').ClubDesign; nickname?: string; listed?: boolean; sky?: Sky; invite: string; connection: string; avatar: Avatar; pose: Pose; rtc: boolean }
   | (Credentials & { action: 'resume'; nickname?: string; previous: string; rtc: boolean })
-  | (Credentials & { action: 'peek'; revision: number })
+  | (Credentials & { action: 'peek'; revision: number; clubVersion?:number })
   | Sync
   | (Credentials & { action: 'leave'; command?: Sync['command']; frame?: number; drive?: Drive })
   | (Pick<Sync, 'id' | 'connection' | 'frame' | 'pose' | 'avatar' | 'command' | 'drive'> & { action: 'pause' });
 
 export type RoomReply = {
+  club?: import('./club').Club;
+  programme?: import('./club').Programme;
+  orderError?:string;
   listed?: true;
   id: string;
   playerId: string;

@@ -164,6 +164,8 @@ function atlas(l: Layout) {
   text(37, 131, 'MOTOR', 23, grey, 600, 'left');
   text(37, 232, 'CHASIS', 23, grey, 600, 'left');
   line(256, 279, 716, 279, 2, '#354554');
+  text(258, 304, 'EJE TRASERO', 16, grey, 600, 'left');
+  text(721, 304, 'EJE DELANTERO', 16, grey, 600, 'right');
   text(36, 373, 'RPM', 24, grey, 600, 'left');
   for (let i = 0; i < 35; i++) fill(126 + 17 * i, 351, 13, 39, '#1d303e');
   const map = new T.CanvasTexture(sheet);
@@ -182,6 +184,7 @@ uniform sampler2D face;
 uniform vec3 tint;
 uniform vec4 engine;
 uniform vec2 lights;
+uniform vec4 hubLoad;
 void main(){
  vec3 col=texture2D(face,tile).rgb;
  float speed=min(240.,abs(engine.x)*3.6),rpm=engine.y,wear=engine.z,ratio=engine.w;
@@ -209,6 +212,16 @@ void main(){
  }else{
   vec2 p=(tile-vec2(.5,0.))*vec2(1536.,424.);
   float aa=clamp(max(fwidth(p.x),fwidth(p.y))*.55,.9,6.);
+  // Match each axle to actual wheel travel. Amber at the bump stop.
+  for(int wheel=0;wheel<4;wheel++){
+   float travel=hubLoad[wheel];
+   float axle=wheel<2?407.:536.;
+   float x=axle+float(wheel-2*(wheel/2))*24.;
+   float lamp=dialBar(p-vec2(x,304.),vec2(8.,14.),aa);
+   col=mix(col,vec3(.048,.092,.13),lamp);
+   float extent=clamp(7.+travel*73.,1.,14.);
+   col=mix(col,travel>.076?vec3(2.,.48,.027):tint,dialBar(p-vec2(x,318.-extent),vec2(8.,extent),aa));
+  }
   float meter=clamp(floor((p.x-126.)/17.),0.,34.);
   float bar=dialBar(p-vec2(132.5+17.*meter,370.),vec2(6.5,19.),aa);
   col=mix(col,meter>29.?vec3(2.1,.04,.025):tint,bar*clamp(rpm/200.-meter,0.,1.));
@@ -252,6 +265,7 @@ export function cluster(l: Layout, displays: Display[]) {
   g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
   g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
   g.setIndex(indices);
+  const hubLoad = new T.Vector4(0,0,0,0);
   const engine = new T.Vector4(),
     lights = new T.Vector2();
   const mat = new T.ShaderMaterial({
@@ -259,6 +273,7 @@ export function cluster(l: Layout, displays: Display[]) {
       face: { value: texture },
       engine: { value: engine },
       lights: { value: lights },
+      hubLoad: { value: hubLoad },
       tint: { value: new T.Color(accents[l.id]) },
     },
     vertexShader:
@@ -270,7 +285,8 @@ export function cluster(l: Layout, displays: Display[]) {
   root.name = 'Cuadro digital';
   return {
     root,
-    update(speed: number, rpm: number, light: number, damage: number) {
+    update(speed: number, rpm: number, light: number, damage: number, suspension?: readonly number[]) {
+      hubLoad.set(suspension?.[0]??0,suspension?.[1]??0,suspension?.[2]??0,suspension?.[3]??0);
       const v = Math.abs(speed);
       engine.set(
         speed,

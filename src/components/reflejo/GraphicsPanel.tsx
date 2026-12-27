@@ -1,6 +1,7 @@
 import {useEffect,useRef,type KeyboardEvent} from 'react';
 import {Aperture,Check,Gauge,Layers3,MonitorCog,MonitorUp,ScanLine,SlidersHorizontal,Sparkles,X} from 'lucide-react';
 import {graphicsLevels,type GraphicsSettings,type GraphicsValues} from './graphics';
+import {minFov,maxFov} from './lens';
 import css from './GraphicsPanel.module.css';
 
 const profiles=[
@@ -20,13 +21,15 @@ const rows=[
 ] as const;
 type Props={
  resolution?:string;
+ fov:number;
+ changeFov:(value:number)=>void;
  settings:GraphicsSettings;
  values:GraphicsValues;
  change:(next:GraphicsSettings)=>void;
  close:()=>void;
 };
 
-export default function GraphicsPanel({settings,values,change,close,resolution}:Props){
+export default function GraphicsPanel({settings,values,change,close,resolution,fov,changeFov}:Props){
  const sheet=useRef<HTMLElement>(null);
  useEffect(()=>{
   const panel=sheet.current!;
@@ -51,14 +54,14 @@ export default function GraphicsPanel({settings,values,change,close,resolution}:
   auto:'Se adapta mientras juegas. Ahora usa el modo '+profiles.find(p=>p.id===values.world)?.name+'.',
   performance:'Prioriza la fluidez y reduce el consumo gráfico.',
   balanced:'Combina una imagen nítida con efectos moderados.',
-  ultra:'Usa la resolución nativa y el máximo detalle.',
+  ultra:'Resolución nativa y contornos definidos en pantallas de alta densidad.',
   qhd:'Hasta 2560 × 1440 · Texturas y sombras de alta precisión.',
   uhd:'Hasta 3840 × 2160 · Requiere una GPU potente.',
   '8k':'Más detalle en fachadas, sombras y reflejos. Requiere una GPU de gama alta.',
   custom:'Personalizado · Mantiene tus ajustes mientras juegas.',
  };
  const cinema=values.target===4320;
- const limited=cinema&&resolution?.includes('Límite del equipo');
+ const limited=resolution?.includes('Límite del equipo');
  return <div className={css.backdrop}>
   <section className={css.sheet} data-graphics="" ref={sheet} role="dialog" aria-modal="true" aria-labelledby="graphics-title" onKeyDown={key}>
    <header>
@@ -72,13 +75,18 @@ export default function GraphicsPanel({settings,values,change,close,resolution}:
        <Icon aria-hidden="true"/>{name}{id==='8k'&&<small>7680 × 4320</small>}
       </button>)}
      </div>
-     <p role="status">{limited?'El dispositivo ha limitado la resolución a 4K o menos para mantener el juego estable.':descriptions[settings.profile]}{resolution&&<strong className={css.resolution}>Renderizado · {resolution}</strong>}</p>
+     <p role="status">{limited?(cinema?'El dispositivo ha limitado la resolución a 4K o menos para mantener el juego estable.':'Se ha ajustado la resolución 3D para mantener el juego estable.'):descriptions[settings.profile]}{resolution&&<strong className={css.resolution}>Renderizado · {resolution}</strong>}</p>
     </div>
     <div className={css.controls}>
      <label className={css.scale}>
       <span>{values.target?'Escala '+(cinema?'8K':values.target===2160?'4K':'2K'):'Resolución 3D'}</span>
       <input type="range" min="50" max="100" step="5" aria-label="Resolución 3D" aria-valuetext={values.scale+' %'} value={values.scale} onChange={event=>edit({scale:event.target.valueAsNumber})}/>
       <output>{values.scale} %</output>
+     </label>
+     <label className={css.scale}>
+      <span>Campo de visión</span>
+      <input type="range" min={minFov} max={maxFov} step={1} aria-label="Campo de visión" aria-valuetext={fov+' grados verticales'} value={fov} onChange={event=>changeFov(event.target.valueAsNumber)}/>
+      <output>{fov}°</output>
      </label>
      {cinema&&!limited&&<label className={css.adaptive}>
       <span>Resolución dinámica <small>Ajusta los píxeles al jugar para intentar mantener 30 FPS.</small></span>

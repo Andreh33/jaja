@@ -1,4 +1,6 @@
 import { privateKey, publicCode } from './invitations';
+import type {ClubDesign} from './club';
+import {canKeepKey, clubAccess, keepKey} from './club-key';
 import type { Avatar, Pose, RoomClient, RoomHandlers } from './types';
 import { exchange, randomHex, RoomFailure } from './http';
 import { forgetRoom, savedRoom } from './session';
@@ -21,25 +23,33 @@ async function enter(input: RequestData, token: string, invite: string, handlers
     await new Promise(resolve => setTimeout(resolve, 350));
     start = Date.now();
     return exchange(input, token);
+  }).catch(error=>{
+    if(input.action==='join' && error instanceof RoomFailure && error.status===403 &&
+        privateKey.test(invite) && error.message.startsWith('Solicitud enviada'))keepKey(invite,token);
+    throw error;
   });
+  if(reply.club)keepKey(invite,token,reply.club);
   return liveRoom(reply, {
     id: reply.id, layout: reply.layout, invite: reply.listed ? reply.id.slice(0, 12) : invite, token, connection: input.connection,
     until: start + reply.heldUntil - reply.now, pending,
   }, handlers, (Date.now() - start) * .5);
 }
 
-export async function createRoom(avatar: Avatar, pose: Pose, handlers: RoomHandlers, sky?: import('./street').Sky, nickname?: string, listed?: boolean): Promise<RoomClient> {
+export async function createRoom(avatar: Avatar, pose: Pose, handlers: RoomHandlers, sky?: import('./street').Sky, nickname?: string, listed?: boolean,club?:ClubDesign): Promise<RoomClient> {
+  if(club)canKeepKey();
   const invite = randomHex(24);
+  const token=randomHex(32);
+  if(club)keepKey(invite,token);
   return enter({
-    action: 'create', nickname, listed, sky, avatar, pose: compactPose(pose), invite, rtc: directAvailable(), connection: randomHex(12),
-  }, randomHex(32), invite, handlers);
+    action: 'create', nickname, listed, club, sky, avatar, pose: compactPose(pose), invite, rtc: directAvailable(), connection: randomHex(12),
+  }, token, invite, handlers);
 }
 
 export async function joinRoom(invite: string, avatar: Avatar, pose: Pose, handlers: RoomHandlers, nickname?: string): Promise<RoomClient> {
   if (!privateKey.test(invite) && !publicCode.test(invite)) throw new Error('La invitación no es válida.');
   return enter({
     action: 'join', nickname, avatar, pose: compactPose(pose), invite, rtc: directAvailable(), connection: randomHex(12),
-  }, randomHex(32), invite, handlers);
+  }, clubAccess(invite) ?? randomHex(32), invite, handlers);
 }
 
 export async function resumeRoom(handlers: RoomHandlers, nickname?: string): Promise<RoomClient> {

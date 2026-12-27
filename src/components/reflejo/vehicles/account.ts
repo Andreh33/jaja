@@ -1,5 +1,6 @@
 import {validPlan,cost,type Design} from '../casa/plan';
 import {changeFarm,sharedPet,validFarm,type FarmCommand,type FarmSave} from '../farm/state';
+import { commerce, empty, transact, usedPrice, type Comercio,type Order } from '../barrio/vida';
 import { decodeStyle, encodeStyle, models, prices, tuningCode, type Tuning } from './custom/catalog';
 import { fishFor, rods, lures, lines, reels, methods, type FishingGear, type Fish } from '../pesca-reglas';
 
@@ -46,6 +47,7 @@ export function account() {
   let balance = 2000, wins = 0, licensed = false, bag = 0;
   let house:Design|undefined;
   let farm:FarmSave|undefined;
+  let trade:Comercio|undefined;
   let oreaParcel:'office'|'carrying'|'delivered'='office';
   let snapshot:string|null=null;
   let balanceUpgraded = false;
@@ -98,9 +100,9 @@ export function account() {
       // Protect an intervening purchase or harvest in another tab. Never merge
       // a balance from one version of the account with another inventory.
       const current = localStorage.getItem(key);
-      if (current!==snapshot && (farm || oreaParcel!=='office' || current?.includes('"farm":') || current?.includes('"oreaParcel":'))) return false;
+      if (current!==snapshot && (trade || current?.includes('"trade":') || farm || oreaParcel!=='office' || current?.includes('"farm":') || current?.includes('"oreaParcel":'))) return false;
       const next = JSON.stringify({
-        farm,oreaParcel:oreaParcel==='office'?undefined:oreaParcel,
+        trade,farm,oreaParcel:oreaParcel==='office'?undefined:oreaParcel,
         balance, wins, licensed, bag, cars: [...cars.values()], loads: [...loads], paid: [...paid],
         house, creditReceived: balanceUpgraded, balanceUpgraded, pending, dieselChange, fish: [...fish, ...wornFish], lastFish, gear, levels, slots,
       });
@@ -117,6 +119,7 @@ export function account() {
       if (valid(data?.balance)) balance = data.balance;
       balanceUpgraded = data?.balanceUpgraded === true;
       if(validPlan(data?.house))house=data.house;
+      trade=commerce(data?.trade);
       if(validFarm(data?.farm))farm=data.farm;
       if(data?.oreaParcel==='carrying'||data?.oreaParcel==='delivered')oreaParcel=data.oreaParcel;
       if (valid(data?.dieselChange) && data.dieselChange < 1000) dieselChange = data.dieselChange;
@@ -183,6 +186,25 @@ export function account() {
   }
   return {
     get balance() { return balance; },
+    get shop(){return trade?{...trade}:empty()},
+    order(cmd:Order,now=Date.now()){
+      const result=transact(trade??empty(),cmd,now);
+      if(typeof result==='string')return result;
+      if(!valid(balance+result.delta))return 'Saldo insuficiente';
+      const previous=trade;
+      trade=result.state;balance+=result.delta;
+      if(save())return result;
+      trade=previous;balance-=result.delta;
+      return 'No se pudo guardar. Conservas tu dinero. Comprueba el espacio y las otras pestañas';
+    },
+    used(model:number,style:Tuning,id:number){
+      if(!isModel(model)||!valid(id)||cars.has(id)||latest(model)||balance<usedPrice(model))return false;
+      balance-=usedPrice(model);
+      cars.set(id,{id,model,style:encodeStyle(style),mud:.37});
+      if(save())return true;
+      cars.delete(id);balance+=usedPrice(model);
+      return false;
+    },
     get plot(){return house?.plot??0},
     get house(){return house?structuredClone(house):undefined},
     get farm(){return farm?structuredClone(farm):undefined},

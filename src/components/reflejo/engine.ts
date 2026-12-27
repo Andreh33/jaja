@@ -1,5 +1,5 @@
 import {entranceMs} from './preload';
-import {appleHandheld,visibleTime} from './access';
+import {appleHandheld,RendererStartError,visibleTime} from './access';
 import {streetPreview} from './street-preview';
 import {wetContact} from './weather-contact';
 import {bromas} from './bromas';
@@ -7,6 +7,10 @@ import {pueblo} from './pueblo';
 import {recycle as recycleChair} from './pistas-formas';
 import {silla,monobloc} from './verbena/silla';
 import {barrio} from './verbena/social';
+import {barrio as distritoVivo} from './barrio/distrito';
+import {festivales} from './barrio/verbena';
+import {printStory} from './barrio/hemeroteca';
+import {brigada} from './pueblo/brigada';
 import {newsroom} from './verbena/news';
 import type {TownCue} from './verbena/guion';
 import {living} from './casa/living';
@@ -101,6 +105,8 @@ import { photometry } from './photometry';
 import { coast } from './coast';
 import { structures } from './materials';
 import { commands, menus, type Action, type Hooks, type Engine, type View, type Avatar, type Player, type Pose, type RoomClient } from './controls';
+import {reliefBudget} from './parallax';
+import {defaultFov,fieldOfView,walkingLens,drivingLens,scopeLens} from './lens';
 import { cinemaBudget,graphicsController,renderPlan,scenePixelLimit } from './graphics';
 
 type Visitor={
@@ -116,14 +122,25 @@ const axis=new T.Vector3(0,1,0);
 
 export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks:Hooks):Engine {
  const apple=appleHandheld(navigator);
- const limitedEntry=apple||!!hooks.lightweight;
+ const lightEntry=apple||!!hooks.lightweight;
  const touch=navigator.maxTouchPoints>0 || window.matchMedia('(pointer:coarse)').matches;
  const mobile=apple||touch||canvas.clientWidth<660;
  const graphics=graphicsController(mobile,hooks.preferences);
+ let fov=fieldOfView(hooks.fov??defaultFov);
  const scene=new T.Scene();
  // The 8K preset supersamples the scene itself. Avoid keeping a second
  // multisampled copy of that entire image on the browser's default surface.
- const renderer=new T.WebGLRenderer({canvas,antialias:!limitedEntry&&graphics.current().target!==4320,alpha:false,powerPreference:'high-performance',preserveDrawingBuffer:false});
+ const renderer=(()=>{
+  try {
+   return new T.WebGLRenderer({canvas,antialias:!lightEntry&&graphics.current().target!==4320,alpha:false,powerPreference:'high-performance',preserveDrawingBuffer:false});
+  }catch(cause){throw new RendererStartError(cause)}
+ })();
+ const gl=renderer.getContext();
+ const gpuInfo=gl.getExtension('WEBGL_debug_renderer_info');
+ const software=!!gpuInfo&&/swiftshader|llvmpipe|software rasterizer/i.test(gl.getParameter(gpuInfo.UNMASKED_RENDERER_WEBGL));
+ // A CPU WebGL implementation can stall for seconds during a bulk shader
+ // compile. Feed it visible objects only, as on a memory-limited device.
+ const limitedEntry=lightEntry||software;
  renderer.outputColorSpace=T.SRGBColorSpace;
  renderer.toneMapping=T.ACESFilmicToneMapping;
  renderer.toneMappingExposure=1.08;
@@ -280,7 +297,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  const wallet=account();
  wallet.welcomeCredit();
  driver.configureGarage(wallet,()=>rain);
- const villas=homes(scene,ground,wallet,body,(k,x,z)=>sound.voices.pet(k,x,z),hooks.notify);
+ const villas=homes(scene,ground,wallet,body,(k,x,z)=>sound.voices.pet(k,x,z),hooks.notify,blocks.sunset);
  const diesel=dieselStation(scene,body,camera,wallet,driver.lastCar,hooks.notify,driver.tanks);
  const road=driving({custody:place=>{
   if(!valleyReady()||war)return false;
@@ -291,10 +308,19 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  const chaseJob=chase(scene,ground,driver,mobile,blocks.probe);
  const speedCheck=radar(scene,ground,()=>valley.ambient());
  const jobs=shift(body,driver,wallet,chaseJob,hooks.notify,()=>hooks.panel('pack'),speedCheck);
- const news=newsroom(villas,sound.voices.townLine);
+ const crew=brigada(scene,ground,body,valley,mobile,hooks.notify,()=>sound.hit('restore'));
+ const news=newsroom(villas,sound.voices.townLine,s=>{
+  printStory(s.title,s.place,s.photo);
+  if(s.cue==='newsPolice'||s.cue==='newsCrash')village.remember(s.cue,body.x,body.z);
+  if(s.cue==='newsCrash')room?.story?.('destrozos');
+  if(s.cue==='newsTaxi')room?.story?.('taxi');
+  if(s.cue==='newsWedding')room?.story?.('boda');
+  if(s.cue==='newsHome')room?.story?.('fiesta');
+ });
  let phoneUntil=0,maskUntil=0;
- function talk(cue:TownCue,x?:number,z?:number,line?:string){
-  sound.voices.townLine(cue,x,z,line);news.note(cue);
+ function talk(cue:TownCue,x?:number,z?:number,line?:string,actor?:{speaking:boolean;opening:number}){
+  sound.voices.townLine(cue,x,z,line,actor);news.note(cue);
+  village.remember(cue,x,z);
  }
  const village=pueblo(scene,ground,body,driver,wallet,mobile,hooks.notify,talk);
  const clothes=uniformKit(camera);
@@ -340,7 +366,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  function resolveFish(keep:boolean){
   if(!landing||view!=='play')return;
   if(keep&&!wallet.catchFish(landing)){hooks.notify('Mochila llena · Libera un hueco o suelta el pez');return}
-  landing=undefined;stamp=0;fishing.resolve(keep);
+  room?.story?.('pesca');landing=undefined;stamp=0;fishing.resolve(keep);
   hooks.notify(keep?'Pez guardado en la mochila':'Devuelto al agua');
  }
  function boatFish(){
@@ -372,7 +398,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  };
  const farm=createFarm({
    scene,body,ground,mobile,wallet,villas,room:()=>room,players:()=>people,
-   sound:sound.hit,rain:()=>rain,notify:hooks.notify,
+   sound:sound.hit,dusk:blocks.sunset,rain:()=>rain,notify:hooks.notify,
    available:farmAvailable,panel:()=>view==='farm',serviceCar:manageFarmCar,
    mounted(heading){
      cancel();yaw=heading;pitch=-.165;third=true;boom=-1;jump=coyote=0;
@@ -577,19 +603,27 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  let charge=-1,cooldown=0,flash=0,restore=0,gesture=0,jump=0,coyote=0;
  let frame=0,last=0,stamp=0,elapsed=0;
  let started=false,disposed=false,fault=false,warmFrame=0;
+ const events=festivales(scene,ground,mobile,()=>{if(view==='play')sound.emit('impact',undefined,.25,.48)});
+ let lastWins=wallet.wins,railStory=false,greeting=1.75;
+ const agenda=distritoVivo(scene,ground,body,wallet,driver,mobile,{
+   room:()=>room,available:()=>!disposed&&view==='revista'&&!war,
+   blocked:()=>!!(war||road.detained||road.wanted||passenger.active||gantry.current||farm.riding||fare.travelling||carsAbove.riding()||hunt.active||preparing||village.riding||flying||driver.duty||driver.taking||road.panel().race||courtSide||duel.heldBy||duel.thrown||pastime()&& !patio.active),
+   headline:news.headline,assist:()=>responseTeam.call(body,true),save:()=>save(),
+   move:place=>{cancel();fare.reset();undress();
+    if(place.id.startsWith('vega-villa-'))villas.tour(Number(place.id.slice('vega-villa-'.length)));
+    move(room&&seat>0?mapArrival(ground,place,seat):place);stamp=0},
+   dinner:()=>{const facing=patio.start(body);if(facing){yaw=facing.yaw;pitch=facing.pitch;third=false;aim.clear();journey.snap()}}
+ });
  // Only the opaque loading screen can use this smaller buffer. Allocate
  // the selected resolution once the playable street is actually present.
- let smallOpening=mobile;
+ let smallOpening=mobile||software;
  let nearest=start,range=0,deliverCar=false,stationVoiceAt=0;
  let cap=1,scale=0,pixelTarget=0,ultra8K=false,limited=false,failed8K=false;
- const gl=renderer.getContext();
  const bufferSide=Math.min(renderer.capabilities.maxTextureSize,gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) as number);
  const viewport=gl.getParameter(gl.MAX_VIEWPORT_DIMS) as Int32Array;
  let capable:boolean|undefined;
  function supportsCinema(){
   if(capable!==undefined)return capable;
-  const info=gl.getExtension('WEBGL_debug_renderer_info');
-  const software=!!info&&/swiftshader|llvmpipe|software rasterizer/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL));
   const memory=(navigator as Navigator&{deviceMemory?:number}).deviceMemory;
   return capable=cinemaBudget(mobile,memory,software);
  }
@@ -759,7 +793,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   scale=graphics.renderScale();pixelTarget=values.target??0;
   const previous=ultra8K;
   const plan=renderPlan(w,h,cap,values,bufferSide,viewport,pixelTarget!==4320||(!failed8K&&supportsCinema()),scale);
-  const area=smallOpening?786432:scenePixelLimit(values,mobile,!!hooks.lightweight,apple);
+  const area=software&&!pixelTarget&&values.world==='balanced'?393216:smallOpening?786432:scenePixelLimit(values,mobile,!!hooks.lightweight,apple);
   if(plan.ratio*plan.ratio*w*h>area){
    plan.limited=true;
    plan.ratio=Math.sqrt(area/(w*h));
@@ -779,6 +813,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   camera.aspect=w/h;camera.updateProjectionMatrix();stamp=0;
  }
  function move(place:Place,atServe=false){
+  news.leaving();agenda.cancel();crew.reset();
   farm.leave();
   jobs.finish();reactions.clear();
   village.reset();visitors.stopPursuit();sound.voices.silence();road.reset();roadHits.reset();responseTeam.reset();
@@ -841,6 +876,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   if(farmAvailable()){const rural=farm.cue();if(rural)return rural}
   if(story)return story;
   if(!war&&village.cue())return village.cue();
+  const rebuild=crew.panel()?.button;if(!war&&rebuild)return rebuild;
   if(nearMask())return 'Quitar pasamontañas';
   if(!driver.driving&&!war&&!pastime()&&!hunt.active&&!road.wanted&&!passenger.active&&!flying&&villas.atDoor()&&!life.cue())return 'Construir';
   if(driver.passenger)return 'Bajar · '+driver.passenger;
@@ -877,7 +913,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   if(bellAt(body))return 'Tocar campana';
   if(cinema&&dist(body,cinema)<10.3)return movie.active?'Parar proyección':movie.available?'Proyectar derrumbe':'Encender el cine';
   if(controlAt(body))return opening?'Bajar pasarela':'Subir pasarela';
-  return venue()?'Entrar':'';
+  return venue()?'Entrar':agenda.cue();
  }
  function takeCover(now:number,touch=false){
   if(!war||war.dead||view!=='play')return;
@@ -898,7 +934,9 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   if(name==='lever'&&down&&farmAvailable()&&farm.cue()){hooks.panel('farm');return}
   if(!war&&name==='lever'&&down){
    if(theatrePrompt()&&troupe.interact()){gesture=1.27;sound.hit('bell',0,.32);stamp=0;return}
-   if(village.action()){stamp=0;return}
+   if(village.action()||crew.action()){stamp=0;return}
+   const hint=agenda.cue();
+   if(hint&&cue()===hint){agenda.open(true);hooks.panel('revista');return}
    if(nearMask()){unmask();stamp=0;return}
   }
   if(driver.passenger){driver.control(name,down);stamp=0;return}
@@ -1071,7 +1109,8 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    }else workshopView.carry(camera.position,direction);
   }
   if(name==='hello'){
-   gesture=1.45;sound.hit('bell');sound.voices.signal('hello');
+   gesture=1.45;sound.hit('bell');const greeted=sound.voices.signal('hello');
+   if(greeted?.resident)village.remember('family',greeted.body.x,greeted.body.z,greeted.resident);
    sparks.burst(tmp.set(body.x,body.y+2,body.z),signalColor(player),'wave',1,local.root);
   }
   if(name==='lever'){
@@ -1216,6 +1255,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   if(next!==view){
    if(view==='arrival')entryClock?.pause(performance.now());
    if(view==='house')social.close();
+   if(view==='revista')agenda.open(false);
    if(view==='boutique')leaveShop();
    if(view==='garage'){bay?.close();edit=undefined}
    cancel();
@@ -1583,7 +1623,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   here.set(stance.x,line,stance.z);
   if(farm.riding)here.set(body.x,body.y+farm.eye,body.z);
   const portrait=canvas.clientWidth<=700&&camera.aspect<=1;
-  camera.fov=portrait?79:68;
+  camera.fov=walkingLens(fov,portrait);
   if(life.rc&&view==='play'){local.root.visible=false;life.camera(camera);camera.getWorldDirection(direction);camera.updateProjectionMatrix();return}
   if(view==='cover'){
    const t=elapsed*.13;
@@ -1625,13 +1665,14 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    }
    if(driver.driving){
     local.root.visible=driver.cameraView(camera,here,right,dt,shot,panorama);
+    if(!shot)camera.fov=drivingLens(fov,camera.fov);
     camera.getWorldDirection(direction);camera.updateProjectionMatrix();return;
    }
    const offset=aim.read(last);
    const phi=yaw-offset.x+(shot?panorama:0);
    const theta=pitch-offset.y+(war?.climb??0);
-   if(war)camera.fov=70*war.zoom;
-   else if(hunt.active)camera.fov*=hunt.zoom;
+   if(war)camera.fov=scopeLens(camera.fov,70,war.zoom,war.alignment);
+   else if(hunt.active)camera.fov=scopeLens(camera.fov,portrait?79:68,hunt.zoom,hunt.alignment);
    dolly=T.MathUtils.damp(dolly,gantry.current?1:0,12.5,dt);
    cleanDir.set(-Math.sin(phi)*Math.cos(theta),Math.sin(theta),-Math.cos(phi)*Math.cos(theta));
    right.crossVectors(cleanDir,axis).normalize();
@@ -1720,7 +1761,8 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   const playingNow=pastime();
   const story=theatrePrompt();
   const myCars:Place[]=[];
-  const addresses=[...villas.places(),...farm.places()];
+  const addresses=[...villas.places(),...farm.places(),...agenda.places()];
+  const challenge=room?.raceTarget?.();if(challenge)addresses.push(challenge);
   if(night&&troupe.waiting)addresses.push(theatreClue);
   if(troupe.carried)addresses.push({...troupe.destination,id:'vega-local-ultimo-tren-vestuario',zone:'Puebla de la Calzada',name:'Teatro · Entregar la maleta',hint:'Casa de la Cultura · Última función',yaw:3.0296});
   for(const title of wallet.titles){
@@ -1731,14 +1773,15 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    const car=driver.locate(title.id,title.model);
    if(car)myCars.push({id:'my-car-'+title.id,name:models[title.model]+' · '+(title.plate||title.id),zone:'Mis coches',hint:'En propiedad · Marca la ruta hasta tu vehículo',x:car.x,y:car.y,z:car.z,yaw:car.yaw});
   }
-  hooks.paint({bromas:pranks.panel(),pueblo:{...social.panel(),mask:!!nearMask(),news:news.size,phone:performance.now()<phoneUntil,village:!story&&!!village.cue()},riding:farm.button,homes:addresses,myCars,job:war||story?undefined:village.panel()??jobs.panel(),subtitle:sound.voices.subtitle,workshop,road:road.panel(),hunt:hunt.panel(),landing,boat:canoe.active,angling:fishing.active,activity:fishing.active?fishing.status():canoe.active?canoe.status():playingNow?{...playingNow.status(),button:playingNow===lawn?lawn.button:playingNow===life?life.button:playingNow===fair?fair.button:playingNow===sport?'Tirar':'Beber'}:undefined,court:courtSide?court.status():undefined,hero:room&&!courtSide&&!war&&!driver.driving&&(duel.heldBy||duel.holding||duel.energy<1)?{energy:duel.energy,holding:!!duel.holding,held:!!duel.heldBy}:undefined,perk:!farm.riding&&!hunt.active&&!war&&!driver.driving&&!gantry.current&&(perk||mayor)?{id:perk,time:timer,mayor}:undefined,driving:driver.panel(),leader:room?.squad().host,war:war?.panel(),signals:people.length?markers(people,camera):undefined,relief,pose:pose(),place:nearest,range,people,charge,bridge:opening,station:cue(story),ticket:fare.ticket(body),crane:gantry.panel(),inspecting:inspect>0,carrying:workshopView.carrying||!!duel.holding||!!heldCivilian(),lost:ground.broken.size+valley.damage.size});
+  hooks.paint({bromas:pranks.panel(),pueblo:{...social.panel(),mask:!!nearMask(),news:news.size,phone:performance.now()<phoneUntil,village:!story&&!!village.cue()},riding:farm.button,homes:addresses,myCars,job:war||story?undefined:village.panel()??crew.panel()??jobs.panel(),subtitle:sound.voices.subtitle,workshop,road:road.panel(),hunt:hunt.panel(),landing,boat:canoe.active,angling:fishing.active,activity:fishing.active?fishing.status():canoe.active?canoe.status():playingNow?{...playingNow.status(),button:playingNow===lawn?lawn.button:playingNow===life?life.button:playingNow===fair?fair.button:playingNow===sport?'Tirar':'Beber'}:undefined,court:courtSide?court.status():undefined,hero:room&&!courtSide&&!war&&!driver.driving&&(duel.heldBy||duel.holding||duel.energy<1)?{energy:duel.energy,holding:!!duel.holding,held:!!duel.heldBy}:undefined,perk:!farm.riding&&!hunt.active&&!war&&!driver.driving&&!gantry.current&&(perk||mayor)?{id:perk,time:timer,mayor}:undefined,driving:driver.panel(),leader:room?.squad().host,war:war?.panel(),signals:people.length?markers(people,camera):undefined,relief,pose:pose(),place:nearest,range,people,charge,bridge:opening,station:cue(story),ticket:fare.ticket(body),crane:gantry.panel(),inspecting:inspect>0,carrying:workshopView.carrying||!!duel.holding||!!heldCivilian(),lost:ground.broken.size+valley.damage.size});
  }
  function applyDetail(){
   const values=graphics.current();
-  const detail=!!values.target;
+  const detail=!!values.target||(!mobile&&values.scale>=100&&(values.effects==='ultra'||values.world==='ultra'));
   coastLine.graphics(values.shadows,values.reflections,values.world,detail,ultra8K);
+  if(blocks.atlasSet.reliefSteps)blocks.atlasSet.reliefSteps.value=reliefBudget(values.world,mobile,limitedEntry);
   blocks.atlasSet.detail?.(detail&&values.world==='ultra'?renderer.capabilities.getMaxAnisotropy():0);
-  film.graphics(values.effects,detail&&values.effects==='ultra',ultra8K);
+  film.graphics(values.effects,!!values.target&&values.effects==='ultra',ultra8K);
   valley.graphics(values.world,ultra8K&&values.world==='ultra');
  }
  function applyGraphics(){
@@ -1808,6 +1851,21 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   const wheel=driver.frame(dt,playing);
   village.update(playing?dt:0,{wanted:road.wanted,night,damage:ground.broken.size+valley.damage.size,broken:valley.damage,
    busy:!!(war||farm.riding||pastime()||passenger.active||hunt.active||driver.passenger||flying||driver.duty||jobs.uniform||(jobs.site&&!jobs.site.startsWith('mercado'))||road.detained||road.panel().race||fare.travelling||gantry.current||carsAbove.riding()||now<phoneUntil)});
+  const unavailable=!!(war||farm.riding||pastime()||passenger.active||hunt.active||driver.driving||flying||jobs.site||road.wanted||road.detained||fare.travelling||gantry.current||carsAbove.riding()||preparing);
+  crew.update(playing?dt:0,!room,!unavailable);
+  agenda.tick(elapsed,playing?dt:0,yaw,night,!war);
+  events.update(body,epoch/1000,playing?dt:0,night,!war);
+  if(greeting>0&&playing&&!unavailable){
+    greeting-=dt;
+    if(greeting<=0&&village.cue()==='Saludar'){
+     if(sound.voices.subtitle)greeting=.25;
+     else village.action();
+    }
+  }
+  if(wallet.wins>lastWins)room?.story?.('carrera');
+  lastWins=wallet.wins;
+  if(passenger.entered&&!railStory)room?.story?.('viaje');
+  railStory=passenger.entered;
   if(wheel){yaw=wheel.yaw;pitch=wheel.pitch}
   actions();
   if(view==='garage'&&bay){
@@ -1901,10 +1959,11 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    smallOpening=false;resize(true);
    if(apple)warmVoices();
   }
+  valley.occlusion(camera);
   blocks.prepare(camera,canvas.height);
   if(started||warmFrame>0){
    const reflections=graphics.current().reflections;
-   blocks.reflect(renderer,scene,camera,elapsed,reflections!=='performance',!!pixelTarget&&reflections==='ultra',ultra8K&&reflections==='ultra');
+   blocks.reflect(renderer,scene,camera,elapsed,reflections!=='performance',(!!pixelTarget||(!mobile&&scale>=100))&&reflections==='ultra',ultra8K&&reflections==='ultra');
   }
   const priming=!started&&warmFrame===0;
   if(priming)blocks.prime(renderer);
@@ -1925,7 +1984,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   if(view==='arrival'){
    entryFrames++;
    const age=entryClock?.read(performance.now())??0;
-   if(age>=entranceMs&&entryFrames>=3&&(valley.prepared(body.x,body.z,body.y)||age>=entranceMs+2000)){
+   if(age>=entranceMs&&(entryFrames>=3||age>=entranceMs+2000)&&(valley.prepared(body.x,body.z,body.y)||age>=entranceMs+2000)){
     hooks.panel('play');
    }
   }
@@ -1990,10 +2049,10 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   cue(job=false){
    if(!job)return cue();
    if(theatrePrompt())return '';
-   const task=village.panel()??jobs.panel();
+   const task=village.panel()??crew.panel()??jobs.panel();
    return task?.button??'';
   },
-  farm:farm.api,
+  barrio:agenda.api,farm:farm.api,
   broma(action){
    if(farm.riding||war||preparing||pastime()||hunt.active||courtSide||passenger.active||gantry.current||fare.travelling||flying){hooks.notify('Termina la actividad primero');return}
    pranks.act(action);stamp=0;
@@ -2033,7 +2092,9 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   guestEdit:()=>({id:social.guest?.id,status:social.result()}),
   residence(){
     const guest=social.guest;
-    return guest?{...villas.info(),design:structuredClone(guest.plan),plot:guest.seat}:villas.info();
+    const info=villas.info();
+    if(guest)return {...info,design:structuredClone(guest.plan),plot:guest.seat};
+    return !info.design&&villas.preview!==undefined?{...info,plot:villas.preview}:info;
   },
   furnish(plan){
    if(view!=='house'||war||preparing)return 'Abre tu vivienda desde la pausa';
@@ -2102,6 +2163,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   previewVoices(takes){sound.voices.preview(takes)},
   sound(value){return sound.set(value)},
   mix(value){sound.mix(value)},
+  setFov(value){fov=fieldOfView(value)},
   setGraphics(settings){
    graphics.select(settings);
    if(graphics.current().target!==4320)failed8K=false;
@@ -2130,7 +2192,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    if(value&&carsAbove.riding())carsAbove.leave(body);
    if(room!==value){coverMark.clear();jobs.finish();reactions.clear();hunt.clear();road.reset();leaveActivity();exitCourt();court.clear();duel.clear();gadgets.clear();driver.reset()}
    if(room!==value&&war)finishBattle();
-   attemptAt=0;social.reset();news.reset();village.reset();room=value;villas.enter(value,id);setCharacter(player,id);
+   attemptAt=0;social.reset();news.reset();village.reset();crew.reset();agenda.cancel();room=value;villas.enter(value,id);setCharacter(player,id);
    if(!value){people=[];gantry.leave(true);return}
    if(spawn){
     Object.assign(body,bodyAt(spawn.x,spawn.z,spawn.y));
@@ -2175,10 +2237,18 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   async picture(){
    if(gallery)gallery.draw(0,true);
    else film.draw(scene,camera,false,blocks.sunset.value);
+   if(view==='postcard'){
+    const photo=document.createElement('canvas');
+    photo.width=512;photo.height=288;
+    const w=Math.min(canvas.width,canvas.height*16/9),h=w*9/16;
+    photo.getContext('2d')?.drawImage(canvas,(canvas.width-w)/2,(canvas.height-h)/2,w,h,0,0,512,288);
+    printStory('La foto del día',nearest.zone+' · '+nearest.name,photo);
+    room?.story?.('foto');
+   }
    return new Promise<Blob>((resolve,reject)=>canvas.toBlob(data=>data?resolve(data):reject(new Error('No se pudo guardar la vista.')),'image/jpeg',.96));
   },
   dispose(){
-   village.dispose();social.dispose();news.reset();pranks.dispose();jobs.finish();speedCheck.dispose();chaseJob.dispose();clothes.dispose();
+   events.dispose();crew.dispose();agenda.dispose();village.dispose();social.dispose();news.reset();pranks.dispose();jobs.finish();speedCheck.dispose();chaseJob.dispose();clothes.dispose();
    lockMovement(false);
    disposed=true;hunt.dispose();road.dispose();driver.release();leaveShop();cancelAnimationFrame(frame);observer.disconnect();lifetime.abort();
    if(document.pointerLockElement===canvas)document.exitPointerLock();

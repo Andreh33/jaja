@@ -1,3 +1,4 @@
+import {unpackPanels} from '../panels';
 import {numberPlates} from './owner';
 import {trafficWrap} from './trafico';
 import * as T from 'three';
@@ -298,9 +299,15 @@ export function customCar(model: number, mobile: boolean, probe?: T.CubeTexture,
     rearSpin = spin,
     suspension?: readonly number[],
     flat = false,
+    panels = 0,
+    airborne = false,
   ) {
     material.drive.set(lights & 1, lights & 10 ? 1 : 0, speed < -0.12 ? 1 : 0);
     material.damage.value = T.MathUtils.clamp(damage, 0, 1);
+    if(panels!==material.zones.code){
+      unpackPanels(panels,material.zones.ends,material.zones.doors);
+      material.zones.code=panels;
+    }
     hinge.rotation.y = -1.047 * T.MathUtils.clamp(open, 0, 1);
     const level = distance > (mobile ? 26 : 43) + (low ? -3 : 3) && open < 0.03;
     if (level !== low) {
@@ -316,11 +323,12 @@ export function customCar(model: number, mobile: boolean, probe?: T.CubeTexture,
         cabin = cockpit(l, mobile);
         body.add(cabin.root);
       }
-      cabin.update(steer, speed, rpm, lights, damage);
+      cabin.update(steer, speed, rpm, lights, damage, suspension);
     }
     if (cabin) cabin.root.visible = inside && !low;
     pads.visible = !low && distance < 37;
-    shadow.visible = distance < 79;
+    shadow.visible = distance < 79 && !airborne;
+    person.rotation.z = occupied ? -steer * Math.min(.058, Math.abs(speed)*.004) : 0;
     shell.castShadow = distance < (mobile ? 37 : 61);
     let shifted = flat !== !!torn;
     if (shifted) {
@@ -335,6 +343,7 @@ export function customCar(model: number, mobile: boolean, probe?: T.CubeTexture,
     if (shifted) {
       const pitch = (travel[0] + travel[1] - travel[2] - travel[3]) / (2 * wb);
       const roll = (travel[1] + travel[3] - travel[0] - travel[2]) / (2 * track);
+      shadow.position.y=.035+(travel[0]+travel[1]+travel[2]+travel[3])*.25;
       shadow.rotation.set(pitch - Math.PI * 0.5, 0, roll, 'ZXY');
     }
     if ((!low || shifted) && (shifted || angle !== spin || rearAngle !== rearSpin || steering !== steer)) {

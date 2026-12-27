@@ -138,11 +138,21 @@ export function heightWindow() {
     for(let k=0;k<fine.length;k++) fine[k]=average(scratch,k+3*span,span);
     for(let j=0;j<span;j++)for(let i=0;i<width;i++)
       trend[j*width+i]=mean(fine,j*span+i+pad,1);
-    for(let k=0;k<values.length;k++) {
-      const i=k%width, j=floor(k/width), u=cx+(i-radius)*step, v=cz+(j-radius)*step;
-      const grade=streetGrade(u,v,fine[(j+pad)*span+i+pad],mean(trend,k+pad*width,width));
-      const cm=round(100*plazaGrade(u,v,grade));
-      values[k]=cm;
+    // The full halo makes an already graded metre independent of the window.
+    // Slide those finished samples with memmove and grade only exposed strips.
+    // Walk rows in source-safe order, including diagonal and reverse travel.
+    const left=loaded?max(0,-shiftX):width, right=loaded?min(width,width-shiftX):0;
+    for(let row=0;row<width;row++){
+      const j=shiftZ<0?width-1-row:row, source=j+shiftZ;
+      const reuse=source>=0&&source<width&&left<right;
+      if(reuse)values.copyWithin(j*width+left,source*width+left+shiftX,source*width+right+shiftX);
+      const v=cz+(j-radius)*step;
+      for(let i=0;i<width;i++){
+        if(reuse&&i===left){i=right-1;continue}
+        const k=j*width+i,u=cx+(i-radius)*step;
+        const grade=streetGrade(u,v,fine[(j+pad)*span+i+pad],mean(trend,k+pad*width,width));
+        values[k]=round(100*plazaGrade(u,v,grade));
+      }
     }
     for(let j=0;j<cells;j++)for(let i=0;i<cells;i++){
       const k=j*width+i, at=(j*cells+i)*4;
@@ -165,7 +175,35 @@ export function heightWindow() {
     const h1=values[k+width]+(a-i)*(values[k+width+1]-values[k+width]);
     return (h0+(b-j)*(h1-h0))*.01;
   }
-  return { texture,origin,fill,sample };
+  // Bilinear interpolation cannot exceed the extrema of the enclosed
+  // grid corners. Include zero for the transition into the flat district.
+  // The slab extrema stay valid between re-centres, even when the local
+  // datum and the fade change each frame. Retain them only for live meshes.
+  const extents=new WeakMap<object,{version:number;lo:number;hi:number}>();
+  function range(box:T.Box3,key?:object) {
+    if (!origin.w) return;
+    const cached=key&&extents.get(key);
+    if(cached?.version===texture.version){
+      box.min.y+=min(0,(cached.lo-origin.z)*origin.w);
+      box.max.y+=max(0,(cached.hi-origin.z)*origin.w);
+      return;
+    }
+    const west=max(0,min(width-1,floor((box.min.x-origin.x)/step)+radius));
+    const north=max(0,min(width-1,floor((box.min.z-origin.y)/step)+radius));
+    const east=max(0,min(width-1,Math.ceil((box.max.x-origin.x)/step)+radius));
+    const south=max(0,min(width-1,Math.ceil((box.max.z-origin.y)/step)+radius));
+    let lo=65535,hi=0;
+    for(let j=north;j<=south;j++){
+      for(let i=west;i<=east;i++){
+        const cm=values[j*width+i];
+        lo=min(lo,cm);hi=max(hi,cm);
+      }
+    }
+    if(key)extents.set(key,{version:texture.version,lo:lo*.01,hi:hi*.01});
+    box.min.y+=min(0,(lo*.01-origin.z)*origin.w);
+    box.max.y+=max(0,(hi*.01-origin.z)*origin.w);
+  }
+  return { texture,origin,fill,sample,range };
 }
 
 const follows = /^(Vegas Bajas|Vecinos de las Vegas Bajas|Transporte urbano|Tráfico comarcal|Carrocería · |Silueta · |Planeador · |Guerra · (?:efectos|patrulla)|Huellas$|Contacto · Neumáticos$)| 0[1-5]$/;
@@ -263,7 +301,7 @@ export function contours(scene:T.Scene, mobile:boolean) {
     origin.w=min(1,origin.w+dt*(mobile?1.12:1.55));
   }
   return {
-    update, relativeRise,
+    update, relativeRise, range:grid.range,
     dispose(){
       alive=active=false;
       origin.w=0;

@@ -27,7 +27,7 @@ function hips(m:Pattern,style:number){
  m.cut(leather,[[waist-.032,.02,.004,0,-.116],[waist-.011,.02,.004,0,-.116]],4,.3);
 }
 
-export function torso(m:Pattern,style:number){
+export function torso(m:Pattern,style:number,uniform?:'work'|'braces'){
  hips(m,style);
  m.joint=joint.chest;
  const fitted=style%2===1&&style!==3;
@@ -128,6 +128,29 @@ export function torso(m:Pattern,style:number){
    }
    m.panel(piping,6,3,(u,v)=>front((u*2-1)*(.114-.057*v),-.092+.112*v,.006));
   }
+ }
+ if(uniform==='work'){
+  const tape=fixed(0xe4eeed),trim=fixed(0x293d53);
+  for(const a of [.04,.111]){
+   m.cut(tape,[[a,.175*w,.119],[a+.032,.176*w,.127]],m.count(20,12,8),.9);
+  }
+  for(const s of side){
+   m.panel(tape,3,7,(u,v)=>front(s*(.063+u*.036+.014*v),.138+v*.204,.021),s<0);
+   m.panel(tape,1,1,(u,v)=>[s*(.077+u*.036),.342,-.059+.131*v],s<0);
+   m.panel(tape,2,6,(u,v)=>{
+    const [x,y,z]=front(s*(.063+u*.036+.014*v),.138+v*.204,.018);
+    return [x,y,-z];
+   },s>0);
+  }
+  m.cord(trim,strip(0,-.013,.29,10,.02),.0042,5);
+  return;
+ }
+ if(uniform==='braces'){
+  for(const s of side){
+   m.panel(leather,3,12,(u,v)=>front(s*(.096+u*.021+.02*(1-v)),bottom+.02+.399*v,.01),s<0);
+   m.panel(brass,2,2,(u,v)=>front(s*(.102+u*.024),.148+v*.011,.012),s<0);
+  }
+  for(let i=0;i<6;i++)button(0,.01+i*.049,leather,.005);
  }
  if(!m.near)return;
  if(style===0){

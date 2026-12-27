@@ -34,9 +34,10 @@ export function gestures(pose:Pose,person:Person,time:number,phase:number,walk:n
  const still=1-walk;
  const bearing=person.yaw;
  const glance=look+.047*sin(clock*1.877)+.086*still*sin(clock*.886);
- const emphasis=.5+.5*cos(clock*4.85+.451*cos(clock*1.9));
+ const rhythm=clock*(3.92+.19*(id%7))+.67*cos(clock*1.9);
+ const emphasis=.5+.5*cos(rhythm);
  const speaking=talk*(.47+.53*emphasis);
- const nod=(.058*sin(clock*7.61)+.033*sin(clock*3.645))*talk;
+ const nod=(.064*sin(rhythm+.42)+.029*sin(clock*7.67))*talk;
  const resident=person.resident;
  const device=resident?resident==='andres'||resident==='luis':style===3||style===7;
  const relaxed=resident?still*(1-speaking)*(1-ovation):0;
@@ -49,7 +50,7 @@ export function gestures(pose:Pose,person:Person,time:number,phase:number,walk:n
  const swing=cos(beat)*walk;
  // Pelvis and shoulder line counter-rotate. The head cancels most of that
  // turn to keep a stable gaze on the path or the other person's face.
- const twist=-.107*swing+.184*glance+.063*sin(clock*2.39)*speaking;
+ const twist=-.107*swing+.184*glance+.082*sin(clock*2.39)*speaking;
  pose.attach(1);
  pose.absolute(1,tilt,bearing+twist+.086*corner,.15*corner-.031*sin(beat)*walk-.009*breath+.028*speaking+shift);
  pose.attach(2);
@@ -63,16 +64,26 @@ export function gestures(pose:Pose,person:Person,time:number,phase:number,walk:n
   const explain=speaking*(.41+.59*active);
   const lift=still*pulse(clock%13.83,6.12,8.761,.42,.48)*(1-talk);
   const resting=arm===3?lift:0;
-  const extension=explain*(.54+.15*cos(clock*4.755));
+  const extension=explain*(.58+.18*cos(rhythm-.35));
   const abduction=.089+(resident?.032:0)+side*shift*.55+.083*Math.abs(corner)+.043*Math.abs(acceleration)+.013*sin(clock*.826)+.215*explain+.169*resting+.036*run;
   const pitch=drive-.111-.296*run+.018*sin(clock*1.112)+extension-.197*resting;
   pose.local(arm,pitch,side*.074,side*abduction);
   const elbow=.193+relaxed*(side===1?.1:.027)+.127*walk+1.006*run+explain*(.88+.187*emphasis)+.911*resting;
   pose.local(arm+1,elbow,side*(.094+.432*explain+.348*resting),-.037*side);
-  pose.local(arm+2,.029+.126*explain*cos(clock*5.572),side*(.13+.47*explain),
-   side*(.034+.21*sin(clock*4.73)*explain));
+  const present=explain*(.58+.42*cos(rhythm-.62));
+  pose.local(arm+2,.029+.158*explain*cos(rhythm-.74)-.098*present,side*(.13+.41*explain+.48*present),
+   side*(.034+.286*sin(rhythm-.63)*explain+.024*breath));
  }
- if(!resident&&style===4){
+ // Use the free hand for a greeting. Lift from the shoulder first, then
+ // rotate the forearm and let the wrist follow with two shorter arcs.
+ const hello=(person.wave??0)*(1-ovation)*(1-run);
+ if(hello>.001){
+  const wrist=sin(clock*10.4),amount=hello*hello;
+  pose.local(3,.53*hello+(.23*cos(beat)-.12)*(1-hello),-.22*hello,-.09-.76*hello);
+  pose.local(4,.25+1.94*hello,-.16*hello,hello*(-.13+.16*wrist));
+  pose.local(5,-.21*hello,-.42*hello,.35*amount*sin(clock*10.4-.58));
+ }
+ if(!resident&&style===4&&hello<=.001){
   const grip=(1-run)*(1-.94*talk)*pulse(clock%17.9,1.42,11.98,.823,.559);
   if(grip>.0001){
    target.set(-.142,.149,-.169).multiplyScalar(pose.scale).applyQuaternion(pose.rotation[1]).add(pose.point[1]);

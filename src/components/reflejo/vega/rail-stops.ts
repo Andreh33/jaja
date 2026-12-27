@@ -2,6 +2,7 @@ import * as T from 'three';
 import type { Part, Place } from '../city';
 import { hatch, varnish, wheelBase } from './mercadona';
 import { Yard } from './puebla';
+import { reflectedSky } from '../horizon/reflected';
 import { stops } from './rail-corridor';
 import { molinoCars, parking } from './molino-aparcamiento';
 
@@ -701,13 +702,14 @@ function kit(s: Stop, f: Yard | undefined, mobile: boolean) {
 export function railFixtures() {
   return stops.flatMap((s) => kit(s, undefined, true).parts);
 }
-export function railStops(mobile: boolean, sunset: T.IUniform<number>) {
+export function railStops(mobile: boolean, sunset: T.IUniform<number>, wet:T.IUniform<number>={value:0}, only?:Stop) {
   const root = new T.Group();
   root.name = 'Estaciones de Montijo';
   const mat = new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: 0.8 });
-  mat.customProgramCacheKey = () => 'rail-stops-1';
+  mat.customProgramCacheKey = () => 'rail-stops-2';
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.stationDusk = sunset;
+    shader.uniforms.stationRain = wet;
     const k = 'varying float vRailCoat;varying vec3 vRailSite;\n';
     shader.vertexShader =
       k +
@@ -718,7 +720,7 @@ export function railStops(mobile: boolean, sunset: T.IUniform<number>) {
       );
     shader.fragmentShader =
       k +
-      'uniform float stationDusk;\n' +
+      reflectedSky+'uniform float stationDusk,stationRain;\n' +
       shader.fragmentShader.replace(
         '#include <normal_fragment_maps>',
         `
@@ -735,15 +737,23 @@ export function railStops(mobile: boolean, sunset: T.IUniform<number>) {
    }
    if(railFinish==4.){
     vec3 ray=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
-    totalEmissiveRadiance+=vec3(.11,.145,.182)*smoothstep(-.2,.64,ray.y)*(1.-stationDusk);
-    roughnessFactor=.21;
+    float grazing=1.-clamp(abs(dot(normal,normalize(vViewPosition))),0.,1.);
+    vec3 reflected=skyRadiance(ray,stationDusk,stationRain,.31)+solarLobe(ray,stationDusk,stationRain,182.);
+    totalEmissiveRadiance+=reflected*(.16+.38*grazing*grazing)*smoothstep(-.2,.51,ray.y);
+    roughnessFactor=.21+.08*stationRain;
    }
    if(railFinish==1.||railFinish==7.||railFinish==5.||railFinish==12.){
      vec2 q=railFinish==7.?vRailSite.xz*4.:railFinish==12.?vRailSite.xz*19.:vec2(vRailSite.x+vRailSite.z,vRailSite.y)*8.;
      vec2 w=fwidth(q)+.0001;
      float dirt=fract(sin(dot(floor(q),vec2(57.445,34.2)))*2071.543);
      vec2 lines=1.-smoothstep(.012-w,.017+w,abs(fract(q+.5)-.5));
-     if(railFinish==7.)diffuseColor.rgb*=.953+.085*dirt-.236*max(lines.x,lines.y)*(1.-smoothstep(.22,.74,max(w.x,w.y)));
+     if(railFinish==7.){
+       float nearTile=1.-smoothstep(.22,.74,max(w.x,w.y));
+       float joints=max(lines.x,lines.y)*nearTile;
+       float damp=stationRain*(.72+.28*dirt*nearTile);
+       diffuseColor.rgb*=(.995+.085*(dirt-.5)*nearTile-.236*joints)*(1.-.26*damp);
+       roughnessFactor=mix(.81,.248,damp*(1.-.61*joints));
+     }
      if(railFinish==12.)diffuseColor.rgb*=.942+.118*dirt;
      if(railFinish==5.)diffuseColor.rgb*=1.-.255*lines.y;
      if(railFinish==1.)diffuseColor.rgb*=1.-.107*(1.-smoothstep(.7,1.85+sin(q.x)*.04,vRailSite.y));
@@ -754,11 +764,13 @@ export function railStops(mobile: boolean, sunset: T.IUniform<number>) {
   const body=hatch(mobile), paint=varnish(sunset,true);
   const vehicles:T.InstancedMesh[]=[];
   root.userData.dispose=()=>vehicles.forEach(cars=>cars.dispose());
-  for (const s of stops) {
+  for (const s of only?[only]:stops) {
     const f = new Yard(),
       station = new T.Group();
     const { labels } = kit(s, f, mobile);
-    station.add(new T.Mesh(f.finish(), mat));
+    const architecture = new T.Mesh(f.finish(), mat);
+    architecture.castShadow = architecture.receiveShadow = true;
+    station.add(architecture);
     nameplates(station, labels, mobile);
     {
       const row=s.id==='montijo'?forecourt:molinoCars;

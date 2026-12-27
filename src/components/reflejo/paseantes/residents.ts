@@ -9,8 +9,8 @@ import {neighbours,plazaHead,type Resident} from './portrait-plaza';
 const outfits={ivan:ivanOutfit,andres:andresOutfit,cristian:cristianOutfit,luis:luisOutfit};
 export const wardrobeAtlas='/district/reflejo/tertulia-v1.webp';
 
-export function residentModel(who:Resident,detail:Detail){
- const m=new Pattern(detail);
+export function residentModel(who:Resident,detail:Detail,streetPortrait=false){
+ const m=new Pattern(detail,streetPortrait);
  outfits[who](m);
  if(!m.far&&(who==='andres'||who==='luis')){m.joint=joint.rightHand;phone(m)}
  plazaHead(m,who);
@@ -35,6 +35,7 @@ export function residentModel(who:Resident,detail:Detail){
 
 export const printShader=`
  varying vec4 vTailor;
+ varying float vSyllable;
  uniform sampler2D localFabric;
  uniform float readyFabric;
  vec3 printed(vec4 rect,vec2 coord){
@@ -58,19 +59,37 @@ export const applyPrint=`
      vec3 tone=printed(faceCell,uvFace);
      float lid=length((vec2(abs(q.x),q.y)-vec2(.032,.119))/vec2(.018,.0078));
      float blink=vTailor.w*(1.-smoothstep(.65,1.15,lid));
-     tone=mix(tone,vec3(.54,.249,.136)*(.72+smoothstep(.116,.123,q.y)*.28),blink);
-     float faceEdge=1.-smoothstep(.042,.063,abs(q.x));
+     vec3 eyelid=mix(vec3(.32,.132,.093),vec3(.57,.295,.18),smoothstep(.114,.122,q.y));
+     float lash=1.-smoothstep(.00018,.0012,abs(q.y-.1185-.0016*lid));
+     tone=mix(tone,eyelid*(1.-.75*lash),blink);
+     // The portrait sheets have a narrow dark border by the jaw. Fade the
+     // decal before it wraps onto the side rather than printing that seam.
+     float cheekWidth=mix(.047,.065,smoothstep(.04,.098,q.y));
+     float faceEdge=1.-smoothstep(cheekWidth-.020,cheekWidth,abs(q.x));
      float cheekMask=smoothstep(.012,.036,q.y)*(1.-smoothstep(.15,.179,q.y));
-     float merge=smoothstep(.023,.055,-p.z)*mix(.08,1.,faceEdge)*cheekMask;
+     float merge=smoothstep(.023,.058,-p.z)*mix(.035,1.,faceEdge)*cheekMask;
      // Keep the shadows under the chin and hairline independent from direct sun.
      float jaw=smoothstep(.009,.049,q.y);
      float hairShade=1.-.26*smoothstep(.127,.165,q.y);
      tone=mix(tone,vec3(dot(tone,vec3(.27,.58,.15))),.079);
-     tone*=vec3(1.,.992,1.016);
+     float sunglow=smoothstep(.38,.74,tone.r)*smoothstep(.13,.41,tone.g);
+     tone*=vec3(1.,.992,1.016)*(1.-sunglow*vec3(.16,.095,.037));
      float beard=(1.-smoothstep(.034,.082,q.y)) * smoothstep(.032,.049,abs(q.x));
-     linen*=1.-beard*.52;
+     linen*=1.-beard*.43;
      float eyes=1.-smoothstep(.52,1.09,lid);
-     tone+=eyes*(1.-blink)*vec3(.036,.031,.029);
+     vec2 glint=vec2(abs(q.x-.0015)-.032,q.y-.121);
+     tone+=eyes*(1.-blink)*(vec3(.021,.017,.013)+vec3(.46,.456,.415)*(1.-smoothstep(.00026,.00135,length(glint))));
+     // Keep the underlying photograph intact. The lips stay on the jaw
+     // while the widening gap reveals a shaded mouth and upper teeth.
+     if(mark!=9.&&vSyllable>.01){
+       float span=abs(q.x)/.022;
+       float centre=mark==7.?.054:mark==8.?.053:.0546;
+       float lip=q.y-centre-.0027*span*span;
+       float open=vSyllable*max(0.,1.-span*span);
+       float gap=(1.-smoothstep(.00013,.0014,abs(lip+.00012)-.00198*open))*smoothstep(.01,.26,open);
+       float tooth=smoothstep(.30,.86,open)*smoothstep(.0000,.0010,lip);
+       tone=mix(tone,mix(vec3(.034,.009,.009),vec3(.57,.466,.37),tooth),gap);
+     }
      linen*=.65+.35*jaw;
      linen=mix(linen,tone,merge)*hairShade;
    }else if(mark<14.5){

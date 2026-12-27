@@ -90,6 +90,28 @@ const signal = z.strictObject({
 });
 
 const nickname = z.string().max(48).transform(normalizeNickname).refine(validNickname).optional();
+import { colors, crests, storyKinds, validClubName, venues } from '../../components/reflejo/network/club';
+const design = z.strictObject({
+  name:z.string().max(48).transform(normalizeNickname).refine(validClubName),
+  crest:z.int().min(0).max(crests.length - 1),
+  colors:z.int().min(0).max(colors.length - 1),
+  venue:z.int().min(0).max(venues.length - 1),
+  floor:z.int().min(0).max(2).optional(),seating:z.int().min(0).max(2).optional(),
+  lighting:z.int().min(0).max(2).optional(),
+});
+const order = z.discriminatedUnion('kind',[
+  z.strictObject({kind:z.enum(['approve','decline','remove']),player:token}),
+  z.strictObject({kind:z.literal('decorate'),design}),
+  z.strictObject({kind:z.literal('garage'),car:z.int().min(0).max(MAX_PARTS-1)}),
+  z.strictObject({kind:z.literal('publish'),story:z.enum(storyKinds)}),
+  z.strictObject({kind:z.literal('auction'),item:z.int().min(0).max(4)}),
+  z.strictObject({kind:z.literal('bid'),id:counter,amount:z.int().min(5).max(100000)}),
+  z.strictObject({kind:z.literal('event'),theme:z.int().min(0).max(2),fee:z.int().min(0).max(50)}),
+  z.strictObject({kind:z.enum(['ticket','settleAuction','closeEvent','accept','cancel']),id:counter}),
+  z.strictObject({kind:z.literal('ballot'),id:counter,player:token}),
+  z.strictObject({kind:z.literal('duel'),player:token}),
+  z.strictObject({kind:z.literal('gate'),id:counter,gate:z.int().min(0).max(3)}),
+]);
 const enter = {
   nickname, connection: token, avatar, pose, rtc: z.boolean(),
 };
@@ -99,14 +121,15 @@ const frame = {
   command: z.strictObject({ seq: counter.min(1), changes }).optional(),
 };
 export const roomRequest = z.discriminatedUnion('action', [
-  z.strictObject({ action: z.literal('create'), invite: z.string().regex(privateKey), listed: z.boolean().optional(), sky: sky.optional(), ...enter }),
+  z.strictObject({ action: z.literal('create'), invite: z.string().regex(privateKey), listed: z.boolean().optional(), sky: sky.optional(), club:design.optional(), ...enter }),
   z.strictObject({ action: z.literal('join'), invite: z.string().refine(v => privateKey.test(v) || publicCode.test(v)), ...enter }),
   z.strictObject({ action: z.literal('resume'), nickname, ...seat, previous: token, rtc: z.boolean() }),
-  z.strictObject({ action: z.literal('peek'), ...seat, revision: counter }),
+  z.strictObject({ action: z.literal('peek'), ...seat, revision: counter, clubVersion:counter.optional() }),
   z.strictObject({ action: z.literal('leave'), ...seat, drive: drive.optional(), frame: counter.min(1).optional(), command: frame.command }),
   z.strictObject({ action: z.literal('pause'), ...frame }),
   z.strictObject({
-    action: z.literal('sync'), ...frame,
+    action: z.literal('sync'), ...frame, order:order.optional(), clubVersion:counter.optional(),
+    programme:z.strictObject({evening:counter,step:z.int().min(1).max(3)}).optional(),
     vote: z.strictObject({round:counter,car:z.int().min(0).max(MAX_PARTS-1),owner:token}).optional(),
     cabin: z.strictObject({trunk:z.literal(true).optional(),car:z.int().min(0).max(MAX_PARTS - 1),driver:token,places:z.int().min(1).max(4)}).nullable().optional(), turns:z.custom<Turn[]>(validTurns).optional(), squad: z.custom<SquadInput>(validSquad).optional(), revision: counter, trace: trace.optional(),
     signals: z.record(token, signal).refine(map => Object.keys(map).length < MAX_SEATS).optional(),
@@ -120,7 +143,12 @@ export class RoomError extends Error {
 export function parseRequest(value: unknown) {
   const valid = roomRequest.safeParse(value);
   if (!valid.success) throw new RoomError(400, 'La solicitud de la sala no es válida.');
-  return valid.data;
+  const data = valid.data;
+  if (data.action==='sync' && data.order && data.programme) throw new RoomError(400,'Selecciona una sola acción.');
+  if (data.action === 'create' && data.club && (data.listed || !data.nickname)) {
+    throw new RoomError(400, 'La cuadrilla es privada y necesita un apodo.');
+  }
+  return data;
 }
 
 export function checkVersion(version: string | null) {

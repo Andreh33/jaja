@@ -443,3 +443,31 @@
     transform: scaleY(1.46) rotate(7deg);
   }
 }
+
+.film{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .45s}
+.film[data-live=true]{opacity:1}
+.identity{transition:scale .55s cubic-bezier(.15,.83,.31,1);transform-origin:top left}
+.identity[data-film=true]{scale:.48;filter:drop-shadow(0 2px 6px #0007)}
+.actions,.subtitles,.practice{font:650 clamp(11px,1.15vw,17px)/1.35 var(--font-geist-mono),monospace}
+.actions,.subtitles{position:absolute;z-index:2;display:flex;gap:6px;left:max(8cqw,var(--safe-l));bottom:max(22cqh,65px + var(--safe-b))}
+.actions button{border:1px solid #fff4;color:#fff4db;border-radius:20px;background:#0d192bd9;padding:.61em 1em;cursor:pointer}
+.actions button:hover,.actions button:focus-visible{background:#ffcb78;color:#161c25}
+.subtitles{bottom:34%;pointer-events:none;left:50%;transform:translateX(-50%);width:max-content;max-width:90%;background:#021118cf;padding:.4em .86em;text-align:center;border-radius:4px}
+.subtitles:empty{display:none}
+.practice{text-shadow:0 2px 7px #22140b}
+.word{border:0;background:none;cursor:crosshair;padding:0}
+.word svg{overflow:visible}
+.word path{transform-box:fill-box;transform-origin:center;transition:transform .65s cubic-bezier(.19,.89,.24,1.17),fill .3s}
+.word[data-hit=true] path{transform:translate(-5px,18px) rotate(7deg);fill:#ffd17a}
+.word[data-hit=true] path:nth-child(2n){transform:translate(1px,-17px) rotate(-10deg)}
+.word[data-hit=true] path:first-child{transform:translate(-21px,5px) rotate(-16deg)}
+.word[data-hit=true] path:last-child{transform:translate(21px,-6px) rotate(15deg)}
+@container (max-height:480px){.actions{bottom:26%}.subtitles{bottom:41%}.actions button{padding:.52em .84em}}
+@media (orientation:portrait){.film{object-fit:contain;background:#08121b}.subtitles{bottom:32%}.identity[data-film=true]{scale:.7}}
+
+
+.flight .actions{left:auto;right:max(8cqw,var(--safe-r));bottom:auto;top:max(5cqh,var(--safe-t) + 10px);padding-right:36px}
+.flight .subtitles{bottom:24%}
+.flight .actions button{min-height:36px;font-size:clamp(11px,1.1cqw,15px)}
+@container glass (max-height:480px){.flight .subtitles{bottom:28%}.flight .actions{right:64px;padding-right:0;top:max(12px,var(--safe-t))}.flight .actions button{min-height:35px}}
+@container glass (max-aspect-ratio:1/1){.flight .actions{top:auto;bottom:19%;right:auto;left:8cqw;padding:0}.flight .subtitles{bottom:31%}}

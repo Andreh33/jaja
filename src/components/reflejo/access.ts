@@ -27,6 +27,17 @@ export function appleHandheld(device: Pick<Navigator, 'userAgent' | 'platform' |
     (device.platform === 'MacIntel' && device.maxTouchPoints > 1);
 }
 
+// A failed constructor has no live renderer to handle webglcontextrestored.
+// Discard this canvas once on handheld devices. Never reset a running game.
+export class RendererStartError extends Error {
+  constructor(cause: unknown) {
+    super('No se pudo crear el contexto gráfico', { cause });
+  }
+}
+export function recoverStartup(cause: unknown, handheld: boolean, attempt: number, flag: string | null) {
+  return cause instanceof RendererStartError && handheld && attempt === 0 && flag !== '0';
+}
+
 export function lightEntry(apple: boolean, previous: AccessPhase | undefined, flag: string | null) {
   if (flag === '1' || flag === '0') return flag === '1';
   return apple && !!previous && ['renderer','map','textures','lighting','street','arrival'].includes(previous);

@@ -277,6 +277,7 @@ export function battle({places=[],coop,scene,camera,mobile,ground,body,sound,too
  return {
   update,panel,command,match:net?.match,
   ally(seat:number){const a=arms[seat];return {gun:a.gun,shot:clock<a.until}},
+  get alignment(){return aim},
   get zoom(){return 1-aim*(1-kit[gun].zoom/70)},
   get dead(){return score.dead},
   get climb(){return recoil*(gun===0?.008:gun===1?.044:.025)},

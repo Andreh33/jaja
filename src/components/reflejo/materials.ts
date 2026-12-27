@@ -4,6 +4,7 @@ import { civicSeal } from './city/town/seal';
 import {avenue} from './avenue';
 import {glOrigin,glSize} from './geography';
 import * as T from 'three';
+import {parallax} from './parallax';
 import { lighthouseBeam } from './beacon';
 import { penumbra,grazing } from './beam-field';
 import { shopGlass, reflectionLayer } from './shopglass';
@@ -72,8 +73,9 @@ varying float vAltitude;
 
 function paint(noise:T.Texture,wet:{value:number},lumen:T.Texture,sunset:{value:number},sheet:ReturnType<typeof atlas>,spill:ReturnType<typeof radiance>,beacon:ReturnType<typeof lighthouseBeam>){
  const material=new T.MeshStandardMaterial({roughness:1,metalness:0});
- material.customProgramCacheKey=()=> 'glaze-02';
+ material.customProgramCacheKey=()=> 'glaze-03';
  material.onBeforeCompile=shader=>{
+ shader.uniforms.uReliefSteps=sheet.reliefSteps??{value:0};
  shader.uniforms.finishNormal=sheet.normalSheet;shader.uniforms.heightActive=sheet.heightActive;
  shader.uniforms.finishSheet=sheet.albedo;shader.uniforms.mapped=sheet.active;
  shader.uniforms.uWet=wet;
@@ -104,33 +106,7 @@ uniform vec3 fieldBias;
 uniform vec3 fieldFactor;
 uniform sampler2D finishNormal;
 uniform float heightActive;
-vec3 normalTexel(float index,vec2 coord,vec2 dx,vec2 dy) {
- vec2 cell=vec2(mod(index,4.),floor(index*.25));
- vec2 uv=cell*.25+.00390625+fract(coord)*.2421875;
- return textureGrad(finishNormal,uv,dx*.2421875,dy*.2421875).rgb;
-}
-// Recover the two metric tangents after each per-instance UV projection.
-// Preserve the axis of the authored grain on rotated and mirrored pieces.
-mat3 surfaceFrame(vec3 P, vec3 N,vec2 coord) {
- vec3 dx=dFdx(P),dy=dFdy(P);
- vec2 du=dFdx(coord),dv=dFdy(coord);
- vec3 a=cross(dy,N),b=cross(N,dx);
- vec3 tangent=a*du.x+b*dv.x;
- vec3 side=a*du.y+b*dv.y;
- float k=max(dot(tangent,tangent),dot(side,side));
- float scale=inversesqrt(max(.0000000000000001,k));
- return mat3(tangent*scale,side*scale,N);
-}
-vec2 displace(vec2 coord,vec2 dx,vec2 dy,float index,mat3 basis,vec3 look,float strength) {
- // Parallax is restricted to arm's length. The height never changes object
- // outlines, ray intersection, or where the player's feet touch the surface.
- float cosine=max(dot(basis[2],look),.24);
- vec2 delta=vec2(dot(look,basis[0]),dot(look,basis[1]))*(strength/cosine);
- float h=normalTexel(index,coord,dx,dy).b;
- vec2 p=coord-(.78-h)*delta;
- float at=normalTexel(index,p,dx,dy).b;
- return coord-delta*clamp(.78-mix(h,at,.59),-.15,.71);
-}
+${parallax}
 vec3 microNormal(vec3 P, vec3 N, float z){
  vec3 ax=dFdx(P),ay=dFdy(P);
  vec3 a=cross(ay,N),b=cross(N,ax);
@@ -166,12 +142,15 @@ vec3 microNormal(vec3 P, vec3 N, float z){
  float angular=1.-smoothstep(.017,.086,footprint);
  float proximity=1.-smoothstep(2.4,8.5,distanceToLens);
  bool reliefSurface=materialIndex==2.||materialIndex==7.||materialIndex==8.||materialIndex==9.||materialIndex==14.;
- mat3 tbnSurface=surfaceFrame(-vViewPosition,normal,metric);
+ mat3 tbnSurface=reliefBasis(dFdx(-vViewPosition),dFdy(-vViewPosition),normal,stepX,stepY);
+ float reliefShade=1.;
  if(reliefSurface&&proximity>.01&&detailStrength>.01){
    float power=vMapKind.z/max(.1,vMapKind.y);
-   metric=displace(metric,stepX,stepY,materialIndex,tbnSurface,normalize(vViewPosition),power*detailStrength*angular*proximity*.69);
+   vec3 shiftedUV=reliefHitUV(finishNormal,materialIndex,metric,stepX,stepY,tbnSurface,normalize(vViewPosition),power*detailStrength*angular*proximity*.69);
+   metric=shiftedUV.xy;
+   reliefShade=shiftedUV.z;
  }
- vec3 reliefTexel=normalTexel(materialIndex,metric,stepX,stepY);
+ vec3 reliefTexel=surfaceSample(finishNormal,materialIndex,metric,stepX,stepY);
  vec2 gradients=reliefTexel.rg*2.-1.;
  vec3 raw=readPigment(materialIndex,metric,stepX,stepY);
  float distortion=detailValue(materialIndex,raw);
@@ -200,7 +179,7 @@ vec3 microNormal(vec3 P, vec3 N, float z){
  vec2 slope=gradients*detailStrength*angular*.79*attenuation;
  vec3 glazed=normalize(tbnSurface*vec3(slope,sqrt(max(.095,1.-dot(slope,slope)))));
  normal=normalize(mix(bumpNormal,glazed,detailStrength*(reliefSurface?.91:.59)));
- diffuseColor.rgb*=1.-pit*.238;
+ diffuseColor.rgb*=(1.-pit*.238)*mix(reliefShade,1.,max(uDusk,uWet));
  roughnessFactor=clamp(vFinish.x+grain.g*.055+weight*(.063*haze-distortion*.104)+pit*.26,.203,1.);
  if(materialIndex==14.&&recipe!=7.){
    // Mica and feldspar in the polished entrance stone. Coverage is filtered

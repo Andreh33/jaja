@@ -348,6 +348,7 @@ export function companion(kind: Pet, coat: string,gear=0) {
   }
   return {
     root,
+    mouth: head,
     pose,
     dispose() {
       merged.forEach((g) => g.dispose());

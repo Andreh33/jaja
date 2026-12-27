@@ -35,7 +35,11 @@
   justify-content: space-between;
 }
 .shell header strong { color: var(--sun); font-size: 15px; white-space: nowrap; }
-.shell nav { flex: 1; justify-content: center; }
+.shell nav { flex: 1; justify-content: safe center; min-width: 0; overflow-x: auto; }
+.shell nav button { flex-shrink: 0; }
+.produce { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.shell.shell .produce button { text-align: left; justify-content: space-between; padding: 8px; }
+.produce strong { font-size: 17px; }
 .shell button svg, .shell h3 svg { width: 17px; height: 17px; flex-shrink: 0; }
 .shell.shell button, .name input {
   border-radius: 10px;
@@ -128,7 +132,7 @@
   .layout { grid-template: auto minmax(132px, 29cqh) minmax(0, 1fr) / 100%; }
   .shell header { flex-wrap: wrap; gap: 3px; padding: 5px 8px; }
   .shell nav { order: 1; width: 100%; flex: auto; }
-  .shell nav button { flex: 1; }
+  .shell.shell nav button { flex: 1 0 auto; padding: 8px 6px; }
   .shell.shell button { padding: 8px; }
   .view { display: flex; align-items: center; }
   .shell .view > div { display: none; }

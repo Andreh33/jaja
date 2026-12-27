@@ -1,5 +1,5 @@
 import * as T from 'three';
-import type { Furnishing } from './plan';
+import { lift, type Furnishing } from './plan';
 export function appliance(root: T.Group) {
   const material = new T.MeshBasicMaterial({ transparent: true, depthWrite: false, opacity: 0.8 });
   const shape = new T.SphereGeometry(1, 6, 5);
@@ -16,7 +16,7 @@ export function appliance(root: T.Group) {
     washer = o.kind === 'washer';
     shower = o.kind === 'shower';
     material.color.set(hot ? 0xffbe64 : 0xa3e3ff);
-    bubbles.position.set(o.x, 0.12, o.z);
+    bubbles.position.set(o.x, 0.12 + lift(o), o.z);
     bubbles.rotation.y = (o.angle * Math.PI) / 12;
     bubbles.visible = true;
     age = 0;

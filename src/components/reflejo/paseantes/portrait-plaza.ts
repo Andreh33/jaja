@@ -23,13 +23,15 @@ const slices=[
 ];
 function sculpture(m:Pattern,who:Resident){
  const ivan=who==='ivan',andres=who==='andres',luis=who==='luis';
- const select=m.near?slices:slices.filter((_,k)=>(m.far?[1,7,15,22,28,31]:[0,3,7,11,13,15,17,20,22,25,27,29,31,33]).includes(k));
+ // Keep the eye, lip and nasal rings in exactly the same place at street distance.
+ const select=m.streetPortrait?slices.filter((_,k)=>![1,3,5,11,14,16,19,23,26,29,31].includes(k)):
+  m.near?slices:slices.filter((_,k)=>(m.far?[1,7,15,22,28,31]:[0,3,7,11,13,15,17,20,22,25,27,29,31,33]).includes(k));
  const profile:Section[]=select.map(([y,w,d,z])=>{
   const chin=fall((y-39)/38);
   const width=ivan?1-.016*chin:andres?.962-.093*chin:luis?1.015+.054*chin:1.027;
   return [y*.001,w*.001*width,d*.001,0,(z+(andres?1.65:luis?-1.35:0)*chin)*.001];
  });
- m.cut(fixed(0xce936f,7),profile,m.count(84,32,10),.972,(p,a)=>{
+ m.cut(fixed(0xce936f,7),profile,m.streetPortrait?42:m.count(84,32,10),.972,(p,a)=>{
   const x=p[0]*1000,y=p[1]*1000,f=max(0,cos(a)),front=f*f;
   const orbital=ridge(x,y,31,121,22,13);
   const brow=ridge(x,y,30,137,23,9);
@@ -45,8 +47,9 @@ function sculpture(m:Pattern,who:Resident){
     4.1*lip+1.05*furrow+1.18*cupid+1.2*ridge(x,y,0,55,23,1.8)-4.5*ridge(x,y,0,30,31,10);
   p[2]+=front*sculpt*.001;
   // Leave the upper lip anchored. Lower lip and chin follow the syllable.
-  m.expression=-Math.min(1,max(0,(55-y)/6))*fall(x/36)*front;
-  return .99-.05*orbital*front-.25*fall((y-14)/12);
+  m.expression=-Math.min(1,max(0,(55-y)/6))*fall(x/44)*front;
+  const earShade=ridge(x,y,70,102,12,42);
+  return .99-.056*orbital*front-.25*fall((y-14)/12)-.12*earShade;
  });
  m.expression=0;
 }

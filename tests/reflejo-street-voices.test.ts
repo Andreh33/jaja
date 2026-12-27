@@ -261,3 +261,33 @@ test('El telefonillo muestra la toma seleccionada incluso mientras se carga',asy
   await settle();
   assert.equal(script.subtitle,text('Z75'));
 });
+
+test('Balcón y mercado articulan únicamente al empezar la toma y se cierran al interrumpirla',async()=>{
+ const {script,tick}=street([],new Ground([]),0,['Z19']);
+ const actor={speaking:false,opening:0};
+ script.townLine('family',0,1,'Z19',actor);
+ tick(.1);assert.equal(actor.speaking,false);
+ await settle();tick(.2);assert.equal(actor.speaking,true);assert.ok(actor.opening>0);
+ script.silence();assert.equal(actor.speaking,false);assert.equal(actor.opening,0);
+ const failed=street([],new Ground([]),0,['Z19'],false);
+ failed.script.townLine('family',0,1,'Z19',actor);
+ failed.tick(.1);await settle();failed.tick(.2);
+ assert.equal(actor.speaking,false);assert.equal(actor.opening,0);
+});
+
+test('El saludo devuelve al amigo de la calle y la mano baja aunque el jugador siga al lado',async()=>{
+ const friend=who();friend.resident='ivan';
+ const {script,tick}=street([friend]);
+ assert.equal(script.signal('hello'),friend);
+ await settle();tick(.6);assert.ok((friend.wave??0)>.8);
+ tick(2);assert.equal(friend.wave,0);
+});
+
+test('Una toma contextual ausente no silencia a un vecino que sí tiene otra grabación',async()=>{
+ const {script,tick}=street([],new Ground([]),0,['Z19']);
+ const actor={speaking:false,opening:0};
+ script.townLine('family',0,1,'Z21',actor);
+ tick(.1);await settle();tick(.2);
+ assert.equal(script.subtitle,text('Z19'));
+ assert.equal(actor.speaking,true);script.silence();
+});

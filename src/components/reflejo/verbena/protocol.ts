@@ -44,7 +44,7 @@ export function validSocial(value: unknown): value is Barrio {
 }
 // A revision check for the shared layout only. The owner retains all inventory, financial and identity fields.
 export function layout(plan: Design) {
-  const key = JSON.stringify(plan.objects.map((o) => [o.kind, o.x, o.z, o.angle, o.color]));
+  const key = JSON.stringify(plan.objects.map((o) => [o.kind, o.x, o.z, o.angle, o.color, o.floor ?? 0]));
   let result = 0;
   for (let i = 0; i < key.length; i++) result = (Math.imul(result, 31) + key.charCodeAt(i)) >>> 0;
   return result;

@@ -104,9 +104,9 @@ function courier(){
 function patrol(local:boolean,mobile:boolean,probe?:T.CubeTexture){
  const unit=customCar(3,mobile,probe,!local),livery=beacon(unit.root,true,local);
  unit.tune({...decodeStyle(undefined,3),paint:3,kit:0,spoiler:0,stripe:0});
- return {root:unit.root,update(p:VehiclePose,spin:number,driven:boolean,door:number,inside:boolean,time:number,flat:boolean){
+ return {root:unit.root,update(p:VehiclePose,spin:number,driven:boolean,door:number,inside:boolean,time:number,flat:boolean,suspension?:readonly number[],airborne=false){
   // The player avatar is already drawn at the wheel.
-  unit.update(spin,p.steer,p.lights,p.damage??0,false,door,0,p.speed,inside,800+Math.abs(p.speed)*170,spin,undefined,flat);
+  unit.update(spin,p.steer,p.lights,p.damage??0,false,door,0,p.speed,inside,800+Math.abs(p.speed)*170,spin,suspension,flat,0,airborne);
   livery.door(1);livery.pulse(time,driven);
  },dispose(){livery.dispose();unit.dispose()}};
 }
@@ -162,13 +162,13 @@ export function dutyVehicle(ground:Ground,scene:T.Scene|undefined,kind:Duty,star
    if(touching||!target||target.id!==id||(target.damage??0)>=1||speed<=2.1)return;
    touching=true;hits++;hit?.(id);
   },
-  apply(p:VehiclePose,pitch:number,roll:number,driven:boolean,door:number,inside:boolean,time:number,flat:boolean){
+  apply(p:VehiclePose,pitch:number,roll:number,driven:boolean,door:number,inside:boolean,time:number,flat:boolean,suspension?:readonly number[],airborne=false){
    matrix.makeRotationY(p.yaw).scale(size).setPosition(p.x,p.y+.18+height/2,p.z);
    ground.moveVehicle(body,matrix);
    if(!view)return;
    view.root.position.set(p.x,p.y,p.z);
    view.root.rotation.set(pitch,p.yaw,roll,'YXZ');
-   view.update(p,entry.spin,driven,door,inside,time,flat);
+   view.update(p,entry.spin,driven,door,inside,time,flat,suspension,airborne);
   },
   dispose(){remove();view?.dispose()},
  };

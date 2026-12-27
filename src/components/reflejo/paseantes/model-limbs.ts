@@ -1,5 +1,5 @@
 import {joint,rest} from './rig';
-import {type Pattern,type Vec,type Section,side,skin,tint,fixed,cotton,slacks,white,thread,brass,leather,sole} from './model-pattern';
+import {type Pattern,type Vec,type Section,type Pigment,side,skin,tint,fixed,cotton,slacks,white,thread,brass,leather,sole} from './model-pattern';
 
 const {sin,cos}=Math;
 const binding=tint(1,0xc0b8ad),cuff=tint(2,0xbfb8ab);
@@ -16,6 +16,18 @@ export function phone(m:Pattern){
  m.cord(nickel,[[-.023,-.113,.0326],[-.023,-.079,.0326]],.0013,4);
 }
 
+export function phoneGrip(m:Pattern,paint:Pigment){
+ // Leave the display clear. Four fingers wrap around the far edge while
+ // the thumb rests on the screen. The knuckle pivots stay in the palm.
+ for(let i=0;i<4;i++){
+  const y=-.049-i*.0185,z=.005*i;
+  m.cord(paint,[[.004,y,z-.023],[.001,y-.003,-.042],[-.016,y-.006,-.049],[-.031,y-.01,-.039]],
+   [.0095,.0089,.008,.006],5);
+ }
+ m.cord(paint,[[0,-.022,.021],[-.018,-.044,.034],[-.035,-.061,.026],[-.036,-.078,.016]],
+  [.014,.013,.012,.0083],6);
+}
+
 function hand(m:Pattern,s:number,style:number){
  m.joint=s<0?joint.leftHand:joint.rightHand;
  const holding=s===1&&(style===3||style===7);
@@ -26,17 +38,14 @@ function hand(m:Pattern,s:number,style:number){
  }
  m.cut(skin,[[-.102,.015,.032,-s*.002],[-.081,.02,.039],[-.047,.021,.04],
   [-.013,.019,.032],[.019,.022,.03]],8,.84);
- // Four knuckles fall away towards the little finger. The thumb folds
- // across the front of a ticket-sized phone when the wrist turns inward.
+ if(holding){phoneGrip(m,skin);return}
+ // Four knuckles fall away towards the little finger.
  for(let i=0;i<4;i++){
   const z=(i-1.5)*.0176,tip=[-.157,-.166,-.158,-.144][i];
-  const finger:Vec[]=holding?
-   [[.004,z-.079,-.027],[.001,z-.076,-.042],[-.018,z-.076,-.048],[-.031,z-.08,-.041]]:
-   [[0,-.086,z],[-.004*s,-.113,z],[-.014*s,tip+.013,z*.96],[-.021*s,tip,z*.93]];
+  const finger:Vec[]=[[0,-.086,z],[-.004*s,-.113,z],[-.014*s,tip+.013,z*.96],[-.021*s,tip,z*.93]];
   m.cord(skin,finger,[.0095,.0089,.008,.006],6);
  }
- m.cord(skin,holding?[[0,-.022,.021],[-.018,-.044,.034],[-.034,-.061,.026],[-.034,-.078,.016]]:
-  [[0,-.031,-.024],[-.015*s,-.055,-.046],[-.025*s,-.077,-.047],[-.03*s,-.095,-.038]],
+ m.cord(skin,[[0,-.031,-.024],[-.015*s,-.055,-.046],[-.025*s,-.077,-.047],[-.03*s,-.095,-.038]],
   [.014,.013,.012,.0083],7);
 }
 

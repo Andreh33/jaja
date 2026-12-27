@@ -1,4 +1,6 @@
 import { resolveCode } from './directory';
+import { admit, found, prepareOrder } from './club';
+import { clubLifetime, inviteTime, type ClubMember, type Club } from '../../components/reflejo/network/club';
 import { publicCode } from '../../components/reflejo/network/invitations';
 import { HIT_LIFETIME, HOLD_LIFETIME, MAX_VOLLEYS, type Volley } from '../../components/reflejo/network/street';
 import type { Client, InStatement, Row } from '@libsql/client';
@@ -55,6 +57,7 @@ function enter(
   input: Extract<Input, { action: 'create' | 'join' }>,
   user: Participant,
   ip: string,
+  member?: ClubMember,
 ): InStatement[] {
   const { id, now, credential, player, network, connection } = user;
   const statements: InStatement[] = [];
@@ -68,16 +71,26 @@ function enter(
           OR room IN (SELECT id FROM reflejo_rooms WHERE expires<=?)`,
         args: [now - ROOM_GRACE_MS, now],
       },
-      'DELETE FROM reflejo_rooms WHERE NOT EXISTS (SELECT 1 FROM reflejo_seats WHERE room=reflejo_rooms.id)',
+      {sql:`DELETE FROM reflejo_rooms WHERE expires<=? OR (
+          NOT EXISTS (SELECT 1 FROM reflejo_seats WHERE room=reflejo_rooms.id)
+          AND NOT EXISTS (SELECT 1 FROM reflejo_motion WHERE room=reflejo_rooms.id AND json_type(cranes,'$.club')='object'))`,args:[now]},
       'DELETE FROM reflejo_motion WHERE NOT EXISTS (SELECT 1 FROM reflejo_rooms WHERE id=reflejo_motion.room)',
       {
         sql: `INSERT OR IGNORE INTO reflejo_rooms(id,version,created,expires,creator,damage)
           SELECT ?,?,?,?,?,?
           WHERE (SELECT COUNT(*) FROM reflejo_rooms WHERE creator = ? AND created > ?) < 12
-            AND (SELECT COUNT(*) FROM reflejo_rooms) < 120`,
-        args: [id, user.version, now, now + lifetime, creator, intact, creator, now - 10 * 60_000],
+            AND (SELECT COUNT(DISTINCT room) FROM reflejo_seats)<120
+            AND (?=0 OR (SELECT COUNT(*) FROM reflejo_rooms WHERE expires>?)<5000)`,
+        args: [id, user.version, now, now + (input.club?clubLifetime:lifetime), creator, intact, creator, now - 10 * 60_000, !!input.club, now+lifetime],
       },
     );
+  }
+  if(member){
+    statements.push({
+      sql:`DELETE FROM reflejo_seats WHERE room=? AND credential=? AND (seen<=? OR (connection<>? AND (paused=1 OR seen<=?)))
+        AND EXISTS(SELECT 1 FROM reflejo_rooms WHERE id=? AND version=? AND expires>?)`,
+      args:[id,credential,now-ROOM_GRACE_MS,connection,now-presence,id,user.version,now],
+    });
   }
   // Serialize seat allocation in the write batch. Duplicated requests from the same
   // credential return the original seat, including when a successful reply was lost.
@@ -87,8 +100,9 @@ function enter(
       SELECT r.id,slots.n,?,?,?,?,?,?,?,? FROM reflejo_rooms r CROSS JOIN slots
       WHERE r.id=? AND r.expires>? AND r.version=?
       AND ${input.action === 'create' ? 'changes()=1' :
+        member ? "EXISTS(SELECT 1 FROM reflejo_motion,json_each(cranes,'$.club.members') m WHERE room=r.id AND json_extract(m.value,'$.id')=? AND json_extract(m.value,'$.seat')=slots.n)" :
         byCode ? "EXISTS(SELECT 1 FROM reflejo_motion WHERE room=r.id AND json_extract(cranes,'$.listed')=1) AND EXISTS(SELECT 1 FROM reflejo_seats WHERE room=r.id AND paused=0 AND seen>?)" :
-        'EXISTS(SELECT 1 FROM reflejo_seats WHERE room=r.id AND seen>?)'}
+        "EXISTS(SELECT 1 FROM reflejo_seats WHERE room=r.id AND seen>?) AND NOT EXISTS(SELECT 1 FROM reflejo_motion WHERE room=r.id AND json_type(cranes,'$.club')='object')"}
       AND NOT EXISTS(SELECT 1 FROM reflejo_seats WHERE room=r.id AND credential=?)
       AND NOT EXISTS(SELECT 1 FROM reflejo_seats WHERE room=r.id AND seat=slots.n AND seen>?)
       ORDER BY slots.n LIMIT 1
@@ -97,15 +111,26 @@ function enter(
         connection=excluded.connection, avatar=excluded.avatar, pose=excluded.pose,
         seen=excluded.seen, frame=0, seq=0, rtc=excluded.rtc, paused=0, signals='{}', signaled=0`,
     args: [
-      player, credential, network, connection, JSON.stringify({ ...input.avatar, nickname: input.nickname }), JSON.stringify(input.pose), now, input.rtc,
-      id, now, user.version, ...(input.action === 'join' ? [now - (byCode ? presence : ROOM_GRACE_MS)] : []),
+      player, credential, network, connection, JSON.stringify({ ...input.avatar, nickname: member?.name ?? input.nickname }), JSON.stringify(input.pose), now, input.rtc,
+      id, now, user.version, ...(input.action === 'join' ? [member ? player : now - (byCode ? presence : ROOM_GRACE_MS)] : []),
       credential, now - ROOM_GRACE_MS,
     ],
   });
   if (input.action === 'create') {
     statements.push({
       sql: `INSERT OR IGNORE INTO reflejo_motion(room,cranes) SELECT id,? FROM reflejo_rooms WHERE id=? AND version=?`,
-      args: [JSON.stringify({sky: input.sky, listed: input.listed || undefined}),id, user.version],
+      args: [JSON.stringify({sky: input.sky, listed: input.listed || undefined,club:input.club?found(input.club,player,input.nickname!,now):undefined}),id, user.version],
+    });
+  }else if(member){
+    // changes() refers to the seat allocation. A repeated POST may not add a visit.
+    const path="('$.club.members[' || (SELECT key FROM json_each(cranes,'$.club.members') WHERE json_extract(value,'$.id')=?) || '].visits')";
+    statements.push({
+      sql:`UPDATE reflejo_motion SET cranes=json_set(cranes,'$.club.visits',json_extract(cranes,'$.club.visits')+1,
+        '$.club.version',json_extract(cranes,'$.club.version')+1,${path},json_extract(cranes,${path})+1)
+        WHERE room=? AND changes()=1`,
+      args:[player,player,id],
+    },{
+      sql:'UPDATE reflejo_rooms SET expires=? WHERE id=? AND changes()=1',args:[now+clubLifetime,id],
     });
   }
   return statements;
@@ -114,7 +139,10 @@ function enter(
 function recover(input: Extract<Input, { action: 'resume' }>, user: Participant): InStatement {
   const { id, now, credential, connection, network } = user;
   return {
-    sql: `UPDATE reflejo_seats SET connection=?, seen=?, network=?, avatar=json_patch(avatar,?), pose=json_remove(pose,'$.trace','$.turns','$.played','$.hold','$.heldAt','$.cabin'), frame=0, rtc=?, paused=0, signals='{}', signaled=0
+    sql: `UPDATE reflejo_seats SET connection=?, seen=?, network=?,
+      avatar=CASE WHEN EXISTS(SELECT 1 FROM reflejo_motion WHERE room=reflejo_seats.room AND json_type(cranes,'$.club')='object')
+        THEN avatar ELSE json_patch(avatar,?) END,
+      pose=json_remove(pose,'$.trace','$.turns','$.played','$.hold','$.heldAt','$.cabin'), frame=0, rtc=?, paused=0, signals='{}', signaled=0
       WHERE room=? AND credential=? AND connection=? AND seen>?
       AND EXISTS(SELECT 1 FROM reflejo_rooms WHERE id=? AND expires>? AND version=?)`,
     args: [connection, now, network, JSON.stringify({nickname: input.nickname}), input.rtc, id, credential, input.previous, now - ROOM_GRACE_MS, id, now, user.version],
@@ -273,27 +301,29 @@ function update(input: Sync, user: Participant, pause = false): InStatement[] {
     args: [
       now, input.frame, network, pause, ...(currentPose==='pose'?[]:[now-presence]), pose, avatar, avatar, signals, signals, now - signalLifetime, network, signals, now,
       id, credential, connection, now - ROOM_GRACE_MS, input.frame,
-      now - 2500, network, signals, pose, avatar, input.command || input.drive || input.squad || input.cabin || input.vote ? 1 : 0,
+      now - 2500, network, signals, pose, avatar, input.command || input.drive || input.squad || input.cabin || input.vote || input.order || input.programme ? 1 : 0,
       id, user.version, now,
     ],
   });
   return tasks;
 }
 
-function snapshot(user: Participant, knownRevision: number): InStatement[] {
+function snapshot(user: Participant, knownRevision: number, clubVersion=-1): InStatement[] {
   const { id, now, credential, connection } = user;
   return [
     {
       sql: `SELECT revision, version, expires, bridge, author, bridge_from, bridge_started, vehicles,
         json_extract(cranes,'$.squad') AS squad, json_extract(cranes,'$.listed') AS listed,
-        CASE WHEN revision != ? THEN json_remove(cranes,'$.listed','$.squad','$.impacts','$.sky','$.volleys','$.houses') END AS cranes,
+        json_extract(cranes,'$.programme') AS programme,
+        CASE WHEN json_extract(cranes,'$.club.version') != ? THEN json_extract(cranes,'$.club') END AS club,
+        CASE WHEN revision != ? THEN json_remove(cranes,'$.listed','$.squad','$.impacts','$.sky','$.volleys','$.houses','$.club','$.programme') END AS cranes,
         CASE WHEN revision != ? THEN json_extract(cranes,'$.houses') END AS houses,
         json_extract(cranes,'$.sky') AS sky, json_extract(cranes,'$.volleys') AS volleys,
         json_extract(cranes,'$.impacts') AS impacts,
         CASE WHEN revision != ? THEN damage END AS damage,
         EXISTS(SELECT 1 FROM reflejo_seats WHERE room=? AND seen>?) AS occupied
         FROM reflejo_rooms LEFT JOIN reflejo_motion ON reflejo_motion.room=reflejo_rooms.id WHERE id=? AND expires>?`,
-      args: [knownRevision, knownRevision, knownRevision, id, now - ROOM_GRACE_MS, id, now],
+      args: [clubVersion, knownRevision, knownRevision, knownRevision, id, now - ROOM_GRACE_MS, id, now],
     },
     {
       sql: `SELECT seat,player,avatar,json_remove(pose,'$.actions') AS pose,frame,seq,connection,seen,paused,
@@ -347,6 +377,8 @@ function reply(input: Input, user: Participant, room: Row | undefined, seats: Ro
   const showcase=vehicles&&room.sky&&JSON.parse(String(room.sky)).night
     ? standings(user.now,vehicles,peers.map((peer,i)=>({...peer,vote:JSON.parse(String(seats[i].pose)).vote})),user.player)
     : undefined;
+  const club:Club|undefined=room.club?JSON.parse(String(room.club)):undefined;
+  if(club)club.requests=club.founder===user.player ? club.requests.filter(r=>user.now-r.at<inviteTime) : [];
   const bridge = Number(room.bridge);
   const from = Number(room.bridge_from ?? bridge);
   const travelled = Math.max(0, user.now - Number(room.bridge_started)) * BRIDGE_PER_MS;
@@ -356,6 +388,8 @@ function reply(input: Input, user: Participant, room: Row | undefined, seats: Ro
     heldUntil: Math.min(Number(room.expires), Number(self.seen) + ROOM_GRACE_MS),
     revision: Number(room.revision), seq: Number(self.seq),
     peers, vehicles, ...(showcase?.entries.length?{showcase}:{}),
+    ...(club?{club}:{}),
+    ...(room.programme?{programme:JSON.parse(String(room.programme))}:{}),
     squad: squadPacket(room, seats, user.now),
     ...(room.damage ? { snapshot: {
       damage: JSON.parse(String(room.damage)), bridge, ...(bridgePosition !== undefined ? { bridgePosition } : {}),
@@ -392,8 +426,12 @@ export function createRoomService(client: Client, clock = Date.now) {
             AND EXISTS(SELECT 1 FROM reflejo_rooms WHERE id=? AND version=?)`,
           args: [id, credential, connection, id, user.version] },
         { sql: `DELETE FROM reflejo_rooms WHERE id=? AND changes()=1
-            AND NOT EXISTS(SELECT 1 FROM reflejo_seats WHERE room=?)`, args: [id, id] },
+            AND NOT EXISTS(SELECT 1 FROM reflejo_seats WHERE room=?)
+            AND NOT EXISTS(SELECT 1 FROM reflejo_motion WHERE room=? AND json_type(cranes,'$.club')='object')`, args: [id, id, id] },
         { sql: 'DELETE FROM reflejo_motion WHERE room=? AND changes()=1', args: [id] },
+        { sql:`UPDATE reflejo_motion SET cranes=json_remove(cranes,'$.squad','$.impacts','$.volleys')
+            WHERE room=? AND json_type(cranes,'$.club')='object'
+            AND NOT EXISTS(SELECT 1 FROM reflejo_seats WHERE room=?)`, args:[id,id] },
       ], 'write');
       return { ended: true };
     }
@@ -407,7 +445,7 @@ export function createRoomService(client: Client, clock = Date.now) {
     if (input.action === 'peek') {
       // Read-only polls don't contend for the write lock. A replica can lag the last
       // acknowledged write. In that case consult the primary before ending a seat.
-      const queries = snapshot(user, input.revision);
+      const queries = snapshot(user, input.revision,input.clubVersion);
       let [state, seats] = await client.batch(queries, 'read');
       if (!state.rows[0] || Number(state.rows[0].revision) < input.revision ||
           !seats.rows.some(row => !!row.self && !row.paused && Number(row.seen) > user.now - presence)) {
@@ -416,15 +454,21 @@ export function createRoomService(client: Client, clock = Date.now) {
       return reply(input, user, state.rows[0], seats.rows);
     }
     let tasks: InStatement[];
+    let order:Awaited<ReturnType<typeof prepareOrder>>|undefined;
     if (input.action === 'create' || input.action === 'join') {
-      tasks = enter(input, user, caller.ip);
+      const member=input.action==='join'&&!publicId ? await admit(client,user,input.nickname):undefined;
+      tasks = enter(input, user, caller.ip,member);
     } else if (input.action === 'resume') {
       tasks = [recover(input, user)];
     } else {
-      tasks = update(input, user);
+      if(input.order||input.programme)order=await prepareOrder(client,user,input);
+      tasks = [...(order?.writes??[]), ...update(input, user)];
     }
-    tasks.push(...snapshot(user, input.action === 'sync' ? input.revision : -1));
+    tasks.push(...snapshot(user, input.action === 'sync' ? input.revision : -1,input.action==='sync'?input.clubVersion:undefined));
     const results = await client.batch(tasks, 'write');
-    return reply(input, user, results[results.length - 2].rows[0], results[results.length - 1].rows);
+    const response=reply(input, user, results[results.length - 2].rows[0], results[results.length - 1].rows);
+    if(order?.error)response.orderError=order.error;
+    else if(order?.writes && !results[0].rowsAffected)response.orderError='La cuadrilla ha cambiado. Vuelve a intentarlo.';
+    return response;
   };
 }

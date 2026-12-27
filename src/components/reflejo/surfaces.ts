@@ -37,7 +37,7 @@ export function surface(part:Part):readonly [number,number,number,number]{
 
 export function atlas(limit=8192,manager?:T.LoadingManager):{
  albedo:{value:T.Texture};normalSheet:{value:T.Texture};active:{value:number};heightActive:{value:number};
- detail?:(anisotropy:number)=>void;dispose:()=>void;
+ reliefSteps?:T.IUniform<number>;detail?:(anisotropy:number)=>void;dispose:()=>void;
 }{
  const blank=new T.DataTexture(new Uint8Array([220,220,220,255]),1,1);
  const neutral=new T.DataTexture(new Uint8Array([128,128,159,255]),1,1);
@@ -82,7 +82,7 @@ export function atlas(limit=8192,manager?:T.LoadingManager):{
  }
  stream('materiales',size,albedo,active);
  stream('relieve',size/2,normalSheet,heightActive);
- return {albedo,active,normalSheet,heightActive,detail,dispose(){
+ return {albedo,active,normalSheet,heightActive,reliefSteps:{value:0},detail,dispose(){
   stopped=true;
   for(const timer of retries)clearTimeout(timer);
   retries.clear();

@@ -2,9 +2,10 @@
 import {lazy,Suspense} from 'react';
 import Pueblo,{FakeCall} from './verbena/Pueblo';
 import {AvisoBroma} from './bromas/Bromas';
-import {PartyPopper,House, FerrisWheel} from 'lucide-react';
+import {Newspaper,PartyPopper,House, FerrisWheel} from 'lucide-react';
 import {feriaPlace} from './fiesta/site';
 const BuildHouse=lazy(()=>import('./casa/Editor'));
+const Revista=lazy(()=>import('./barrio/Revista'));
 const FarmPanel=lazy(()=>import('./farm/Panel'));
 import {DriveHud} from './vehicles/DriveHud';
 import NightPanel from './vehicles/NightPanel';
@@ -16,7 +17,7 @@ import {Backpack,Fish,Rabbit,GraduationCap,Flag,Mic,AudioLines,Upload,Subtitles}
 import Garage from './vehicles/custom/Garage';
 import Flight from './Flight';
 import {openingMs,openingProgress,prepareModules} from './preload';
-import {appleHandheld,lightEntry,accessLog,accessPhases,problemCopy,routeKind,visibleTime,type AccessPhase,type AccessProblem} from './access';
+import {appleHandheld,lightEntry,recoverStartup,accessLog,accessPhases,problemCopy,routeKind,visibleTime,type AccessPhase,type AccessProblem} from './access';
 import {edition} from './vega/edition';
 import {groupMarkers} from './rendezvous';
 import Title from './Title';
@@ -25,6 +26,7 @@ import {usePresence} from './presence';
 import {readBookmark} from './checkpoint';
 import type {CarEdit} from './controls';
 import {Wrench,Save,FolderOpen,SlidersHorizontal} from 'lucide-react';
+import {defaultFov,readFieldOfView,saveFieldOfView} from './lens';
 import GraphicsPanel from './GraphicsPanel';
 import {launchGraphics,type GraphicsSettings,type GraphicsValues} from './graphics';
 import MiniMap from './MiniMap';
@@ -120,6 +122,12 @@ export default function Experience(){
  }
  const graphicsButton=useRef<HTMLButtonElement>(null);
  const [graphicsOpen,setGraphicsOpen]=useState(false);
+ const [fov,setFov]=useState(defaultFov);
+ function changeFov(value:number){
+  const next=saveFieldOfView(value);
+  setFov(next);
+  api.current?.setFov(next);
+ }
  const [showOpen,setShowOpen]=useState(false);
  const [racesOpen,setRacesOpen]=useState(false);
  const [jobsOpen,setJobsOpen]=useState(false);
@@ -371,6 +379,7 @@ export default function Experience(){
     const manual=readBookmark()?.date??0;
     saved(manual);
     setInterrupted((readBookmark(true)?.date??0)>manual);
+    const initialFov=readFieldOfView();setFov(initialFov);
     const mixer=readMix();
     setSound(mixer.enabled);setLevels(mixer.levels);
     const avatar=readAvatar();
@@ -391,7 +400,7 @@ export default function Experience(){
     if(dead||failed)return;
     track('renderer');
     api.current=open(surface,avatar,project,{
-     lightweight:light,
+     lightweight:light,fov:initialFov,
      preferences,graphics(values,pixels){if(!dead){setQuality(values);setResolution(pixels)}},
      paint(f){if(mode.current==='play'||mode.current==='pueblo'||mode.current==='map'||mode.current==='pause'||mode.current==='social'||mode.current==='boutique'||mode.current==='cover'&&f.place.project)setFrame(f)},store,editCar,saved,
      weather(dark,wet){night.current=dark;setDark(dark);setRain(wet)},
@@ -461,6 +470,21 @@ export default function Experience(){
     if(args.get('luz')==='noche')changeLight();
     if(args.get('lluvia')==='1'){api.current.rain(true);setRain(true)}
    }catch(cause){
+    if(dead||failed)return;
+    if(!api.current&&recoverStartup(cause,apple||navigator.maxTouchPoints>0,generation,new URL(location.href).searchParams.get('ligero'))){
+     log.record('renderer','graphics');
+     prefetch.abort();
+     restoringContext=true;
+     setRestoring(true);
+     // Keep the original URL, invitation and foreground loading time. React
+     // replaces the failed canvas when the attempt key changes.
+     window.setTimeout(()=>{
+      if(dead||failed)return;
+      setRestoring(false);
+      setAttempt({key:generation+1,light:true});
+     },600);
+     return;
+    }
     if(process.env.NODE_ENV==='development')console.error('Reflejo · '+phase,cause);
     fail(phase==='engine'?'module':'graphics');
    }
@@ -497,15 +521,15 @@ export default function Experience(){
   const old=detach();
   panel('play');
   notify('Sigues jugando a solas');
-  try{await old?.leave()}catch{old?.dispose()}
+  try{await old?.leave()}catch{old?.dispose();if(!room.current){setResume(canResumeRoom());notify('Salida sin confirmar. Comprueba tu plaza en Multijugador.')}}
  }
- async function enter(choice:Choice,nickname:string,key?:string,listed=false){
+ async function enter(choice:Choice,nickname:string,key?:string,listed=false,club?:import('./network/club').ClubDesign){
   if(waiting.current)return;
   if(!locatedRef.current){
    // A friend can accept while the engine is still downloading. Reserve
    // the seat once we know the actual spawn, never at the dummy origin.
    waiting.current=true;setBusy(true);setNetwork('Preparando tu llegada al pueblo…');
-   admission.current=()=>void enter(choice,nickname,key,listed);
+   admission.current=()=>void enter(choice,nickname,key,listed,club);
    return;
   }
   if(!api.current)return;
@@ -515,6 +539,7 @@ export default function Experience(){
   waiting.current=true;setBusy(true);setNetwork('');
   const pending:{world:World|null;players:Player[]}={world:null,players:[]};
   const handlers:RoomHandlers={
+   notice(label){if(epoch.current===id)notify(label)},
    world(snapshot){
     if(epoch.current!==id)return;
     pending.world=snapshot;
@@ -539,7 +564,7 @@ export default function Experience(){
   try{
    const pose=api.current.pose();
    const client=choice==='create'
-     ? await createRoom(player,pose,handlers,{night:night.current,rain},nickname,listed)
+     ? await createRoom(player,pose,handlers,{night:night.current,rain},nickname,listed,club)
      : choice==='resume'?await resumeRoom(handlers,nickname):await joinRoom(key??'',player,pose,handlers,nickname);
    if(epoch.current!==id||!api.current){client.dispose();return}
    const mine=pending.players.find(p=>p.id===client.playerId);
@@ -663,13 +688,13 @@ export default function Experience(){
   </div>{exit}</section>:
  <>
  {restoring&&<section className={css.recovering} role="status"><Mark/>Recuperando la imagen…</section>}
- {!ready&&<div inert={view==='social'}><Flight {...progress} destination={lightMode?'Entrada ligera':inRoom?'Tu sala':destination?.name??arrivalLabel}/>
+ {!ready&&<div inert={view==='social'}><Flight {...progress} light={lightMode} hidden={view==='social'} destination={lightMode?'Entrada ligera':inRoom?'Tu sala':destination?.name??arrivalLabel}/>
   <div className={css.tools+" "+css.expandLoading}>
    {inviteSoon&&<button className={css.admit} onClick={()=>panel('social')}>{invite?'Ver invitación':'Recuperar sala'}<ChevronRight/></button>}
    {screenButton}
   </div></div>}
  {view==='arrival'&&<div className={css.arrival} role="status"><span>Entrando en Reflejo</span><i/></div>}
- {graphicsOpen&&quality&&<GraphicsPanel resolution={resolution} settings={graphics} values={quality} change={changeGraphics} close={closeGraphics}/>}
+ {graphicsOpen&&quality&&<GraphicsPanel fov={fov} changeFov={changeFov} resolution={resolution} settings={graphics} values={quality} change={changeGraphics} close={closeGraphics}/>}
  {view==='cover'&&!graphicsOpen&&<section className={art.cover} data-live={live||!!destination} data-stage={ready?'open':'loading'}>
   <div className={art.artwork} aria-hidden="true" />
   <div className={art.shade} aria-hidden="true"/>
@@ -814,6 +839,7 @@ export default function Experience(){
     {perk&&ability&&<button className={css.light} onClick={()=>{go();api.current?.action('unequip')}}>Quitar poder · {ability.action}</button>}
     <div className={css.commands}>
      <button ref={graphicsButton} disabled={!quality} onClick={()=>setGraphicsOpen(true)}><SlidersHorizontal/>Gráficos</button>
+     {!war&&<button onClick={()=>panel('revista')}><Newspaper/>El Reflejo · Agenda</button>}
      {!war&&<button onClick={()=>panel('pueblo')}><PartyPopper/>Cosas de pueblo</button>}
      {!war&&<button onClick={()=>panel('house')}><House/>Casa y garaje</button>}
      {!war&&<button onClick={()=>panel('farm')}><House/>Finca y caballos</button>}
@@ -891,6 +917,7 @@ export default function Experience(){
  <button className={css.gold} onClick={resume}>Entendido <Check/></button>
  </div></section>}
  {view==='farm'&&homeApi&&<Suspense fallback={<div className={css.loading}>Preparando la finca…</div>}><FarmPanel api={homeApi} close={go}/></Suspense>}
+ {view==='revista'&&homeApi&&<Suspense fallback={<div className={css.loading}>Abriendo El Reflejo…</div>}><Revista api={homeApi} room={connected} night={dark} light={changeLight} back={()=>panel('pause')} go={go} mark={point=>{setWaypoint(point);go();notify('Ruta · '+point.name)}} panel={panel} notify={notify}/></Suspense>}
  {view==='pueblo'&&homeApi&&frame&&<Pueblo frame={frame} api={homeApi} go={go} back={()=>panel('pause')} home={()=>panel('house')} invite={()=>panel('social')}/>}
  {view==='house'&&homeApi&&<Suspense fallback={<div className={css.sheet}>Abriendo plano…</div>}><BuildHouse visiting={homeApi.visiting} api={homeApi} close={go}/></Suspense>}
  {view==='garage'&&custom&&<Garage balance={custom.balance} owned={custom.owned} key={custom.model} model={custom.model} style={custom.style} choose={custom.id===null?m=>api.current?.chooseCar(m):undefined} preview={style=>api.current?.preview(style)} turn={(dx,zoom)=>api.current?.turnCar(dx,zoom)} cancel={go} save={style=>api.current?.finishCar(style)}/>}
