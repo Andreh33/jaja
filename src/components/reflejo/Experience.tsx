@@ -355,9 +355,14 @@ export default function Experience(){
    const elapsed=opening.read(performance.now());
    const streets=located&&!!api.current?.surroundingsReady();
    const {fraction,ready:open}=openingProgress(elapsed,located?1:Math.min(.98,scene),voices,modules,streets);
-   const playable=open&&(streets||!!api.current?.surroundingsReady(true));
-   if(!playable&&watch.stalled(elapsed,scene,located)){fail('timeout');return}
-   shown=Math.max(shown,Math.min(playable?100:99,Math.floor(fraction*100)));
+   const essential=located&&(streets||!!api.current?.surroundingsReady(true));
+   const playable=open&&essential;
+   const built=located?api.current?.streetWork()??0:0;
+   if(!playable&&watch.stalled(elapsed,scene,located,built)){fail('timeout');return}
+   // Reserve the end of the bar for the first street and full-resolution
+   // presentation. The optional time allowance alone cannot complete it.
+   const ceiling=playable?100:essential?99:located?Math.min(96,86+built):85;
+   shown=Math.max(shown,Math.min(ceiling,Math.floor(fraction*100)));
    const phase=!located?Math.min(stage,3):!streets?4:voices<1?5:modules<1?6:7;
    if(previous!==shown||phase!==previousStage){
     setProgress({stage:phase,fraction:shown/100});
@@ -401,6 +406,7 @@ export default function Experience(){
     if(dead||failed)return;
     track('renderer');
     api.current=open(surface,avatar,project,{
+     located:()=>located,
      lightweight:light,fov:initialFov,
      preferences,graphics(values,pixels){if(!dead){setQuality(values);setResolution(pixels)}},
      paint(f){if(mode.current==='play'||mode.current==='pueblo'||mode.current==='map'||mode.current==='pause'||mode.current==='social'||mode.current==='boutique'||mode.current==='cover'&&f.place.project)setFrame(f)},store,editCar,saved,

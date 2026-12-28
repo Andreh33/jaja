@@ -1,4 +1,4 @@
-import {entranceMs} from './preload';
+import {entranceMs,streetOpening} from './preload';
 import {appleHandheld,RendererStartError,visibleTime} from './access';
 import {streetPreview} from './street-preview';
 import {wetContact} from './weather-contact';
@@ -109,7 +109,7 @@ import { structures } from './materials';
 import { commands, menus, type Action, type Hooks, type Engine, type View, type Avatar, type Player, type Pose, type RoomClient } from './controls';
 import {reliefBudget} from './parallax';
 import {defaultFov,fieldOfView,walkingLens,drivingLens,scopeLens} from './lens';
-import { cinemaBudget,graphicsController,renderPlan,scenePixelLimit } from './graphics';
+import { cinemaBudget,graphicsController,renderPlan,scenePixelLimit,sceneSurface } from './graphics';
 
 type Visitor={
  seatProp?:T.Group;
@@ -620,7 +620,9 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  });
  // Only the opaque loading screen can use this smaller buffer. Allocate
  // the selected resolution once the playable street is actually present.
- let smallOpening=mobile||software;
+ const openingStreet=streetOpening(mobile||software);
+ const sizeSurface=sceneSurface((w,h,ratio)=>renderer.setDrawingBufferSize(w,h,ratio));
+ let resizePending=false;
  let nearest=start,range=0,deliverCar=false,stationVoiceAt=0;
  let cap=1,scale=0,pixelTarget=0,ultra8K=false,limited=false,failed8K=false;
  const bufferSide=Math.min(renderer.capabilities.maxTextureSize,gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) as number);
@@ -789,7 +791,8 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   const note=limited?' · Límite del equipo':graphics.current().dynamic?' · Dinámica':'';
   hooks.graphics?.(graphics.current(),gl.drawingBufferWidth+' × '+gl.drawingBufferHeight+note);
  }
- function resize(force=false){
+ function resize(force=false,restoreSurface=false){
+  resizePending=false;
   const w=Math.max(1,canvas.clientWidth),h=Math.max(1,canvas.clientHeight);
   // Only the scene buffer scales. The HUD, menus and map stay at native DPI.
   cap=window.devicePixelRatio||1;
@@ -797,14 +800,14 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   scale=graphics.renderScale();pixelTarget=values.target??0;
   const previous=ultra8K;
   const plan=renderPlan(w,h,cap,values,bufferSide,viewport,pixelTarget!==4320||(!failed8K&&supportsCinema()),scale);
-  const area=software&&!pixelTarget&&values.world==='balanced'?393216:smallOpening?786432:scenePixelLimit(values,mobile,!!hooks.lightweight,apple);
+  const area=openingStreet.small?393216:software&&!pixelTarget&&values.world==='balanced'?393216:scenePixelLimit(values,mobile,!!hooks.lightweight,apple);
   if(plan.ratio*plan.ratio*w*h>area){
    plan.limited=true;
    plan.ratio=Math.sqrt(area/(w*h));
   }
   ultra8K=plan.cinema;limited=plan.limited;
   try{
-   renderer.setDrawingBufferSize(w,h,plan.ratio);
+   if(!sizeSurface(w,h,plan.ratio,restoreSurface)&&!force&&previous===ultra8K)return;
   }catch(error){
    if(!ultra8K)throw error;
    failed8K=true;resize(true);return;
@@ -1810,7 +1813,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   }
  }
  function render(now:number){
-  if(cap!==(window.devicePixelRatio||1))resize();
+  if(resizePending||cap!==(window.devicePixelRatio||1))resize();
   if(!started){
    const expired=performance.now()-began>23500;
    if(!expired&&(!complete||!programs)){
@@ -1964,10 +1967,7 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   if(body.x>350)valley.headlights(driver.trafficLights(),body.x,body.z);
   valley.update(body.x,body.z,elapsed,body.y,epoch,people,passenger.active,!!war);
   visitors.update(epoch,camera,people,!playing?null:!driver.driving&&!flying&&!war&&!body.swimming&&!passenger.active&&!fare.travelling&&!gantry.current&&!carsAbove.riding()?body:undefined,wet,blocks.sunset.value);
-  if(started&&smallOpening&&valley.prepared(body.x,body.z,body.y,true)){
-   smallOpening=false;resize(true);
-   if(apple)warmVoices();
-  }
+  if(openingStreet.beforeDraw())resize(true);
   valley.occlusion(camera);
   blocks.prepare(camera,canvas.height);
   if(started||warmFrame>0){
@@ -1979,6 +1979,10 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   const weather=priming?drizzle.prime(renderer):undefined;
   const primed=priming?workshopView.prime():undefined;
   film.draw(scene,camera,false,blocks.sunset.value);
+  if(started&&!openingStreet.ready){
+   const here=(hooks.located?.()??true)&&valley.prepared(body.x,body.z,body.y,true);
+   if(openingStreet.afterDraw(here)&&apple)warmVoices();
+  }
   if(started&&!played&&(view==='cover'||view==='social')&&preview.pending&&valley.prepared(body.x,body.z,body.y,true)){
    preview.step(now);
   }
@@ -2011,7 +2015,9 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  // every hidden shop, vehicle and fracture at once spikes driver memory.
  if(limitedEntry)programs=true;
  else void film.prepare(scene,camera).then(()=>{programs=true},()=>{programs=true});
- const observer=new ResizeObserver(()=>{if(!fault&&!disposed&&!document.hidden)resize()});observer.observe(canvas);
+ // Rotation, keyboard and fullscreen can report multiple sizes in a frame.
+ // Keep the last one, even when the size changed in a background tab.
+ const observer=new ResizeObserver(()=>{resizePending=true});observer.observe(canvas);
  let recovered=false,restoring=false,deadline=0;
  function lost(){
   if(!restoring||disposed)return;
@@ -2038,9 +2044,11 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
    renderer.resetState();
    renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap;
    coastLine.restore();
-   resize(true);
+   resize(true,true);
    blocks.prime(renderer);
-   void film.prepare(scene,camera).then(()=>{
+   // On a recovered iPhone repeat the normal incremental warm-up instead
+   // of compiling the whole world when the driver has just run out of memory.
+   void (limitedEntry?Promise.resolve():film.prepare(scene,camera)).then(()=>{
     if(!restoring||disposed||gl.isContextLost())return;
     clearTimeout(deadline);
     fault=false;restoring=false;programs=true;last=0;
@@ -2053,7 +2061,8 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
  },{signal});
  frame=requestAnimationFrame(tick);
  return {
-  surroundingsReady:(essential=false)=>started&&!fault&&!smallOpening&&(essential||!preview.pending)&&valley.prepared(body.x,body.z,body.y,essential),
+  surroundingsReady:(essential=false)=>started&&!fault&&openingStreet.ready&&(essential||!preview.pending)&&valley.prepared(body.x,body.z,body.y,essential),
+  streetWork:valley.builtUnits,
   checkpoint:()=>played&&save(true),
   cue(job=false){
    if(!job)return cue();

@@ -13,6 +13,19 @@ export type GraphicsSettings={profile:'auto'|'qhd'|'uhd'|'8k'|GraphicsLevel}|{pr
 
 export const launchGraphics:GraphicsSettings={profile:'balanced'};
 
+// Writing canvas.width or height clears the drawing buffer even when the
+// value is unchanged. Record only successful changes, including CSS units
+// and ratio because Three uses all three for subsequent viewport calls.
+export function sceneSurface(setSize:(w:number,h:number,ratio:number)=>void){
+ let width=0,height=0,ratio=0;
+ return (w:number,h:number,next:number,restoring=false)=>{
+  if(!restoring&&width===w&&height===h&&ratio===next)return false;
+  setSize(w,h,next);
+  width=w;height=h;ratio=next;
+  return true;
+ };
+}
+
 function preset(scale:number,level:GraphicsLevel):GraphicsValues{
  return {scale,shadows:level,reflections:level,effects:level,world:level};
 }

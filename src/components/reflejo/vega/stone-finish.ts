@@ -91,11 +91,15 @@ vec3 dressedStone(vec3 eyePosition, vec3 N, float millimetres, vec2 metres,
   if(weight>.001){
     vec2 p=mat2(.8,.6,-.6,.8)*metres;
     float grain=0.;
-    #ifdef MOBILE_POOLS
+    #if defined(MOBILE_POOLS) && defined(VEGA_STEPS)
     // The mobile pass already supplies a coarse basin and 27 mm grain.
     // Use one additional filtered tap for the middle scale.
     vec2 weathered=textureLod(uNoise,p*(5.28/256.),0.).rg;
     float wash=weathered.r,mottling=weathered.g;
+    #elif defined(MOBILE_POOLS)
+    // The fountain can run without the optional rain pass. Only that
+    // pass declares uNoise. Keep a single procedural octave in its place.
+    float wash=mineralPatch(.836*p),mottling=wash;
     #else
     float wash=mineralPatch(p*.836);
     float mottling=mineralPatch(5.28*p+.57*wash);

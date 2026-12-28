@@ -18,7 +18,7 @@ import { chainReactions, type CrowdContact } from '../paseantes/chain';
 import type { Person, Detail } from '../paseantes/rig';
 import { valleyReady } from './data';
 import { indoors } from './deslinde';
-import { avoidCars, streetMeetings, stroll, walksNear, type Stroll } from './promenade';
+import { avoidCars, streetMeetings, stroll, walkingSpace, walksNear, type Stroll } from './promenade';
 import { shoppingBags } from './shopping-bags';
 import { portals } from './access';
 import { customers, inTraffic, shoppingTrip } from './shopper';
@@ -27,7 +27,7 @@ import { montijoCentre } from './montijo-palms';
 import { avenueWalkers, plazaWalkers } from './vecinos-plaza';
 import { plazaReaction } from './cristian';
 
-type Plan = [count: number, speed: number, points: number[]];
+type Plan = [count: number, speed: number, points: number[], laneOffset?: number];
 const { sin, cos, hypot, PI, min, max, atan2 } = Math;
 const streetCapacity=18;
 const detours=[0,.49,-.49,.91,-.91,1.41,-1.41];
@@ -67,7 +67,9 @@ const walks: Plan[][] = [
       ],
     ],
     [-1, 1.23, [-54.9, 6.1, -48.18, 3.8, -41.24, 0.96, -35.42, -0.22, -31.12, -0.54]],
-    [-2, 1.1, [-31.4, 19.74, -21.6, 20.25, -13.7, 21.91, -8.4, 22.17, 0, 23.12, 9.4, 23.38, 15.95, 22.93]],
+    // Both lanes fit between the stacked chairs and M78's glass screen.
+    [-2, 1.1, [-31.4, 19.74, -21.6, 20.25, -13.7, 21.91, -8.4, 22.17, 0, 22.66,
+      6.7, 22.43, 10.43, 22.17, 15.95, 22.21], .45],
     // Both directions pass outside the planter's end post. The north
     // walk stays on the square side of the two new entrance steps.
     [-2, 1.34, [19.8, 14.7, 23.4, 9.02, 26.68, 2.06, 29.4, -0.17, 38.3, -3.86, 48.9, -7.6, 55, -9.46]],
@@ -123,8 +125,10 @@ const walks: Plan[][] = [
         -20.67,
       ],
     ],
-    // Keep room for the full sidestep past the southern bollards in Rosario.
-    [-1, 1.31, [12.2, 15.86, 16.23, 16.53, 21.27, 18.29, 29.49, 19.85, 37.5, 20.53, 43.69, 21.30]],
+    // Take the south side of the two thin posts in Rosario, leaving
+    // enough space for a full sidestep towards the bollards.
+    [-1, 1.31, [12.2, 15.86, 16.23, 16.53, 21.27, 18.29, 29.49, 19.9,
+      33.62, 20.63, 37.5, 20.78, 43.69, 21.30]],
     [0, 0, [0.4, -8.23, 1.62, -8.02]],
     [0, 0, [-8.37, 1.15, -9.23, 1.97]],
     [0, 0, [18.74, 0.44, 18.56, 1.62]],
@@ -158,7 +162,7 @@ const walks: Plan[][] = [
 ];
 
 function sample(town: number, plan: Plan) {
-  const [count, speed, path] = plan;
+  const [count, speed, path, laneOffset=.55] = plan;
   const knots: T.Vector3[] = [];
   for (let i = 0; i < path.length; i += 2) knots.push(new T.Vector3(path[i], 0, path[i + 1]));
   const curve = new T.CatmullRomCurve3(knots, count > 0);
@@ -185,6 +189,7 @@ function sample(town: number, plan: Plan) {
       const facing = atan2(path[slot * 2] - path[other * 2], path[slot * 2 + 1] - path[other * 2 + 1]);
       person.yaw = facing + (slot ? 0.142 : -0.142);
       const phrase = sin(seconds * 1.14 + id - slot + 0.6 * cos(seconds * 0.91));
+      person.conversation=slot?-phrase:phrase;
       person.talk = min(1, max(0.032, (slot ? -phrase : phrase) * 1.44));
       person.look = facing - person.yaw;
       return;
@@ -209,16 +214,35 @@ function sample(town: number, plan: Plan) {
       dz = ahead.z - move.z;
     point(u - 0.25 / length, ahead);
     const angle = atan2(ahead.x - move.x - dx, ahead.z - move.z - dz);
-    const turn = closed ? 0 : T.MathUtils.smoothstep(time - span, 0.41, pause - 0.31);
-    const lane = count < -1 ? (back ? -0.55 : 0.55) * cos(turn * PI) : 0;
+    const turnSpan=pause-.72;
+    const pivot=closed?0:T.MathUtils.clamp((time-span-.41)/turnSpan,0,1);
+    const turn = pivot*pivot*(3-2*pivot);
+    const lane = count < -1 ? (back ? -laneOffset : laneOffset) * cos(turn * PI) : 0;
     body.x = locations[town][0] + move.x + cos(angle) * lane;
     body.z = locations[town][1] + move.z - sin(angle) * lane;
     person.yaw = angle + (back ? 1 + turn : turn) * PI;
-    person.speed = closed ? speed : speed * max(0, min(time / ramp, 1, (span - time) / ramp));
+    // The pair changes lanes during the turn. Match the
+    // foot cycle to the derivative of that arc, including the easing.
+    const across=count < -1 ? laneOffset*PI*sin(turn*PI)*6*pivot*(1-pivot)/turnSpan : 0;
+    const along=speed*span/(span-ramp)*max(0,min(time/ramp,1,(span-time)/ramp));
+    person.speed=closed?speed:max(across,along);
     person.look = 0.17 * sin(seconds * 0.661 + id) + 0.43 * sin(seconds * 2.7) * sin(PI * turn);
     person.talk = 0;
   }
-  return { count, at };
+  function protect(space:ReturnType<typeof walkingSpace>){
+    const [x,z]=locations[town];
+    if(!count){
+      for(const i of [0,2])space.reserve(x+path[i],z+path[i+1],x+path[i],z+path[i+1]);
+      return;
+    }
+    // Include both lanes of an out-and-back walk. The polyline is the
+    // same one used by at(), including the last segment of each loop.
+    for(let i=1;i<line.length;i++){
+      const a=line[i-1],b=line[i];
+      space.reserve(x+a.x,z+a.z,x+b.x,z+b.z,count < -1 ? laneOffset : 0);
+    }
+  }
+  return { count, at, protect };
 }
 
 export function neighbours(scene: T.Scene, ground: Ground, mobile: boolean, sound?:ReturnType<typeof instrument>) {
@@ -306,6 +330,12 @@ export function neighbours(scene: T.Scene, ground: Ground, mobile: boolean, soun
   const active:Person[]=[], falling:Person[]=[];
   const received=new Map<number,{time:number;hit:CrowdHit}>();
   const returning=new Uint8Array(cast.length);
+  const companion=new Int16Array(cast.length).fill(-1);
+  for(const person of cast){
+    person.streetwear=!person.resident;
+    const role=roles[person.id];
+    if(role&&role.route.count===0)companion[person.id]=person.id+(role.slot?-1:1);
+  }
   let notify:((hit:CrowdHit)=>void)|undefined,authority:((car:number)=>boolean)|undefined;
   let report:((carId:number)=>void)|undefined;
   const chain=chainReactions(ground,active,(p):boolean=>grasp.carries(p),launch,()=>crossing);
@@ -378,7 +408,7 @@ export function neighbours(scene: T.Scene, ground: Ground, mobile: boolean, soun
     grasp.reset();chain.reset();cars.reset();centerX=centerZ=Infinity;
     returning.fill(0);received.clear();lateral.fill(0);
     for(const p of cast)if(p.stunned)figures[p.id].reset();
-    active.length=0;seen.fill(0);waited.fill(0);
+    active.length=0;seen.fill(0);tracked.fill(0);waited.fill(0);
   }
   const view = new T.Matrix4(),
     frustum = new T.Frustum(),
@@ -386,10 +416,13 @@ export function neighbours(scene: T.Scene, ground: Ground, mobile: boolean, soun
   const viewer = new T.Vector3();
   const far = mobile ? 57 : 86;
   const seen = new Float64Array(cast.length);
+  // A neighbour just outside the image may still be taking a step.
+  // Its last position is independent from the LOD's last drawn pose.
+  const tracked = new Float64Array(cast.length);
   const lateral = new Float32Array(cast.length);
   const waited = new Float64Array(cast.length);
   const levels = new Int8Array(cast.length).fill(-1);
-  function populate() {
+  function populate(now:number) {
     const data = valleyReady();
     if (!data || !ground.extension || hypot(viewer.x - centerX, viewer.z - centerZ) < 11) return;
     if(!visits.length){
@@ -408,20 +441,54 @@ export function neighbours(scene: T.Scene, ground: Ground, mobile: boolean, soun
       if (index >= 0) avenueRoutes.set(id, streets.splice(index,1)[0]);
       else if (avenueRoutes.delete(id)) clothing.show(id,-1);
     }
-    const chosen = streetMeetings(streets, viewer, capacity-avenueRoutes.size, routes);
+    const space=walkingSpace();
+    for(const p of avenueRoutes.values())space.claim(p);
+    for(const {town,route,slot} of roles){
+      const [x,z]=locations[town];
+      if(!slot&&hypot(viewer.x-x,viewer.z-z)<far+119)route.protect(space);
+    }
+    // Trace the real trip from pavement to counter on a scratch body.
+    // Shop entrances have priority even while their visitor is indoors.
+    const probe={...cast[0],body:bodyAt()};
+    for(const visit of visits){
+      if(!visit||hypot(viewer.x-visit.shop.x,viewer.z-visit.shop.z)>far+64)continue;
+      const steps=Math.ceil(visit.duration*visit.pace/.32);
+      for(let j=0;j<=steps;j++){
+        const {x,z}=probe.body;
+        visit.at(j/steps*visit.duration-visit.offset,probe);
+        if(j)space.reserve(x,z,probe.body.x,probe.body.z,.04);
+      }
+    }
+    const nearby=new Set<string>();
+    for(const [id,path] of routes){
+      const {x,z}=cast[id].body;
+      if(tracked[id]>0&&now>=tracked[id]&&now-tracked[id]<380&&hypot(viewer.x-x,viewer.z-z)<29)
+        nearby.add(path.key);
+    }
+    const chosen = streetMeetings(streets, viewer, capacity-avenueRoutes.size, routes, space, nearby);
     const keep = new Set(chosen.map(p => p.key));
     for (const [id, route] of routes) {
       if (keep.delete(route.key)||cast[id].stunned||grasp.carries(cast[id])) continue;
       routes.delete(id);
       clothing.show(id, -1);
       levels[id] = -1;
-      seen[id] = lateral[id] = waited[id] = returning[id] = 0;
+      tracked[id] = seen[id] = lateral[id] = waited[id] = returning[id] = 0;
     }
     let slot = streetStart;
     for (const path of chosen) {
       if (!keep.delete(path.key)) continue;
       while (routes.has(slot)) slot++;
       if(slot<cast.length)routes.set(slot++, path);
+    }
+    // Streamed neighbours need not occupy adjacent slots. Establish the
+    // partner once per refresh so each can look at the other's eye level.
+    companion.fill(-1,streetStart);
+    for(const [id,p] of routes){
+      if(!p.meeting||!p.key.endsWith('/meet'))continue;
+      const key=p.key.slice(0,-4)+'reply';
+      for(const [other,q] of routes)if(q.key===key){
+        companion[id]=other;companion[other]=id;break;
+      }
     }
   }
   let lastPortrait = -1;
@@ -434,7 +501,7 @@ export function neighbours(scene: T.Scene, ground: Ground, mobile: boolean, soun
     viewer.setFromMatrixPosition(camera.matrixWorld);
     root.visible = viewer.x > 350 && viewer.y >= -.72 && !!ground.extension;
     if (!root.visible) {active.length=0;grasp.reset();reaction.reset();return;}
-    populate();
+    populate(epochMs);
     view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     frustum.setFromProjectionMatrix(view);
     // Choose a single close-up by angular size, including camera zoom.
@@ -483,7 +550,7 @@ export function neighbours(scene: T.Scene, ground: Ground, mobile: boolean, soun
           shadow.draw(person,fig.rig,d);
           if(sound?.enabled&&fig.thump>1&&d<21)sound.emit('vault',new T.Vector3(body.x,body.y,body.z),.33,.68);
         }else clothing.show(id,-1);
-        levels[id]=level;seen[id]=0;
+        levels[id]=level;tracked[id]=seen[id]=0;
         continue;
       }
       const chasing=person===resident&&reaction.update(dt,target,cars.cars);
@@ -542,6 +609,10 @@ export function neighbours(scene: T.Scene, ground: Ground, mobile: boolean, soun
         clothing.show(id, -1);
         continue;
       }
+      person.bag=!!(purchase||path?.bag);
+      const partner=cast[companion[id]];
+      person.lookUp=partner&&!partner.stunned?
+        atan2(1.58*(partner.scale-person.scale),path?1.47:1.2):0;
       const side = dx * cos(person.yaw) - dz * sin(person.yaw);
       const near = d < 2.8 && Math.abs(viewer.y-body.y) < 2.51;
       const away = near
@@ -551,9 +622,16 @@ export function neighbours(scene: T.Scene, ground: Ground, mobile: boolean, soun
         : 0;
       const predicted = returning[id]?0:avoidCars(body, cars.cars, person.yaw, person.speed);
       const dodge=visit?T.MathUtils.clamp(predicted,-.326,.326):predicted;
-      if(!returning[id])lateral[id] += ((dodge || away) - lateral[id]) * (1 - Math.exp(-dt * (dodge ? 13 : 9.3)));
+      const lastSide=lateral[id];
+      if(!returning[id]){
+        // A person giving the player room takes a short step. Only a
+        // vehicle merits a sudden jump clear of the normal walking pace.
+        const change=((dodge || away)-lastSide)*(1-Math.exp(-dt*(dodge?13:7.6)));
+        lateral[id]+=dodge?change:T.MathUtils.clamp(change,-1.03*dt,1.03*dt);
+      }
       const x = body.x, z = body.z;
-      const recent = seen[id] > 0 && epochMs - seen[id] < 220 && epochMs >= seen[id];
+      const recent = tracked[id]>0&&epochMs-tracked[id]<220&&epochMs>tracked[id];
+      tracked[id]=epochMs;
       if (Math.abs(lateral[id]) > .001) {
         // Sweep from the last valid position. A thin fence cannot be jumped
         // by a full-width sidestep on a slow frame.
@@ -566,31 +644,48 @@ export function neighbours(scene: T.Scene, ground: Ground, mobile: boolean, soun
           // A passer-by yielding to traffic must not duck through an
           // open front door. Customers keep their own indoor routes.
           if (ground.safe(body) && !(path?.frontage && indoors(path.frontage,body.x,body.z,.32))) continue;
-          body.x = x;
-          body.z = z;
+          // Stop at the last free point on the sweep. Returning directly
+          // to the centreline would slide the soles across a whole kerb.
+          body.x = x0 + (tx - x0)*(k-1)/steps;
+          body.z = z0 + (tz - z0)*(k-1)/steps;
+          lateral[id]=(body.x-x)*cos(person.yaw)-(body.z-z)*sin(person.yaw);
+          if(recent&&k===1){waited[id]+=dt;person.speed=0}
           break;
         }
       }
       // When both sides of a narrow pavement are blocked, wait for the car.
       // Holding the walk clock here avoids a jump through the other side.
-      if (recent && (!ground.safe(body)||(visit&&inTraffic(body,cars.cars)))) {
+      let clear=ground.safe(body);
+      let free=clear&&!(visit&&inTraffic(body,cars.cars));
+      if (recent && !free) {
         body.x = px;
         body.z = pz;
+        body.y = py;
         person.speed = 0;
         waited[id] += dt;
+        clear=ground.safe(body);
+        free=clear&&!(visit&&inTraffic(body,cars.cars));
+      }
+      if(recent&&!chasing&&!returning[id]&&(Math.abs(lastSide)>.001||Math.abs(lateral[id])>.001)){
+        person.speed=min(3.2,hypot(body.x-px,body.z-pz)/dt);
       }
       if (near&&!chasing) {
         const forward = dx * sin(person.yaw) + dz * cos(person.yaw);
         if (forward > -.4) {
-          person.look += T.MathUtils.clamp(atan2(side, forward), -.82, .82);
+          // A conversation holds attention. Only one partner at a time
+          // glances away briefly when someone passes by.
+          const interest=partner ? .16+.69*max(0,-(person.conversation??0))**2 : 1;
+          person.look+=T.MathUtils.clamp(atan2(side,forward),-.82,.82)*interest;
+          const up=T.MathUtils.clamp(atan2(viewer.y-body.y-1.58*person.scale,max(.61,d)),-.27,.28);
+          person.lookUp+=(up-person.lookUp)*interest;
           if (path && !path.meeting && id % 4 === 1) person.talk = .31 * (1 + sin(seconds * 3.7));
         }
       } else if (dodge) person.look -= Math.sign(dodge) * .54;
-      if(d<37&&ground.safe(body))active.push(person);
+      if(d<37&&clear)active.push(person);
       sphere.center.set(body.x, body.y + 0.96 + (ground.extension?.relativeRise?.(body.x,body.z)??0), body.z);
       if (
         (near && hypot(body.x - viewer.x, body.z - viewer.z) < 0.24) ||
-        !frustum.intersectsSphere(sphere) || !ground.safe(body) || (visit&&inTraffic(body,cars.cars))
+        !frustum.intersectsSphere(sphere) || !free
       ) {
         clothing.show(id, -1);
         continue;

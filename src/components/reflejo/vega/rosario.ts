@@ -68,6 +68,10 @@ const planeTrees = [
 export const parishPalm = [39.39, 14.67];
 const pole = [30.85, 18.71];
 const bin = [40.09, 19.54];
+// P50. Local axes of the projecting canvas along the slanted bank front.
+const facade = Math.atan2(-1.29,-14.65);
+const brackets = [-6.87, -4.01] as const;
+const reach = 2.031;
 
 export function rosarioLevel(x: number, z: number) {
   if (x < sections[0][0] || x > sections[sections.length - 1][0] || z < 9 || z > 29) return 0;
@@ -96,6 +100,8 @@ export function rosarioWalls(ox: number, oz: number): Part[] {
   });
   return [
     ...posts.map((p) => part(p, 0.19, 0.46)),
+    ...brackets.map(u=>part([27.641+Math.cos(facade)*u-Math.sin(facade)*reach,
+      21.223+Math.sin(facade)*u+Math.cos(facade)*reach],.077,2.526)),
     part(pole, 0.09, 2.95),
     part(bin, 0.45, 0.83),
     ...planeTrees.map((p) => part(p, 0.095, 2.4)),
@@ -221,5 +227,41 @@ export function rosarioSign(f: Yard, labels: ReturnType<typeof letters>) {
     8.06 + 13.41 * t,
   ];
   for (let i = 0; i < 10; i++) f.rod(cable(i / 10), cable((i + 1) / 10), 0.011, 0x343638, 0, 0.011, 4);
+  f.place();
+}
+
+export function rosarioCanvas(f: Yard){
+  f.face(34.966,21.868,20.316,20.578);
+  const [a,b]=brackets;
+  for(const u of brackets){
+    f.rod([u,level,reach],[u,2.637,reach],.044,0xf5f2e7,11,.039,8);
+    f.rod([u,level,reach],[u,level+.105,reach],.073,0xcacccd,11,.066,8);
+    f.rod([u,2.567,reach],[u,3.257,.156],.025,0xdedacc,11);
+    f.rod([u,2.603,reach],[u,2.621,.19],.026,0xfef8ec,11);
+    // Brace both rails at the wall and tie into the lower stay.
+    f.rod([u,2.621,.19],[u,3.257,.156],.025,0xdedacc,11);
+    f.rod([u,3.257,.156],[u,2.612,1.091],.019,0x99978c,11);
+    f.rod([u-.048,2.612,1.091],[u+.048,2.612,1.091],.038,0x6a6d69,11);
+  }
+  // Eight cloth panels with a shallow gravity sag between stays.
+  for(let i=0;i<8;i++){
+    const x=a-.068+i*(b-a+.136)/8, end=x+(b-a+.136)/8;
+    for(let j=0;j<5;j++){
+      const point=(u:number,t:number):[number,number,number]=>
+        [u,3.309-.648*t-.058*Math.sin(Math.PI*t),.142+(reach-.098)*t];
+      f.quad(point(x,j/5),point(end,j/5),point(end,(j+1)/5),point(x,(j+1)/5),
+        i%2?0xd4c9b0:0xd9cfbb,1);
+    }
+    f.box((x+end)/2,2.556,reach+.044,end-x,.216,.021,0xd7cfba,1);
+  }
+  f.box((a+b)/2,2.46,reach+.057,b-a+.15,.018,.024,0x978e7c,11);
+  f.box((a+b)/2,2.634,reach,b-a+.14,.073,.083,0xeee8da,11);
+  f.box((a+b)/2,3.268,.181,b-a+.081,.148,.212,0xc4bda9,11);
+  f.box(-3.632,3.302,.18,.154,.178,.254,0xa39e91,11);
+  f.rod([-3.564,3.284,.207],[3.892,3.284,.207],.026,0xe3dbc6,11);
+  for(const u of [-2.317,.709,3.84])f.box(u,3.289,.179,.048,.077,.131,0x969187,11);
+  f.box(-3.876,1.825,.099,.439,.736,.045,0x9e3029);
+  f.panel(-3.876,2.106,.126,.389,.072,0xe9ded2);
+  f.panel(-3.876,1.635,.126,.347,.148,0xf6e6c6);
   f.place();
 }

@@ -77,7 +77,18 @@ export function ironwork(b: Batch, road: Lane) {
   const [ax, az, bx, bz, width, kind, street, town, quiet] = road;
   // Never use footpaths, dirt, the harbour connector, unnamed roads or the
   // protected approaches to squares. Work inside the asphalt, not on patios.
-  if (quiet || kind > 1 || street < 0 || town === 2 || width < 380) return;
+  if (quiet || kind > 1 || street < 0 || town === 2) return;
+  // M37, M50 and P55. These garage entrances use the same height as
+  // the slab at the door. The square grates sit on the drainage course.
+  if (ax===361750 && az===-80032 && bx===361594)
+    return grate(b,3616.86,-802.94,.075,-.237,-.972);
+  if (ax===330147 && az===-79628 && bx===332051)
+    return lid(b,3319.01,-812.48,.075,.715,-.699);
+  if (ax===288716 && az===78044 && bx===288038) {
+    grate(b,2885.37,772.27,.075,-.218,-.976);
+    return lid(b,2884.24,771.85,.075,-.218,-.976);
+  }
+  if (width < 380) return;
   const length = Math.hypot(bx - ax, bz - az);
   if (length < 1580) return;
   let hash = Math.imul(ax ^ bz, 0x7feb352d) ^ Math.imul(az ^ bx, 0x846ca68b);
@@ -109,9 +120,10 @@ export function ironwork(b: Batch, road: Lane) {
 // Bake them in the existing static tile, not one draw per roof or gutter.
 export function returns(b: Batch, row: Shell, lost?: readonly Bay[], noRoof = false) {
   const [height, kind, , , seed, ends, , , fronts] = row;
+  // The wall at Cruz / El Romero has a sign but no window fronts.
+  accessSign(b,row,lost);
   if (kind >= 4 || !fronts.length || height < 290 || casaPozoquebrao(seed)) return;
   if (sanAntonio(row)) porch(b,lost,noRoof);
-  accessSign(b,row,lost);
   const n = ends[0],
     h = height * 0.01;
   const industrial = kind === 1;

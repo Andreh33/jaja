@@ -17,6 +17,8 @@ export const joint={hips:0,chest:1,head:2,
  leftThigh:9,leftShin:10,leftFoot:11,rightThigh:12,rightShin:13,rightFoot:14} as const;
 export type Person={
  resident?:'ivan'|'andres'|'cristian'|'luis';
+ // Local animation cues, independent of voice playback and game state.
+ streetwear?:boolean;bag?:boolean;conversation?:number;lookUp?:number;
  hostile?:boolean;wave?:number;
  id:number;body:Body;scale:number;yaw:number;speed:number;distance:number;
  talk:number;voicing?:number;recording?:boolean;look:number;stunned:boolean;applause?:number;admire?:number

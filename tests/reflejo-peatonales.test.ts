@@ -23,6 +23,7 @@ const sections: [string,number,number,number][] = [
   ['Calle Lepanto',2,1,1],
   ['Calle Palafox',2,1,2],
   ['Calle Santa Eulalia',2,1,2],
+  ['Calle la Concha',1,1,3],
   ['Calle Castelar',1,1,2],
   ['Plaza Constitución',4,4,2],
   ['Calle Teide',1,1,3],
@@ -33,7 +34,7 @@ const sections: [string,number,number,number][] = [
 ];
 
 test('Peatonales · solo cambia el uso de los ejes cotejados en Montijo y Puebla', () => {
-  assert.deepEqual([0,1].map(t => changed.filter(r => r[7] === t).length), [32,7]);
+  assert.deepEqual([0,1].map(t => changed.filter(r => r[7] === t).length), [33,7]);
   for (const row of changed) {
     const source = originalLane(row);
     assert.equal(source[5],0);

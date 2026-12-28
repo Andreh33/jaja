@@ -78,8 +78,8 @@ export function loadingWatch(start: number) {
       last = start = elapsed;
       highest = 0;
     },
-    stalled(elapsed: number, scene: number, located: boolean) {
-      const step = located ? 101 : Math.floor(100 * scene);
+    stalled(elapsed: number, scene: number, located: boolean, builtUnits = 0) {
+      const step = located ? 101 + builtUnits : Math.floor(100 * scene);
       if (step > highest) {
         highest = step;
         last = elapsed;

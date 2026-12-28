@@ -29,13 +29,13 @@ export function windowGrid(f: Pick<Front, 'seed' | 'w' | 'h' | 'floors' | 'town'
 }
 
 export function groundBays(inner: number, jamb: number, centre: number, span: number, shed: boolean,
-  add: (x: number, pitch: number) => void) {
+  add: (x: number, pitch: number, bay: number) => void) {
   const margin = jamb + .331;
   for (const sign of [-1, 1]) {
     const available = inner * .5 - margin - sign * centre;
     if (available < 1.064) continue;
     const n = max(1, min(shed ? 2 : 5, round(available / span)));
     const pitch = available / n;
-    for (let i = 0; i < n; i++) add(centre + sign * (margin + pitch * (i + .5)), pitch);
+    for (let i = 0; i < n; i++) add(centre + sign * (margin + pitch * (i + .5)), pitch, sign * (i + 1));
   }
 }

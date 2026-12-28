@@ -40,6 +40,7 @@ export type Hooks={
  wardrobe?(avatar:Avatar):void;switchLight():void;
  fail(reason:string, code?:import('./access').AccessProblem):void;
  restoring?(waiting:boolean):void;
+ located?():boolean;
  lightweight?: boolean;
  voiceProgress?(fraction:number):void;
  progress?(stage:number,fraction:number):void;
@@ -49,6 +50,7 @@ export type Engine={
  barrio:import('./barrio/distrito').Barrio;
  farm:import('./farm/types').FarmApi;
  surroundingsReady(essential?:boolean):boolean;
+ streetWork():number;
  broma(action:import('./bromas').PrankAction):void;
  fiesta(action:import('./verbena/social').PartyAction,id?:string):Promise<string|undefined>;
  readonly visiting:boolean;

@@ -3,16 +3,18 @@ import { closures, closureSolid, paintClosure } from './cierres'
 import { barrierKey } from './barriers'
 import { claim, type Slice } from './masking'
 import { guadianaTrack, trackBed } from './guadiana-paso'
-import { roadInk, stopStencil } from '../road-wear'
+import { roadInk } from '../road-wear'
 import type { Batch } from './geometry'
 import { field, sector, onMarket, valleyReady, type Lane, type Valley } from './data'
 import { enGlorieta } from './glorietas'
 import { plantBoulevard, pedestrian } from './bulevar'
 import { driveway } from './umbrales'
-import { cabezas, lawnAt, parkWalk, sharedSpace, stoneFrame, footStone } from './adoquines'
+import { cabezas, garageSurface, lawnAt, parkWalk, sharedSpace, stoneFrame, footStone } from './adoquines'
 import { exteriorPaving, exteriorSpans, indoors, parcelsNear, type Parcel } from './deslinde'
 import { originalLane } from './peatonales'
 import { furnitureSurvey } from './replanteo'
+import { postHeight, signPosts, streetSigns } from './senales-acceso'
+import { approach, crossingPaint, crossingWidth, drains, skew, stopMark, tactile } from './pasos'
 
 // Geometry is computed only for the streamed tile. Use the same coordinates
 // on either side of a tile boundary even when its neighbour isn't loaded yet.
@@ -26,14 +28,18 @@ export type Street = ReturnType<typeof info>
 type Mask = Pick<Street,'x'|'z'|'dx'|'dz'|'length'|'ext'|'r'>
 function info(row: Lane) {
   const [a, b, u, v, width, k, i, town, quiet] = row
-  const x = a * 0.01,
-    z = b * 0.01,
-    w = width * 0.01,
+  // Fit the painted edges between the measured walls. The IGN centre
+  // line and the traffic graph remain continuous through the junction.
+  const site=approach(row), shift=site?.shift??0
+  const w = site?.width ?? width * 0.01,
     r = w * 0.5,
     length = Math.hypot(u - a, v - b) * 0.01 || 0.001
   const dx = ((u - a) * 0.01) / length,
     dz = ((v - b) * 0.01) / length,
-    ext = Math.min(1.65, w * 0.31)
+    x = a * 0.01 - shift * dz,
+    z = b * 0.01 + shift * dx,
+    // At Silos and Cruz the usual asphalt overrun covers the next ramp.
+    ext = site?.extension ?? Math.min(1.65, w * 0.31)
   const mx = (a + u) * 0.005,
     mz = (b + v) * 0.005
   return {
@@ -54,10 +60,10 @@ function info(row: Lane) {
     mz,
     // Wider streets carry the wheel tracks through an intersection.
     rank: (k === 1 ? 300 : k === 0 ? 200 : k === 2 ? 100 : 0) + w,
-    left: Math.min(x, u * 0.01) - r - ext,
-    right: Math.max(x, u * 0.01) + r + ext,
-    top: Math.min(z, v * 0.01) - r - ext,
-    bottom: Math.max(z, v * 0.01) + r + ext,
+    left: Math.min(x, u * 0.01-shift*dz) - r - ext,
+    right: Math.max(x, u * 0.01-shift*dz) + r + ext,
+    top: Math.min(z, v * 0.01+shift*dx) - r - ext,
+    bottom: Math.max(z, v * 0.01+shift*dx) + r + ext,
   }
 }
 function road(row: Lane) {
@@ -124,7 +130,7 @@ function kerbProfile(b: Batch, s: Street, start: number, end: number, q: number,
   ribbon(0,.012,0,low ? .031 : .074,0x998e7f,.5)
   if(low) {
     const yellow=s.row[0]===295911 && s.row[1]===49567 && side>0 && start<9
-    ribbon(0,.031,.21,.076,yellow?0xe7b344:kerb)
+    ribbon(0,.031,.21,.076,yellow?0xe7b344:approach(s.row)?.blue?paint:kerb)
   } else {
     ribbon(0,.074,.023,.082,kerb)
     ribbon(.023,.082,.201,.082,kerb)
@@ -480,17 +486,19 @@ function crossingSpace(s: Street, other: Street[]) {
     zebra=14.26
     measured=10
   }
-  return {zebra,roadSpace,streetName,puente,salmeron,measured}
+  const site=approach(s.row)
+  if(site?.at!==undefined)zebra=site.at
+  return {zebra,roadSpace,streetName,puente,salmeron,measured,site}
 }
 // The San Antonio crossing begins within the preceding bend. Stop each
 // notch at its kerb join or a gap appears behind the shorter ramp.
 function rampStart(s:Street,zebra:number,side:number){
-  return sanAntonio(s)?Math.max(zebra,side>0?.843:1.097):zebra
+  return sanAntonio(s)?Math.max(zebra,side>0?.843:1.097):zebra+skew(s,side)
 }
 function notch(s:Street,zebra:number,side:number) {
   const start=rampStart(s,zebra,side)
   const [x,z]=local(s,start,side*(s.r+.1))
-  return {...s,x,z,r:.11,ext:0,length:zebra+2.42-start}
+  return {...s,x,z,r:.11,ext:0,length:zebra+skew(s,side)+crossingWidth(s)-start}
 }
 // A lane can border several streamed sectors. Resolve its ramp once even
 // if the crossing lane is mounted first or has since been unloaded.
@@ -513,28 +521,14 @@ export function kerbLayout(row: Lane, data: Valley) {
   const { nearRoads, around } = surroundings(s, data, p.width, p.avenue)
   return { s, nearRoads, around, avenue: p.avenue, zebra: adjacentZebra(s, data) }
 }
-// Approach from Carolina Coronado, towards the junction (decreasing
-// station). The vehicle's right is the negative offset of this lane. Paint
-// and stop bar lie in the gap between the zebra and the through lane.
-function carolinaStop(b: Batch, s: Street, zebra: number) {
-  const centre = zebra - .928
-  const side = -s.r * .5
-  for (const [j, glyph] of stopStencil.entries()) {
-    for (let i = 1; i < glyph.length; i++) {
-      const [x,y] = glyph[i-1], [u,v] = glyph[i]
-      const point = (a:number, h:number) => local(s, centre - (h-3)*.177, side - (j*6+a-11)*.096)
-      const [ax,az] = point(x,y), [bx,bz] = point(u,v)
-      b.strip(ax,az,bx,bz,.033,.116,paint,roadInk,.032)
-    }
-  }
-}
-
 function detail(b: Batch, s: Street, other: Street[], avenue: boolean, plots: Parcel[]) {
   const { x, z, dx, dz, r, w } = s
+  const {zebra,roadSpace,streetName,puente,salmeron,measured,site} = crossingSpace(s,other)
   // Most frontage is well beyond the road paint and both kerbs. In that
   // case avoid clipping every small joint and rib against the same walls.
   if(plots.length){
-    const clear=exteriorSpans(plots,s,-.03,s.length+.03,-r-.72,r+.72)
+    const pad=site?.pink?1.18:.72
+    const clear=exteriorSpans(plots,s,-.03,s.length+.03,-r-pad,r+pad)
     if(clear.length===1 && clear[0][0]===-.03 && clear[0][1]===s.length+.03)plots=[]
   }
   const line = (a: number, c: number, q: number, width: number, y: number, color: number, map = color === paint ? roadInk : 16) => {
@@ -543,7 +537,6 @@ function detail(b: Batch, s: Street, other: Street[], avenue: boolean, plots: Pa
     for(const [u,v] of exteriorSpans(plots,s,a,c,q-width*.5,q+width*.5))
       if(v-u>.01)b.strip(x + u * dx, z + u * dz, x + v * dx, z + v * dz, y, width, color, map, 0, 0, q)
   }
-  const {zebra,roadSpace,streetName,puente,salmeron,measured} = crossingSpace(s,other)
   const huerta=s.row[0]===354481 && s.row[2]===356080
   const murillo=pintorMurillo(s.row)
   if(murillo){
@@ -556,22 +549,18 @@ function detail(b: Batch, s: Street, other: Street[], avenue: boolean, plots: Pa
   if(huerta || murillo){
     // Grates at both sides of the narrow entrance from Ramón y Cajal,
     // and at the yellow kerb by the Rosales turn.
-    const grates=huerta?[[4.31,-1],[4.92,1],[18.63,1]]:[[36.54,-1]]
-    for(const [t,side] of grates){
-      const q=side*(r-.154)
-      line(t-.282,t+.282,q,.218,.038,0x39312a,23)
-      line(t-.259,t+.259,q,.176,.041,0x171613,16)
-      for(let j=-7;j<=7;j++)line(t+j*.034,t+j*.034+.013,q,.183,.043,0x67594b,23)
-    }
+    drains(line,r,huerta?[[4.31,-1],[4.92,1],[18.63,1]]:[[36.54,-1]])
     if(huerta)line(4.72,13.55,-r+.167,.078,.034,0xe6b446,roadInk)
   }
-  if(zebra>=0) {
+  if(site)crossingPaint(b,s,site,line)
+  if(zebra>=0 && !site?.bars) {
     const count = measured || Math.floor((w - 0.3) / 0.93)
     const step = measured ? (w-.25)/count : .93
     for (let j = 0; j < count; j++)
       line(zebra, zebra + 2.42, (j - (count - 1) * 0.5) * step, measured ? step*.54 : .484, 0.033, paint)
     if (puente && s.i === 253) {
-      carolinaStop(b,s,zebra)
+      // Carolina Coronado approaches the junction in decreasing station.
+      stopMark(b,s,zebra-.928,-r*.5,-1)
       line(zebra - 2.118, zebra - 1.893, -r * .50, r * .911, .033, paint)
     } else line(zebra + 3.03, zebra + 3.23, -r * 0.49, r * 0.87, 0.033, paint)
   }
@@ -589,6 +578,7 @@ function detail(b: Batch, s: Street, other: Street[], avenue: boolean, plots: Pa
   }
   for (const side of [-1, 1]) {
     const q = r * side
+    const crossing=zebra+skew(s,side), endCrossing=crossing+crossingWidth(s)
     // At a shallow bend, free() trims the kerb on both sides of the seam.
     // Continue a surveyed driveway across it, overlapping the bevel by 3 cm.
     const apron=driveway(s.row,side)
@@ -600,9 +590,8 @@ function detail(b: Batch, s: Street, other: Street[], avenue: boolean, plots: Pa
       line(apron[0],apron[1],q-.106,.113,.034,0xe5ac35,roadInk)
     // Only test against crossing mouths. A straight continuation meets at
     // precisely t = length, and never needs an uncurbed gap at that seam.
-    const neighbors = other.filter(
-      (o) => Math.abs(o.dx * dx + o.dz * dz) < 0.9975 || Math.abs((o.mx - x) * dz - (o.mz - z) * dx) > 0.22,
-    )
+    const neighbors = other.filter((o) => !(site?.walk && o.k===2) &&
+      (Math.abs(o.dx * dx + o.dz * dz) < 0.9975 || Math.abs((o.mx - x) * dz - (o.mz - z) * dx) > 0.22))
     for (const [from,to] of free(s, neighbors, q, 0.12)) for(const [a,c] of clear(from,to)){
       if (c - a < 0.16) continue
       function edge(start: number, end: number, low: boolean) {
@@ -619,15 +608,28 @@ function detail(b: Batch, s: Street, other: Street[], avenue: boolean, plots: Pa
         }
         kerbProfile(b,s,start,end,q,side,low)
         if (low) {
-          const pink=streetName==='Calle Isaac Peral'
+          const pink=site?.pink || streetName==='Calle Isaac Peral'
           line(start, end, q + 0.47 * side, 0.5, 0.078, pink?0xb8726c:0xbc8455, 6)
-          for (let u = start + 0.07; u < end - 0.04; u += 0.13)
+          if(site?.pink)tactile(line,start,end,q,side)
+          else for (let u = start + 0.07; u < end - 0.04; u += 0.13)
             line(u, u + 0.034, q + 0.47 * side, 0.46, 0.081, pink?0xe09b8c:0xd2a77a, 6)
         } else {
           const h = 0.082
           // Worn yellow paint wraps over the top and down the riser.
           // Keep the crossing, dropped kerb and conflicting legs clear.
-          const approach = zebra >= 0 && Math.abs(start - zebra - 2.42) < 0.04
+          const approach = !site?.bars && zebra >= 0 && Math.abs(start - endCrossing) < 0.04
+          const gate = side>0 && (site?.feature==='rodasNorth' || site?.feature==='rodasSouth')
+          const corner = (site?.feature==='sauce' && start<crossing) || site?.feature==='stop'
+          if(gate || corner) {
+            const from=site?.feature==='rodasNorth'?Math.max(start,s.length-3.1)
+              :site?.feature==='stop'?Math.max(start,6.6):start
+            const to=site?.feature==='rodasSouth'?Math.min(end,3.04):end
+            if(to>from+.02){
+              const p=local(s,from,q-.004*side),v=local(s,to,q-.004*side)
+              line(from,to,q+.092*side,.181,h+.003,0xe5b441,6)
+              b.wall(...p,...v,.027,h,0xd5a346,6,.58,.94)
+            }
+          }
           const wall= murillo && side<0 && end>29.7
           const observed = (salmeron && side * dx > 0) || (huerta && side>0 && start<18.39) || wall
           const paintedCorner = puente && ((s.i === 416 && side === -1) || (s.i === 253 && side === 1))
@@ -654,11 +656,11 @@ function detail(b: Batch, s: Street, other: Street[], avenue: boolean, plots: Pa
               line(u, u + 0.011, q + 0.105 * side, 0.188, 0.084, 0x776b5a)
         }
       }
-      if (zebra < 0 || zebra >= c || zebra + 2.42 <= a) edge(a, c, false)
+      if (zebra < 0 || crossing >= c || endCrossing <= a) edge(a, c, false)
       else {
-        edge(a, zebra, false)
-        edge(Math.max(a, zebra), Math.min(c, zebra + 2.42), true)
-        edge(zebra + 2.42, c, false)
+        edge(a, crossing, false)
+        edge(Math.max(a, crossing), Math.min(c, endCrossing), true)
+        edge(endCrossing, c, false)
       }
     }
   }
@@ -676,7 +678,7 @@ function profile(s: Street, data?: Valley) {
   const width = s.town === 2 ? 1.85 : avenue ? 15.72 : highway ? 3.77 : foot ? 3.2 : s.i < 0 ? 4.3 : 7.6
   const quiet = !!s.quiet || protectedAt(mx, mz, data) || protectedAt(x, z, data) ||
       protectedAt(x + dx * length, z + dz * length, data)
-  const flush=sharedSpace(s.row)
+  const flush=sharedSpace(s.row)||!!garageSurface(s.row)
   const height=flush ? .075 : dirt ? 0.012 : highway ? 0.024 : foot ? quiet ? .029 : .075 : 0.02
   return {s,avenue,width,quiet,height,highway,foot,dirt,flush}
 }
@@ -760,6 +762,13 @@ export function railFixtures(rows: Lane[], data: Valley, persistent=false) {
   const murillo=rows.find(pintorMurillo)
   if(murillo)for(const [x,z] of murilloPosts(road(murillo)))
     parts.push({x,z,w:.069,d:.069,h:.82,y:.481,shape:'cylinder',surface:'steel',color:'#626568',fixed:true})
+  for (const row of rows) {
+    const posts=signPosts(row)
+    if(posts)for (const [x,z,,,mark] of posts) {
+      const h=postHeight(mark)
+      parts.push({x,z,w:.09,d:.09,h,y:.075+h*.5,shape:'cylinder',surface:'steel',color:'#929594',fixed:true})
+    }
+  }
   return parts
 }
 
@@ -776,6 +785,7 @@ export function sidewalk(b: Batch, row: Lane, trees: number[][], places: Valley[
   const lawn=s.mx>3630&&s.mx<3780&&s.mz> -390&&s.mz< -180&&hasGarden(data)
   const plots=data?parcelsNear(data,s.x,s.z,row[2]*.01,row[3]*.01,r+(dirt?0:width)+apron+1.6):[]
   const zebra = quiet || cajal || flush || foot || dirt || fitted || length < 1.6 ? -1 : detail(b, s, network, avenue,plots)
+  const upper:Mask[]=network.filter((o) => higher(o, s))
   if (!dirt) {
     // Keep the fill below both the visible and shadow surfaces. A single
     // long slab can otherwise overtake the asphalt on a change of grade.
@@ -801,9 +811,14 @@ export function sidewalk(b: Batch, row: Lane, trees: number[][], places: Valley[
       for (const lane of nearRoads)drivewayCut(lane)
       if(s.row[0]===329107 && s.row[2]===327838)masks.push({...notch(s,1.18,1),length:6.74})
       if(data)for(const other of network) {
-        if(other.k===2||other.k===3||other.length<=12||other.w<=3.64)continue
+        if(other.k===2||other.k===3||other.w<=3.64||(other.length<=12 && !approach(other.row)?.bars))continue
         const at=adjacentZebra(other,data)
-        if(at>=0)masks.push(notch(other,at,-1),notch(other,at,1))
+        if(at>=0){
+          const left=notch(other,at,-1),right=notch(other,at,1)
+          masks.push(left,right)
+          // A tiled walk can continue to the lip of a surveyed crossing.
+          if(foot && approach(other.row)?.walk)upper.push(left,right)
+        }
       }
       for (const side of [-1, 1]) {
         const a = side * r,
@@ -816,7 +831,6 @@ export function sidewalk(b: Batch, row: Lane, trees: number[][], places: Valley[
       }
     }
   }
-  const upper:Mask[]=network.filter((o) => higher(o, s))
   if(lawn)upper.push(cabezas)
   patch(
     b,
@@ -833,10 +847,13 @@ export function sidewalk(b: Batch, row: Lane, trees: number[][], places: Valley[
   // The middle east segment owns the whole garden even at a tile seam.
   if(ownsGarden(row))garden(b,trees)
   if (quiet || dirt || fitted || length < 1.6) return
+  if(data)streetSigns(b,row)
   // Cabrilla's steel posts are placed and collidable in cruces-puebla.
-  if (data && zebra >= 0 && !cabrilla(s) && !sanAntonio(s) &&
-      (avenue || highway || (s.i >= 0 && w >= 5 && length > 16)))
-    pedestrian(b, s, nearRoads, zebra, data)
+  if (data && zebra >= 0 && !cabrilla(s) && !sanAntonio(s)) {
+    const site=approach(row)
+    if(!site?.bars && (avenue || highway || (s.i>=0 && w>=5 && length>16)))
+      pedestrian(b, s, nearRoads, zebra, data)
+  }
   if (data && !foot && length > 12 && w >= 4.4 && (avenue || highway) && s.town !== 2)
     plantBoulevard(b, s, nearRoads, around, trees, places, data, avenue, zebra)
   if (data) for (const [i,rail] of roadside(row,data,nearRoads,zebra).entries()) {
@@ -899,12 +916,12 @@ export function streetPaving(data: Valley) {
         if(!lane||higher(s,lane.s))lane=p
         continue
       }
-      if(lane||p.dirt||p.quiet||d<0||d>p.width)continue
+      if((lane && !lane.foot)||p.dirt||p.quiet||d<0||d>p.width)continue
       let rise=p.foot?p.height:.075
       if(d<.223 && t>=-.03 && t<=s.length+.03 && !p.foot && !p.flush && s.length>=1.6) {
         const zebra=adjacentZebra(s,data)
         const slot=driveway(s.row,b*s.dx-a*s.dz)
-        if((zebra>=0 && t>=rampStart(s,zebra,b*s.dx-a*s.dz) && t<=zebra+2.42)||
+        if((zebra>=0 && t>=rampStart(s,zebra,b*s.dx-a*s.dz) && t<=zebra+skew(s,b*s.dx-a*s.dz)+crossingWidth(s))||
             (slot && t>=slot[0]-.001 && t<=slot[1]+.001)) {
           if(d<=.21)ramp=.031+.045*d/.21
         } else if(t>=0&&t<=s.length)rise=d<.023 ? .074+.008*d/.023 : d<.201 ? .082 : .079
@@ -913,6 +930,7 @@ export function streetPaving(data: Valley) {
     }
     if(!lane&&!walk)return 0
     if(protectedAt(x,z,data)||civicPaving(x,z)||indoors(cell.plots,x,z))return 0
+    if(ramp && lane?.foot && parkWalk(lane.s.row))return ramp
     return lane?.height??(ramp||walk)
   }
 }

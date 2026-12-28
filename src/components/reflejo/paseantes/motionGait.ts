@@ -21,6 +21,7 @@ class Foot {
  slope=0;
  lastHeight=0;
  lastPitch=0;
+ lastBearing=0;
  wasPlanted=false;
  settleLift=0;
  starting=false;
@@ -64,7 +65,7 @@ export function gait(ground:Ground,person:Person){
  const seed=(.39+person.id*.381966)%1;
  let phase=seed,ready=false,pace=0,run=0,speed=0,quiet=0;
  let lastX=0,lastY=0,lastZ=0,lastDistance=0,lastYaw=0;
- let glance=0,talk=0,lastDetail:Detail=2,revision=-1;
+ let glance=0,elevation=0,talk=0,lastDetail:Detail=2,revision=-1,support=0;
  function reset(){ready=false;phase=seed;pace=run=speed=quiet=0}
  function advance(pose:Pose,dt:number,time:number,detail:Detail){
   const {body,scale,yaw,distance,id}=person;
@@ -75,8 +76,8 @@ export function gait(ground:Ground,person:Person){
   const snap=!ready||path>max(1.165,dt*6.71)||abs(y-lastY)>.584||delta<-.041||delta>1.631;
   const travel=snap?0:delta>0?delta:path;
   const actual=bound(person.speed,0,6.6);
-  const moving=actual>.035||travel>.006||(!snap&&abs(rotor)>.022);
-  const restart=moving&&quiet>.153;
+  const moving=actual>.035||travel>.11*dt||(!snap&&abs(rotor)>.36*dt);
+  const restart=moving&&quiet>0;
   const decel=!moving&&!quiet;
   const rate=snap?1:dtBlend(13,dt);
   speed+=(actual-speed)*rate;
@@ -84,26 +85,33 @@ export function gait(ground:Ground,person:Person){
   const angular=snap?0:ease((abs(rotor)/max(.001,dt)-.211)/2.8);
   pace+=(max(walking,.433*angular)-pace)*rate;
   run+=(ease((speed-1.947)/1.82)-run)*rate;
-  glance+=(person.look-glance)*(snap?1:dtBlend(8.7,dt));
+  const tracking=snap?1:dtBlend(8.7,dt);
+  glance+=(person.look-glance)*tracking;
+  elevation+=((person.lookUp??0)-elevation)*tracking;
   talk+=((person.recording?person.voicing??0:Math.max(person.talk,person.voicing??0))-talk)*(snap?1:dtBlend(9.2,dt));
   quiet=moving?0:quiet+dt;
-  const stride=scale*bound(.51+.624*sqrt(speed/scale)+.121*speed/scale,.52,2.526);
+  const stride=scale*bound(.51+.624*sqrt(speed/scale)+.121*speed/scale,.52,2.526)*(1-.32*angular);
   const old=phase;
-  if(!snap&&moving)phase=(phase+min(.486,max(travel/stride,.25*abs(rotor))))%1;
-  if(restart)phase=phase<.5?.265:.765;
+  if(!snap&&moving)phase=(phase+min(.486,max(travel/stride,.403*abs(rotor))))%1;
+  if(restart)phase=support===1?.265:.765;
   const planted=.552-.231*run;
-  const lead=min(.397*scale,stride*planted*.5)*pace;
+  const lead=min(.397*scale,stride*planted*.5)*pace*(1-.24*angular);
   const angle=phase*PI*2;
   const a=sin(yaw),b=cos(yaw);
   const lateral=(.119-.039*pace+.012*run)*scale;
   const rightWeight=sin(angle-.34);
-  const offset=(.025*pace*rightWeight+.012*(1-pace)*cos(time*.93+id))*scale;
+  const balance=.014*cos(time*.73+id)+.011*sin(time*.36+id*3);
+  const offset=(.025*pace*rightWeight+balance*(1-pace))*scale;
   const height=(.892-pace*(.024+.018*cos(2*angle))-.038*run+.002*sin(time*2.15+id))*scale;
   pose.scale=scale;
   pose.point[0].set(x+b*offset,y+height,z-a*offset);
   pose.absolute(0,-.013-.014*pace,yaw+.084*pace*cos(angle),.027*pace*sin(angle));
   let step=0;
   let ceiling=Infinity;
+  // Keep the loaded foot on its contact patch until the swinging foot
+  // has landed. A fixed left-first order can lift both feet on braking.
+  if(decel)support=feet[0].wasPlanted&&!feet[1].wasPlanted?0:
+    feet[1].wasPlanted&&!feet[0].wasPlanted?1:feet[0].sole.y<feet[1].sole.y?0:1;
   for(let i=0;i<2;i++){
    const f=feet[i],side=f.side;
    const shift=i===0?.5:0;
@@ -134,10 +142,11 @@ export function gait(ground:Ground,person:Person){
     if(decel||snap){
      f.start.copy(f.sole);
      f.lastPitch=f.pitch;
+     f.lastBearing=f.bearing;
      f.settleLift=ease(f.sole.distanceTo(f.target)/.21);
     }
-    const settle=snap?1:ease((quiet-(i===1?.193:0))/.213);
-    f.bearing+=turn(footYaw-f.bearing)*settle;
+    const settle=snap?1:ease((quiet-(i===support?.225:0))/.213);
+    f.bearing=f.lastBearing+turn(footYaw-f.lastBearing)*settle;
     if(quiet<.542||snap||lastDetail!==detail||revision!==ground.revision||abs(y-lastY)>.013){
      f.sole.copy(f.start).lerp(f.target,settle);
      seat(ground,f,y,scale,detail);
@@ -190,7 +199,7 @@ export function gait(ground:Ground,person:Person){
   }
   if(snap)kinetics.reset();
   const response=kinetics.step(dt,speed,yaw);
-  gestures(pose,person,time,phase,pace,run,glance,talk,response.pitch,response.bank);
+  gestures(pose,person,time,phase,pace,run,glance,talk,response.pitch,response.bank,elevation);
   lastX=x;lastY=y;lastZ=z;lastYaw=yaw;lastDistance=distance;
   lastDetail=detail;revision=ground.revision;ready=true;
   return step;

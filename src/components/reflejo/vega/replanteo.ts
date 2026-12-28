@@ -33,6 +33,8 @@ const shifts: Anchor[] = [
   [308410, 103686, 307921, 103680],
   [307921, 103577, 307921, 103680],
   [310932, 94707, 310932, 94690],
+  // Iglesia in Puebla ends west of Emigrante, beside the workshop.
+  [291444, 81149, 291286, 81149],
 ];
 
 // Match the original breaks in the cadastral wall even where the facade
@@ -47,6 +49,14 @@ const key = (x: number, z: number) => x * 1_000_000 + z;
 const moves = new Map(shifts.map(a => [key(a[0], a[1]), a]));
 function road(lane: Lane): Lane {
   const [x,z,u,v] = lane;
+  // At Concepción Arenal the old approach passed 60 cm from the
+  // corner of parcel 9606. Project the north mouth of Antonio Rodas
+  // onto the through lane (M06, OSM 89714278 and PNOA-MA).
+  if(x===364100 && z===-46907 && u===364746) {
+    const next=lane.slice() as Lane;
+    next[0]=363750; next[1]=-46788;
+    return next;
+  }
   const a = moves.get(key(x,z)), b = moves.get(key(u,v));
   if (!a && !b) return lane;
   const next = lane.slice() as Lane;
@@ -55,6 +65,11 @@ function road(lane: Lane): Lane {
   // Opposite cul-de-sacs, separated by parcel 6436.
   if (x === 326444 && z === -81853 && u === 325108) {
     next[2] = 326330; next[3] = -81734;
+  }
+  // The other end of this T is a through lane. Don't move its Emigrante
+  // junction along with the short approach from Iglesia (OSM 91239057).
+  if (x === 291444 && z === 81149 && u === 292146) {
+    next[2] = 291291; next[3] = 80372;
   }
   if (x === 308192 && z === 94651 && u === 310932) next[4] = 456;
   if (x === 415588 && z === -105433 && u === 414540) next[4] = 469;
@@ -74,6 +89,9 @@ function streets(data: Valley) {
     [key(35280,-11348), [35932, [35280,-11348,35932,-11540,36131,-11596,36404,-11673,36470,-11692,37177,-12267]]],
     [key(36279,-11095), [36860, [36279,-11095,36323,-11114,36860,-11350,37100,-11537,37754,-12098]]],
     [key(44506,-10575), [45572, [44506,-10575,45451,-10897,45572,-10939,46283,-11189]]],
+    [key(28969,8026), [29215, [28969,8026,29129,8037,29215,8043]]],
+    [key(36410,-4691), [36084, [36410,-4691,36375,-4679,36084,-4580,35807,-4524]]],
+    [key(28827,8556), [28955, [28827,8556,28955,8507,29070,8450,29102,8406,29123,8205,29129,8115,29129,8037]]],
     [key(41512,-3738), [41467, [41512,-3738,41452,-3752,41171,-3915,41002,-4014]]],
     [key(41012,-4034), [40948, [41002,-4014,40948,-4073]]],
     [key(35410,-6969), [35902, [35448,-6981,35608,-6716,35738,-6463,35902,-6210,35911,-6202]]],
@@ -90,6 +108,10 @@ function streets(data: Valley) {
   for (const line of data.network) {
     const [,i,k,xy] = line;
     if (k > 1 || i < 0) continue;
+    if(xy[0]===36410 && xy[1]===-4691 && xy[2]===36475) {
+      line[3]=[36375,-4679,36475,-4279];
+      continue;
+    }
     const start = paths.get(key(xy[0],xy[1]));
     if (start && start[0] === xy[2]) {
       line[3] = start[1];

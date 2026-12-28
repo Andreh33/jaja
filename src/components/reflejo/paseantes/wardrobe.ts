@@ -5,9 +5,10 @@ import {residentModel,applyPrint,printShader,wardrobeAtlas} from './residents';
 import {neighbours} from './portrait-plaza';
 import {rest,type Detail,type Person,type Rig} from './rig';
 import {blinkAt,writeExpression} from './expression';
+import {applyComplexion,complexionGLSL} from './complexion';
 
 // One row per citizen. Each affine joint takes three RGBA texels. The
-// next five hold white, outerwear, trousers, complexion and hair. The
+// next five hold build, outerwear, trousers, complexion and hair. The
 // final texel carries gaze, brow lift and articulation for the face.
 const dyes=rest.length*3;
 const expression=dyes+5,columns=expression+1;
@@ -25,14 +26,17 @@ export function articulation(person:Person,seconds:number){
 
 function handFlex(person:Person,right:boolean,seconds:number,speech:number){
  if(person.stunned)return -.33;
+ if(!right&&person.bag)return .89;
  if(right){
   if(person.resident?person.resident==='andres'||person.resident==='luis':person.id%8===3||person.id%8===7)return 0;
   if(person.hostile)return 1;
  }
  const side=right?1:-1;
+ const style=person.id%8;
+ const strap=person.streetwear&&(right?style===1||style===6:style===4||style===5);
  const drive=min(1,max(0,(person.speed-1.6)*.47));
  const fidget=sin(seconds*2.7+side+person.id)*.045;
- return min(1,max(-.53,.125+drive*.74+fidget-.51*speech-.63*(person.applause??0)));
+ return min(1,max(-.53,(strap?.32:.125)+drive*.74+fidget-.51*speech-.63*(person.applause??0)));
 }
 const clothes=[
  [0xd7d1b4,0x654937],[0xa7432e,0x203949],[0x344d5c,0xbaa17d],[0x3b8278,0x383a48],
@@ -41,12 +45,22 @@ const clothes=[
  [0xefd7b3,0x364339],[0x647594,0x4d3534],[0x5b474b,0x929784],[0x2d3e51,0x324050]
 ];
 const skin=[0xe3ab89,0xca8965,0xa86547,0x7c4b38,0x583327,0xd39872,0xc58263];
-const hair=[0x2d241d,0x413228,0x875538,0xc09969,0x9d988d,0x261d1e,0x564133];
-function paint(image:Float32Array,id:number){
+const hair=[0x2d241d,0x413228,0x875538,0xab8052,0x9d988d,0x261d1e,0x564133];
+const silver=[0x958477,0x74675e,0x544943,0xc1b8a8,0x888684,0x44332f,0x9e917d];
+function paint(image:Float32Array,{id,resident}:Person){
  const group=id>>3;
  const outfit=clothes[(id%8+group*5)%clothes.length];
- const palette=[0xffffff,...outfit,skin[(id*3+group)%skin.length],hair[(id*5+group*4)%hair.length]];
+ const colour=!resident&&(id%8===5||id%8===2)?silver:hair;
+ const palette=[0xffffff,...outfit,skin[(id*3+group)%skin.length],colour[(id*5+group*4)%colour.length]];
  for(let j=0;j<palette.length;j++)new T.Color(palette[j]).toArray(image,(id*columns+dyes+j)*4);
+ // Dye zero is fixed paint, so its RGB channels can carry proportions.
+ // Keep every named portrait at the original measurements.
+ if(!resident){
+  const k=(id*columns+dyes)*4;
+  image[k]=1.038+.096*sin(id*3.71+.1);
+  image[k+1]=1+.052*sin(id*4.27+.85);
+  image[k+2]=1+.043*sin(id*1.61-.33);
+ }
 }
 
 const poseGLSL=`
@@ -115,8 +129,8 @@ const bounceGLSL=`
 `;
 
 function batch(detail:Detail,people:readonly Person[],material:T.Material,depth:T.MeshDepthMaterial){
- const styles=Array.from({length:8},(_,style)=>model(style,detail));
  const locals=neighbours.filter(name=>people.some(p=>p.resident===name));
+ const styles=Array.from({length:8},(_,style)=>model(style,detail,undefined,locals.length>0));
  for(const name of locals)styles.push(residentModel(name,detail,detail===0));
  let vertices=0,indices=0;
  for(const g of styles){
@@ -146,7 +160,7 @@ export const portraitVertices=15800,portraitIndices=25000*3;
 
 export function wardrobe(people:readonly Person[],root:T.Group,irradiance?:ReturnType<typeof radiance>['uniforms'],projected=false){
  const image=new Float32Array(columns*4*Math.max(1,people.length));
- for(const person of people)paint(image,person.id);
+ for(const person of people)paint(image,person);
  const map=new T.DataTexture(image,columns,Math.max(1,people.length),T.RGBAFormat,T.FloatType);
  map.needsUpdate=true;
  const material=new T.MeshStandardMaterial({vertexColors:true});
@@ -176,22 +190,37 @@ export function wardrobe(people:readonly Person[],root:T.Group,irradiance?:Retur
      #include <begin_vertex>
      if(joint==5.||joint==8.){
       transformed+=bend.xyz*texelFetch(citizens,ivec2(${dyes+3}+int(joint==8.),citizenId),0).a;
+     }else if(expression>0.&&expression<.82){
+      transformed.y+=.0039*texelFetch(citizens,ivec2(${expression},citizenId),0).b;
      }else if(expression>0.){
       float blink=texelFetch(citizens,ivec2(${dyes},citizenId),0).a;
       if(expression>.94&&expression<.98){
        transformed.x-=.0036*texelFetch(citizens,ivec2(${expression},citizenId),0).r*(1.-blink);
       }
-      transformed.y=mix(transformed.y,.1164,blink);
+      transformed.y=mix(transformed.y,.1138,blink);
      }else if(expression<0.){
       float syllable=texelFetch(citizens,ivec2(${dyes+1},citizenId),0).a;
       transformed.y+=expression*.0082*syllable;
       transformed.z-=expression*.0014*syllable;
+     }
+     // Scale the soft tissue and its clothing together. Taper at the
+     // shoulder and knee so the skin still joins at the joint centre.
+     vec3 build=texelFetch(citizens,ivec2(${dyes},citizenId),0).rgb;
+     if(joint<1.5){
+      float waist=joint==0.?.77:1.-.89*smoothstep(.07,.38,position.y);
+      transformed.xz*=mix(1.,build.x,waist);
+     }else if(joint==2.){
+      transformed.x*=build.y;
+      transformed.z*=build.z;
+      transformed.y+=(build.z-1.)*(transformed.y-.09);
+     }else if(joint==3.||joint==6.||joint==9.||joint==12.){
+      transformed.xz*=mix(1.,build.x,.64*smoothstep(-.32,-.05,position.y));
      }`);
    if(lit){
     shader.uniforms.damp=damp;
     shader.vertexShader='attribute float dye;\nattribute float finish;\nvarying vec3 vSurface;\nvarying float vShelter;\n'+shader.vertexShader
       .replace('#include <beginnormal_vertex>',`
-       vColor.rgb *= texelFetch(citizens,ivec2(${dyes}+int(dye),citizenId),0).rgb;
+       if(dye>0.)vColor.rgb *= texelFetch(citizens,ivec2(${dyes}+int(dye),citizenId),0).rgb;
        vShelter=texelFetch(citizens,ivec2(${dyes+2},citizenId),0).a;
        vSurface = vec3(uv,finish);
        #include <beginnormal_vertex>`);
@@ -203,8 +232,8 @@ export function wardrobe(people:readonly Person[],root:T.Group,irradiance?:Retur
       `vSurface = vec3(uv,finish);
        vTailor=vec4(position,texelFetch(citizens,ivec2(${dyes},citizenId),0).a);
        vLook=joint==2.?texelFetch(citizens,ivec2(${expression},citizenId),0):vec4(0.);`);
-     shader.fragmentShader=printShader+shader.fragmentShader.replace('float finishType=vSurface.z;',
-      'float finishType=vSurface.z;\n'+applyPrint);
+     shader.fragmentShader=printShader+complexionGLSL+shader.fragmentShader.replace('float finishType=vSurface.z;',
+      'float finishType=vSurface.z;\n'+applyComplexion+applyPrint);
     }
     if(irradiance){
      Object.assign(shader.uniforms,irradiance,{dusk});

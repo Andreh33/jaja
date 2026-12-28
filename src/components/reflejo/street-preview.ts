@@ -24,7 +24,12 @@ export function streetPreview(renderer:T.WebGLRenderer, scene:T.Scene, camera:T.
     step(now:number) {
       if (now < nextAt || step >= angles.length) return;
       const before = renderer.getRenderTarget();
+      // The main lens just drew the same world. Reuse its light-space maps
+      // for this hidden 112×64 frame and leave the next real update untouched.
+      const shadows = renderer.shadowMap;
+      const automatic = shadows.autoUpdate, pending = shadows.needsUpdate;
       try {
+        shadows.autoUpdate = shadows.needsUpdate = false;
         target ??= new T.WebGLRenderTarget(112, 64, {
           type: renderer.extensions.has('EXT_color_buffer_float') ? T.HalfFloatType : T.UnsignedByteType,
         });
@@ -35,6 +40,8 @@ export function streetPreview(renderer:T.WebGLRenderer, scene:T.Scene, camera:T.
         step++;
         nextAt=now+180;
       } finally {
+        shadows.autoUpdate = automatic;
+        shadows.needsUpdate = pending;
         renderer.setRenderTarget(before);
         if (step === angles.length) dispose();
       }

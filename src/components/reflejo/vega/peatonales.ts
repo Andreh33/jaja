@@ -19,6 +19,10 @@ const walks = new Map<string, number[][]>([
   ['Calle Lepanto', [[437835,-37100,435242,-37548,432648,-37997]]],
   ['Calle Palafox', [[437614,-35606,434992,-36004,432369,-36401]]],
   ['Calle Santa Eulalia', [[437328,-33633,440658,-31926,443987,-30220]]],
+  // La Concha at Antonio Rodas. The continuous kerb, no-entry disc and
+  // paved court are visible in M06 and PNOA. OSM 357984632 carries the
+  // name farther west. Keep both approaches beyond the first junction.
+  ['Calle la Concha', [[364746,-42793,361262,-41957]]],
   // Plaza Constitución, 1078147547 and 1078147548. Keep its fitted floor.
   ['Calle Castelar', [[345873,-73908,345704,-75059]]],
   ['Plaza Constitución', [

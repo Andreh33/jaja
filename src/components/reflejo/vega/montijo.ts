@@ -215,10 +215,19 @@ const seatingBeds=[
 const eastPosts=[-12.97,-8.13,-.78,1.59,7.99]
 const southPosts=[-18.353,-16.316,-14.279,9.214,11.31]
 const squarePosts=[...eastPosts.map(z=>[23.198,z]),...southPosts.map(x=>[x,16.171])]
-const tubs=[[23.13,-20.4],[24.314,-11.862],[-15.27,18.384]]
-// M77, café on the east side. Line the end screen up with the existing
-// row of parasols. Leave both long sides accessible from the square.
-const screen = { x:26.415, z:-8.51, width:3.04, yaw:.1, top:2.4 }
+// M77 and M78, February 2025. Tables, nested chairs and windbreaks share
+// their centres with the physical furniture. Keep the two zebra crossings
+// and the aisle between the eastern garden and the awning open.
+const tubs=[[23.13,-20.4],[24.42,-8.07],[27.73,-7.97],[-15.27,18.384]]
+const screen = { x:26.415, z:-8.51, width:3.16, yaw:.1, top:2.4 }
+const canvasRun = 6.792
+const stacks = [[31.19,-8.83,-1.62,7],[31.1,-9.455,-1.50,6],[31.01,-10.07,-1.58,8],
+  [15.38,20.07,1.42,6],[15.51,20.75,1.55,5]]
+const terraces=Array.from({length:4},(_,i)=>[
+  {x:3.21+3.269*i,z:20.204,yaw:.014,shade:false},
+  {x:25.239+.344*i,z:-20.408+3.411*i,yaw:1.672,shade:i<2}
+]).flat()
+const southPanel={x:14.91,z:23.424,yaw:.015,width:4.869,depth:2.441}
 export function montijoSolids():Part[]{
   const parts:Part[]=[]
   const fixture=(x:number,z:number,w:number,d:number,h:number,ry:number,round=false)=>{
@@ -247,7 +256,18 @@ export function montijoSolids():Part[]{
   }
   for(let i=0;i<4;i++)fixture(23.393+.178*i,-18.938+1.778*i,1.29,.056,.8,-1.471)
   for(const [x,z] of tubs)fixture(x,z,.673,.673,.624,0,true)
+  for(const [x,z,yaw,n] of stacks)fixture(x,z,.498,.545,.934+.081*(n-1),yaw)
+  for(const {x,z,yaw} of terraces)for(const k of [-.702,.702]){
+    fixture(x+k*cos(yaw),z-k*sin(yaw),.767,.767,.861,0,true)
+  }
   fixture(screen.x, screen.z, screen.width, .061, screen.top, screen.yaw)
+  for(const v of [-canvasRun*.5,-canvasRun])for(const u of [-1,1]){
+    const a=screen.yaw,b=u*(screen.width/2-.04)
+    fixture(screen.x+b*cos(a)+v*sin(a),screen.z-b*sin(a)+v*cos(a),.067,.067,2.38,a)
+  }
+  const {x,z,width,depth,yaw}=southPanel
+  fixture(x+sin(yaw)*depth/2,z+cos(yaw)*depth/2,.067,depth,2.24,yaw)
+  fixture(x-cos(yaw)*width/2,z+sin(yaw)*width/2,width,.065,2.24,yaw)
   return parts
 }
 
@@ -310,17 +330,18 @@ class Layer {
   }
 }
 
-function plaster(sunset:{value:number}){
+function plaster(sunset:{value:number}, rain:T.IUniform<number>){
   const mat = new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.869})
-  mat.customProgramCacheKey=()=> 'montijo-fronts-5'
+  mat.customProgramCacheKey=()=> 'montijo-fronts-6'
   mat.onBeforeCompile=shader=>{
     shader.uniforms.uDusk=sunset
+    shader.uniforms.glassRain=rain
     shader.vertexShader=panelVertex+'varying vec3 vLocal; attribute float finishId; varying float coating;\n'+shader.vertexShader
       .replace('#include <begin_vertex>','#include <begin_vertex>\n vLocal=position;coating=finishId;vPane=pane;')
     shader.fragmentShader=panelLight+`
       varying vec3 vLocal;
       varying float coating;
-      uniform float uDusk;
+      uniform float uDusk, glassRain;
       float mottling(vec2 xy) {
         vec3 p=fract(vec3(xy.xyx)*vec3(.113,.097,.117));
         p+=dot(p,p.yzx+17.51);
@@ -338,7 +359,7 @@ function plaster(sunset:{value:number}){
         float detail=1.-smoothstep(42.,116.,length(vViewPosition));
         if (coating>.5 && coating<1.5) {
           diffuseColor.rgb*=.21;
-          if(vPane.z>0.)totalEmissiveRadiance+=windowLight(vLocal,worldN,vViewPosition,uDusk,0.);
+          if(vPane.z>0.)totalEmissiveRadiance+=windowLight(vLocal,worldN,vViewPosition,uDusk,glassRain);
         }else if(coating>1.5&&coating<2.5) {
           vec2 uv=face*vec2(5.48,2.911);
           float grain=mottling(floor(uv));
@@ -385,7 +406,7 @@ function plaster(sunset:{value:number}){
   return mat
 }
 
-export function montijo(mobile: boolean, foliage?: T.Texture, masks?: Masking): T.Group {
+export function montijo(mobile: boolean, foliage?: T.Texture, masks?: Masking, rain:T.IUniform<number>={value:0}): T.Group {
   const posts:Slice[]=[],postShadows:Slice[]=[]
   const town = new T.Group()
   town.name = 'Plaza de España · Montijo'
@@ -1361,13 +1382,15 @@ export function montijo(mobile: boolean, foliage?: T.Texture, masks?: Masking): 
     rod([x+.071,.927,z],[x+.045,.93,z],.007,ivory)
     rod([x-.056,.88,z-.045],[x-.072,.881,z+.083],.006,0xb7aaa0)
   }
-  function bistro(x:number,z:number,angle:number,colour:number,silver=false) {
+  function bistro(x:number,z:number,angle:number,colour:number,silver=false,parasol=true) {
     at(x,z,angle,()=>{
-      const frame=silver?0xb7b9b4:0x393834
+      const frame=silver?0xe1e0d9:0x393834
       shadow(0,0,1.56,.058,.32)
-      post(0,.063,0,.145,.12,frame,.062)
-      post(0,.179,0,.041,2.811,frame,.029)
-      for(let j=0;j<8;j++) {
+      if(parasol){
+        post(0,.051,0,.145,.128,frame,.062)
+        post(0,.179,0,.041,2.811,frame,.029)
+      }
+      for(let j=0;parasol&&j<8;j++) {
         const a=j*pi/4,b=a+pi/4
         const p=pt(1.66*sin(a),2.461,1.66*cos(a)),q=pt(1.66*sin(b),2.461,1.66*cos(b))
         solid.quad(p,q,pt(.07*sin(b),2.952,.07*cos(b)),pt(.07*sin(a),2.952,.07*cos(a)),colour,.871)
@@ -1375,7 +1398,7 @@ export function montijo(mobile: boolean, foliage?: T.Texture, masks?: Masking): 
         line([0,2.891,0],[1.62*sin(a),2.432,1.62*cos(a)],.012,stone)
       }
       for(const k of [-1,1]){
-        post(k*.702,.068,0,.185,.054,frame)
+        post(k*.702,.052,0,.185,.07,frame)
         post(k*.702,.122,0,.039,.693,frame)
         post(k*.702,.815,0,.391,.046,silver?ivory:wood,.391,10)
         shadow(k*.702,0,.51,.058,.49)
@@ -1390,24 +1413,70 @@ export function montijo(mobile: boolean, foliage?: T.Texture, masks?: Masking): 
           if(index%4===0)coffee(k*.702,1)
           if(index%5===1)coffee(k*.702,-1)
         }
-        for (const j of [-1,1])at(k*.701,j*(.607+random()*.2),j===1?.087:3.18,()=>{
-          shadow(0,0,.41,.057,.27)
-          box(0,.52,0,.442,.039,.416,frame,detail)
-          for(const i of [-1,1]) {
-            line([i*.23,.078,.237],[i*.216,.921,.203],.018,frame)
-            line([i*.23,.078,-.237],[i*.216,.521,-.203],.018,frame)
-          }
-          for (let l=0;l<3;l++)box(0,.721+l*.09,.207,.456,.062,.025,frame,detail)
-        })
+        for (const j of [-1,1])at(k*.701,j*(.619+random()*.19),j===1?.087:3.18,()=>chair(frame))
       }
     })
   }
-  for(let i=0;i<4;i++){
-    bistro(3.21+3.269*i,20.204,.014,ivory)
-    bistro(-30.8+1.77*i,-7.278+2.811*i,.564,0xffeed3)
-    bistro(25.239+.344*i,-20.408+3.411*i,1.672,0xe7d3b1,true)
+  function chair(frame:number,count=1){
+    shadow(0,0,.441,.057,count>1?.53:.36)
+    for(let i=0;i<count;i++){
+      const base=i*.081
+      // Only the upper rim and one slat are visible in a nested stack.
+      const upper=i===count-1
+      if(upper||!mobile)box(0,.512+base,0,.454,.034,.424,frame,detail)
+      else detail.quad(pt(-.225,.49+base,-.211),pt(.225,.49+base,-.211),
+        pt(.225,.529+base,-.211),pt(-.225,.529+base,-.211),frame)
+      for(const k of [-1,1]){
+        if(upper||!i||!mobile){
+          line([k*.242,.052+base,.236],[k*.216,.527+base,.184],.018,frame)
+          line([k*.248,.052+base,-.241],[k*.218,.506+base,-.19],.018,frame)
+        }
+        if(!upper)continue
+        line([k*.216,.522+base,.185],[k*.223,.953+base,.254],.017,frame)
+        if(mobile)continue
+        line([k*.219,.516+base,-.178],[k*.23,.713+base,-.163],.013,frame)
+        line([k*.23,.713+base,-.163],[k*.223,.718+base,.218],.018,frame)
+      }
+      for(let j=upper?0:3;j<=3;j++){
+        const z=.209+j*.016,y=.681+base+j*.082
+        if(mobile)detail.quad(pt(-.222,y-.03,z),pt(.222,y-.03,z),pt(.222,y+.03,z+.008),pt(-.222,y+.03,z+.008),frame,.8)
+        else for(const k of [-1,1])rod([k*.222,y,z],[0,y,z+.035],.023,frame)
+      }
+    }
   }
+  for(let i=0;i<4;i++){
+    const south=terraces[2*i],east=terraces[2*i+1]
+    bistro(south.x,south.z,south.yaw,ivory,true,south.shade)
+    bistro(-30.8+1.77*i,-7.278+2.811*i,.564,0xffeed3)
+    bistro(east.x,east.z,east.yaw,0xe7d3b1,true,east.shade)
+  }
+  for(const [x,z,yaw,count] of stacks)at(x,z,yaw,()=>chair(0xecebe6,count))
   const clearPanel=new Layer()
+  const cafeLight:Point[]=[]
+  // Bracket between the shutters on the east facade, above the fixed
+  // awning. The retaining scroll, shade and light belong to the same bay.
+  at(31.43,-17.595,-1.4856,()=>{
+    box(0,4.421,.089,.147,.464,.161,iron,detail)
+    line([0,4.59,.138],[0,4.59,1.108],.035,iron)
+    let a:Point=[0,4.207,.128]
+    for(let i=1;i<=12;i++){
+      const t=i/12,turn=t*pi*2.15
+      const b:Point=[0,4.379-.174*cos(turn)*(1-.66*t),.548+.188*sin(turn)*(1-.66*t)]
+      line(a,b,.016,iron)
+      a=b
+    }
+    line([0,4.234,.137],[0,4.579,.946],.021,iron)
+    at(0,1.069,0,()=>{
+      turning(0,[[4.528,.036],[4.612,.065],[4.728,.123],[4.764,.124]],iron,6)
+      post(0,4.757,0,.118,.334,0xffefd7,.176,6,bulbs)
+      for(let j=0;j<6;j++){
+        const a=pi*j/3
+        line([.123*cos(a),4.752,.123*sin(a)],[.18*cos(a),5.099,.18*sin(a)],.011,iron)
+      }
+      turning(0,[[5.08,.187],[5.117,.242],[5.251,.084],[5.324,.053],[5.402,.006]],iron,6)
+      glows.push([pt(0,4.928,0),.795])
+    })
+  })
   at(screen.x, screen.z, screen.yaw, ()=>{
     const w=screen.width, half=w/2, canvas=0xf5ebd7
     box(0,.347,0,w,.584,.044,canvas,detail)
@@ -1424,6 +1493,64 @@ export function montijo(mobile: boolean, foliage?: T.Texture, masks?: Masking): 
       box(k*(half-.04),.073,0,.147,.045,.36,iron,detail)
       shadow(k*(half-.04),0,.41,.058,.38)
     }
+    // Two bays of canvas. Wire, gussets and gutter stay stationary as the
+    // fabric between rafters flexes. End hoops land on the paving, clear
+    // of the route from the gardens into Ramón y Cajal.
+    const ridge=2.829,edge=2.442
+    for(let i=0;i<3;i++){
+      const z=-i*canvasRun/2
+      box(0,edge-.071,z,w,.071,.052,0xe6e1d7,detail)
+      for(const k of [-1,1]){
+        const x=k*(half-.04)
+        line([x,edge,z],[0,ridge,z],.038,ivory)
+        line([x*.46,edge-.097,z],[x*.11,ridge-.084,z],.018,stone)
+        if(i){
+          box(x,1.228,z,.063,2.369,.063,ivory,detail)
+          box(x,.077,z,.151,.046,.319,iron,detail)
+          shadow(x,z,.45,.057,.52)
+        }
+        if(i===2)continue
+        const next=z-canvasRun/2
+        cloth([0,ridge,z],[x,edge,z],[0,ridge,next],[x,edge,next],0xfff9eb,.039,.012)
+        box(x,2.314,(z+next)*.5,.034,.26,canvasRun/2,canvas)
+        box(x,2.173,(z+next)*.5,.04,.018,canvasRun/2,0xb6a88f,detail)
+      }
+      if(i<2){
+        const centre=z-canvasRun/4
+        box(0,2.623,centre,.057,.072,1.58,0xb2aba1,detail)
+        box(0,2.579,centre,.05,.024,1.55,0xffddb4,bulbs)
+        glows.push([pt(0,2.547,centre),.751])
+        cafeLight.push(pt(0,.067,centre))
+      }
+    }
+    const tip=solid.vertex(pt(0,ridge,.007),canvas)
+    solid.vertex(pt(-half+.04,edge,.007),canvas,.85)
+    solid.vertex(pt(half-.04,edge,.007),canvas,.85)
+    solid.indices.push(tip,tip+1,tip+2)
+    box(0,2.408,0,w,.079,.055,canvas)
+  })
+  at(southPanel.x,southPanel.z,southPanel.yaw,()=>{
+    const {width,depth}=southPanel
+    function panel(w:number,n:number){
+      for(let i=0;i<=n;i++)box(-i*w/n,1.149,0,.055,2.194,.058,ivory,detail)
+      box(-w/2,.287,0,w,.468,.052,ivory,detail)
+      box(-w/2,.079,0,w,.045,.064,ash,detail)
+      box(-w/2,.525,0,w,.038,.061,0xc0b29f,detail)
+      box(-w/2,2.056,0,w,.382,.058,0xb1a599,detail)
+      box(-w/2,1.882,0,w,.024,.072,ivory,detail)
+      clearPanel.quad(pt(-w,.54,0),pt(0,.54,0),pt(0,1.874,0),pt(-w,1.874,0),0xb2cedd,.62)
+      for(let i=0;i<n;i++)shadow(-(i+.5)*w/n,0,1.139,.058,.32)
+    }
+    panel(width,4)
+    at(0,0,pi/2,()=>panel(depth,2))
+    for(let i=0;i<4;i++){
+      const a=-width*i/4,b=a-width/4
+      solid.quad(pt(a,2.227,0),pt(a,2.466,depth),pt(b,2.466,depth),pt(b,2.227,0),0xbfb8ab,.841)
+      line([a,2.198,0],[a,2.436,depth],.033,ivory)
+    }
+    box(-width/2,2.24,depth*.53,1.4,.046,.048,0xffe6bc,bulbs)
+    cafeLight.push(pt(-width/2,.067,depth*.53))
+    glows.push([pt(-width/2,2.17,depth*.53),.672])
   })
 
   function shadow(x:number,z:number,r:number,y=.075,opacity=.39) {
@@ -1690,7 +1817,31 @@ export function montijo(mobile: boolean, foliage?: T.Texture, masks?: Masking): 
       }
     }
   }
-  function pot(){
+  function pot(topiary=false){
+    if(topiary){
+      // Wide glazed bowl on three feet and a clipped shrub. The sprays
+      // share the canopy and its wind pass with the rest of the square.
+      for(let j=0;j<3;j++){
+        const a=j*pi*2/3
+        post(.189*sin(a),.052,.189*cos(a),.067,.106,0x53744d,.057,6)
+      }
+      turning(0,[[.139,.195],[.179,.247],[.285,.361],[.317,.392],[.345,.386],[.35,.359]],0x819858,mobile?9:15)
+      post(0,.307,0,.354,.029,0x463321,.35,9)
+      post(0,.336,0,.041,.687,0x59402b,.02,6)
+      shadow(0,0,.631,.057,.59)
+      for(let j=0;j<(mobile?16:31);j++){
+        const a=2.39996*j,b=(j%5)/5
+        const v=sin(a),u=cos(a),r=.301-.172*b
+        const x=u*.65*r,z=v*.65*r,y=.387+.745*b,h=y+.387+.066*sin(j*4.8)
+        const tint=[0xaec284,0xc0da8d,0xc4c88d,0x8db18a][j%4]
+        if(foliage)crown.uv.push(.005,.505,.494,.505,.494,.994,.005,.994)
+        flex.push(.004,.003,.026,.031)
+        crown.quad(pt(x-v*r,y,z+u*r),pt(x+v*r,y,z-u*r),
+          pt(x*.73+v*r*.91,h,z*.73-u*r*.91),pt(x*.73-v*r*.91,h-.011,z*.73+u*r*.91),
+          foliage?tint:0x517041,.56)
+      }
+      return
+    }
     const green=0x315747
     turning(0,[[.001,.246],[.089,.247],[.116,.225],[.516,.338],[.554,.367],[.623,.36],[.629,.302]],green,mobile?8:12,.043)
     post(0,.594,0,.318,.04,0x443626,.318,8)
@@ -1719,7 +1870,7 @@ export function montijo(mobile: boolean, foliage?: T.Texture, masks?: Masking): 
   })
   // The terrace runs on the building line, slightly skew to the paving.
   for(let i=0;i<4;i++)at(23.393+.178*i,-18.938+1.778*i,-1.471,guard)
-  for(const [x,z] of tubs)at(x,z,0,pot)
+  for(const [x,z] of tubs)at(x,z,0,()=>pot(x>24))
   for(const [x,z,yaw,length] of gardens)at(x,z,yaw,()=>planter(length))
   for(const [x,z,a] of [[-10.21,-11.96,.21],[-2.612,13.114,pi],[19.899,5.314,-1.23],[-16.4,8.514,1.866]]){
     at(x,z,a,()=>{
@@ -1768,8 +1919,27 @@ export function montijo(mobile: boolean, foliage?: T.Texture, masks?: Masking): 
   const finish = {vertexColors:true,side:T.DoubleSide}
   const film=new T.MeshStandardMaterial({...finish,transparent:true,depthWrite:false,opacity:.27,roughness:.27})
   film.forceSinglePass=true
+  film.customProgramCacheKey=()=> 'wind-panel-1'
+  film.onBeforeCompile=(shader)=>{
+    shader.uniforms.evening=smooth
+    shader.vertexShader='varying vec3 vWindPanel;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>','#include <begin_vertex>\n vWindPanel=position;')
+    shader.fragmentShader='varying vec3 vWindPanel; uniform float evening;\n'+shader.fragmentShader.replace(
+      '#include <normal_fragment_begin>',`
+        #include <normal_fragment_begin>
+        vec3 eye=normalize(vViewPosition);
+        float glancing=1.-abs(dot(normal,eye));
+        float fold=sin(dot(vWindPanel,vec3(3.1,14.4,1.18))+.57*sin(vWindPanel.x*4.));
+        vec3 reflected=inverseTransformDirection(reflect(-eye,normal),viewMatrix);
+        float horizon=smoothstep(.04,.19,reflected.y+.047*fold+.061*sin(reflected.x*11.));
+        float tint=mix(.17,.61,horizon);
+        float seam=sin(dot(vWindPanel,vec3(1.7,112.,1.4)));
+        diffuseColor.a=clamp(.171+glancing*glancing*.42+.041*fold+.018*seam,.1,.79);
+        totalEmissiveRadiance+=mix(vec3(.69,.78,.9)*tint,vec3(.31,.144,.041),evening);
+      `)
+  }
   clearPanel.bake(town,'Cortavientos de la terraza',film)
-  solid.bake(town,'Casas de la plaza',plaster(smooth),true)
+  solid.bake(town,'Casas de la plaza',plaster(smooth,rain),true)
   const furniture=detail.bake(town,'Forja y mobiliario',new T.MeshStandardMaterial({...finish,roughness:.712,metalness:.129}),!mobile)
   masks?.indexed(furniture,posts)
   const breeze={value:new T.Vector2()}
@@ -1780,6 +1950,33 @@ export function montijo(mobile: boolean, foliage?: T.Texture, masks?: Masking): 
   const duskLights=new T.MeshStandardMaterial({...finish,emissive:0xffbb60,emissiveIntensity:0})
   bulbs.bake(town,'Luminarias',duskLights)
   const strips=sails.bake(town,'Toldos y banderas',new T.MeshLambertMaterial(finish),true)
+  // Bake the very local spill of the three awning tubes into one byte
+  // per vertex. Light follows the cloth and chairs with no extra pass.
+  for(const item of [furniture,strips]){
+    const xyz=item.geometry.getAttribute('position')
+    const warmth=new Uint8Array(xyz.count)
+    for(let i=0;i<xyz.count;i++){
+      const x=xyz.getX(i),y=xyz.getY(i),z=xyz.getZ(i)
+      if(y>3.1||x<9)continue
+      let light=0
+      for(const [a,,b] of cafeLight){
+        const d=(x-a)**2+(z-b)**2*.81+(y-2.43)**2*.53
+        if(d<9)light+=(1-d/9)/(1+.42*d)
+      }
+      warmth[i]=Math.round(255*Math.min(light,1))
+    }
+    item.geometry.setAttribute('lampSpill',new T.Uint8BufferAttribute(warmth,1,true))
+    const material=item.material
+    material.customProgramCacheKey=()=> 'montijo-warm-1'
+    material.onBeforeCompile=(shader)=>{
+      shader.uniforms.cafeDusk=smooth
+      shader.vertexShader='attribute float lampSpill; varying float vSpill;\n'+shader.vertexShader.replace(
+        '#include <begin_vertex>','#include <begin_vertex>\n vSpill=lampSpill;')
+      shader.fragmentShader='uniform float cafeDusk; varying float vSpill;\n'+shader.fragmentShader.replace(
+        '#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+           totalEmissiveRadiance+=vec3(.557,.305,.135)*diffuseColor.rgb*vSpill*smoothstep(.23,.72,cafeDusk);`)
+    }
+  }
   const pos=strips.geometry.getAttribute('position') as T.BufferAttribute
   pos.setUsage(T.DynamicDrawUsage)
   const start=new Float32Array(pos.array)
@@ -1796,6 +1993,14 @@ export function montijo(mobile: boolean, foliage?: T.Texture, masks?: Masking): 
   masks?.indexed(shadows,postShadows)
 
   const lightPool = new Layer()
+  for(const [x,h,z] of cafeLight){
+    const center=lightPool.vertex([x,h,z],0xfec17d)
+    for(let i=0;i<14;i++){
+      const a=i*pi/7
+      lightPool.vertex([x+2.35*cos(a),h,z+2.644*sin(a)],0)
+      lightPool.indices.push(center,center+1+i,center+1+(i+1)%14)
+    }
+  }
   for (const [x,z] of lamps) {
     const n=20
     const centre=lightPool.vertex(pt(x,sueloMontijo(x,z)+.013,z),0xffb762)
@@ -1821,7 +2026,10 @@ export function montijo(mobile: boolean, foliage?: T.Texture, masks?: Masking): 
       lightPool.indices.push(centre,centre+j+1,centre+(j+1)%steps+1)
     }
   }
-  const lampMat = new T.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:0,depthWrite:false,blending:T.AdditiveBlending})
+  // Floor fans and camera-facing glows have opposite winding. Both must
+  // be visible from above the pavement, even on a shallow approach.
+  const lampMat = new T.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:0,depthWrite:false,blending:T.AdditiveBlending,side:T.DoubleSide})
+  lampMat.forceSinglePass=true
   lampMat.customProgramCacheKey=()=> 'montijo-evening-1'
   lampMat.onBeforeCompile=shader=>{
     shader.vertexShader='attribute vec3 diffusion;\n'+shader.vertexShader.replace('#include <project_vertex>',`

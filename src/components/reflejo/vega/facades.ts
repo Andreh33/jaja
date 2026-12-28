@@ -1,4 +1,5 @@
-import { streetCoat, type Rect } from './revestimiento'
+import { doorHead, streetCoat, type DoorHead, type Rect } from './revestimiento'
+import { carriageAt, returnGate, type Carriage } from './portones'
 import { isBarbano } from './atlas'
 import { cafes } from './hosteleria'
 import { civicLogo } from '../city/town/seal'
@@ -32,6 +33,7 @@ const plaster=1,plinth=2,brick=3,shutter=4,wood=5,pane=6,ribbed=7,gate=8,iron=9,
  leaf=11,shadow=12,metal=13,tiles=14,stone=15,cladding=16,flute=17,arch=18,foyer=19
 const ashlar=20,medallion=21,screen=22,fanlight=23,frond=24,bark=25,square=26,lamp=27
 const rubble=42,ceramic=43,checker=44,mosaic=45,frieze=46,turned=47,officeGlass=48
+const voussoirs=49,chevron=50
 const rosarioBank=(f:Front)=>f.shellId===17018&&f.edgeId===8&&!!f.threshold
 const skirts={wash:plaster,granite:plinth,brick,rubble,ceramic,checker,mosaic}
 function coatFor(f:Front){
@@ -227,10 +229,12 @@ const relief=`
     float slope=(smoothstep(.748,.94,phase)-1.+smoothstep(.01,.18,phase))*.227*(1.-smoothstep(.101,.291,px/pitch));
     bump+=id==16.?vec2(slope,0.):vec2(0.,slope);
    }
-   if(id==33.||id==34.){
-    float a=fract(id==33.?p.x/.145:p.y/.132);
+   if(id==33.||id==34.||id==${chevron}.){
+    float axis=id==${chevron}.?(abs(p.x-.5*extent.x)+p.y)*.7071:p.x;
+    float a=fract(id==34.?p.y/.132:axis/.145);
     float roll=(1.-smoothstep(.0,.11,a))-(1.-smoothstep(.0,.18,1.-a));
-    bump+=id==33.?vec2(roll*.094,0.):vec2(0.,roll*.094);
+    vec2 fold=id==${chevron}.?vec2(sign(st.x-.5),1.)*.7071:id==34.?vec2(0.,1.):vec2(1.,0.);
+    bump+=fold*roll*.094*(1.-smoothstep(.016,.054,px));
    }
    if(masonry||id==5.||id==8.||id==13.){
     float size=id==13.?.0038:.0083;
@@ -725,7 +729,13 @@ const colour=`
    float brace=lineAt(crossbar,.011,px);
    float collar=lineAt(rod+.29*abs(crossbar-.031),.021,px);
    float post=lineAt(rod,.0086,px);
-   float cover=max(brace,max(post,collar))*(1.-smoothstep(.023,.054,px));
+   float scroll=0.;
+   if(salt>1.5){
+    vec2 local=abs(p-.5*extent);
+    float petal=length(local-vec2(.097,.079));
+    scroll=max(lineAt(petal-.081,.008,px),lineAt(local.x+local.y-.218,.008,px));
+   }
+   float cover=max(scroll,max(brace,max(post,collar)))*(1.-smoothstep(.023,.054,px));
    if(cover<.267)discard;
    prop*=.76+.268*st.y+.493*collar+.153*brace;
    roughnessFactor=.417;
@@ -796,24 +806,60 @@ const colour=`
    vec2 pt=st-.5;
    if(dot(pt,pt)>.246)discard;
    prop*=.854+st.y*.323;
- }else if(id==33.||id==34.){
+ }else if(id==${voussoirs}.){
+   // A shallow brick segment or a taller stone fanlight. Work in metres
+   // on the uncut plane so a hit never recentres the arch or the keystone.
+   float u=2.*st.x-1.;
+   float drop=p.y-extent.y+u*u*(extent.y-.094);
+   if(drop>0.)discard;
+   if(salt>1.5){
+    // Paired chalk and blue-grey mouldings follow the same curve as
+    // the fanlight, with a white bead and a deeper lower shadow.
+    float rimBand=lineAt(drop+.168,.061,px);
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.785,.761,.715),rimBand);
+    prop*=1.-.317*lineAt(drop+.248,.013,px)+.208*lineAt(drop+.099,.012,px);
+    roughnessFactor=.835;
+   }else{
+   float bed=min(rim.x,-drop);
+   float centre=p.x-extent.x*.5;
+   float wedge=centre/(1.+.49*p.y);
+   float course=salt>.5?.084:.224;
+   float joints=repeatAt(wedge+.5*course,course,.0041,px);
+   float key=1.-smoothstep(.092-px,.105+px,abs(wedge));
+   float rimWidth=salt>.5?.127:.125+.039*key;
+   float border=1.-smoothstep(rimWidth-px,rimWidth+px,bed);
+   float blades=repeatAt(centre/(1.+st.y*.421),.127,.0091,px);
+   float bead=lineAt(bed-.019,.007,px)+lineAt(bed-rimWidth+.019,.006,px);
+   float block=granule(vec2(floor(wedge/course+.5),.291));
+   float patina=(block-.5)*.212*(1.-smoothstep(.019,.065,px));
+   vec3 dressed=diffuseColor.rgb*(.929+patina+bead*.327-joints*.434+grain*.21);
+   vec3 transom=mix(vec3(.024,.031,.034),vec3(.096,.122,.147),st.y);
+   float glint=smoothstep(.38,.96,glance.x+.676*st.y);
+   transom+=glint*vec3(.079,.081,.099);
+   diffuseColor.rgb=mix(transom*(1.-.81*blades),dressed,border);
+   roughnessFactor=mix(.325,.798,border);
+   prop*=1.-.456*lineAt(bed-rimWidth,.013,px);
+   }
+ }else if(id==33.||id==34.||id==${chevron}.){
    // Lacquered sectional doors. Punched strips, folded metal edges and
    // fasteners have a measured pitch and filter out beyond the driveway.
-   vec2 sheet=id==33.?vec2(.145,.53):vec2(.38,.132);
-   vec2 cell=p/sheet;
+   vec2 sheet=id==34.?vec2(.38,.132):vec2(.145,.53);
+   vec2 folded=id==${chevron}.?vec2((abs(p.x-.5*extent.x)+p.y)*.7071,p.y):p;
+   vec2 cell=folded/sheet;
    vec2 toEdge=abs(fract(cell+.5)-.5)*sheet;
-   float join=id==33.?toEdge.y:toEdge.x;
-   float r=fract(id==33.?cell.x:cell.y);
+   float join=id==34.?toEdge.x:toEdge.y;
+   float r=fract(id==34.?cell.y:cell.x);
    float dark=lineAt(join,.0063,px);
    float roll=((1.-smoothstep(.0,.11,r))-(1.-smoothstep(.0,.18,1.-r)))*(1.-smoothstep(.017,.056,px));
    float shadow=1.-smoothstep(.0,.119,edge);
    float stud=lineAt(length(vec2(join-.018,abs(r-.5)*.167)),.0056,px);
-   prop*=1.-.529*dark+.153*lineAt(join-.012,.004,px)+.159*roll-.427*shadow;
+   float rib=repeatAt(id==34.?p.y:folded.x,id==34.?.132:.145,.0058,px);
+   prop*=1.-.259*dark+.121*lineAt(join-.012,.004,px)+.293*roll-.427*shadow-.271*rib;
    float sheen=abs(fract(p.y/.5333+.5)-.5);
    float channel=(1.-smoothstep(.012,.046,sheen))*(1.-smoothstep(.031,.153,px));
    float edgeFade=1.-smoothstep(.0,.552,rim.x);
    prop*=1.-.551*stud-.108*(1.-smoothstep(.0,.416,p.y));
-   prop*=1.-.198*channel-.077*edgeFade+.043*grain*nearField;
+   prop*=1.-.137*channel-.077*edgeFade+.043*grain*nearField;
    float sunwash=smoothstep(.35,1.,glance.x);
    diffuseColor.rgb+=vec3(.008,.009,.012)*sunwash;
    roughnessFactor=.462;
@@ -976,7 +1022,7 @@ const clearWeather:Weather={sunset:{value:0},wet:{value:0}}
 function finish(weather:Weather,mobile:boolean,skyline?:Skyline){
  const material=new T.MeshStandardMaterial({roughness:.892})
  const sheet=weather.atlasSet
- material.customProgramCacheKey=()=> 'vega-alzado-15-'+Number(!!sheet)+Number(!!skyline)+Number(mobile)
+ material.customProgramCacheKey=()=> 'vega-alzado-16-'+Number(!!sheet)+Number(!!skyline)+Number(mobile)
  material.onBeforeCompile=s=>{
   const options=sheet?'#define HOUSE_ATLAS\n'+pigment+parallax+firedClay:''
   if(sheet)Object.assign(s.uniforms,{
@@ -1808,7 +1854,7 @@ function masonry(f:Front,mobile:boolean){
  const stoneWall=kind===2||rng()>.41
  const ochreBrick=modern&&!shed&&rng()>.624
  const mainColour=f.shellId===7040?0xad5534:ochreBrick?choose([0xbd6d4c,0xa15942,0xc59266,0xb16a47],coat?.col):body
- const lining=f.shellId===7040||(coat?coat.brick:ochreBrick)?brick:coat?.stone?rubble:shed&&rng()>.48?cladding:plaster
+ const lining=f.shellId===7040||(coat?coat.brick:ochreBrick)?brick:coat?.stone?rubble:coat?.clad?plinth:shed&&rng()>.48?cladding:plaster
 
  if(f.project&&f.address){
   const {project,address}=f
@@ -2029,7 +2075,7 @@ function masonry(f:Front,mobile:boolean){
 
  // Projecting windows, a raised sill and the stone dust hood on the
  // street side. Deep jambs create an occlusion line even at shallow yaw.
- function surround(x:number,y:number,width:number,height:number,colour:number,wide=.093){
+ function surround(x:number,y:number,width:number,height:number,colour:number,wide=.093,shaped=false){
   const cross=width+wide*2
   const reveal=coat?.skirt==='wash'?plaster:stone
   if(!mobile||height>1.41){
@@ -2045,7 +2091,7 @@ function masonry(f:Front,mobile:boolean){
   put(x,y+height*.5,.201,width+.014,.167,0,base,stone,.381,.568,0,PI*.5)
   feature(()=>{
    for(const s of side)post(x+s*(width+wide)*.5,y,.192,wide,height+.078,.152,colour,reveal)
-   run(x,y+height*.5+.039,.214,cross+.087,.087,.168,colour,reveal)
+   if(!shaped)run(x,y+height*.5+.039,.214,cross+.087,.087,.168,colour,reveal)
   })
  }
  function ironwork(x:number,y:number,width:number,height:number,depth:number,porch:boolean){
@@ -2061,10 +2107,7 @@ function masonry(f:Front,mobile:boolean){
   }
   run(x,top,outer+.018,width+.048,.044,.058,rail,iron)
   run(x,bottom,outer+.011,width+.031,.023,.032,rail,iron)
-  if(coat?.iron&&!porch){
-   put(x,centre,outer,width,lift,0,coat.iron,turned,.69,.97)
-   return
-  }
+  if(coat?.iron&&!porch)return // The single grille plane is in the permanent set.
   for(let i=1;i<n;i++){
    const offset=(i/n-.5)*width
    put(x+offset,centre,outer,.019,lift,0,rail,iron,.579,.931)
@@ -2109,10 +2152,35 @@ function masonry(f:Front,mobile:boolean){
   if(formal)for(const s of side)run(x+s*size*.306,y-.162,.348,.142,.155,.299,accent,stone)
   if(small()>.41)flowers(x-.186,y+.058,outward-.177)
  }
+ // Keep the passage under the head rectangular. Only the space *above*
+ // the lintel receives a fanlight, cut stone or sloping canopy.
+ function lintel(x:number,y:number,width:number,head:DoorHead,colour:number,entry=false){
+  const space=min(cap,levels)-y-.139
+  const depth=entry?.352:.234
+  if(space<.162)return
+  if(head==='arch'||head==='segment'){
+   const rise=min(space,head==='arch'?(entry?.583:.416):.314)
+   put(x,y+rise*.5,depth,width+.224,rise,0,colour,voussoirs,.757,1.04,0,0,head==='segment'?1:0)
+  }else if(head==='hood'){
+   const reach=entry?.471:.376
+   const span=width+.326
+   const angle=-1.108
+   put(x,y+.108,reach*.5+.094,span,.408,0,colour,tiles,.762,1,0,angle)
+   run(x,y+.016,reach*.5+.279,span+.033,.042,.083,colour,stone)
+   put(x,y-.018,reach*.5+.274,span+.022,.024,0,rail,iron)
+  }else{
+   const span=width+.314
+   run(x,y+.063,depth+.014,span,.126,.143,colour,stone)
+   put(x,y+.121,depth+.029,span+.079,.034,0,colour,stone)
+   put(x,y+.073,depth+.034,.183,.154,0,colour,stone,.617,1.09)
+  }
+ }
  function windowAt(x:number,bottom:number,width:number,height:number,walk:boolean,guard:boolean){
   const top=bottom+height,y=(bottom+top)*.5
   const surroundColour=coat?.trim??(modern?base:accent)
-  surround(x,y,width,height,surroundColour,formal?.119:.083)
+  const head=bottom<1&&guard&&w>2.65&&min(levels,cap)>top+.358?coat?.head:undefined
+  surround(x,y,width,height,surroundColour,formal?.119:.083,!!head)
+  if(head)lintel(x,top,width,head,surroundColour)
   const openingWidth=width-.027
   put(x,y,.129,openingWidth,height-.018,0,windowFrame,pane,.66,.85,0,0,rng())
   const closure=rng()
@@ -2126,7 +2194,7 @@ function masonry(f:Front,mobile:boolean){
   put(x,bottom-.027,.142,width+.237,.093,0,accent,stone)
   feature(()=>{
    run(x,bottom-.032,walk?.243:guard?.392:.259,width+.246,.083,guard?.358:.212,surroundColour,stone)
-   if(guard&&!modern)run(x,top+.128,.338,width+.329,.053,.3,surroundColour)
+   if(guard&&!modern&&!head)run(x,top+.128,.338,width+.329,.053,.3,surroundColour)
   })
   if(!walk&&guard&&!shed&&width>1.02&&height>1.142&&style>.519&&rhythm>.415){
     const u=x+.142
@@ -2138,7 +2206,13 @@ function masonry(f:Front,mobile:boolean){
    ledge(x,bottom,width+.421,surroundColour,true)
    shadePatch(x,bottom-.079,width+.391,.262)
   }else if(walk)feature(()=>porch(x,bottom,width))
-  else if(guard&&narrowStone&&!shed)put(x,y,.347,width+.013,height,0,coat?.iron??trimTone,coat?.iron?turned:screen)
+  else if(guard&&coat?.iron&&!shed){
+   // Keep all the grilles, even on a long front where only the first
+   // projecting box frames fit the mobile triangle budget.
+   put(x,y,.37,width+.024,height-.025,0,coat.iron,turned,.69,.97,0,0,head==='arch'?2:salt)
+   if(!narrowStone)feature(()=>ironwork(x,bottom,width+.032,height+.016,.177,false))
+  }
+  else if(guard&&narrowStone&&!shed)put(x,y,.347,width+.013,height,0,trimTone,screen)
   else if(guard&&slimProfile&&count>5)put(x,y,.277,width+.013,height,0,rail,35)
   else if(guard)feature(()=>ironwork(x,bottom,width+.032,height+.016,.177,false))
   else optional(()=>{
@@ -2236,6 +2310,26 @@ function masonry(f:Front,mobile:boolean){
    if(!formal)return
    for(const s of side)run(x+s*(width*.5+.079),.284,.234,.182,.446,.188,base,stone)
   })
+ }
+ // A closed carriage leaf replaces the complete window, never just the
+ // central glass. Put the folds, lock and seam on the same retained panel.
+ function carriage(x:number,width:number,top:number,panel:Carriage){
+  const h=top-.057,y=top-h*.5
+  const {colour,leaf}=panel
+  const trim=coat?.trim??base
+  const head=coat?.head==='segment'?'segment':undefined
+  surround(x,y,width,h,trim,.114,true)
+  const skin=leaf==='rib'?33:leaf==='roller'?34:leaf==='plank'?gate:chevron
+  put(x,y,.137,width-.024,h-.024,0,colour,skin,.609,1.016)
+  if(head)lintel(x,top,width,head,trim)
+  else run(x,top+.019,.251,width+.289,.081,.087,trim,stone)
+  run(x,.072,.191,width+.048,.066,.094,slate,metal)
+  if(leaf!=='roller'){
+   // Folded centre stile and a dark lock escutcheon.
+   put(x,y,.151,.031,h-.033,0,colour,metal,.486,.72)
+   put(x-.107,1.041,.155,.066,.131,0,rail,iron)
+   put(x-.143,1.059,.168,.132,.022,0,0xb7af97,metal)
+  }else put(x,.249,.152,.151,.049,0,rail,metal)
  }
  function garage(x:number,width:number,top:number){
   const height=top-.086
@@ -2365,12 +2459,14 @@ function masonry(f:Front,mobile:boolean){
  // Cutting only its rectangle afterwards left a second leaf, a partial
  // garage shutter or half a window on either side of the real entrance.
  const jamb=f.threshold
+ const service=!jamb&&!opening&&coat?returnGate(f.shellId,f.edgeId):undefined
  if(jamb&&rosarioBank(f)){
   // Six ground bays face the church. Leave the surveyed central opening
-  // to openStore, including the returns and the folded door. No lettering.
+  // to openStore, including the returns and the folded door. Keep the
+  // bracket and downpipe anchored to a pier, never across the entrance.
   const head=2.478, foot=.346, fascia=.573
   const middle=.5*(head+foot), tall=head-foot
-  groundBays(inner,jamb,0,bay,false,(x,pitch)=>{
+  groundBays(inner,jamb,0,bay,false,(x,pitch,index)=>{
    const span=pitch-.336, frame=span-.302
    run(x,head*.5,.135,span,head,.089,base,plinth)
    put(x,middle,.141,frame+.102,tall+.071,0,0xcccac1,metal)
@@ -2378,6 +2474,27 @@ function masonry(f:Front,mobile:boolean){
    put(x,middle,.176,.043,tall,0,0xa9a9a4,metal)
    run(x,foot-.047,.182,frame+.148,.072,.113,0x737576,stone)
    for(const s of [-1,1])put(x+s*(frame*.5+.064),middle,.163,.026,tall,.061,0x67696a,metal)
+   if(Math.abs(index)===2)label(x,head+fascia*.5,.262,1.457,.443,'BBVA','vigara')
+   if(index!==2)return
+   const u=x-.5*pitch
+   const mount=0x303334,lead=0x525555
+   post(u-.079,1.226,.202,.064,2.452,.061,lead,metal)
+   run(u-.079,.113,.231,.131,.137,.099,0x503f2f,metal)
+   run(u,3.951,.152,.118,.334,.125,mount,iron)
+   run(u,4.089,1.064,.051,.056,.982,mount,iron)
+   put(u,3.907,.487,.036,.802,.041,mount,iron,.87,1,0,1.14)
+   post(u,4.166,.958,.097,.192,.094,mount,iron)
+   run(u,4.286,1.04,.264,.098,.26,mount,metal)
+   run(u,4.543,1.047,.286,.419,.277,0xffe6be,lamp)
+   for(const s of side)post(u+s*.145,4.554,1.061,.024,.434,.034,mount,iron)
+   run(u,4.784,1.139,.464,.067,.461,mount,metal)
+   run(u,4.87,1.059,.297,.114,.297,mount,metal)
+   post(u,4.985,.954,.053,.172,.051,mount,metal)
+   if(!mobile){
+    for(const y of [.53,1.884,2.27])run(u-.079,y,.219,.109,.04,.087,black,iron)
+    for(const s of side)run(u+s*.143,3.331,.178,.208,.246,.13,lead,metal)
+    for(const j of [0,1])put(u+j*.05-.052,3.536,.186,.018,.95,.021,black,iron)
+   }
   })
   const span=w-.166
   run(0,head+fascia*.5,.245,span,fascia,.186,0x49608a,metal)
@@ -2387,21 +2504,51 @@ function masonry(f:Front,mobile:boolean){
  }else if(jamb){
   const centre=thresholdOffset(f.shellId)
   const top=min(cap-.16,2.48,max(2.167,threshold))
-  groundBays(inner,jamb,centre,opening?2.957:bay,false,(x,pitch)=>{
+  const mouldings=f.shellId===18199&&f.edgeId===0
+  if(mouldings){
+   for(const y of [1.681,top-.051,top+.011])run(0,y,.098,inner,.047,.021,white,stone)
+   for(const sign of side)run(sign*(inner*.5-.169),levels*.5,.105,.254,levels-.157,.026,accent,plaster)
+  }
+  groundBays(inner,jamb,centre,opening?2.957:bay,false,(x,pitch,index)=>{
     const bottom=opening?.334:.842
     const size=min(pitch-.514,opening?2.84:max(1.193,windowWidth))
-    windowAt(x,bottom,size,top-bottom,false,!opening&&(!modern||rng()>.354))
+    const guard=!opening&&(!modern||rng()>.354)
+    const panel=!opening&&coat?carriageAt(f.shellId,f.edgeId,index,pitch):undefined
+    if(panel){
+     // Keep the two draws for glazing and the blind. Upper floors share
+     // the window stream with the inside even where a gate replaces glass.
+     rng();rng()
+     carriage(x,min(pitch-.319,3.669),top,panel)
+    }else{
+     if(mouldings){
+      put(x,top+.389,.089,pitch-.061,1.006,0,accent,voussoirs,.822,1,0,0,2)
+      for(const sign of side)run(x+sign*(size*.5+.132),.5*(bottom+top),.092,.194,top-bottom+.028,.029,accent,plaster)
+     }
+     windowAt(x,bottom,size,top-bottom,false,guard||!!coat?.iron&&!opening)
+    }
   })
   if(cap>2.65){
-   const width=min(inner-.093,2*jamb+.591)
-   run(centre,2.431,.316,width,.105,.242,modern?trimTone:accent,modern?metal:stone)
-   put(centre,2.356,.186,width-.09,.038,0,base,stone,.567,.88)
+   const head=coat&&f.shellId!==undefined&&!opening&&inner>=2*jamb+.472&&min(cap,levels)>2.691?
+    doorHead(town,f.shellId,f.floors):undefined
+   if(head)lintel(centre,2.327,2*jamb,head,coat?.trim??base,true)
+   else{
+    const width=min(inner-.093,2*jamb+.591)
+    run(centre,2.431,.316,width,.105,.242,modern?trimTone:accent,modern?metal:stone)
+    put(centre,2.356,.186,width-.09,.038,0,base,stone,.567,.88)
+   }
   }
   if(opening&&w>3.354&&cap>2.946){
    const width=min(inner-.057,8.774)
    run(0,2.71,.246,width,.284,.161,garnish,metal)
    feature(()=>awning(0,2.55,width))
   }
+ }else if(service&&inner>2.26){
+  const span=min(inner-.374,3.626)
+  carriage(0,span,min(threshold,2.398),service)
+  if(inner>7.87)entrance(-inner*.333,1.12,2.347,false)
+ }else if(f.shellId===10113&&f.edgeId===1){
+  // Four shallow brick heads and grilles on the return at M11.
+  for(let i=0;i<4;i++)windowAt((i-1.5)*inner*.25,.811,1.346,1.492,false,true)
  }else if(opening){
   const n=low(1,7,round(inner/2.69))
   const span=inner/n
@@ -2586,9 +2733,15 @@ function openStore(f:Front, parts:Part[]){
  const coat=f.threshold&&f.kind===0?coatFor(f):undefined
  const casing=rosarioBank(f)?coat?.base:coat?.trim??coat?.base
  const jamb=!coat?metal:coat.skirt==='wash'?plaster:coat.skirt==='brick'?brick:coat.stone?rubble:stone
+ const dressed=coat&&f.shellId!==undefined&&!rosarioBank(f)&&doorHead(f.town,f.shellId,f.floors)
  for(const s of [-1,1]){
   bar(x+s*half,top*.5,.34,.104,top,.51,casing??0x293139,jamb)
-  bar(x+s*(half-.024),top*.5,.345,.015,top,.018,coat?coat.iron??rail:0xbf995f,metal)
+  bar(x+s*(half-.024),top*.5,coat?.iron ? .361 : .345,coat?.iron ? .023 : .015,top,.018,coat?coat.iron??rail:0xbf995f,metal)
+  if(dressed){
+   // Stop the raised plinth flush with the inner face of the stone jamb.
+   bar(x+s*(half+.024),.171,.357,.144,.342,0,coat.base,skirts[coat.skirt])
+   bar(x+s*(half+.024),.345,.369,.151,.034,0,casing??slate,stone)
+  }
  }
  bar(x,top,.34,half*2+.104,.094,.51,casing??black,jamb)
  bar(x,top-.058,.19,half*2-.09,.019,.057,0xffecd4,lamp)

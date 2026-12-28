@@ -49,7 +49,74 @@ function backpack(m:Pattern){
  m.cut(leather,[[.172,.028,.004,0,.24],[.205,.028,.004,0,.24]],8,.3);
  m.cord(thread,[[-.014,.18,.245],[.001,.197,.245],[.014,.18,.245]],.0022,4);
 }
-export function accessories(m:Pattern,style:number){
+// The strap goes all the way over the shoulder, then around the back.
+// The bag stays above the hip so the thigh can pass freely on each step.
+function satchel(m:Pattern,small:boolean){
+ const s=small?-1:1;
+ const hide=small?fixed(0x362a27,3):fixed(0x854328,3);
+ const cover=small?fixed(0x5a4036,3):fixed(0xaa613c,3);
+ const x=s*(small?.069:.074),y=small?.038:.017;
+ const w=small?.085:.099,z=small?-.137:-.118;
+ if(!m.far){
+  const strap:Knot[]=[
+   [x,y+.027,z,.013],[s*.036,.113,-.15,.015],[-s*.016,.208,-.156,.016],
+   [-s*.076,.304,-.113,.016],[-s*.106,.35,-.052,.016],[-s*.114,.369,.012,.016],
+   [-s*.117,.338,.076,.015],[-s*.085,.239,.123,.015],[-s*.021,.147,.124,.015],
+   [s*.078,.066,.099,.015],[s*.145,.047,.061,.009,-s*.013],
+   [s*.165,.042,.001,0,-s*.014],[s*.157,.041,-.074,.009,s*.014],[x+s*.065,y,z,.015]
+  ];
+  band(m,hide,m.near?strap:strap.filter((_,k)=>![1,4,8].includes(k)));
+  if(m.near)m.cord(hide,strap.map(([u,v,w]):Vec=>[u,v,w]),.0028,3);
+ }
+ const bag:Section[]=[
+  [y-.08,w*.84,.029,x,z],[y-.061,w,.043,x,z],
+  [y+.031,w,.041,x,z],[y+.062,w*.942,.034,x,z]
+ ];
+ m.cut(hide,m.far?[bag[0],bag[3]]:bag,m.count(12,7,4),.46,(p,a,k)=>{
+  p[1]-=.098*s*(p[0]-x);
+  return .69+.09*k+.081*Math.cos(a);
+ });
+ if(!m.near)return;
+ m.cut(cover,[[y-.027,w*.71,.008,x,z-.044],[y-.014,w*.961,.009,x,z-.044],
+   [y+.043,w*.982,.009,x,z-.04],[y+.07,w*.93,.027,x,z-.014]],12,.55,(p)=>{
+  p[1]-=.098*s*(p[0]-x);
+  return 1;
+ });
+ m.cut(brass,[[y-.033,.019,.004,x,z-.057],[y-.012,.019,.004,x,z-.057]],8,.33);
+ m.oval(piping,[x,y-.022,z-.061],[.009,.005,.003],6,3);
+ m.cord(brass,[[-s*.007,.164,-.16],[s*.025,.17,-.16]],.0036,6);
+ m.cord(hide,[[s*.003,.126,-.156],[-s*.012,.141,-.157],[-s*.021,.186,-.154]],.006,5);
+}
+
+function camera(m:Pattern){
+ const graphite=fixed(0x222020,6),alloy=fixed(0xb7ada1,4);
+ if(!m.far)for(const s of side){
+  const path:Knot[]=[
+   [s*.071,.148,-.168,.008],[s*.086,.206,-.136,.009],
+   [s*.087,.297,-.108,.009],[s*.083,.352,-.079,.009],
+   [s*.079,.379,.014,.009],[s*.061,.36,.086,.009],
+   [0,.332,.105,.004,.009]
+  ];
+  band(m,graphite,m.near?path:[path[0],path[3],path[4]]);
+  if(m.near)m.cord(graphite,path.map(([u,v,w]):Vec=>[u,v,w]),.0025,3);
+ }
+ m.cut(graphite,[[.073,.081,.037,0,-.159],[.159,.081,.036,0,-.159]],m.count(10,6,4),.32);
+ if(!m.near)return;
+ m.cut(alloy,[[.149,.082,.038,0,-.157],[.169,.082,.038,0,-.157]],10,.32);
+ m.cut(graphite,[[.169,.028,.021,0,-.158],[.187,.021,.017,0,-.157]],8,.41);
+ m.cut(graphite,[[.085,.019,.018,-.062,-.191],[.15,.019,.018,-.062,-.191]],8,.48);
+ m.cord(graphite,[[.008,.118,-.19],[.008,.118,-.243]],.043,14);
+ m.cord(alloy,[[.008,.118,-.235],[.008,.118,-.239]],.046,14);
+ m.cord(fixed(0x213f46,5),[[.008,.118,-.242],[.008,.118,-.245]],.034,14);
+ m.cord(graphite,[[.008,.118,-.245],[.008,.118,-.246]],.022,12);
+ m.oval(fixed(0x72a39f,5),[.016,.134,-.246],[.008,.006,.003],6,3);
+ m.cord(alloy,[[-.062,.168,-.171],[-.062,.174,-.171]],.008,8);
+}
+
+export function accessories(m:Pattern,style:number,street=false){
  m.joint=joint.chest;
  if(style===4)backpack(m);
+ if(!street)return;
+ if(style===1||style===5)satchel(m,style===5);
+ if(style===6&&!m.far)camera(m);
 }

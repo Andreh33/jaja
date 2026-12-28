@@ -8,6 +8,22 @@ export const footStone=30
 // the two entrances supply the current finish.
 export const sharedSpace=([,,,,,kind,i,town]:Lane)=>town===1&&kind===0&&(i===419||i===435)
 
+// Keep garage access on the road graph. One reference frame per alley
+// keeps joints aligned across tile seams, even on overlapping footways.
+const alcazaba={x:3615.94,z:-806.72,dx:-8.5/Math.hypot(8.5,29.55),dz:-29.55/Math.hypot(8.5,29.55)}
+const unamuno={x:2887.16,z:780.44,dx:-6.78/Math.hypot(6.78,30.37),dz:-30.37/Math.hypot(6.78,30.37)}
+const isidoro={x:3301.47,z:-796.28,dx:19.04/Math.hypot(19.04,18.6),dz:-18.6/Math.hypot(19.04,18.6)}
+export function garageSurface(row:Lane) {
+  const [x,z,u,,w,k,i,town]=row
+  if(k!==0)return
+  // M37. The wider approach from Macías de Porras remains asphalt.
+  if(town===0 && i===184 && w===235 && x>=361233 && x<=362042)return alcazaba
+  // M50. Only the narrow part of the IGN San Isidoro axis.
+  if(x===330147 && z===-79628 && u===332051)return isidoro
+  // P55. Three segments between Gabriel y Galán and the first junction.
+  if(town===1 && i===389 && (x===289694 || x===288716 || x===288038))return unamuno
+}
+
 // OSM 1078299717 (© OpenStreetMap contributors, ODbL). Average the
 // opposite ends of this nearly rectangular lawn. One continuous frame
 // aligns the red and cream courses between Diego Caballero and Juan Pablo II.
@@ -54,6 +70,7 @@ export const settFinish=`
  vec2 settAxis=vec2(1.,0.);
  bool sharedSlab=pattern==1. && abs(vStreetWorld.y-.075)<.0001;
  bool braille=false,rosales=false,paseo=false;
+ bool alley=false,interlocked=false,ochre=false;
  if(sharedSlab){
    vec2 site=vStreetWorld.xz;
    if(abs(site.x-3704.)<29. && abs(site.y+285.)<56.){
@@ -88,6 +105,37 @@ export const settFinish=`
        pattern=${footStone}.;
        rosales=true;
      }
+   }else if(abs(site.x-3614.)<12. && abs(site.y+809.)<30.){
+     settAxis=${axis(alcazaba)};
+     vec2 local=site-vec2(${alcazaba.x},${alcazaba.z});
+     vec2 pt=vec2(dot(local,settAxis),dot(local,vec2(-settAxis.y,settAxis.x)));
+     // Surveyed bends in Alcazaba's pale central drain.
+     pt.y+=2.391*clamp((-pt.x-6.582)/18.875,0.,1.)+.270*clamp(-pt.x/6.582,0.,1.)
+       +.210*clamp(pt.x/12.329,0.,1.)-.210*clamp((pt.x-12.329)/18.419,0.,1.);
+     if(pt.x>=-24.76 && pt.x<29.02 && abs(pt.y)<2.54){
+       settPoint=pt;
+       pattern=${footStone}.;
+       alley=true;
+     }
+   }else if(abs(site.x-2888.)<14. && abs(site.y-771.)<33.){
+     settAxis=${axis(unamuno)};
+     vec2 local=site-vec2(${unamuno.x},${unamuno.z});
+     vec2 pt=vec2(dot(local,settAxis),dot(local,vec2(-settAxis.y,settAxis.x)));
+     float bend=4.712*clamp(-pt.x/23.778,0.,1.)+.604*clamp((pt.x-31.12)/11.195,0.,1.);
+     if(pt.x>=-20.60 && pt.x<=40.20 && abs(pt.y-bend)<3.74){
+       settPoint=pt;
+       pattern=${footStone}.;
+       interlocked=true;
+     }
+   }else if(abs(site.x-3311.)<13. && abs(site.y+805.)<13.){
+     settAxis=${axis(isidoro)};
+     vec2 local=site-vec2(${isidoro.x},${isidoro.z});
+     vec2 pt=vec2(dot(local,settAxis),dot(local,vec2(-settAxis.y,settAxis.x)));
+     if(pt.x>=0. && pt.x<25.1 && abs(pt.y)<2.36){
+       settPoint=pt;
+       pattern=${footStone}.;
+       ochre=true;
+     }
    }else if(abs(site.x-3502.)<17. && abs(site.y+876.)<16.){
      settAxis=${axis(murillo)};
      vec2 local=site-vec2(${murillo.x},${murillo.z});
@@ -111,11 +159,11 @@ export const settFinish=`
  if(pattern==26.||pattern==27.||pattern==${footStone}.){
    bool ibanez=pattern==${footStone}.&&!sharedSlab&&vRegion.z<${footStone-.125};
    bool foot=pattern==${footStone}.&&!ibanez;
-   bool concrete=rosales||(pattern==${footStone}.&&vRegion.z>${footStone+.125});
+   bool concrete=rosales||alley||(pattern==${footStone}.&&vRegion.z>${footStone+.125});
    bool bravo=pattern==26.;
    vec2 p=settPoint, aa=sharedSlab?bathAA*1.75:bathAA;
    bool flagstone=foot||braille||(!bravo && !ibanez && abs(p.y)>1.60);
-   vec2 pitch=braille?vec2(.308,.154):paseo?vec2(.202,.102):flagstone?vec2(.497,.344):
+   vec2 pitch=ochre?vec2(.291,.144):braille?vec2(.308,.154):paseo?vec2(.202,.102):flagstone?vec2(.497,.344):
      (bravo||ibanez)?vec2(.211,.108):vec2(.122,.114);
    vec2 st=p.yx, footprint=aa.yx;
    float row=floor(st.y/pitch.y);
@@ -127,6 +175,16 @@ export const settFinish=`
    }
    vec2 tile=st/pitch;
    tile.x+=.5*mod(row,2.);
+   if(interlocked){
+     // P55. Pair adjacent squares in alternating directions so the
+     // joint stops at the long edge of each perpendicular block.
+     vec2 grid=st/.153, cell=floor(grid);
+     float n=mod(cell.x+cell.y,4.);
+     vec2 brick=n<2.?vec2(2.,1.):vec2(1.,2.);
+     vec2 corner=cell-(n<2.?vec2(n,0.):vec2(0.,n-2.));
+     tile=corner+(grid-corner)/brick;
+     pitch=brick*.153;
+   }
    vec2 edgeUV=fract(tile)-.5;
    vec2 gap=(.5-abs(edgeUV))*pitch;
    float cut=paseo?.0036:flagstone?.0027:bravo?.004:.0053;
@@ -143,6 +201,10 @@ export const settFinish=`
      float zig=abs(mod(row+4.,16.)-8.);
      float red=1.-step(2.,mod(floor(tile.x)-ceil(.5*zig),6.));
      base=mix(vec3(.48,.475,.35),vec3(.448,.207,.149),mix(red,.333,smoothstep(.055,.31,pixel)));
+   }else if(ochre){
+     base=vec3(.39,.295,.221);
+     float channel=abs(abs(p.y)-1.085);
+     base*=1.-.44*(1.-smoothstep(.028,.036+pixel,channel))*min(1.,.064/pixel);
    }else if(concrete){
      float drain=abs(abs(p.y)-1.085);
      joints=vec2(1.-smoothstep(.0,.009+pixel,drain),0.)*min(1.,.009/pixel);
@@ -150,6 +212,12 @@ export const settFinish=`
      salt=.31*cos(st.x*1.26+sin(.62*st.y))*sin(st.y*.91+st.x*.83);
      base=vec3(.425,.353,.27)*(1.+.129*smoothstep(1.05,1.10,abs(p.y)));
      base*=1.+.123*(pigmentChip(floor(st*31.))-.5)*(1.-smoothstep(.01,.05,pixel));
+     if(alley){
+       float rim=min(abs(p.y),abs(abs(p.y)-1.21));
+       float joint=abs(fract(p.x/.48+.5)-.5)*.48;
+       vec3 graniteBand=vec3(.516,.482,.423)*(1.-.26*(1.-smoothstep(.002,.006+pixel,joint))*min(1.,.008/pixel));
+       base=mix(base*.78,graniteBand,1.-smoothstep(.092-pixel,.092+pixel,rim));
+     }
    }else if(ibanez){
      base=vec3(.174,.157,.142);
      salt*=.52;

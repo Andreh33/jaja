@@ -182,14 +182,67 @@ export function walksNear(data: Valley, ground: Ground, at: Point, radius: numbe
   return result;
 }
 
+// Reserve the moving person's entire path, not their current position.
+// The final traveller at a corner turns early instead of walking through
+// their neighbour. Built only when the street slots stream in.
+export function walkingSpace(){
+  type Strip = Point & {dx:number;dz:number;half:number;gap:number;key?:string};
+  const taken:Strip[]=[];
+  function reserve(x:number,z:number,u:number,v:number,extra=0,key?:string){
+    const length=hypot(u-x,v-z);
+    taken.push({x:(x+u)*.5,z:(z+v)*.5,dx:length?(u-x)/length:1,dz:length?(v-z)/length:0,
+      half:length*.5,gap:.84+extra,key});
+  }
+  function claim(p:Stroll){
+    const run=p.meeting?0:p.length;
+    reserve(p.x,p.z,p.x+run*p.dx,p.z+run*p.dz,0,p.meeting?p.key.slice(0,p.key.lastIndexOf('/')):p.key);
+  }
+  function fit(path:Stroll){
+    const {x,z,dx,dz,length}=path;
+    const range:Range[]=[[0,length]];
+    const mx=x+length*.5*dx,mz=z+length*.5*dz;
+    for(const strip of taken){
+      const reach=length*.5+strip.half+2*strip.gap;
+      if(abs(mx-strip.x)>reach||abs(mz-strip.z)>reach||strip.key===path.key)continue;
+      clip(range,x,z,dx,dz,strip.x,strip.z,strip.dx,strip.dz,strip.half+strip.gap,strip.gap);
+      if(!range.length)return;
+    }
+    let best=0,start=0;
+    for(const [a,b] of range)if(b-a>best){best=b-a;start=a}
+    if(best===length)return path;
+    return {...path,x:x+dx*start,z:z+dz*start,length:best};
+  }
+  return {reserve,claim,fit};
+}
+
 // Use two of the existing street slots, both on the same validated stretch
 // of pavement. A continuing route keeps its original marks when tiles reload.
-export function streetMeetings(paths:Stroll[],at:Point,capacity:number,previous:ReadonlyMap<number,Stroll>){
+export function streetMeetings(paths:Stroll[],at:Point,capacity:number,previous:ReadonlyMap<number,Stroll>,
+  space=walkingSpace(),nearby?:ReadonlySet<string>){
   const chosen:Stroll[]=[];
   const kept=new Map(Array.from(previous.values(),p=>[p.key,p]));
+  for(const p of previous.values())space.claim(p);
   let pairs=0;
-  for(const path of paths){
+  // Changing the order of the nearest roads must not turn a visible
+  // walker into a stationary pair, nor replace half of a conversation.
+  const retained=new Set<string>();
+  if(nearby?.size)for(const {key} of paths){
     if(chosen.length>=capacity)break;
+    const walker=kept.get(key),a=kept.get(key+'/meet'),b=kept.get(key+'/reply');
+    if(walker&&nearby.has(key)){
+      chosen.push(walker);
+      retained.add(key);
+    }else if(a&&b&&chosen.length+2<=capacity&&(nearby.has(a.key)||nearby.has(b.key))){
+      chosen.push(a,b);
+      retained.add(key);
+      pairs++;
+    }
+  }
+  for(const candidate of paths){
+    if(chosen.length>=capacity)break;
+    if(retained.has(candidate.key))continue;
+    const path=kept.get(candidate.key)??space.fit(candidate);
+    if(!path)continue;
     // Keep distinct keys for a walker and for the two people meeting on
     // that path. Otherwise a single spare slot can leave one of them frozen.
     const lead=path.key+'/meet',mate=path.key+'/reply';
@@ -207,10 +260,12 @@ export function streetMeetings(paths:Stroll[],at:Point,capacity:number,previous:
         for(const side of [-1,1])chosen.push({...path,key:side<0?lead:mate,meeting:true,
           x:x+side*.735*path.dx,z:z+side*.735*path.dz,
           yaw:path.yaw+(side>0?PI:0)+side*.13,bag:side<0&&path.bag});
+        space.claim(chosen[chosen.length-2]);space.claim(chosen[chosen.length-1]);
         pairs++;continue;
       }
     }
     chosen.push(path);
+    space.claim(path);
   }
   return chosen;
 }
@@ -222,9 +277,13 @@ export function stroll(p: Stroll, seconds: number, person: Person) {
     person.body.x=p.x;person.body.z=p.z;person.body.y=p.y;
     person.speed=person.talk=0;
     person.yaw=p.yaw;
-    person.look=.12*sin(seconds*.71+person.id);
+    const reply=p.key.endsWith('/reply');
+    const turn=seconds+p.phase*27;
+    person.conversation=(reply?-1:1)*sin(1.09*turn+.59*sin(turn*.76));
+    person.look=(reply?-.13:.13)+.063*sin(seconds*.71+person.id);
     return;
   }
+  person.conversation=undefined;
   const ramp = .55;
   const span = p.length / p.speed + ramp;
   const half = span + p.pause;

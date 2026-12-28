@@ -86,6 +86,55 @@ function bollard(b: Batch, {x,z,kind,ink}: Closure) {
   }
 }
 
+// Quarter steps and eighth steps share material 31. Fractional indices
+// are exact in the existing float surface attribute.
+const enamel=30.75, lime=31, block=31.25, rubble=31.375
+type Finish = {
+  plaster: number; foot: number; metal: number; coping: number
+  courses?: boolean; stone?: boolean; horizontal?: boolean
+}
+const white: Finish = {plaster:0xf4f1e9,foot:0x9a9893,metal:0x313431,coping:0xe6e1d7}
+const cream: Finish = {plaster:0xecdac4,foot:0xb8a995,metal:0x4c4946,coping:0xdfc9a9}
+const brick: Finish = {...white,plaster:0xb9694b,foot:0x898687,coping:0xb3694e,courses:true}
+const ivory: Finish = {...cream,plaster:0xf3efe4,foot:0xc9a580,metal:0x513527,stone:true}
+const clay: Finish = {...white,foot:0xb9684c,coping:0xb0694d}
+const limestone: Finish = {...cream,foot:0xcba778,metal:0x838486,stone:true,horizontal:true}
+const closuresByCorner: Partial<Record<string,Finish>> = {
+  // Montijo. White flanks on either side of the entrance at M15. A low
+  // stone base with horizontal steel rails along the corner at M36.
+  '322648,-45437': white, '322072,-45073': white,
+  '373710,-23738': {...white,foot:0x535865},
+  '286656,-106830': {...cream,foot:0xb77854,coping:0xc58a60},
+  '284634,-47005': {...white,plaster:0xd9d3ca},
+  '345837,-10370': limestone,
+  '349390,-100703': white, '349002,-100248': white,
+  '388929,-60863': {...white,foot:0xab957e},
+  // Puebla. P03–P36. The receding side of a garden gets the same finish
+  // as its street side, even where one side cannot be seen in the survey.
+  '258075,76752': {...white,foot:0xc5ac91},
+  '304044,70234': clay,
+  '242356,116316': brick, '242360,115815': brick,
+  '307392,113430': ivory, '307374,114195': ivory,
+  '320638,75048': cream,
+  '274164,102420': {...white,foot:0xdcd9d6},
+  '284384,108230': {...white,foot:0x697956},
+  '284520,109024': {...cream,foot:0x986346},
+  '284907,110433': {...cream,plaster:0xd7b798},
+  // P40–P84. Match the lime and brick skirt on adjacent runs. These are
+  // finishes of existing fences; they do not fill gaps or relocate piers.
+  '226817,113504': white,
+  '240487,87130': {...clay,metal:0x747275,coping:0x68665d},
+  '275789,54444': {...brick,foot:0xba724f},
+  '255800,101494': cream, '255041,101451': cream,
+  '254191,101403': white, '253378,101337': cream,
+  '264486,72327': {...white,foot:0x715352},
+  '287581,86198': {...white,foot:0xb6aaa0},
+  '286713,86333': cream, '286244,85372': cream,
+  '285814,86473': {...cream,plaster:0xd88c71,foot:0xbca385},
+  '285418,95290': {...white,foot:0xbda991,metal:0x414044,coping:0x898e97},
+  '282134,87271': {...white,foot:0x774131},
+}
+
 export function paintClosure(b: Batch, r: Closure) {
   if (!r.length) return bollard(b,r)
   if (r.kind==='rail') return paintRail(b,railing(r))
@@ -95,27 +144,30 @@ export function paintClosure(b: Batch, r: Closure) {
   // finish around the pier, independent of which road sector loads first.
   const puebla=ink===0x294346
   // Both spans flanking an access inherit the finish seen from the road.
-  const u=Math.round(x*100), v=Math.round(z*100)
+  const u=Math.round((x+(r.joinedEnd?dx*length:0))*100)
+  const v=Math.round((z+(r.joinedEnd?dz*length:0))*100)
+  const fixed=closuresByCorner[u+','+v]
   const key=Math.imul(u,0x6ab49a07)^Math.imul(v,0x3c6ef35f)
   const trigo=(u===256119&&v===107289)||(u===256682&&v===107343)
   const pozo=(u===274037&&v===127876)||(u===273999&&v===127428)
   const derecha=(u===228132&&v===112464)||(u===228842&&v===112476)
-  const variant=r.joinedStart||r.joinedEnd||trigo||pozo||derecha ? 0 : (key>>>0)%7
-  // One free material slot before cadastral elevations (32). Quarter steps
-  // retain the same batch and distinguish enamel, lime and exposed block.
-  const enamel=30.75, lime=31, block=31.25
+  const variant=fixed||trigo||pozo||derecha ? 0 : (key>>>0)%7
   const exposed=variant===1||yard&&variant===5
   const clayCap=variant===3||variant===6
-  const brickPier=!closed && (variant===2||clayCap)
+  // The repeated families use M47 and P47 as colour and construction
+  // references for diamond wire. No claim that these are those two sites.
+  const wire=!closed&&(variant===3||yard&&variant===6)
+  const horizontal=fixed?.horizontal||!closed&&!yard&&variant===4
+  const brickPier=!closed&&!wire&&(variant===2||clayCap)
   // Red coping over green iron in Montijo, pale piers with white, red or
   // graphite fencing in Puebla. Some stretches in both towns are unrendered.
-  const plaster=pozo?0xecd7af:trigo||derecha?0xf7f5ee:exposed ? puebla?0xc1bba8:0xa8a59c
-    :variant===4 ? puebla?0xd9c7af:0xe6ca8f : puebla?0xf0eee6:0xebe5db
-  const foot=pozo?0xa89381:trigo?0x87847e:derecha||exposed ? plaster : puebla ? variant===2?0xa58068:variant===4?0xbb9a7f:0xb8b5ad
-    :variant===4?0x767c5c:variant===5?0x647187:0xb5a991
-  const metal=puebla ? variant===3?0x9b443a:variant===4?0xe3ded3:0x353639
-    :variant===3||!variant?0x2d5947:yard?0x41494b:ink
-  const coping=pozo?0xc29d79:trigo||derecha?0xe0dfda:clayCap ? 0xb26042 : exposed?0x99978f:puebla?0xe0d5be:0xc2b7a4
+  const plaster=fixed?.plaster??(pozo?0xecd7af:trigo||derecha||wire?0xf7f5ee:exposed ? puebla?0xc1bba8:0xa8a59c
+    :variant===4 ? puebla?0xd9c7af:0xe6ca8f : puebla?0xf0eee6:0xebe5db)
+  const foot=fixed?.foot??(pozo?0xa89381:trigo?0x87847e:derecha||exposed||wire?plaster:puebla ? variant===2?0xa58068:variant===4?0xbb9a7f:0xb8b5ad
+    :variant===4?0xc5a171:variant===5?0x647187:0xb5a991)
+  const metal=fixed?.metal??(puebla ? wire?0x9b443a:variant===4?0xe3ded3:0x353639
+    :wire||!variant?0x2d5947:horizontal?0x808689:yard?0x41494b:ink)
+  const coping=fixed?.coping??(pozo?0xc29d79:trigo||derecha||wire?0xe0dfda:clayCap ? 0xb26042 : exposed?0x99978f:puebla?0xe0d5be:0xc2b7a4)
   const base=closed ? height-.138 : yard ? .561 : .627
   const count=Math.ceil(length/(closed?4.3:yard?3.24:2.79))
   const start=r.joinedStart?0:.116, end=r.joinedEnd?length:length-.116
@@ -136,8 +188,8 @@ export function paintClosure(b: Batch, r: Closure) {
   for(let i=0;i<=count;i++) {
     const t=start+i*step
     const steel=yard&&i!==0&&i!==count
-    const brick=brickPier&&!steel
-    const pier=brick ? 0xa85c43 : steel ? metal : plaster
+    const brick=(brickPier||fixed?.courses)&&!steel
+    const pier=brick ? fixed?.plaster??0xa85c43 : steel ? metal : plaster
     const w=steel ? .079 : .232
     if(i || !r.joinedStart){
       beam(t-w*.5,t+w*.5,-.034,height-.059,w,pier,brick?2:steel?enamel:lime,true)
@@ -145,13 +197,35 @@ export function paintClosure(b: Batch, r: Closure) {
     }
     if(i===count)break
     const a=t+.028,c=t+step-.028
-    beam(a,c,-.034,closed?.342:base,.174,foot,exposed?block:variant===2?6:lime)
-    if(closed)beam(a,c,.342,base,.171,plaster,exposed?block:lime)
-    beam(a,c,base,base+.061,.199,coping,clayCap?2:6)
+    beam(a,c,-.034,closed?.342:base,.174,foot,fixed?.stone||horizontal?rubble:exposed?block:variant===2?6:lime)
+    if(closed)beam(a,c,.342,base,.171,plaster,fixed?.courses?2:exposed?block:lime)
+    beam(a,c,base,base+.061,.199,coping,clayCap&&!wire?2:6)
     if(closed)continue
     for(const y of [base+.093,height-.149])
       beam(a,c,y,y+.047,.051,metal,enamel)
-    const bars=Math.max(2,Math.round((c-a)/(yard?.149:.173)))
+    if(wire){
+      // Clipped diagonal strips also cast a wire shadow. Two opposite
+      // slopes sit on separate planes, so no transparent sheet or second
+      // depth material is needed. Bound the total cost per steel bay.
+      const bottom=base+.138, rise=height-.148-bottom, span=c-a
+      const n=Math.min(19,Math.ceil((span+rise)/.174))
+      for(const sign of [-1,1])for(let j=0;j<n;j++){
+        const x0=(j+.5)*(span+rise)/n-rise
+        const l=Math.max(0,-x0), h=Math.min(rise,span-x0)
+        const start=b.pts.length/3
+        for(const y of [l,h])for(const offset of [-.007,.007]){
+          const x=(sign<0?c:a)+sign*(x0+y)+offset
+          const [u,v]=point(x,sign*.002)
+          b.point(u,bottom+y,v,metal,x/2.2,(bottom+y)*.5,enamel,offset<0?.65:.97)
+        }
+        b.ids.push(start,start+1,start+2,start+1,start+3,start+2)
+      }
+    }
+    if(horizontal)for(let k=1;k<=2;k++){
+      const y=base+.093+k/3*(height-base-.242)
+      b.wall(...point(a,-.011),...point(c,-.011),y,y+.032,metal,enamel,.76,1,a,y)
+    }
+    const bars=Math.max(2,Math.round((c-a)/(wire||horizontal?1.12:yard?.149:.173)))
     for(let j=1;j<bars;j++){
       const u=a+(c-a)*j/bars
       b.wall(...point(u-.014,-.011),...point(u+.014,-.011),base+.138,height-.148,metal,enamel,.76,1,0,base+.138)

@@ -190,7 +190,11 @@ function district(
     ...carmenSections.map(x=>({sites:[[x,1260]], build:()=>carmenAmigo(data,x,mobile,textures.canopy)})),
   ];
   let ringsLoaded = false;
+  // Count completed geometry, not frames or requests. A low-memory device
+  // may need separate frames for a street, its frontages and a landmark.
+  let builtUnits = 0;
   function install(groups: T.Group[]) {
+    builtUnits++;
     for (const g of groups) {
       rain?.group(g);
       streets.push(g);
@@ -225,7 +229,7 @@ function district(
     return { place, inside: !!room, destination: threshold(hall, place, !room) };
   }
   const church = list.find((p) => p.name === 'San Pedro Apóstol')!;
-  const places = [() => montijo(mobile, textures.canopy, masks), puebla, sanPedro, mercadona, barbano].map((fn, i) => {
+  const places = [() => montijo(mobile, textures.canopy, masks, textures.wet), puebla, sanPedro, mercadona, barbano].map((fn, i) => {
     const [x, z] = i === 4 ? plazaBarbano.at : i === 3 ? marketPlot.at : data.plazas[i].at;
     return {
       x,
@@ -344,6 +348,7 @@ function district(
       }
     }
     root.add(patch.detail);
+    builtUnits++;
     applyDetail(patch, x, z);
   }
   let lastBuildX = Infinity, lastBuildZ = Infinity;
@@ -429,6 +434,7 @@ function district(
         built = true;
       } else if (place) {
         place.group = place.create();
+        builtUnits++;
         place.group.userData.tick?.(elapsed, textures.sunset.value);
         built = true;
       } else if (!ringsLoaded && x > 1170) {
@@ -554,6 +560,7 @@ function district(
           patch.trees = mesh;
         }
         visible.set(id, patch);
+        builtUnits++;
         streetRevision++;
         houses.mount(id);
         built = true;
@@ -676,6 +683,7 @@ function district(
     clubOpen:()=>!masks.has(7150),
     access,
     focus,
+    builtUnits: () => builtUnits,
     prepared: (x: number, z: number, y: number, essential=false) => !!insideHall(x,z,y) ||
       (Math.hypot(x-lastX,z-lastZ)<6 && (essential ? firstStreet || (settled && streetsReady) :
         settled && streetsReady && (x<350 || cars.ready()) && pavingMaps.ready())),
@@ -853,6 +861,7 @@ export function extension(
       if (data) load(data);
       local?.focus(x, z, y);
     },
+    builtUnits: () => local?.builtUnits() ?? 0,
     prepared: (x: number, z: number, y: number, essential=false) =>
       local?.prepared(x,z,y,essential) ?? (essential && x<210 && x>=-460 && Math.abs(z)<800),
     street(x: number, z: number) {

@@ -36,7 +36,7 @@ export type Textures = Pick<ReturnType<typeof structures>, 'atlasSet' | 'wet' | 
 export type RainInputs = ReturnType<typeof structures>['rainSurface'];
 export function finish({ atlasSet, wet, sunset, paving: p }: Textures, shade?:ReturnType<typeof townShade>) {
   const paint = new T.MeshStandardMaterial({ roughness: 0.89, vertexColors: true, side: T.DoubleSide });
-  paint.customProgramCacheKey = () => 'vega-piedra-aseos-campos-fachadas-hogar-18-'+Number(!!shade);
+  paint.customProgramCacheKey = () => 'vega-piedra-aseos-campos-fachadas-hogar-19-'+Number(!!shade);
   paint.onBeforeCompile = (s) => {
     if (shade) {
       s.defines={...s.defines,TOWN_SHADE:1};
@@ -164,6 +164,37 @@ export function finish({ atlasSet, wet, sunset, paving: p }: Textures, shade?:Re
         roughnessFactor=.427+.241*tarnish-.107*storm;
         metalnessFactor=.393;
         diffuseColor.rgb*=1.-.273*tarnish;
+      }else if(!fittedEnd&&vRegion.z>31.3125){
+        // Low stone garden plinths. Four jittered corners in the local
+        // cell, filtered in metres. Only close, resolved stones need the
+        // search; the distant face keeps the original albedo.
+        float width=max(bathAA.x*2.2,bathAA.y*2.);
+        float detail=1.-smoothstep(.026,.092,width);
+        float lift=0.;
+        if(detail>.001){
+          vec2 uv=mat2(.912,-.411,.411,.912)*(face*vec2(4.31,5.19));
+          float drift=mineralPatch(face*vec2(4.33,4.76));
+          uv+=vec2(.356,-.229)*drift;
+          vec2 base=floor(uv);
+          float nearest=3.,second=3.,tone=.5;
+          for(int i=0;i<4;i++){
+            vec2 corner=base+vec2(float(i%2),float(i/2));
+            float value=mineralSeed(corner);
+            vec2 jitter=vec2(value,mineralSeed(corner+4.517))-.5;
+            vec2 delta=uv-corner-.54*jitter;
+            float d=dot(delta,delta);
+            if(d<nearest){second=nearest;nearest=d;tone=value;}
+            else second=min(second,d);
+          }
+          float gap=min(.239,5.81*width);
+          float body=smoothstep(.021-gap,.123+gap,second-nearest);
+          vec3 mineral=mix(vec3(.446,.603,.871),vec3(1.48,1.56,1.48),tone);
+          mineral*=.788+.41*drift+.146*(mineralSeed(floor(face*99.))-.5)*(1.-smoothstep(.004,.012,width));
+          diffuseColor.rgb*=mix(vec3(1.),mix(vec3(.37,.352,.328),mineral,body),detail);
+          lift=detail*(1.97*tone+5.73*body);
+        }
+        normal=reliefNormal(px,py,normal,vec2(dFdx(lift),dFdy(lift)));
+        roughnessFactor=.836-.147*storm;
       }else{
         float endKind=fittedEnd?floor(fract(vRegion.z)*32.+.5)*.5:0.;
         bool courses=fittedEnd?(endKind==2.||endKind==3.||endKind==6.)&&face.y<2.626:vRegion.z>31.125;

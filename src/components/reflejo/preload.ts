@@ -2,6 +2,30 @@
 export const openingMs = 30_000;
 export const entranceMs = 3_000;
 
+// The roof of the district can be ready long before the requested map has
+// arrived. First draw the requested street in the small loading buffer, then
+// present a full frame before starting optional audio on constrained devices.
+export function streetOpening(constrained: boolean) {
+  let phase: 'street' | 'expand' | 'present' | 'done' = constrained ? 'street' : 'done';
+  return {
+    get small() { return phase === 'street' || phase === 'expand'; },
+    get ready() { return phase === 'done'; },
+    beforeDraw() {
+      if (phase !== 'expand') return false;
+      phase = 'present';
+      return true;
+    },
+    afterDraw(prepared: boolean) {
+      if (phase === 'street' && prepared) phase = 'expand';
+      else if (phase === 'present' && prepared) {
+        phase = 'done';
+        return true;
+      }
+      return false;
+    },
+  };
+}
+
 export function openingProgress(elapsed: number, scene: number, voices: number, modules: number, streets: boolean) {
   const minimum = Math.min(1, Math.max(0, elapsed / openingMs));
   // Optional assets keep their normal fallback and may finish in the background on slow links.

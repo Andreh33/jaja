@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { parishPalm, rosarioSign } from './rosario';
+import { parishPalm, rosarioCanvas, rosarioSign } from './rosario';
 import { paneCoordinates, panelLight, panelVertex } from './miradores';
 import { basinLight, poolProfile, plazaLights, streams } from './puebla-agua';
 import { roadInk, roadWear } from '../road-wear';
@@ -41,7 +41,8 @@ const plaster = 1,
   spray = 9,
   bulb = 10,
   bronze = 11,
-  awning = 13;
+  awning = 13,
+  timber = 26;
 const shader = `
   varying vec3 vSite;
   varying float vFinish;
@@ -182,6 +183,16 @@ if(k==4){
 if(k==5){
  float l=fract(face.y*15.);
  diffuseColor.rgb*=.76+.24*smoothstep(.11,.29,l)-.10*smoothstep(.59,.98,l);
+}
+if(k==26){
+ // Vertical grain on the two walnut leaves. Keep the grain independent
+ // of the rolling shutters used on the rest of the block.
+ float grain=chip(face*vec2(13.71,.86));
+ float ray=chip(face*vec2(137.,4.18)+grain*3.67);
+ float near=1.-smoothstep(.004,.023,fwidth(face.x));
+ float vein=.78+.38*grain+.27*near*(ray-.5);
+ diffuseColor.rgb*=vein*(.75+.25*smoothstep(.1,.48,vSite.y));
+ roughnessFactor=.51+.114*grain+.064*ray;
 }
 if(k==21){
  // Tapered granite segments following the coping. One shading pass keeps
@@ -985,20 +996,29 @@ function church(f: Yard, sign: Labels) {
   f.box(0,6.973,.091,length+.26,.084,.256,red,tile);
   f.panel(0,1.31,.119,2.139,2.412,0x331e18);
   f.arch(0,2.507,.117,2.145,1.072,-1.072,0x331e18);
-  f.arch(0,2.507,.129,2.017,1.008,-1.008,walnut,5);
+  f.arch(0,2.507,.129,2.017,1.008,-1.008,walnut,timber);
   for (const [radius,thick,d,col] of [[1.052,.059,.19,0xc0ad8e],[1.113,.065,.222,0xf0dfbb],[1.179,.122,.184,trim]]){
     f.arch(0,2.507,d,radius*2,radius,thick,col,marble);
     for(const s of lr)f.box(s*(radius+thick*.5),1.308,d*.5,thick,2.401,d,col,marble);
   }
   for(const s of lr){
-    f.panel(s*.504,1.332,.135,.99,2.356,walnut,5);
-    f.panel(s*.04,2.654,.155,.067,1.677,0x61362a,5);
+    f.panel(s*.504,1.332,.135,.99,2.356,walnut,timber);
+    f.panel(s*.04,2.654,.155,.067,1.677,0x61362a,timber);
     for (const [v,h] of [[1.257,1.804],[2.32,.161]]) {
-      f.box(s*.502,v,.154,.802,h,.028,0x42241c,5);
-      f.box(s*.502,v,.169,.749,h-.052,.035,0x82533d,5);
-      f.box(s*.502,v,.185,.644,Math.max(.03,h-.151),.021,walnut,5);
+      f.box(s*.502,v,.154,.802,h,.028,0x42241c,timber);
+      f.box(s*.502,v,.169,.749,h-.052,.035,0x82533d,timber);
+      f.box(s*.502,v,.185,.644,Math.max(.03,h-.151),.021,walnut,timber);
+      if(h>1){
+        for(const d of lr){
+          f.rod([s*.502+d*.348,v-.832,.195],[s*.502+d*.348,v+.832,.195],.014,0x9e6d44,timber,.014,5);
+          f.rod([s*.502-.348,v+d*.832,.195],[s*.502+.348,v+d*.832,.195],.014,0x9e6d44,timber,.014,5);
+        }
+      }
     }
-    f.rod([s*.151,1.135,.19],[s*.151,1.135,.257],.048,0xbe9857,bronze);
+    for(const v of [1.209,1.465]){
+      f.rod([s*.142,v,.203],[s*.142,v,.259],.027,0x957247,bronze);
+    }
+    f.rod([s*.142,1.209,.259],[s*.142,1.465,.259],.016,0xb99459,bronze);
     f.rod([s*.138,2.61,.156],[s*.138,3.408,.156],.025,0x83563c);
     f.rod([s*.138,2.61,.156],[s*.907,2.61,.156],.025,0x83563c);
   }
@@ -1012,7 +1032,13 @@ function church(f: Yard, sign: Labels) {
   const along = f.face(70.56,20.11,85.95,15.72);
   f.box(0,3.455,.016,along,6.866,.056,0xfffcf4,plaster);
   f.box(0,.374,.121,along,.578,.236,0xc8b89e,marble);
-  f.rod([-along*.5,.663,.138],[along*.5,.663,.138],.121,0xccb091,marble,.121,10);
+  const sections=Math.round(along/.42);
+  for(let i=0;i<sections;i++){
+    const x=(i/sections-.5)*along;
+    f.rod([x,.663,.138],[x+along/sections-.009,.663,.138],.121,
+      [0xccb091,0xc79975,0xbda288,0xc5ac93,0xd3c2a8][(i*7)%5],marble,.121,8);
+  }
+  f.rod([-along*.5,.657,.132],[along*.5,.657,.132],.109,0x796c5c,marble,.109,8);
   f.box(0,6.832,.047,along,.142,.25,trim);
   f.box(0,6.945,.092,along+.159,.091,.304,red,tile);
   glazing(f,.6,2.742,1.412,2.234,trim,false,true,.04);
@@ -1189,11 +1215,11 @@ function storefront(f: Yard, sign: Labels) {
       f.quad([u-.015,3.691,.468],[u-.015,3.691,.298],[u-.015,6.921,.298],[u-.015,6.921,.468],0x383c3e,bronze);
     }
   }
-  corner(f.face(34.966,21.868,20.316,20.578),[-5.86,-2.61,.62,3.4],[-5.7,-2.85,0,2.85,5.7]);
-  f.box(5.771,1.746,.106,2.11,3.28,.116,0x2d3934);
-  f.panel(5.771,1.746,.176,1.949,3.126,0x415656,reflect);
-  f.panel(5.771,1.746,.185,.049,3.126,black);
-  f.box(-3.64,3.317,.164,6.269,.134,.198,shell);
+  corner(f.face(34.966,21.868,20.316,20.578),[-2.139,1.426],[-5.7,-2.85,0,2.85,5.7]);
+  f.box(-5.533,1.465,.106,2.013,2.716,.116,0x2d3934);
+  f.panel(-5.533,1.421,.176,1.915,2.616,0x415656,reflect);
+  f.panel(-5.533,1.421,.185,.049,2.616,black);
+  rosarioCanvas(f);
   corner(f.face(20.316,20.578,17.84,23),[0],[0]);
   sign.add(f,1.235,3.012,.079,.689,.214,'PLAZA DE ESPAÑA','#eee8d7','#3e3a32',true);
   f.face(49.255, 23.389, 39.076, 22.418);
@@ -1532,7 +1558,7 @@ export function puebla(mobile: boolean, texture?: T.Texture, weather?:{wet:T.IUn
   const mat = new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: 0.833 });
   mat.userData.vegaPaving = true;
   mat.addEventListener('dispose', () => profile.dispose());
-  mat.customProgramCacheKey = () => 'puebla-12-'+Number(mobile);
+  mat.customProgramCacheKey = () => 'puebla-13-'+Number(mobile);
 
   mat.onBeforeCompile = (s) => {
     if(mobile) s.defines={...s.defines,MOBILE_POOLS:1};

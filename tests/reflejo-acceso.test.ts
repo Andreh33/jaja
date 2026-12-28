@@ -21,6 +21,20 @@ function memory(t:TestContext,name:'localStorage'|'sessionStorage'){
   return entries;
 }
 
+test('El montaje real de calles da margen a un móvil lento sin ocultar un bloqueo al final',()=>{
+  const watch=loadingWatch(0);
+  assert.equal(watch.stalled(12_000,1,true,1),false);
+  assert.equal(watch.stalled(53_000,1,true,3),false);
+  assert.equal(watch.stalled(98_000,1,true,4),false);
+  assert.equal(watch.stalled(136_000,1,true,9),false);
+  assert.equal(watch.stalled(180_001,1,true,16),true);
+  watch.retry(181_000);
+  assert.equal(watch.stalled(181_010,1,true,7),false);
+  assert.equal(watch.stalled(244_000,1,true,7),false);
+  assert.equal(watch.stalled(246_011,1,true,7),true);
+  assert.equal(watch.stalled(246_100,1,true,4),true);
+});
+
 test('La primera vista con fotogramas lentos conserva el progreso y caduca si se bloquea',()=>{
   const watch=loadingWatch(0);
   assert.equal(watch.stalled(35_920,.7,false),false);
@@ -142,9 +156,12 @@ test('El ensayo de la plaza conserva la cámara y restaura el destino gráfico t
   const before=camera.rotation.clone();
   let bound=base,draws=0,freed=0;
   const renderer={
+    shadowMap:{autoUpdate:true,needsUpdate:true},
     extensions:{has:()=>false},getRenderTarget:()=>bound,
     setRenderTarget:(t:T.WebGLRenderTarget)=>{bound=t},
     render:(_:T.Scene,lens:T.PerspectiveCamera)=>{
+      assert.equal(renderer.shadowMap.autoUpdate,false);
+      assert.equal(renderer.shadowMap.needsUpdate,false);
       if(!draws)bound.addEventListener('dispose',()=>freed++);
       assert.notEqual(bound,base);
       assert.notEqual(lens,camera);
@@ -157,6 +174,8 @@ test('El ensayo de la plaza conserva la cámara y restaura el destino gráfico t
   sweep.reset(true);
   for(const t of [0,20,180,360,540,720]){sweep.step(t);assert.equal(bound,base)}
   assert.equal(draws,4);
+  assert.equal(renderer.shadowMap.autoUpdate,true);
+  assert.equal(renderer.shadowMap.needsUpdate,true);
   assert.equal(freed,1);
   assert.equal(sweep.pending,false);
   assert.ok(camera.rotation.equals(before));

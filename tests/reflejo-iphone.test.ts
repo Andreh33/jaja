@@ -2,8 +2,53 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { appleHandheld, lightEntry, recoverStartup, RendererStartError } from '../src/components/reflejo/access';
-import { presets, scenePixelLimit } from '../src/components/reflejo/graphics';
+import { presets, scenePixelLimit, sceneSurface } from '../src/components/reflejo/graphics';
+import { streetOpening } from '../src/components/reflejo/preload';
 import { getValley } from '../src/components/reflejo/vega/data';
+
+test('La resolución se recupera una vez, después de ver la calle y antes de empezar con las voces',()=>{
+  const phone=streetOpening(true);
+  for(let i=0;i<60;i++){
+    assert.equal(phone.small,true);
+    assert.equal(phone.ready,false);
+    assert.equal(phone.beforeDraw(),false);
+    assert.equal(phone.afterDraw(false),false);
+  }
+  assert.equal(phone.afterDraw(true),false);
+  assert.equal(phone.small,true);
+  assert.equal(phone.beforeDraw(),true);
+  assert.equal(phone.small,false);
+  assert.equal(phone.ready,false);
+  // If a group invitation moves us elsewhere, wait for the other street.
+  assert.equal(phone.afterDraw(false),false);
+  assert.equal(phone.ready,false);
+  assert.equal(phone.beforeDraw(),false);
+  assert.equal(phone.afterDraw(true),true);
+  assert.equal(phone.ready,true);
+  assert.equal(phone.afterDraw(true),false);
+  const desktop=streetOpening(false);
+  assert.equal(desktop.ready,true);
+  assert.equal(desktop.small,false);
+  assert.equal(desktop.beforeDraw(),false);
+  assert.equal(desktop.afterDraw(true),false);
+});
+
+test('Girar o restaurar la pantalla no duplica reservas y una reserva fallida se reintenta',()=>{
+  const writes:number[][]=[];
+  let failOnce=true;
+  const resize=sceneSurface((w,h,r)=>{
+    if(r===3&&failOnce){failOnce=false;throw Error('Sin memoria')}
+    writes.push([w,h,r]);
+  });
+  assert.equal(resize(844,390,2),true);
+  assert.equal(resize(844,390,2),false);
+  assert.equal(resize(390,844,2),true);
+  assert.equal(resize(390,844,2,true),true);
+  assert.throws(()=>resize(390,844,3));
+  assert.equal(resize(390,844,3),true);
+  assert.equal(resize(390,844,3),false);
+  assert.deepEqual(writes,[[844,390,2],[390,844,2],[390,844,2],[390,844,3]]);
+});
 
 test('iPhone y iPad se identifican incluso si el navegador oculta el uso táctil o solicita el sitio de escritorio',()=>{
   const apple=(userAgent:string,maxTouchPoints=0,platform='')=>appleHandheld({userAgent,maxTouchPoints,platform});

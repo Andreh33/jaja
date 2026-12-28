@@ -7,6 +7,7 @@ import { sheer, upholstery } from './hogar-acabados';
 import { clearHeight, floorY } from './hogar-pisos';
 import { overlap, touches, world, type Storeys } from './hogar-planta';
 import { groundBays, windowGrid } from './hogar-vanos';
+import { carriageAt } from './portones';
 
 const { abs, sin, cos, min } = Math;
 const drapes = [0x6a8984, 0x937560, 0xac9775, 0x586579, 0xa26448];
@@ -78,7 +79,9 @@ export function curtains(
       }
     }
   }
-  if (level === 0) groundBays(grid.inner, door.half, thresholdOffset(row[4]), grid.bay, false, pane);
+  if (level === 0) groundBays(grid.inner, door.half, thresholdOffset(row[4]), grid.bay, false, (x, pitch, bay) => {
+    if (!carriageAt(row[4], face, bay, pitch)) pane(x, pitch);
+  });
   else {
     const pitch = grid.inner / grid.count;
     for (let j = 0; j < grid.count; j++) pane((j + .5 - grid.count / 2) * pitch, pitch);

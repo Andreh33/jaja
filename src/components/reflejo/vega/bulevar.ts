@@ -236,8 +236,11 @@ export function pedestrian(b: Batch, s: Street, near: Street[], zebra: number, d
     const x = s.x + t * s.dx - q * s.dz,
       z = s.z + t * s.dz + q * s.dx
     if (!clear(data, data.places, [s, ...near], x, z, 0.44)) continue
-    const dx = s.dx * sign,
-      dz = s.dz * sign
+    crossingPanel(b,x,z,s.dx*sign,s.dz*sign)
+  }
+}
+
+export function crossingPanel(b:Batch,x:number,z:number,dx:number,dz:number) {
     b.column(x, z, 0.076, 0.106, 0.093, 0.076, 0x64645f, 6, 8)
     b.column(x, z, 0.105, 2.61, 0.043, 0.039, 0x909491, 16, 8)
     function face(p: number[][], color: number, depth: number) {
@@ -318,5 +321,4 @@ export function pedestrian(b: Batch, s: Street, near: Street[], zebra: number, d
         0.058,
       )
     }
-  }
 }
