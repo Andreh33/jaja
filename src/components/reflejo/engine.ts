@@ -2028,6 +2028,9 @@ export function open(canvas:HTMLCanvasElement,initial:Avatar,origin:string,hooks
   event.preventDefault();
   if(disposed)return;
   fault=true;cancelAnimationFrame(frame);restoring=true;
+  coastLine.releaseTargets();
+  film.releaseTargets();
+  preview.reset(preview.pending);
   entryClock?.pause(performance.now());
   if(played)save(true);
   suspend();sound.hush(true);

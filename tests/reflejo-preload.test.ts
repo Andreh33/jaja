@@ -5,6 +5,14 @@ import {voicePacks, unpackVoices} from '../src/components/reflejo/voice-packs';
 import { voiceBank } from '../src/components/reflejo/voice-bank';
 import manifest from '../public/district/reflejo/voces/index.json';
 
+test('Las tomas descartadas quedan fuera de la precarga y las charlas conservan ambas mitades',()=>{
+  const files=voicePacks(manifest.clips).flatMap(pack=>pack.files);
+  assert.ok(!files.some(name=>/^v-(108eca7d32d45465|5b11bda1273e701b|1b54b131f16463ae)-/.test(name)));
+  const pairs=(prefix:string)=>new Set(manifest.clips.filter(c=>c.line.startsWith(prefix)).map(c=>c.line.slice(1)));
+  assert.deepEqual(pairs('K'),pairs('L'));
+  assert.ok(pairs('K').size>=8);
+});
+
 test('La precarga exige 30 s y la escena real, con margen para archivos opcionales', () => {
   assert.equal(openingMs, 30_000);
   assert.equal(entranceMs, 3_000);

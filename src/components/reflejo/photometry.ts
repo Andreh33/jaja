@@ -349,7 +349,7 @@ export function photometry(renderer:T.WebGLRenderer,mobile:boolean,onCinemaFailu
  }
  // The ordinary forward renderer remains usable if float targets are missing.
  if(light||!renderer.extensions.has('EXT_color_buffer_float')||memory<3)return {
-  draw:direct,graphics,quality(){},dispose(){},
+  draw:direct,graphics,quality(){},releaseTargets(){},dispose(){},
   prepare(scene:T.Scene,camera:T.PerspectiveCamera){return light?Promise.resolve(scene):renderer.compileAsync(scene,camera)}
  };
  const compact=mobile||memory<6;
@@ -500,7 +500,14 @@ export function photometry(renderer:T.WebGLRenderer,mobile:boolean,onCinemaFailu
     .then(([world])=>world);
   }finally{renderer.setRenderTarget(before)}
  }
- return {draw,prepare,graphics,quality(value:boolean){full=value},dispose(){
+ // Drop the old renderer's dispose listeners before the replacement WebGL
+ // context can resize these same targets (for instance after rotation).
+ function releaseTargets(){
+  source.dispose();
+  occlusion.dispose();
+  verify=true;
+ }
+ return {draw,prepare,graphics,releaseTargets,quality(value:boolean){full=value},dispose(){
   source.dispose();occlusion.dispose();evaluate.dispose();indoor.dispose();finish.dispose();quad.dispose();
  }};
 }

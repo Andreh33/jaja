@@ -288,6 +288,26 @@ test('Film · a failed guide does not discard colour grading, a failed HDR targe
   film.dispose();
 });
 
+test('Film · al recuperar la imagen se verifican los dos destinos aunque el móvil conserve el tamaño',()=>{
+  const {film,draw,targets,invalid}=harness(true);
+  film.graphics('balanced');
+  draw();
+  assert.equal(targets.size,2);
+  const released=new Set<string>();
+  for(const t of targets)t.addEventListener('dispose',()=>released.add(t.texture.name));
+  film.releaseTargets();
+  assert.equal(released.size,2);
+  invalid.add('Radiancia');
+  const frame=draw();
+  assert.equal(frame.length,1);
+  assert.equal(frame[0].target,null);
+  film.dispose();
+  const fallback=harness(true,false);
+  fallback.film.releaseTargets();
+  assert.equal(fallback.draw().length,1);
+  fallback.film.dispose();
+});
+
 test('Film · requests cannot override the hardware memory guard',()=>{
   const saved=Object.getOwnPropertyDescriptor(navigator,'deviceMemory');
   try{

@@ -24,7 +24,6 @@ const quiet = new Set([
   'v-bd51efb76cbe855d-812d64d3f320036e.mp3', // K01  -19.09 LUFS   -2.23 dBTP
   'v-260d5f76bb2d6cc1-b0742656e96d719d.mp3', // K03  -18.40 LUFS   -3.18 dBTP
   'v-a390cf4136f6be75-a5373246cf98c6de.mp3', // K05  -19.32 LUFS   -2.17 dBTP
-  'v-1b54b131f16463ae-adbf16ea4c08ce46.mp3', // K07  -18.71 LUFS   -2.20 dBTP
   'v-032af9c9b710b881-1f910790e480f24c.mp3', // K08  -18.26 LUFS   -2.43 dBTP
   'v-fa5840ff6a890946-9c5b45cd3343b25f.mp3', // L03  -18.84 LUFS   -2.91 dBTP
   'v-64c833599c04acf0-5b53a739747d24d6.mp3', // L09  -19.37 LUFS   -3.00 dBTP

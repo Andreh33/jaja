@@ -272,7 +272,12 @@ export function coast(scene:T.Scene,renderer:T.WebGLRenderer,mobile:boolean){
    dome.material.dispose();probe.clear();lower.geometry.dispose();lower.material.dispose();baker.dispose();
   }
  }
- let reflection=bakeSky();
+ let reflection:ReturnType<typeof bakeSky>|null=bakeSky();
+ function releaseSky(){
+  scene.environment=null;
+  reflection?.dispose();
+  reflection=null;
+ }
  const fog=new T.FogExp2('#f6dfc7',.0084);
  scene.fog=fog;
  const hemi=new T.HemisphereLight('#fff8f1','#c4b8aa',1.45);
@@ -323,8 +328,14 @@ export function coast(scene:T.Scene,renderer:T.WebGLRenderer,mobile:boolean){
  let visibility=0;
  return {
   splash,atlas:background.atlas,waterLens:(cam:T.Camera)=>water.getReflectionCamera(cam),
+  // Release the probe with the renderer that allocated it. After WebGL
+  // restores, its old framebuffer, depth buffer and texture are invalid.
+  releaseTargets(){
+   releaseSky();
+   sun.shadow.map?.dispose();
+   water.getRenderTarget().dispose();
+  },
   restore(){
-   reflection.dispose();
    reflection=bakeSky();
    sun.shadow.needsUpdate=true;
   },
@@ -373,7 +384,7 @@ export function coast(scene:T.Scene,renderer:T.WebGLRenderer,mobile:boolean){
   },
   dispose(){
    for(const node of [water,sky,hemi,rim,sun,sun.target,land])node.removeFromParent();
-   reflection.dispose();scene.environment=null;scene.fog=null;sun.shadow.dispose();
+   releaseSky();scene.fog=null;sun.shadow.dispose();
    sky.geometry.dispose();sky.material.dispose();water.geometry.dispose();water.dispose();
    soil.dispose();bed.dispose();land.dispose();background.dispose();
   }
