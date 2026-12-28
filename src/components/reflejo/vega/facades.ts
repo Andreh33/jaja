@@ -1,10 +1,11 @@
-import type { Rect } from './revestimiento'
+import { streetCoat, type Rect } from './revestimiento'
+import { isBarbano } from './atlas'
 import { cafes } from './hosteleria'
 import { civicLogo } from '../city/town/seal'
 import { esquinaPuente } from './puente'
-import { rondaVigara } from './ronda-vigara'
-import { colonFacade } from './colon-edificios'
-import { patioAljucen } from './aljucen'
+import { rondaPaint, rondaVigara } from './ronda-vigara'
+import { colonFacade, colonPaint } from './colon-edificios'
+import { aljucen, patioAljucen } from './aljucen'
 import { casaPozoquebrao, fachadaPozo } from './casa-pozoquebrao'
 import { roomFor, thresholdOffset } from './access'
 import { groundBays, randomFor, windowGrid } from './hogar-vanos'
@@ -16,6 +17,7 @@ import type {atlas} from '../surfaces'
 import {pigment} from '../pigment'
 import {reflectedSky} from '../horizon/reflected'
 import {parallax} from '../parallax'
+import {firedClay,metricRelief} from './stone-finish'
 import {claim,type Masking,type Slice} from './masking'
 
 /** One street-facing cadastral edge. The photometric front lies along +Z
@@ -29,6 +31,15 @@ const {min,max,sin,round,floor,PI}=Math
 const plaster=1,plinth=2,brick=3,shutter=4,wood=5,pane=6,ribbed=7,gate=8,iron=9,canvas=10,
  leaf=11,shadow=12,metal=13,tiles=14,stone=15,cladding=16,flute=17,arch=18,foyer=19
 const ashlar=20,medallion=21,screen=22,fanlight=23,frond=24,bark=25,square=26,lamp=27
+const rubble=42,ceramic=43,checker=44,mosaic=45,frieze=46,turned=47,officeGlass=48
+const rosarioBank=(f:Front)=>f.shellId===17018&&f.edgeId===8&&!!f.threshold
+const skirts={wash:plaster,granite:plinth,brick,rubble,ceramic,checker,mosaic}
+function coatFor(f:Front){
+ if(f.shellId===undefined||f.place||f.project||(f.kind!==0&&f.kind!==3)||isBarbano(f.x,f.z))return
+ if(colonPaint(f.shellId)||rondaPaint(f.shellId)!==undefined||aljucen(f.shellId)||casaPozoquebrao(f.shellId))return
+ if(f.shellId===16744||f.shellId===9030||f.shellId===9031)return
+ return streetCoat(f.town,f.shellId,f.floors)
+}
 const black=0x232627,rail=0x282926,ochre=0xc59145,white=0xf2eee3,slate=0x6a6964
 const warm=[0xece7da,0xe9e8e1,0xeeeae0,0xe0ceba,0xf1dfb6,0xe9be96,0xe6e1d3,0xf3efdf,0xe5e6db,0xd3c2a8]
 const lime=[0xf1ede3,0xf2eee2,0xeedbc1,0xece8e1,0xf0dda8,0xf5eddc,0xe9e5d7,0xeeeae6,0xdaaa95,0xe4d8c9]
@@ -48,7 +59,7 @@ varying vec3 vHousePoint;
 varying vec3 vHouseAxis;
 varying vec4 vField;
 varying vec4 vPanel;
-varying vec4 vSide;
+varying vec4 vPanelAxis;
 `
 const setup=`
  vec3 span=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));
@@ -71,13 +82,9 @@ const setup=`
    if(abs(normal.y)>.5)vPanel.xz=vec2(vPanel.x+intactPanel.x,intactPanel.z);
  }
  #endif
- vSide=vec4(position.z,normal.z,0.,0.);
- vec3 pt=(modelMatrix*instanceMatrix*vec4(position,1.)).xyz;
- vHousePoint=pt;
+ vPanelAxis=vec4(normalize(mat3(modelMatrix)*instanceMatrix[0].xyz),normal.z);
+ vHousePoint=(modelMatrix*instanceMatrix*vec4(position,1.)).xyz;
  vHouseAxis=normalize(mat3(modelMatrix)*instanceMatrix[2].xyz);
- vec3 from=normalize(pt-cameraPosition);
- vSide.z=dot(from,normalize(instanceMatrix[0].xyz));
- vSide.w=from.y;
  // Diffuse falloff at ground level, behind ledges and inside mouldings.
  float lowJoint=mix(finish.z,finish.w,within);
  float tucked=1.-.296*max(0.,-position.z+.5)*(1.-max(0.,normal.z));
@@ -86,15 +93,21 @@ const setup=`
 const relief=`
  // Relief of limewash, render, limestone, granite and timber. Both textures
  // are the existing shared district atlases. Do not retain a per-tile map.
- vec2 pav=p;
+ vec2 pav=frontFace?vec2(dot(vHousePoint,vPanelAxis.xyz),vHousePoint.y):p;
  float recipe=-1.;
  float grainWeight=1.;
  float strength=.72;
- bool masonry=id==1.||id==3.||id==15.||id==2.||id==20.;
+ bool masonry=id==1.||id==3.||id==15.||id==2.||id==20.||id==${ceramic}.||id==${rubble}.;
  if(id==1.){
    recipe=0.;pav*=.493;grainWeight=1.285;strength=.674;
  }else if(id==2.){
    recipe=14.;pav*=.651;grainWeight=.824;strength=.403;
+ }else if(id==${ceramic}.||id==${rubble}.){
+   // Fine aggregate only. The slab scan would put a second, incompatible
+   // pattern of granite joints across the fired tiles.
+   recipe=0.;pav*=1.38;
+   grainWeight=id==${ceramic}.?.553:1.266;
+   strength=id==${ceramic}.?.212:.715;
  }else if(id==3.||id==31.||id==32.){
    // A shadow sheet must preserve the mortar course behind it. Project the
    // wall and all of its contact shadows in the same facade-aligned frame.
@@ -111,11 +124,10 @@ const relief=`
  }else if(id==30.){
    // A reflection-only layer on the display case, drawn after the stock.
    // Sorted independently from opaque relief in a single batch per sector.
-   vec3 front=normalize(vHousePoint-cameraPosition);
-   float graze=1.-abs(dot(front,normalize(vHouseAxis)));
-   vec3 spec=laneInGlass(vSide.zw,p.y,salt);
+   float graze=1.-abs(dot(viewRay,normalize(vHouseAxis)));
+   vec3 spec=laneInGlass(viewRay,glance,p.y,salt,px);
    float seal=1.-smoothstep(.004,.029,edge);
-   float glimmer=smoothstep(.979,.999,cos(dot(st,vec2(.66,.27))+vSide.z*1.126-.84));
+   float glimmer=smoothstep(.979,.999,cos(dot(st,vec2(.66,.27))+glance.x*1.126-.84));
    float film=paneDust(p,edge,salt,nearField);
    diffuseColor.rgb=vec3(.004,.006,.007)+film*vec3(.071,.061,.048);
    totalEmissiveRadiance+=spec*(.446+.172*graze)*(1.-.53*film)+vec3(.019,.024,.054)*glimmer*(1.-vegaDusk);
@@ -133,6 +145,7 @@ const relief=`
  vec2 gradX=dFdx(pav),gradY=dFdy(pav);
  vec2 metreX=dFdx(p),metreY=dFdy(p);
  vec3 dU=dFdx(-vViewPosition),dV=dFdy(-vViewPosition);
+ vec2 rise=vec2(dFdx(panelHeight),dFdy(panelHeight));
  float reliefMix=1.-smoothstep(.012,.065,px);
  vec2 bump=vec2(0.);
  float range=length(vViewPosition);
@@ -153,6 +166,7 @@ const relief=`
    vec3 grained=grainColour(recipe,tint,lift,power*grainWeight);
    diffuseColor.rgb*=max(vec3(.286),grained);
    roughnessFactor-=lift*power*.122;
+   clayFinish(diffuseColor.rgb,roughnessFactor,recipe,tint,power,vegaRain);
    #ifdef HOUSE_MOBILE
      float bumpRange=1.-smoothstep(6.,17.,range);
    #else
@@ -160,9 +174,7 @@ const relief=`
    #endif
    float fidelity=power*reliefMix*bumpOn*bumpRange;
    if(fidelity>.006){
-    vec2 cell=vec2(mod(recipe,4.),floor(recipe*.25));
-    vec2 coord=cell*.25+.00390625+fract(pav)*.2421875;
-    vec3 fields=textureGrad(facadeRelief,coord,gradX*.2421875,gradY*.2421875).rgb;
+    vec3 fields=surfaceSample(facadeRelief,recipe,pav,gradX,gradY);
     float cavity=clamp(.65-fields.b,0.,.6)*fidelity;
     vec2 grainNormal=(fields.rg*2.-1.)*strength*fidelity;
     bump=recipe==4.?grainNormal.yx:grainNormal;
@@ -180,8 +192,9 @@ const relief=`
  if(scansOn>.5&&range<55.&&(id==1.||id==2.||id==29.)){
    bool base=id==2.;
    float proximity=1.-smoothstep(20.,55.,range);
-   vec2 axis=normalize(vHouseAxis.zx*vec2(1.,-1.)+vec2(.0001));
-   vec2 coord=vec2(dot(vHousePoint.xz,axis),vHousePoint.y)*.5;
+   // Returns and soffits have their own face plane. Projecting the
+   // frontage onto them smears a single column across the full depth.
+   vec2 coord=frontFace?vec2(dot(vHousePoint,vPanelAxis.xyz),vHousePoint.y)*.5:p*.5;
    vec2 a=metreX*.5,b=metreY*.5;
    vec2 scanReady=mod(floor(scansOn*(base?vec2(.5,.125):vec2(1.,.25))),2.);
    if(scanReady.x>.5){
@@ -194,11 +207,11 @@ const relief=`
     bump=mix(bump,(reliefMap*2.-1.)*(base?.72:1.04),proximity*.804);
     // A second grain scale reveals the fine pores on the painted render
     // without shrinking the broad stains or the seams of the stone base.
-    if(houseCinema>.5&&!base&&px<.008){
+    if(uReliefSteps>=12.&&!base&&px<.008){
       mat2 turn=mat2(.6,-.8,.8,.6);
       mat2 fine=3.79*turn;
       vec2 textureSlope=(textureGrad(houseLimeN,fine*coord,fine*a,fine*b).rg*2.-1.)*turn;
-      float weight=proximity*(1.-smoothstep(.001,.008,px));
+      float weight=proximity*(.71+.29*houseCinema)*(1.-smoothstep(.001,.008,px));
       bump+=textureSlope*.29*weight;
       roughnessFactor+=weight*.073*min(1.,dot(textureSlope,textureSlope)*5.);
     }
@@ -207,6 +220,7 @@ const relief=`
  #endif
  // A signed groove bends the light on either side of the panel seam.
  if(reliefMix>.009){
+   normal=reliefNormal(dU,dV,normal,rise*reliefMix);
    if(id==4.||id==7.||id==16.){
     float pitch=id==4.?.043:id==7.?.094:.226;
     float phase=fract((id==16.?p.x:p.y)/pitch);
@@ -238,7 +252,7 @@ varying vec3 vHousePoint;
 varying vec3 vHouseAxis;
 varying vec4 vField;
 varying vec4 vPanel;
-varying vec4 vSide;
+varying vec4 vPanelAxis;
 float granule(vec2 p){
  vec3 t=fract(vec3(p.xyx)*vec3(.1123,.1797,.1213));
  t+=dot(t,t.yxz+32.429);
@@ -271,9 +285,8 @@ uniform float neighbourhoodTime;
 uniform sampler2D glassProfile;
 uniform vec2 glassOrigin;
 #endif
-vec3 laneInGlass(vec2 glance,float paneY,float salt){
+vec3 laneInGlass(vec3 incoming,vec2 glance,float paneY,float salt,float pixel){
  vec3 axis=normalize(vHouseAxis);
- vec3 incoming=normalize(vHousePoint-cameraPosition);
  vec3 ray=reflect(incoming,axis);
  float height=vHousePoint.y;
  vec3 sky=skyRadiance(ray,vegaDusk,vegaRain,.38)*vec3(.68,.73,.77);
@@ -328,10 +341,11 @@ vec3 laneInGlass(vec2 glance,float paneY,float salt){
  vec2 bay=block/vec2(2.891,3.124);
  float room=granule(floor(bay));
  vec2 frame=abs(fract(bay)-vec2(.5,.529));
- float opening=(1.-smoothstep(.183,.216,frame.x))*(1.-smoothstep(.266,.304,frame.y));
- float cornice=(1.-smoothstep(.014,.036,abs(frame.y-.326)))*(1.-smoothstep(.228,.265,frame.x));
+ float spread=min(.125,.013+pixel*1.18);
+ float opening=(1.-smoothstep(.2-spread,.2+spread,frame.x))*(1.-smoothstep(.285-spread,.285+spread,frame.y));
+ float cornice=lineAt(frame.y-.326,.025,spread)*(1.-smoothstep(.228,.265,frame.x));
  float shutter=smoothstep(.284,.347,room)*smoothstep(.32+.45*room,.369+.45*room,fract(bay.y));
- float iron=repeatAt(block.x,.16,.019,.018)*smoothstep(.16,.29,frame.y);
+ float iron=repeatAt(block.x,.16,.019,max(.018,pixel*2.7))*smoothstep(.16,.29,frame.y);
  float unlit=opening*(1.-shutter);
  vec3 plaster=mix(mix(vec3(.62,.44,.28),vec3(.819,.756,.646),afar),wall/max(cover,.001),surveyed);
  float solar=clamp(dot(-axis,sunDirection),0.,1.)*(1.-vegaRain*.83);
@@ -430,16 +444,26 @@ const colour=`
  vec2 rim=min(p,extent-p);
  float edge=min(rim.x,rim.y);
  float px=max(.0004,.56*length(fwidth(p)));
- float grain=granule(floor(p*436.))-.5;
+ float grain=(granule(floor(p*436.))-.5)*(1.-smoothstep(.00067,.00246,px));
  float nearField=1.-smoothstep(.003,.018,px);
- float id=floor(vField.x+.5);
+ float panelHeight=0.;
+ float code=floor(vField.x+.5);
+ bool squares=code==${checker}.;
+ bool tesserae=code==${mosaic}.;
+ float id=squares?${ceramic}.:tesserae?${rubble}.:code;
  float salt=(id==6.||id==18.)?fract(vField.y):vField.y;
  float prop=1.;
- bool frontFace=vSide.y>.5;
- if(id==1.||id==2.||id==3.||id==15.){
-   vec2 world=p+salt*13.;
+ bool frontFace=vPanelAxis.w>.5;
+ // Resolve the eye ray at the fragment, after the grade change. A cut
+ // creates new vertices but cannot move the room or the street in glass.
+ vec3 viewRay=normalize(-vViewPosition)*mat3(viewMatrix);
+ vec2 glance=vec2(dot(viewRay,vPanelAxis.xyz),viewRay.y);
+ if(id==1.||id==2.||id==3.||id==15.||id==${ceramic}.){
+   // A doorway also splits the skin before damage is applied. Use the
+   // continuous frontage coordinate so the two jambs never mirror a stain.
+   vec2 world=(frontFace?vec2(dot(vHousePoint,vPanelAxis.xyz),vHousePoint.y):p)+salt*13.;
    float bloom=stain(world*vec2(1.7,.916));
-   float grit=stain(world*19.);
+   float grit=mix(stain(world*19.),.5,smoothstep(.011,.05,px));
    float stainLow=1.-smoothstep(.0,.576,vHousePoint.y+bloom*.201);
    float baseShadow=1.-smoothstep(.011,.313,vHousePoint.y);
    float rimShadow=1.-smoothstep(.014,.219,extent.y-p.y);
@@ -454,37 +478,64 @@ const colour=`
    prop*=1.-stainLow*.19;
    if(frontFace){
     if(id==1.){
-      float drip=stain(world*vec2(29.,1.641));
-      prop*=1.-.139*(1.-smoothstep(0.,.542,extent.y-p.y))*(.48+drip);
+      float drip=mix(stain(world*vec2(29.,1.641)),.5,smoothstep(.009,.034,px));
+      float runoff=(1.-smoothstep(0.,.542,extent.y-p.y))*(.48+drip);
+      prop*=1.-.139*runoff;
       prop*=.811+.189*smoothstep(0.,.079,rim.x);
-      #ifndef HOUSE_MOBILE
-       if(nearField>.01&&extent.y>.45){
-         // Patches of old lime break through at splash height, especially
-         // on the shaded edges of a plinth. Coordinates survive demolition.
-         float corner=1.-smoothstep(.035,.46,rim.x);
-         float worn=nearField*max(stainLow,corner*.77)*(1.-smoothstep(.18,1.34,vHousePoint.y));
-         float chalk=smoothstep(.618,.733,grit*.28+bloom*.45+drip*.27);
-         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.21,.156,.118),worn*chalk);
-         prop*=1.-.214*worn*vegaRain;
-       }
-      #endif
+      // Old lime shows through at splash height. The same patches lose
+      // thickness, take on water and soften into a broad stain from afar.
+      float corner=1.-smoothstep(.035,.46,rim.x);
+      float splash=1.-smoothstep(.14,.81,vHousePoint.y);
+      float worn=max(stainLow,corner*.77)*(1.-smoothstep(.18,1.34,vHousePoint.y));
+      worn=max(worn,splash*(1.-smoothstep(.74,1.24,extent.y)));
+      float chalk=smoothstep(.61,.752,grit*.34+bloom*.43+drip*.12+weathering*.11);
+      float chip=worn*chalk*smoothstep(.25,.55,extent.y)*(1.-smoothstep(.028,.114,px));
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.342,.249,.174),chip);
+      prop*=1.-.214*worn*vegaRain;
+      roughnessFactor+=.053*(grit-.5)-.132*vegaRain*(runoff+worn);
+      panelHeight=.83*(grit-.5)-1.77*chip-.29*runoff;
+    }else if(id==${ceramic}.){
+      // Two or three courses of gres. The quoin and the threshold leave
+      // the horizontal datum intact on both sides of an open portal.
+      float course=extent.y/max(1.,ceil(extent.y/(squares?.131:.314)));
+      float along=dot(vHousePoint,vPanelAxis.xyz)+salt*1.72;
+      float stagger=squares?0.:step(.49,salt)*.5*mod(floor(p.y/course),2.);
+      float span=squares?course:mix(.353,.425,step(.49,salt));
+      vec2 uv=vec2(along/span+stagger,p.y/course);
+      float joint=max(repeatAt(uv.x,1.,.0028/span,px/span),repeatAt(p.y,course,.0031,px));
+      float firing=(granule(floor(uv))-.5)*(1.-smoothstep(.045,.147,px));
+      if(squares){
+       float alternating=mod(floor(uv.x)+floor(uv.y),2.)-.5;
+       prop*=1.+.479*alternating*(1.-smoothstep(.133,.638,px/span));
+      }
+      float fleck=(grit-.5)*.084+grain*.172;
+      prop*=1.+.179*firing+fleck-.557*joint;
+      roughnessFactor=.398+.092*firing+.437*joint-.14*fleck;
+      panelHeight=-2.76*joint+firing*.65+.39*fleck;
     }else if(id==15.||id==2.){
       float slab=id==2.?.661:.479;
+      float along=id==2.?dot(vHousePoint,vPanelAxis.xyz):p.x;
       float fleck=granule(floor(p*161.));
       float quartz=granule(floor(p*251.+salt));
-      float joint=max(repeatAt(p.x,slab,.0026,px),id==2.?repeatAt(p.y,extent.y/ceil(extent.y/.484),.0026,px):.0);
-      prop*=1.+nearField*((fleck-.5)*.182+(quartz-.5)*.119);
+      float course=extent.y/ceil(extent.y/.484);
+      float joint=max(repeatAt(along,slab,.0026,px),id==2.?repeatAt(p.y,course,.0026,px):.0);
+      float cut=granule(vec2(floor(along/slab),id==2.?floor(p.y/course):0.)+salt)-.5;
+      float flecks=(fleck-.5)*.182*(1.-smoothstep(.0017,.006,px))
+        +(quartz-.5)*.119*(1.-smoothstep(.001,.0039,px));
+      prop*=1.+flecks+.117*cut*(1.-smoothstep(.053,.169,px));
       prop*=1.-joint*.49;
-      roughnessFactor=.581;
+      roughnessFactor=.576+.17*joint-.093*cut-.28*flecks;
+      panelHeight=-2.85*joint+.74*cut+.92*flecks;
     }else if(id==3.){
-      vec2 b=p/vec2(.254,.071);
+      vec2 b=vec2(dot(vHousePoint,vPanelAxis.xyz),vHousePoint.y)/vec2(.254,.071);
       b.x+=.5*mod(floor(b.y),2.);
       float join=max(repeatAt(b.x,1.,.017,px/.254),repeatAt(b.y,1.,.068,px/.071));
       #ifdef HOUSE_ATLAS
        join*=1.-mapped;
       #endif
-      prop*=.919+.146*granule(floor(b));
+      prop*=.992+.146*(granule(floor(b))-.5)*(1.-smoothstep(.013,.054,px));
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.495,.401,.337),join*.819);
+      panelHeight=-4.6*join;
     }
    }
  }else if(id==4.||id==7.||id==16.){
@@ -494,7 +545,7 @@ const colour=`
    float lift=repeatAt(u+.006,k,k*.038,px);
    float blade=fract(u/k);
    float shine=(smoothstep(.001,.158,blade)-smoothstep(.234,.921,blade))*.135;
-   float fade=1.-smoothstep(.004,.045,px);
+   float fade=1.-smoothstep(.105*k,.43*k,px);
    prop=1.-join*.729+lift*.142+(shine-.082)*fade;
    prop*=1.-.19*(1.-smoothstep(.0,.175,rim.y));
    prop*=.67+.33*smoothstep(0.,.055,edge);
@@ -530,7 +581,7 @@ const colour=`
    float roomSeed=granule(vec2(salt,.441));
    float decor=granule(vec2(salt,.231));
    float screenDoor=step(.73,decor);
-   vec2 sight=p+vSide.zw*vec2(.39,.27);
+   vec2 sight=p+glance*vec2(.39,.27);
    float shades=sin(sight.x*35.+salt*3.1+sin(sight.y*1.72)*.43);
    // The top hem stays pinned. Only the free cloth drifts, not the
    // glazing, jambs or blinds, and every fragment keeps its house phase.
@@ -539,10 +590,11 @@ const colour=`
      *(.028+.017*vegaRain)*sin(air+st.y*2.7+.3*shades);
    float foldEdge=abs((sight.x+flutter)/extent.x-.5+decor*.11);
    float curtain=smoothstep(.043+.164*decor,.221+.279*decor,foldEdge+.186*roomSeed);
-   float fold=cos((sight.x+flutter)*51.+salt*3.1+sin(sight.y*1.22));
+   float fold=cos((sight.x+flutter)*51.+salt*3.1+sin(sight.y*1.22))*(1.-smoothstep(.02,.059,px));
+   shades*=1.-smoothstep(.029,.086,px);
    float shadowFrame=smoothstep(.008,.127,min(edge,.66*rim.y));
    prop*=.54+.46*smoothstep(0.,.052,edge);
-   float outside=smoothstep(.052,.37,vSide.w+.091*st.y);
+   float outside=smoothstep(.052,.37,glance.y+.091*st.y);
    float split=extent.x>1.349&&decor<.286?extent.x/3.:extent.x*.5;
    float mullion=max(repeatAt(p.x,split,.023,px),lineAt(p.y-.773*extent.y,.019,px)*(1.-screenDoor));
    float recess=.42+.58*smoothstep(.03,.16,edge);
@@ -552,7 +604,7 @@ const colour=`
    float depthMix=(1.-smoothstep(12.,34.,length(vViewPosition)))*(1.-curtain);
    vec3 furnishings=vec3(.54,.42,.29);
    if(depthMix>.002){
-     furnishings=roomLight(p,extent,vSide.zw,roomSeed,decor,max(.005,px*1.63),house);
+     furnishings=roomLight(p,extent,glance,roomSeed,decor,max(.005,px*1.63),house);
      glass=mix(glass,furnishings*.137,depthMix);
    }
    float light=(.761+.193*shades+.123*fold)*(.53+.54*roomSeed);
@@ -564,14 +616,14 @@ const colour=`
    interior*=1.-.271*strip*screenDoor;
    float ceiling=smoothstep(.876,.937,decor)*lineAt(sight.y-1.742,.074,px);
    interior+=ceiling*vec3(.188,.128,.071);
-   float g=max(.0,abs(vSide.z)-.4);
-   float bar=smoothstep(.34,.359,abs(fract((st.x-vSide.z)*.76)-.5));
+   float g=max(.0,abs(glance.x)-.4);
+   float bar=smoothstep(.34,.359,abs(fract((st.x-glance.x)*.76)-.5));
    interior+=mix(vec3(.022,.025,.024),vec3(.097,.154,.205),outside)*(.621+bar*.09+g*.479);
    interior+=vec3(.037,.022,.006)*smoothstep(.81,.902,roomSeed);
    float frame=max(mullion,1.-smoothstep(.041-px,.048+px,edge));
    float seal=max(1.-smoothstep(.005,.017,abs(edge-.049)),1.-smoothstep(.005,.016,abs(abs(p.x-.5*extent.x)-.022)));
    diffuseColor.rgb=mix(interior*recess*shadowFrame,diffuseColor.rgb*(1.-.677*seal),frame);
-   vec3 reflected=laneInGlass(vSide.zw,p.y,salt);
+   vec3 reflected=laneInGlass(viewRay,glance,p.y,salt,px);
    vec3 hearth=vec3(.519,.287,.133)*smoothstep(.373,.763,roomSeed)
      *(1.-.555*curtain)*(.664+shades*.175);
    // A slow shift of activity behind the curtains. Avoid camera-space
@@ -613,11 +665,12 @@ const colour=`
    roughnessFactor=.47;
    metalnessFactor=.416;
    prop*=1.+grain*nearField*.268;
- }else if(id==19.){
+ }else if(id==19.||id==${officeGlass}.){
+   bool office=id==${officeGlass}.;
    float chain=step(4.,extent.y);
    float horizontal=repeatAt(p.y,.083,.013,px)*smoothstep(1.43,1.46,p.y)*chain;
    float post=repeatAt(p.x,chain>.5?.641:extent.x*.5,.014,px);
-   vec2 parallax=p+vSide.zw*1.247;
+   vec2 parallax=p+glance*1.247;
    float people=granule(vec2(floor(parallax.x*1.664),salt));
    vec2 shades=vec2(fract(parallax.x*.884),parallax.y);
    vec2 mullion=vec2(lineAt(shades.x-.287,.027,px),lineAt(parallax.y-.458,.043,px));
@@ -626,15 +679,21 @@ const colour=`
    float cavity=smoothstep(.011,.09,edge);
    float cone=smoothstep(.776,1.,cos(parallax.x*3.93))*(.35+.65*smoothstep(.05,.87,st.y));
    float lantern=smoothstep(.936,1.,cos(parallax.x*3.93))*lineAt(parallax.y-1.51,.114,px);
-   vec3 chamber=mix(vec3(.058,.041,.028),vec3(.223,.148,.085),cone);
+   vec3 chamber=office?mix(vec3(.032,.071,.089),vec3(.136,.194,.218),cone)
+                      :mix(vec3(.058,.041,.028),vec3(.223,.148,.085),cone);
    chamber*=1.-.419*counters-.206*mullion.x-.236*mullion.y;
-   float alpha=smoothstep(.39,.91,abs(vSide.z));
-   vec3 reflection=laneInGlass(vSide.zw,p.y,salt)*(.292+.201*alpha);
+   float alpha=smoothstep(.39,.91,abs(glance.x));
+   vec3 reflection=laneInGlass(viewRay,glance,p.y,salt,px)*(.292+.201*alpha);
    vec3 glass=chamber*(.431+.337*vegaDusk)+reflection*.265;
    float tint=1.-smoothstep(.014,.17,rim.y);
    glass*=1.-.285*tint;
    float silhouette=smoothstep(.89,.97,cos(parallax.x*7.27))*smoothstep(.07,.53,p.y)*(1.-smoothstep(.54,.91,p.y));
    glass*=1.-.296*silhouette;
+   if(office){
+     // Frosted safety stripes stay aligned along the whole frontage.
+     float band=lineAt(vHousePoint.y-1.11,.043,px)+lineAt(vHousePoint.y-1.19,.008,px);
+     glass=mix(glass,vec3(.316,.383,.409),.68*min(1.,band));
+   }
    float grille=max(mask,1.-cavity);
    float ceiling=smoothstep(.86,.99,st.y);
    glass*=1.-.54*ceiling;
@@ -646,16 +705,31 @@ const colour=`
    roughnessFactor=.182;
    metalnessFactor=.183;
  }else if(id==20.){
-   float baked=stain(p*9.+salt);
+   float baked=mix(stain(p*9.+salt),.5,smoothstep(.032,.108,px));
    float band=repeatAt(p.y,.379,.014,px);
    float join=repeatAt(p.x+.43*mod(floor(p.y/.379),2.),1.291,.006,px);
    prop*=1.+(baked-.5)*.212+nearField*grain*.268;
    prop*=1.-band*.369-join*.141;
+   panelHeight=1.86*(baked-.5)-4.3*max(band,join);
  }else if(id==21.){
    vec2 c=st-.5;
    if(dot(c,c)>.246)discard;
    prop*=.76+.26*(1.-abs(c.x)*1.734)+.094*sin(29.*atan(c.y,c.x));
    roughnessFactor=.397;
+ }else if(id==${turned}.){
+   // Blackened collars on the bars of the projecting window guard. Use
+   // whole divisions, so each horizontal brace reaches both jambs.
+   float pitch=extent.x/clamp(floor(extent.x/.114+.5),4.,14.);
+   float rod=abs(fract(p.x/pitch+.5)-.5)*pitch;
+   float crossbar=abs(fract(st.y*3.+.5)-.5)*extent.y/3.;
+   float brace=lineAt(crossbar,.011,px);
+   float collar=lineAt(rod+.29*abs(crossbar-.031),.021,px);
+   float post=lineAt(rod,.0086,px);
+   float cover=max(brace,max(post,collar))*(1.-smoothstep(.023,.054,px));
+   if(cover<.267)discard;
+   prop*=.76+.268*st.y+.493*collar+.153*brace;
+   roughnessFactor=.417;
+   metalnessFactor=.393;
  }else if(id==22.){
    float bar=max(repeatAt(p.x,.126,.008,px),repeatAt(p.y,.281,.008,px));
    float r=fract(p.y/.281);
@@ -708,14 +782,14 @@ const colour=`
    // Lacquered glass and raked windscreens with a moving sky highlight.
    float roof=1.-pow(max(0.,abs(st.x-.5)*2.-.54)/.46,1.48);
    if(salt>.5&&st.y>roof)discard;
-   vec2 ray=vSide.zw+vec2(.082*st.x,.321*st.y);
-   vec3 light=laneInGlass(ray,p.y,salt)*(.28+.306*st.y);
-   float glint=1.-smoothstep(.007,.032,abs(fract(st.x*.68+st.y*.22+vSide.z*.594)-.318));
+   vec2 ray=glance+vec2(.082*st.x,.321*st.y);
+   vec3 light=laneInGlass(viewRay,ray,p.y,salt,px)*(.28+.306*st.y);
+   float glint=1.-smoothstep(.007,.032,abs(fract(st.x*.68+st.y*.22+glance.x*.594)-.318));
    diffuseColor.rgb+=light+vec3(.066,.082,.107)*glint*(1.-vegaDusk);
    roughnessFactor=.163;
    metalnessFactor=.24;
  }else if(id==10.){
-   float stripe=step(.51,fract((p.x+.032)/.226));
+   float stripe=mix(.49,step(.51,fract((p.x+.032)/.226)),1.-smoothstep(.024,.098,px));
    if(salt>.554)diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.692,.617,.469),stripe*.891);
    prop*=.947+grain*nearField*.144;
  }else if(id==11.){
@@ -731,7 +805,7 @@ const colour=`
    float join=id==33.?toEdge.y:toEdge.x;
    float r=fract(id==33.?cell.x:cell.y);
    float dark=lineAt(join,.0063,px);
-   float roll=(1.-smoothstep(.0,.11,r))-(1.-smoothstep(.0,.18,1.-r));
+   float roll=((1.-smoothstep(.0,.11,r))-(1.-smoothstep(.0,.18,1.-r)))*(1.-smoothstep(.017,.056,px));
    float shadow=1.-smoothstep(.0,.119,edge);
    float stud=lineAt(length(vec2(join-.018,abs(r-.5)*.167)),.0056,px);
    prop*=1.-.529*dark+.153*lineAt(join-.012,.004,px)+.159*roll-.427*shadow;
@@ -740,7 +814,7 @@ const colour=`
    float edgeFade=1.-smoothstep(.0,.552,rim.x);
    prop*=1.-.551*stud-.108*(1.-smoothstep(.0,.416,p.y));
    prop*=1.-.198*channel-.077*edgeFade+.043*grain*nearField;
-   float sunwash=smoothstep(.35,1.,vSide.z);
+   float sunwash=smoothstep(.35,1.,glance.x);
    diffuseColor.rgb+=vec3(.008,.009,.012)*sunwash;
    roughnessFactor=.462;
    metalnessFactor=.205;
@@ -779,28 +853,74 @@ const colour=`
    float column=repeatAt(p.x,.87,.024,px);
    float band=step(p.y,.181);
    float frame=max(max(aperture,band),column);
-   vec3 tint=laneInGlass(vSide.zw,p.y,salt)*.239;
+   vec3 tint=laneInGlass(viewRay,glance,p.y,salt,px)*.239;
    diffuseColor.rgb=mix(tint,diffuseColor.rgb,frame);
    totalEmissiveRadiance+=tint*.347*(1.-frame);
    roughnessFactor=.192;
    metalnessFactor=.193;
- }else if(id==41.){
-   // Honey-coloured rubble stone. Keep the grout registered across the
-   // independently breakable sections around the window and door reveals.
-   vec2 wall=vec2(dot(vHousePoint.xz,vec2(vHouseAxis.z,-vHouseAxis.x)),vHousePoint.y)*vec2(4.3,5.1);
-   vec2 tile=floor(wall),at=fract(wall);
-   float nearest=8.,second=9.,mineral=.5;
-   for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++){
-    vec2 delta=vec2(float(i),float(j)),cell=tile+delta;
-    vec2 site=delta+.12+.76*vec2(granule(cell),granule(cell+vec2(.45,11.)));
-    float r=dot(site-at,site-at);
-    if(r<nearest){second=nearest;nearest=r;mineral=granule(cell+vec2(14.,5.));}
-    else second=min(second,r);
+ }else if(id==${frieze}.){
+   // A narrow rendered band above the openings. Fit whole diamonds from
+   // corner to corner, retaining the original span after a fracture.
+   float crosswork=salt;
+   float count=max(1.,floor(extent.x/mix(2.36,.63,crosswork)+.5));
+   vec2 cell=abs(vec2(fract(st.x*count),st.y)-.5);
+   float axis=cell.x*mix(3.21,1.,crosswork)+cell.y;
+   float gap=(axis-mix(.31,.5,crosswork))*extent.y;
+   float border=max(lineAt(rim.y-.019,.018,px),repeatAt(p.x,extent.x/count,.035,px));
+   float lozenge=crosswork>.5?lineAt(gap,.019,px):1.-smoothstep(-px,px,gap);
+   float motif=max(lozenge,border)*(1.-smoothstep(.036,.163,px));
+   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.873,.737,.524),crosswork>.5?motif:1.-motif);
+   prop*=1.+grain*.116-.122*lineAt(abs(gap)-.015,.007,px);
+   roughnessFactor=.806;
+   panelHeight=motif*3.1;
+ }else if(id==41.||id==${rubble}.){
+   // Retain the honey-coloured landmark and vary the local stone dressing
+   // separately. Do the cell search only where the individual stones resolve.
+   vec2 face=frontFace?vec2(dot(vHousePoint,vPanelAxis.xyz),vHousePoint.y):p;
+   vec2 wall=face*vec2(4.3,5.1);
+   float jointFocus=1.-smoothstep(.029,.105,px);
+   float bed=0.;
+   if(tesserae){
+    // The broken-stone mosaic is a stamped module, repeated within each
+    // large square. Separate its pale grout from the darker fieldstone.
+    float unit=extent.y/max(1.,floor(extent.y/.322+.5));
+    wall=fract(vec2(face.x,p.y)/unit)*vec2(4.44,4.12);
+    bed=max(repeatAt(face.x,unit,.005,px),repeatAt(p.y,unit,.005,px));
+    jointFocus=1.-smoothstep(.008,.043,px);
    }
-   float grout=smoothstep(.018,.083,second-nearest);
-   diffuseColor.rgb=mix(vec3(.128,.078,.051),
+   float grout=.892,mineral=.5,weathered=.5;
+   if(jointFocus>.001){
+    weathered=stain(wall*2.33);
+    if(id==${rubble}.)wall+=.136*(vec2(weathered,stain(wall*1.72+3.173))-.5);
+    vec2 tile=floor(wall),at=fract(wall),winner=tile;
+    float nearest=8.,second=9.;
+    for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++){
+     vec2 delta=vec2(float(i),float(j)),cell=tile+delta;
+     vec2 site=delta+.12+.76*vec2(granule(cell),granule(cell+vec2(.45,11.)));
+     float r=dot(site-at,site-at);
+     if(r<nearest){second=nearest;nearest=r;winner=cell;}
+     else second=min(second,r);
+    }
+    float blur=min(.196,px*(tesserae?17.:7.4));
+    float jointWidth=tesserae?.072:.0;
+    grout=mix(grout,smoothstep(.018+jointWidth-blur,.083+jointWidth+blur,second-nearest),jointFocus);
+    mineral=mix(mineral,granule(winner+vec2(14.,5.)),jointFocus);
+   }
+   panelHeight=-6.1*(1.-grout)+2.46*(mineral-.5);
+   roughnessFactor=.824+.12*(1.-grout);
+   if(id==41.)diffuseColor.rgb=mix(vec3(.128,.078,.051),
     mix(vec3(.45,.235,.093),vec3(.886,.722,.53),mineral),grout);
-   prop*=.76+.31*stain(wall*2.33)+.21*grain*nearField;
+   else if(tesserae){
+    float groutLine=max(bed,1.-grout);
+    diffuseColor.rgb*=mix(vec3(.386+.634*mineral),vec3(1.71,1.67,1.54),groutLine);
+    panelHeight=panelHeight*.16-1.42*bed;
+    roughnessFactor=.517+.223*groutLine;
+   }else{
+    vec3 chips=mix(vec3(.511,.623,.724),vec3(1.438,1.331,1.27),mineral);
+    diffuseColor.rgb*=mix(vec3(.675,.723,.745),chips,grout);
+    panelHeight+=(weathered-.5)*1.97;
+   }
+   prop*=.915+.413*(weathered-.5)*jointFocus+.21*grain*nearField;
  }else if(id==39.){
    // The evaporator grille, intake shadow and impeller behind a wire guard.
    vec2 local=(st-vec2(.393,.49))*extent;
@@ -839,10 +959,10 @@ const colour=`
    roughnessFactor=.336;
    metalnessFactor=.58;
  }else if(id==14.){
-   prop*=.81+sin(p.x*39.65)*.31;
+   prop*=.81+sin(p.x*39.65)*.31*(1.-smoothstep(.021,.071,px));
    prop*=1.-.523*repeatAt(p.x,.1585,.009,px);
  }else if(id==17.){
-   prop*=.911+.133*sin(p.x*117.);
+   prop*=.911+.133*sin(p.x*117.)*(1.-smoothstep(.006,.026,px));
  }
  float damp=vegaRain*(.182+.742*(1.-smoothstep(.0,.631,vHousePoint.y)));
  diffuseColor.rgb*=max(.11,prop)*(1.-.139*damp);
@@ -856,9 +976,9 @@ const clearWeather:Weather={sunset:{value:0},wet:{value:0}}
 function finish(weather:Weather,mobile:boolean,skyline?:Skyline){
  const material=new T.MeshStandardMaterial({roughness:.892})
  const sheet=weather.atlasSet
- material.customProgramCacheKey=()=> 'vega-alzado-12-'+Number(!!sheet)+Number(!!skyline)+Number(mobile)
+ material.customProgramCacheKey=()=> 'vega-alzado-15-'+Number(!!sheet)+Number(!!skyline)+Number(mobile)
  material.onBeforeCompile=s=>{
-  const options=sheet?'#define HOUSE_ATLAS\n'+pigment+parallax:''
+  const options=sheet?'#define HOUSE_ATLAS\n'+pigment+parallax+firedClay:''
   if(sheet)Object.assign(s.uniforms,{
    uReliefSteps:sheet.reliefSteps??{value:0},
    houseCinema:weather.paving?.cinema??{value:0},
@@ -873,7 +993,7 @@ function finish(weather:Weather,mobile:boolean,skyline?:Skyline){
   s.uniforms.vegaRain=weather.wet
   s.uniforms.neighbourhoodTime=weather.clock??{value:0}
   s.vertexShader=vertex+s.vertexShader.replace('#include <color_vertex>','#include <color_vertex>\n'+setup)
-  s.fragmentShader=options+(skyline?'\n#define HOUSE_SKYLINE\n':'')+(mobile?'\n#define HOUSE_MOBILE\n':'')+reflectedSky+surface+s.fragmentShader
+  s.fragmentShader=options+(skyline?'\n#define HOUSE_SKYLINE\n':'')+(mobile?'\n#define HOUSE_MOBILE\n':'')+reflectedSky+metricRelief+surface+s.fragmentShader
     .replace('#include <metalnessmap_fragment>','#include <metalnessmap_fragment>\n'+colour)
     .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n'+relief)
  }
@@ -1090,15 +1210,22 @@ function masonry(f:Front,mobile:boolean){
  const {w,h,town,kind}=f
  const {rng,habit,rooms,formal,modern,rhythm,border,inner,bay,count}=windowGrid(f)
  const small=randomFor(f.seed+42427)
- const choose=(set:number[])=>set[floor(rng()*set.length)]
+ // Keep every draw in the original order. The inside of a house uses this
+ // sequence to place the opposite faces of the same doors and windows.
+ const choose=(set:number[],finish?:number)=>{
+  const choice=set[floor(rng()*set.length)]
+  return finish??choice
+ }
  const levels=h/rooms
  const civil=kind===2
  const opening=kind===3
  const shed=kind===1
- const body=shed?choose([0xd6d0bc,0xc0c4bd,0xb7af98,0xcecec7,0xadada8]):choose(town?lime:warm)
- const base=choose(granite)
- const accent=formal?(town?choose([ochre,0xbc8344,0xd5a64e]):choose([white,0xe1d6b7,0xd8b583])):modern?choose([0xa89b89,0xe5e2d9,0xc7b29d]):choose([0xd6af7c,0xe3cfa9,white,0xe9e5db,base])
- const ash=choose(stained),enamel=choose(painted),slats=choose(blind)
+ const coat=coatFor(f)
+ const body=shed?choose([0xd6d0bc,0xc0c4bd,0xb7af98,0xcecec7,0xadada8]):choose(town?lime:warm,coat?.col)
+ const base=choose(granite,coat?.base)
+ const accent=choose(formal?(town?[ochre,0xbc8344,0xd5a64e]:[white,0xe1d6b7,0xd8b583])
+  :modern?[0xa89b89,0xe5e2d9,0xc7b29d]:[0xd6af7c,0xe3cfa9,white,0xe9e5db,base],coat?.trim)
+ const ash=choose(stained),enamel=choose(painted,coat?.gate),slats=choose(blind,coat?.blind)
  const garnish=choose(cloth)
  const windowFrame=modern?choose([black,0x4b4c49,white]):choose([0xf0f0e2,ash,0xe1dacc])
  const salt=rng()
@@ -1106,6 +1233,7 @@ function masonry(f:Front,mobile:boolean){
  let plan=mass
  function put(x:number,y:number,z:number,width:number,height:number,depth:number,colour:number,code=0,bottom=1,top=1,rz=0,rx=0,seed=salt){
   if(width<.003||height<.003)return
+  if(colour===rail&&coat?.iron&&(code===iron||code===screen||code===35))colour=coat.iron
   plan.push({x,y,z,w:width,h:height,d:depth,colour,code,bottom,top,rz,rx,seed})
  }
  function include(detail:Part[],fn:()=>void){
@@ -1121,7 +1249,7 @@ function masonry(f:Front,mobile:boolean){
   extras.push(next)
  }
  const shade=(x:number,y:number,z:number,width:number,height:number,colour:number,amount=.56)=>
-  put(x,y-height*.5,z,width,height,0,colour,lining===brick?32:shadow,.94,amount)
+  put(x,y-height*.5,z,width,height,0,colour,lining===brick?32:lining===rubble?rubble:shadow,.94,amount)
  const run=(x:number,y:number,z:number,width:number,height:number,depth:number,colour:number,code=0)=>
   put(x,y,z,width,height,depth,colour,code,.869,1.017)
  const post=(x:number,y:number,z:number,width:number,height:number,depth:number,colour:number,code=0)=>
@@ -1679,8 +1807,8 @@ function masonry(f:Front,mobile:boolean){
  const zoc=min(levels*.217,.533+.413*rng())
  const stoneWall=kind===2||rng()>.41
  const ochreBrick=modern&&!shed&&rng()>.624
- const mainColour=f.shellId===7040?0xad5534:ochreBrick?choose([0xbd6d4c,0xa15942,0xc59266,0xb16a47]):body
- const lining=f.shellId===7040?brick:ochreBrick?brick:shed&&rng()>.48?cladding:plaster
+ const mainColour=f.shellId===7040?0xad5534:ochreBrick?choose([0xbd6d4c,0xa15942,0xc59266,0xb16a47],coat?.col):body
+ const lining=f.shellId===7040||(coat?coat.brick:ochreBrick)?brick:coat?.stone?rubble:shed&&rng()>.48?cladding:plaster
 
  if(f.project&&f.address){
   const {project,address}=f
@@ -1726,9 +1854,10 @@ function masonry(f:Front,mobile:boolean){
  else{
  // A thin projecting skin occludes the cadastral solid behind every reveal.
  put(0,h*.5,.047,w-.006,h,.045,mainColour,lining,.794,1)
- if(f.shellId===7040)put(0,levels*.5,.058,w-.012,levels,.009,0xf2eee6,plaster,.78,1)
+ const groundCoat=f.shellId===7040?0xf2eee6:coat?.groundCoat
+ if(groundCoat)put(0,levels*.5,.058,w-.012,levels,.009,groundCoat,plaster,.78,1)
  if(w<.88||h<1.38)return mass
- put(0,zoc*.5,.076,w-.01,zoc,.034,base,stoneWall?plinth:plaster,.493,.994)
+ put(0,zoc*.5,.076,w-.01,zoc,.034,base,coat?skirts[coat.skirt]:stoneWall?plinth:plaster,.493,.994)
  run(0,zoc,.092,w-.01,.047,.049,base,stone)
  // One local architectural rhythm per block. Storey setbacks, loggias and
  // service cores line up across floors instead of a scattering of random props.
@@ -1789,7 +1918,7 @@ function masonry(f:Front,mobile:boolean){
   shadePatch(x,y,width,down)
  }
  function shadePatch(x:number,top:number,width:number,drop:number){
-   const face=lining===brick?32:shadow
+   const face=lining===brick?32:lining===rubble?rubble:shadow
    put(x,top-.5*drop,.078,width,drop,0,mainColour,face,.631,.243)
  }
  function cooler(x:number,y:number){
@@ -1840,6 +1969,15 @@ function masonry(f:Front,mobile:boolean){
  const cap=h-(parapet?min(.461,h*.114):.091)
  const roofStart=mass.length
  rooftop()
+ if(coat?.frieze&&w>3.64){
+  const top=parapet?h-.091:cap-.149
+  const bottom=parapet?cap+.039:max(h-levels*.212+.172,2.638)
+  const height=min(.43,top-bottom)
+  if(height>.161){
+   const mode=coat.frieze==='lattice'?1:0
+   optional(()=>put(0,top-height*.5,.087,w-.193,height,0,accent,frieze,.79,1,0,0,mode))
+  }
+ }
  shade(0,cap-.089,.072,w-.015,.17,mainColour,.368)
  run(0,cap-.032,.214,w-.004,.103,.188,accent,stone)
  if(!shed){
@@ -1893,20 +2031,21 @@ function masonry(f:Front,mobile:boolean){
  // street side. Deep jambs create an occlusion line even at shallow yaw.
  function surround(x:number,y:number,width:number,height:number,colour:number,wide=.093){
   const cross=width+wide*2
+  const reveal=coat?.skirt==='wash'?plaster:stone
   if(!mobile||height>1.41){
    const amount=min(.091,wide*.761)
-   put(x,y,.073,cross+amount*2,height+.15+amount*2,0,mainColour,lining===brick?31:29,.92,.986)
+   put(x,y,.073,cross+amount*2,height+.15+amount*2,0,mainColour,lining===brick?31:lining===rubble?rubble:29,.92,.986)
   }
-  put(x,y,.111,cross,height+.057,0,colour,stone,.83,.97)
+  put(x,y,.111,cross,height+.057,0,colour,reveal,.83,.97)
   put(x,y,.122,width+.017,height,0,black,0,.801,.462)
   for(const s of side){
-   put(x+s*(width*.5+.003),y,.19,.152,height+.016,0,colour,stone,.53,.746)
+   put(x+s*(width*.5+.003),y,.19,.152,height+.016,0,colour,reveal,.53,.746)
    plan[plan.length-1].ry=s*PI*.5
   }
   put(x,y+height*.5,.201,width+.014,.167,0,base,stone,.381,.568,0,PI*.5)
   feature(()=>{
-   for(const s of side)post(x+s*(width+wide)*.5,y,.192,wide,height+.078,.152,colour,stone)
-   run(x,y+height*.5+.039,.214,cross+.087,.087,.168,colour,stone)
+   for(const s of side)post(x+s*(width+wide)*.5,y,.192,wide,height+.078,.152,colour,reveal)
+   run(x,y+height*.5+.039,.214,cross+.087,.087,.168,colour,reveal)
   })
  }
  function ironwork(x:number,y:number,width:number,height:number,depth:number,porch:boolean){
@@ -1922,6 +2061,10 @@ function masonry(f:Front,mobile:boolean){
   }
   run(x,top,outer+.018,width+.048,.044,.058,rail,iron)
   run(x,bottom,outer+.011,width+.031,.023,.032,rail,iron)
+  if(coat?.iron&&!porch){
+   put(x,centre,outer,width,lift,0,coat.iron,turned,.69,.97)
+   return
+  }
   for(let i=1;i<n;i++){
    const offset=(i/n-.5)*width
    put(x+offset,centre,outer,.019,lift,0,rail,iron,.579,.931)
@@ -1968,7 +2111,7 @@ function masonry(f:Front,mobile:boolean){
  }
  function windowAt(x:number,bottom:number,width:number,height:number,walk:boolean,guard:boolean){
   const top=bottom+height,y=(bottom+top)*.5
-  const surroundColour=modern?base:accent
+  const surroundColour=coat?.trim??(modern?base:accent)
   surround(x,y,width,height,surroundColour,formal?.119:.083)
   const openingWidth=width-.027
   put(x,y,.129,openingWidth,height-.018,0,windowFrame,pane,.66,.85,0,0,rng())
@@ -1995,7 +2138,7 @@ function masonry(f:Front,mobile:boolean){
    ledge(x,bottom,width+.421,surroundColour,true)
    shadePatch(x,bottom-.079,width+.391,.262)
   }else if(walk)feature(()=>porch(x,bottom,width))
-  else if(guard&&narrowStone&&!shed)put(x,y,.347,width+.013,height,0,trimTone,screen)
+  else if(guard&&narrowStone&&!shed)put(x,y,.347,width+.013,height,0,coat?.iron??trimTone,coat?.iron?turned:screen)
   else if(guard&&slimProfile&&count>5)put(x,y,.277,width+.013,height,0,rail,35)
   else if(guard)feature(()=>ironwork(x,bottom,width+.032,height+.016,.177,false))
   else optional(()=>{
@@ -2008,7 +2151,7 @@ function masonry(f:Front,mobile:boolean){
   const sill=.136
   const height=top-sill-band
   const y=sill+height*.5
-  const surroundColour=modern?base:formal?accent:choose([base,base,accent])
+  const surroundColour=modern?coat?.trim??base:formal?accent:choose([base,base,accent],coat?.trim)
   surround(x,y,width,height,surroundColour,.148)
   const glazed=modern||opening||civil
   const leaves=glazed?(slimProfile||shed?foyer:pane):style>.364?40:wood
@@ -2098,7 +2241,7 @@ function masonry(f:Front,mobile:boolean){
   const height=top-.086
   const y=.086+height*.5
   const metalwork=modern||rng()>.62
-  const colour=metalwork?enamel:ash
+  const colour=coat?.gate??(metalwork?enamel:ash)
   surround(x,y,width,height,base,.107)
   const doorSkin=metalwork?(rhythm>.625?34:33):gate
   put(x,y,.134,width-.022,height-.038,0,colour,doorSkin,.467,.814)
@@ -2222,7 +2365,26 @@ function masonry(f:Front,mobile:boolean){
  // Cutting only its rectangle afterwards left a second leaf, a partial
  // garage shutter or half a window on either side of the real entrance.
  const jamb=f.threshold
- if(jamb){
+ if(jamb&&rosarioBank(f)){
+  // Six ground bays face the church. Leave the surveyed central opening
+  // to openStore, including the returns and the folded door. No lettering.
+  const head=2.478, foot=.346, fascia=.573
+  const middle=.5*(head+foot), tall=head-foot
+  groundBays(inner,jamb,0,bay,false,(x,pitch)=>{
+   const span=pitch-.336, frame=span-.302
+   run(x,head*.5,.135,span,head,.089,base,plinth)
+   put(x,middle,.141,frame+.102,tall+.071,0,0xcccac1,metal)
+   put(x,middle,.154,frame,tall,0,black,officeGlass,.81,.967,0,0,salt+x*.37)
+   put(x,middle,.176,.043,tall,0,0xa9a9a4,metal)
+   run(x,foot-.047,.182,frame+.148,.072,.113,0x737576,stone)
+   for(const s of [-1,1])put(x+s*(frame*.5+.064),middle,.163,.026,tall,.061,0x67696a,metal)
+  })
+  const span=w-.166
+  run(0,head+fascia*.5,.245,span,fascia,.186,0x49608a,metal)
+  run(0,head+.006,.254,span,.031,.167,0x222a37,metal)
+  run(0,head+fascia,.254,span,.036,.167,0x647185,metal)
+  for(let i=1;i<7;i++)put((i/7-.5)*span,head+fascia*.5,.251,.013,fascia-.034,0,0x2a3956,metal)
+ }else if(jamb){
   const centre=thresholdOffset(f.shellId)
   const top=min(cap-.16,2.48,max(2.167,threshold))
   groundBays(inner,jamb,centre,opening?2.957:bay,false,(x,pitch)=>{
@@ -2412,28 +2574,36 @@ function openStore(f:Front, parts:Part[]){
   }
   if(a>=hi||b<=lo||y>=top||p.roof){out.push(p);continue}
   if(p.rx||p.ry||p.rz||p.label)continue
-  const glazing=p.code===pane||p.code===foyer||p.code===30||p.code===shutter||p.code===gate
+  const glazing=p.code===pane||p.code===foyer||p.code===officeGlass||p.code===30||p.code===shutter||p.code===gate
   const clear=glazing?.071:0
   const minimum=glazing?.365:.01
   if(a<lo-clear-minimum)out.push({...p,w:lo-clear-a,x:(lo-clear+a)*.5})
   if(b>hi+clear+minimum)out.push({...p,w:b-hi-clear,x:(hi+clear+b)*.5})
   if(t>top+(glazing?.185:.01))out.push({...p,w:min(hi,b)-max(lo,a),x:(min(hi,b)+max(lo,a))*.5,h:t-top,y:(t+top)*.5})
  }
+ // Return the same stone or painted surround into a playable doorway.
+ // The black-and-brass frame stays on fitted shops and named landmarks.
+ const coat=f.threshold&&f.kind===0?coatFor(f):undefined
+ const casing=rosarioBank(f)?coat?.base:coat?.trim??coat?.base
+ const jamb=!coat?metal:coat.skirt==='wash'?plaster:coat.skirt==='brick'?brick:coat.stone?rubble:stone
  for(const s of [-1,1]){
-  bar(x+s*half,top*.5,.34,.104,top,.51,0x293139,metal)
-  bar(x+s*(half-.024),top*.5,.345,.015,top,.018,0xbf995f,metal)
+  bar(x+s*half,top*.5,.34,.104,top,.51,casing??0x293139,jamb)
+  bar(x+s*(half-.024),top*.5,.345,.015,top,.018,coat?coat.iron??rail:0xbf995f,metal)
  }
- bar(x,top,.34,half*2+.104,.094,.51,black,metal)
+ bar(x,top,.34,half*2+.104,.094,.51,casing??black,jamb)
  bar(x,top-.058,.19,half*2-.09,.019,.057,0xffecd4,lamp)
  bar(x,.014,.28,half*2-.09,.028,.44,0x998e80,stone)
  if(f.threshold){
    const side=f.seed%2===0?1:-1
-   const woodTone=f.shellId===6481?0x1e2224:f.shellId===6508?0x244a59:[0x674733,0x40554b,0x593426,0x4b5360][f.seed%4]
+   const woodTone=f.shellId===6481?0x1e2224:f.shellId===6508?0x244a59:coat?.gate??[0x674733,0x40554b,0x593426,0x4b5360][f.seed%4]
    const panel=(u:number,y:number,d:number,w:number,h:number,thick:number,cl:number,material:number)=>{
     bar(x+side*(half-.105-u),y,-d+thick*.5,w,h,thick,cl,material)
     out[out.length-1].ry=PI*.5
    }
-   if(f.kind===1){
+   if(rosarioBank(f)){
+    panel(0,top*.5,.637,1.25,top-.06,.063,0xa9a9a4,metal)
+    panel(.037,top*.5,.637,1.108,top-.214,.028,0x66767d,officeGlass)
+   }else if(f.kind===1){
     panel(0,top*.5,.637,1.25,top-.06,.063,0x48515b,metal)
     panel(.037,1.616,.637,1.087,.838,.028,0x7d939f,foyer)
    }else{

@@ -19,6 +19,16 @@ export const paving = {
   halfWidth:20.12, halfDepth:13.99, kerb:.37, dropLength:1.04,
   walk:.072, cobbles:.052, coping:.104, porch:.098,
 };
+// North bay opposite Ibercaja (M79, Feb 2025). Two treads and a
+// shallow landing. Leave the nearby central ramp free of furniture.
+export const northBay={u:-4.41,half:1.695,run:.393,landing:1.87,lower:.17,upper:.288};
+export function northLevel(u:number,v:number) {
+  const d=-v-paving.halfDepth;
+  const {half,landing,run,lower,upper}=northBay;
+  if(Math.abs(u-northBay.u)>half||d < -landing||d>run*2)return 0;
+  if(d<0)return upper+(upper-paving.walk)*d/landing;
+  return d<=run?upper:lower;
+}
 // Perimeter with its own pedestrian paving between shopfronts. The inner
 // edge of the porch is flush with the colonnade, below both side openings.
 export const perimeter: PlanPoint[] = [
@@ -47,7 +57,12 @@ export function sueloMontijo(x: number, z: number) {
   }
   if(x < -32.2 || x > 34.48 || z < -32.17 || z > 25.78)return 0;
   if(x < -25 && inside(arcade,x,z))return paving.porch;
-  const u=Math.abs(x*c-z*s), v=Math.abs(z*c+x*s);
+  const px=x*c-z*s,pz=z*c+x*s;
+  if (pz < -12 && px < 0) {
+    const t=northLevel(px,pz);
+    if(t) return t;
+  }
+  const u=Math.abs(px), v=Math.abs(pz);
   const a=u-paving.halfWidth, b=v-paving.halfDepth;
   if(a<=0 && b<=0)return paving.walk;
   const edge=Math.max(a,b);

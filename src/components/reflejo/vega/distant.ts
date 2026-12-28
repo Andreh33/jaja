@@ -139,12 +139,17 @@ class Shapes {
       for (let j=0; j<4; j++) this.indices.push(n+j,n+(j+1)%4,n+4);
     }
   }
-  mesh(mat: T.Material, name: string) {
+  mesh(mat: T.Material, name: string, profile=false) {
     const g = new T.BufferGeometry();
     g.setAttribute('position', new T.Int16BufferAttribute(this.positions,3));
     g.setAttribute('color', new T.Uint8BufferAttribute(this.colors,3,true));
     g.setIndex(this.indices);
-    g.computeBoundingSphere();
+    // Store the profile box once, while the compressed coordinates are
+    // still hot. Its enclosing sphere also serves sorting and flat views.
+    if (profile) {
+      g.computeBoundingBox();
+      g.boundingSphere=g.boundingBox!.getBoundingSphere(new T.Sphere());
+    } else g.computeBoundingSphere();
     // Ground elevation is applied in the vertex shader after culling.
     g.boundingSphere!.radius += 2400;
     const mesh = new T.Mesh(g, mat);
@@ -258,7 +263,7 @@ export function distantTown(root:T.Group, data:Valley, mobile:boolean,
       for (const lane of lanes) b.road(lane);
     }
     if (!b.indices.length) return;
-    return b.mesh(mat,'Perfil · '+chunk.key);
+    return b.mesh(mat,'Perfil · '+chunk.key,true);
   }
 
   function schedule(x:number,z:number,radius:number) {
@@ -368,7 +373,10 @@ export function distantTown(root:T.Group, data:Valley, mobile:boolean,
     checked=-1; lastRange=0; warmed=false;
     lastX=lastZ=Infinity;
   }
-  return {damage,update,dispose(){
+  // Only the replaceable town profiles participate in street occlusion.
+  // Landmarks retain their separate near/far visibility decisions.
+  const profiles:ReadonlyMap<number,Readonly<Pick<Chunk,'mesh'>>>=chunks;
+  return {damage,update,profiles,dispose(){
     clear();
     scars.clear();
     layer.removeFromParent();

@@ -8,6 +8,23 @@ import type { Batch } from './geometry';
 // courts and short boundary walls are always blind, even at long range.
 const shellStart = 32;
 
+// A surveyed finish only decorates a blind edge. Binary fractional
+// steps are exact in the existing float attribute and still round to 32.
+// Neither these shutters nor the high vents introduce a playable opening.
+export function boundaryCode(id: number, face: number) {
+  if (id===9027 && face===0) return 1;   // Carreras · cobalt wash
+  if (id===12687 && face===1) return 2;  // Elvira Quintana · pale block
+  if (id===12686 && face===1) return 3;  // corrugated end gate
+  if (id===15464 && face===0) return 4;  // Pintor Murillo · green steel
+  if (id===15442 && face===2) return 5;  // ochre band and high vents
+  if ((id===12687 || id===12686) && face===0) return 6; // block around the corner
+  // Diego Caballero · one high grille facing the street. Continue only the
+  // observed base and cornice along the pedestrian side of the corner.
+  if (id===9586 && face===3) return 7;
+  if ((id===9586 && face===2) || (id===9588 && face===0) || (id===9585 && face===3)) return 6.5;
+  return 0;
+}
+
 export function elevation(
   b: Batch, row: Shell, i: number, j: number, col: number, brick: boolean,
   x: number, z: number, u: number, v: number, base: number, top: number,
@@ -17,16 +34,17 @@ export function elevation(
   const metal = kind === 1;
   const originX = xy[i*2] * .01, originZ = xy[i*2+1] * .01;
   const cut = opening(row,i);
-  const width = cut ? Math.hypot(xy[j*2]*.01 - originX, xy[j*2+1]*.01 - originZ)
-    : Math.hypot(u-x,v-z);
+  // Use the entire edge, even if this call emits a small surviving fragment.
+  const width = Math.hypot(xy[j*2]*.01 - originX, xy[j*2+1]*.01 - originZ);
   // Keep the windows clear of shop entrances and off-centre real doors.
   const street = width >= (metal?4.6:2.3) && h >= (metal?4:2.45) && (!cut || (!thresholdOffset(id) && cut[1]-cut[0]<2))
     && fronts.some(([face, place]) => face===i && place===-1);
   const floors = street ? metal ? 1 : Math.max(1,Math.min(7,Math.round(levels),Math.floor(h/2.39))) : 0;
   const code = shellStart + floors*8 + (cut ? 4 : 0) + (metal ? 2 : brick ? 1 : 0);
+  const detail = code===shellStart ? boundaryCode(id,i) : 0;
   // Use one UV origin for both jambs and the lintel. Odd bay counts leave
   // a complete central bay on a street entrance, even on an oblique lot.
-  const along = cut ? Math.hypot(x-originX,z-originZ) : 0;
+  const along = x===originX && z===originZ ? 0 : Math.hypot(x-originX,z-originZ);
   let offset = -width*.5;
   let scale = brick ? 1.12 : 2.2;
   if (street || (metal && width>=3.2)) {
@@ -39,7 +57,7 @@ export function elevation(
     if(!(bays%2)) offset += width/(2*bays);
     scale = width/(bays*(metal ? 2.625 : brick ? 3 : 1.5));
   }
-  b.wall(x,z,u,v,base,top,col,code,.51+.57*base/h,1.08,along+offset,base-h,scale);
+  b.wall(x,z,u,v,base,top,col,code+detail/16,.51+.57*base/h,.51+.57*top/h,along+offset,base-h,scale);
 }
 
 export const unpackElevation = `
@@ -48,6 +66,95 @@ export const unpackElevation = `
      float coat=mod(elevationCode,4.);
      pattern=coat==2.?5.:coat==1.?2.:0.;
    }
+`;
+
+// Coordinates belong to the unbroken party wall. A repair or a narrow
+// remnant must never acquire a second gate, sill or strip of paint.
+export const boundaryCoat = `
+  vec2 aa=bathAA*vec2(1.1,1.);
+  if(endKind==1.){
+    float line=.614+.024*(mineralPatch(face*17.)-.5)*(1.-smoothstep(.007,.03,aa.x));
+    float skirt=1.-smoothstep(line-aa.y,line+aa.y,face.y);
+    diffuseColor.rgb*=mix(vec3(1.),vec3(.076,.199,.498),skirt);
+  }else if(endKind==2.||endKind==3.||endKind==6.){
+    float coping=1.-smoothstep(.073-aa.y,.085+aa.y,abs(face.y-2.705));
+    float shadow=1.-smoothstep(.025-aa.y,.08+aa.y,abs(face.y-2.593));
+    diffuseColor.rgb*=1.+.281*coping-.332*shadow;
+    if(endKind==2.){
+      float brick=1.-smoothstep(.118-aa.y,.14+aa.y,abs(face.y-2.916));
+      diffuseColor.rgb*=mix(vec3(1.),vec3(.606,.316,.231),brick);
+    }
+  }else if(endKind==5.){
+    float foot=1.-smoothstep(.724-aa.y,.744+aa.y,face.y);
+    float belt=1.-smoothstep(.162-aa.y,.182+aa.y,abs(face.y-3.32));
+    diffuseColor.rgb*=mix(vec3(1.),vec3(.948,.795,.657),1.-smoothstep(3.13-aa.y,3.14+aa.y,face.y));
+    diffuseColor.rgb*=mix(vec3(1.),vec3(.789,.514,.273),belt);
+    diffuseColor.rgb*=mix(vec3(1.),vec3(.636,.572,.594),foot);
+    // Narrow vents with dark reveals and ironwork high above the pavement.
+    vec2 inset=vec2(.553,.146)-abs(vec2(mod(face.x+2.96,5.92)-2.96,face.y-2.615));
+    float d=min(inset.x,inset.y), blur=max(aa.x,aa.y);
+    float lip=smoothstep(-.046-blur,-.036+blur,d);
+    float vent=smoothstep(-blur,blur,d);
+    float bars=(1.-smoothstep(.021-aa.x,.026+aa.x,abs(mod(face.x,.16)-.08)))
+               *(1.-smoothstep(.014,.064,aa.x));
+    diffuseColor.rgb*=1.-.206*lip+(.716*bars-.662)*vent;
+  }
+  if(endKind>=6.5){
+    float base=1.-smoothstep(.684-aa.y,.701+aa.y,face.y);
+    float band=1.-smoothstep(.104-aa.y,.127+aa.y,abs(face.y-3.314));
+    float rim=1.-smoothstep(.009-aa.y,.016+aa.y,abs(abs(face.y-3.32)-.048));
+    diffuseColor.rgb*=mix(vec3(1.),vec3(.525,.497,.506),base);
+    diffuseColor.rgb*=mix(vec3(1.),vec3(.764,.694,.606),band)*(1.-.286*rim);
+    if(endKind==7.){
+      vec2 inset=vec2(1.235,.243)-abs(vec2(face.x,face.y-2.565));
+      float d=min(inset.x,inset.y), blur=max(aa.x,aa.y);
+      float edge=smoothstep(-.052-blur,-.042+blur,d);
+      float pane=smoothstep(-blur,blur,d);
+      float frame=min(abs(face.x),d);
+      float bar=(1.-smoothstep(.004-aa.x,.011+aa.x,abs(mod(face.x,.109)-.0545)))
+                *(1.-smoothstep(.014,.047,aa.x));
+      vec3 glass=mix(vec3(.211,.241,.248),vec3(.473,.497,.489),smoothstep(.02,.224,inset.y));
+      glass=mix(glass,vec3(.719,.714,.669),1.-smoothstep(.042-blur,.059+blur,frame));
+      diffuseColor.rgb=mix(diffuseColor.rgb*(1.-.146*edge),glass*(1.-.941*bar),pane);
+      roughnessFactor=mix(roughnessFactor,.267+.174*bar,pane);
+      float depth=5.1*bar*pane-5.3*edge;
+      normal=reliefNormal(px,py,normal,vec2(dFdx(depth),dFdy(depth)));
+    }
+  }
+  if(endKind==3.||endKind==4.){
+    bool green=endKind==4.;
+    vec2 inset=(green?vec2(.857,2.52):vec2(1.394,2.37))-vec2(abs(face.x),face.y);
+    vec2 mask=smoothstep(-aa,aa,inset);
+    float body=mask.x*mask.y;
+    float d=min(inset.x,inset.y), blur=max(aa.x,aa.y);
+    float rim=1.-smoothstep(.018-blur,.026+blur,abs(d));
+    float seam=green?abs(face.x):abs(inset.x-.061);
+    float fold=1.-smoothstep(.007-aa.x,.012+aa.x,seam);
+    float fitting=0.;
+    if(green){
+      vec2 door=abs(vec2(face.x+.324,face.y-1.024))-vec2(.302,.962);
+      float edge=abs(max(door.x,door.y));
+      fold=max(fold,1.-smoothstep(.004-blur,.009+blur,edge));
+      vec2 lever=vec2(.012,.065)-abs(face-vec2(-.112,1.154));
+      fitting=smoothstep(-blur,blur,min(lever.x,lever.y))*(1.-smoothstep(.009,.041,blur));
+    }
+    float rib=green?0.:cos(face.x*87.27)*(1.-smoothstep(.005,.019,aa.x));
+    float patina=mineralPatch(face*vec2(13.,2.757));
+    float oxide=(1.-smoothstep(.025,.384,face.y))*patina;
+    vec3 plate=mix(green?vec3(.226,.254,.158):vec3(.219,.246,.271),vec3(.203,.09,.04),oxide);
+    plate*=.77+.14*rib-.606*fold+.14*mineralPatch(face*1.72)+.234*patina;
+    if(green){
+      float scuff=smoothstep(.647,.83,patina+.147*mineralPatch(face*vec2(91.,11.)));
+      float weld=1.-smoothstep(.003-aa.y,.007+aa.y,min(abs(face.y-1.),abs(face.y-2.)));
+      plate*=1.-.273*scuff-.173*weld;
+    }
+    plate=mix(plate,vec3(.473,.437,.394),fitting);
+    diffuseColor.rgb=mix(diffuseColor.rgb,plate,body)*(1.-.538*rim);
+    roughnessFactor=mix(roughnessFactor,.454+.23*oxide-.074*storm,body);
+    metalnessFactor=mix(metalnessFactor,.328,body);
+    float depth=(rib*2.7-6.1*fold+7.*fitting)*body-6.4*rim;
+    normal=reliefNormal(px,py,mix(normal,wallPlane,body),vec2(dFdx(depth),dFdy(depth)));
+  }
 `;
 
 // The low-detail fronts live on the existing solid. The detailed geometry

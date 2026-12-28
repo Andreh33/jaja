@@ -11,8 +11,8 @@ function hips(m:Pattern,style:number){
  m.joint=joint.hips;
  const waist=style%2?.162:.128,w=(style===1?.176:.155)*widths[style];
  const profile:Section[]=[
-  [-.094,w*.64,.075,0,.002],[-.066,w*.94,.107,0,.007],[-.004,w*1.065,.124,0,.004],
-  [.05,w*1.04,.121,0,.003],[waist-.027,w*.98,.109],[waist,w*.93,.103]
+  [-.081,w*.56,.062,0,.002],[-.049,w*.851,.086,0,.007],[-.004,w*1.024,.108,0,.004],
+  [.05,w*1.019,.113,0,.003],[waist-.027,w*.98,.109],[waist,w*.93,.103]
  ];
  const indices=m.near?[0,1,2,3,4,5]:m.far?[1,2,5]:[0,2,4,5];
  if(style!==0&&style!==1)for(const row of profile){row[1]*=.87;row[2]*=.79;}
@@ -45,7 +45,9 @@ export function torso(m:Pattern,style:number,uniform?:'work'|'braces'){
  ];
  function fold(y:number,a:number){
   const gather=max(0,1-abs(y-.041)*6);
-  return .002*sin(a*7+y*12)+gather*.004*sin(11*a+y*4);
+  const shoulder=max(0,1-abs(y-.229)*7)*abs(sin(a));
+  return .0023*sin(a*7+y*12)+gather*(.0047*sin(9*a+y*4)+.0038*sin(5*a-y*41))+
+   shoulder*.0065*sin(4*abs(a)-y*38);
  }
  function front(x:number,y:number,raise=.003):Vec{
   let i=1;
@@ -60,10 +62,11 @@ export function torso(m:Pattern,style:number,uniform?:'work'|'braces'){
  const knit=style===1||style===6;
  const cloth=style===6?white:cotton;
  m.cut(cloth,ids.map(i=>seam[i]),m.count(20,11,7),.91,(p,a,k)=>{
-  if(m.near)p[2]-=fold(p[1],a)*cos(a);
+  const pull=m.near?fold(p[1],a):0;
+  p[2]-=pull*cos(a);
   if(ids[k]===0)p[1]+=.0043*sin(5*a);
   const axilla=abs(sin(a))**5;
-  return (k===0?.81:.99)-.19*axilla-.077*max(0,-cos(a))+.027*sin(9*a);
+  return (k===0?.74:.97)-.22*axilla-.077*max(0,-cos(a))+.027*sin(9*a)+pull*15;
  });
  if(m.far)return;
  function strip(x:number,bottom:number,top:number,n=7,raise=.006){
@@ -83,11 +86,12 @@ export function torso(m:Pattern,style:number,uniform?:'work'|'braces'){
    const a=seam[k],b=seam[k+1];
    const band=(y:number):Section=>{
     const f=(y-a[0])/(b[0]-a[0]);
-    return [y,a[1]+(b[1]-a[1])*f+.002,a[2]+(b[2]-a[2])*f+.002,0,(a[4]??0)*(1-f)];
+    return [y,a[1]+(b[1]-a[1])*f+.003,a[2]+(b[2]-a[2])*f+.003,0,(a[4]??0)*(1-f)];
    };
    const y=a[0]+(j%3)*.018+.003;
-   m.cut(palette,[band(y),band(y+.008)],m.near?20:11,.91,(p,a)=>{
-    if(m.near)p[2]-=fold(p[1],a)*cos(a);
+   m.cut(palette,[band(y),band(y+.008)],m.near?20:11,.91,(p,angle)=>{
+    const f=(p[1]-a[0])/(b[0]-a[0]);
+    if(m.near)p[2]-=(fold(a[0],angle)*(1-f)+fold(b[0],angle)*f)*cos(angle);
     return 1;
    },false);
   }
@@ -111,7 +115,7 @@ export function torso(m:Pattern,style:number,uniform?:'work'|'braces'){
  if(style===0||style===4){
   m.panel(skin,3,3,(u,v)=>front((u*2-1)*(.005+v*.043),.281+v*.081,.011));
   for(const s of side){
-   m.panel(cotton,3,2,(u,v)=>front(s*(.036+.045*v*u+.018*v),.27+.067*v+.023*u,.016),s<0);
+   m.panel(piping,3,2,(u,v)=>front(s*(.036+.045*v*u+.018*v),.27+.067*v+.023*u,.016),s<0);
   }
  }
  if(style===3){
@@ -153,6 +157,19 @@ export function torso(m:Pattern,style:number,uniform?:'work'|'braces'){
   for(let i=0;i<6;i++)button(0,.01+i*.049,leather,.005);
  }
  if(!m.near)return;
+ if(style!==4){
+  // A folded edge catches the light on the shoulders, the lapel roll
+  // and the waist. The same cutting surface drives the top-stitching.
+  for(const s of side){
+   m.cord(piping,[[s*.063,.369,-.042],[s*.105,.351,-.038],
+    [s*.144,.333,-.047],[s*.178,.303,-.038]],.0019,4);
+   if(lapels){
+    m.cord(lining,[front(s*.009,.077,.012),front(s*.05,.166,.013),front(s*.097,.265,.013),
+     front(s*.111,.309,.017)],.0023,4);
+   }
+  }
+  if(!knit)m.cord(piping,Array.from({length:13},(_,i)=>front((i-6)*extent*w*g*.148,bottom+.013,.0035)),.0018,4);
+ }
  if(style===0){
   m.cord(piping,strip(.012,bottom+.01,.288),.002,4);
   for(let i=0;i<6;i++)button(0,.01+i*.049,thread,.0044);

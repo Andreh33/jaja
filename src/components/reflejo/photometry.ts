@@ -86,7 +86,12 @@ float atmosphere(vec3 eyePoint){
 }
 #endif
 void main(){
- vec3 p=pointAt(uv0);
+ // The half-size guide sits between pairs of full-size depth texels.
+ // Sample at an exact pixel centre and reconstruct the ray from that same
+ // centre. On an oblique facade a nearest-sample tie used to flip sides
+ // along a column, producing false vertical shadows across the whole wall.
+ vec2 sourceUV=(floor(uv0/pixel+.0008)+.5)*pixel;
+ vec3 p=pointAt(sourceUV);
  float range=-p.z;
  #ifdef SUN_SHAFTS
  float scattering=atmosphere(p);
@@ -110,10 +115,10 @@ void main(){
  // At twice the linear resolution a one-pixel baseline amplifies depth
  // quantisation on grazing surfaces. Keep the 4K world-space baseline.
  vec2 stride=pixel*(cinema?2.:1.);
- vec3 l=p-pointAt(uv0-vec2(stride.x,0.));
- vec3 r=pointAt(uv0+vec2(stride.x,0.))-p;
- vec3 b=p-pointAt(uv0-vec2(0.,stride.y));
- vec3 t=pointAt(uv0+vec2(0.,stride.y))-p;
+ vec3 l=p-pointAt(sourceUV-vec2(stride.x,0.));
+ vec3 r=pointAt(sourceUV+vec2(stride.x,0.))-p;
+ vec3 b=p-pointAt(sourceUV-vec2(0.,stride.y));
+ vec3 t=pointAt(sourceUV+vec2(0.,stride.y))-p;
  vec3 norm=cross(abs(l.z)<abs(r.z)?l:r,abs(b.z)<abs(t.z)?b:t);
  vec3 n=norm*inversesqrt(max(1.e-21,dot(norm,norm)));
  float radius=clamp(.14+.086*range,.139,1.34);
@@ -130,7 +135,7 @@ void main(){
  for(int k=0;k<taps;k++){
   float f=(float(k)+.589)/float(taps);
   float span=max(1.6,px*max(minSpan,f*f)*jitter);
-  vec2 q=uv0+pixel*floor(span*dir+.5);
+  vec2 q=sourceUV+pixel*floor(span*dir+.5);
   vec3 v=pointAt(q)-p;
   float dd=dot(v,v);
   float horizon=max(0.,(dot(n,v)-offset)*inversesqrt(max(.0000001,dd))-.032);
@@ -167,7 +172,9 @@ vec3 transmission(float guide){
  // reject unrelated surfaces completely at silhouettes, even if none
  // of the four guide samples belong to the foreground (thin railings).
  float tolerance=cinema?.0028+min(.006,fwidth(guide)*texel.y/pixel.y):1.;
- float w=cinema?.006:.0003,a=w,shaft=0.,warmth=0.;
+ // A missing foreground sample at a thin outline should resolve to
+ // unoccluded light. Otherwise a distant wall stains wires and hair.
+ float w=cinema?.006:.0012,a=w,shaft=0.,warmth=0.;
  for(int i=0;i<4;i++){
    vec2 shift=vec2(float(i%2),float(i/2));
    vec4 c=textureLod(contacts,(base+shift+.5)*texel,0.);
@@ -179,6 +186,9 @@ vec3 transmission(float guide){
    }else{
     float deltaZ=84.*(c.g-guide);
     weight/=1.+deltaZ*deltaZ;
+    #ifndef HANDHELD
+     weight*=1.-smoothstep(2.4,6.1,abs(deltaZ));
+    #endif
     if(bounce)warmth+=weight*(c.a*255.-128.)/127.;
    }
    w+=weight;a+=weight*c.r;shaft+=weight*c.b;
@@ -187,6 +197,27 @@ vec3 transmission(float guide){
 }
 void main(){
  vec3 colour=texture2D(hdr,uv0).rgb;
+ const vec3 luma=vec3(.2126,.7152,.0722);
+ #ifdef HANDHELD
+ // The mobile GPU already has four neighbouring luminances in its
+ // fragment quad. Only fetch two colours on a visible diagonal. Keep
+ // the low-memory fallback and the performance path single-sample.
+ float value=dot(colour,luma);
+ float mapped=value/(value+.23);
+ vec2 grad=vec2(dFdx(mapped),dFdy(mapped));
+ if(taps>=6&&localDetail==0.){
+   float power=dot(grad,grad);
+   float corner=abs(grad.x*grad.y);
+   if(power>.031&&corner>.18*power){
+     vec2 offset=vec2(-grad.y,grad.x)*(.765*inversesqrt(power))*pixel;
+     vec3 nearA=textureLod(hdr,uv0-offset,0.).rgb;
+     vec3 nearB=textureLod(hdr,uv0+offset,0.).rgb;
+     vec3 delta=(nearA+nearB)*.5-colour;
+     vec3 support=vec3(.128)+.82*colour;
+     colour+=smoothstep(.031,.29,power)*.46*clamp(delta,-support,support);
+   }
+ }
+ #endif
  // A bounded local contrast pass preserves texture grain without bright
  // fringes around silhouettes or emissive headlights.
  if(localDetail>0.){
@@ -201,19 +232,28 @@ void main(){
   vec3 delta=clamp(colour-avg,-limit,limit);
   // Use the same four samples to smooth stair steps on diagonal edges.
   // Blend along the edge, leaving flat regions and straight trim sharp.
-  const vec3 luma=vec3(.2126,.7152,.0722);
-  vec2 slope=vec2(dot(a-b,luma),dot(c-d,luma));
-  float magnitude=length(slope);
-  float diagonal=abs(slope.x*slope.y)/max(.00001,magnitude*magnitude);
-  float edge=diagonal*smoothstep(.22,.74,magnitude/(.12+dot(avg,luma)));
+  // Estimate the tangent from compressed luminance. Directly using
+  // raw HDR makes a single reflection outweigh the entire silhouette.
+  vec4 y=vec4(dot(a,luma),dot(b,luma),dot(c,luma),dot(d,luma));
+  y=y/(y+.207);
+  vec2 slope=y.xz-y.yw;
+  float power=dot(slope,slope);
+  float diagonal=abs(slope.x*slope.y)/max(.00001,power);
+  float edge=smoothstep(.004,.098,power)*smoothstep(.014,.336,diagonal);
   if(edge>.025){
-   vec2 along=vec2(-slope.y,slope.x)*(.83/magnitude)*pixel;
-   vec3 pair=(textureLod(hdr,uv0+along,0.).rgb+textureLod(hdr,uv0-along,0.).rgb)*.5;
-   vec3 bound=.42*(.12+colour);
-   colour+=edge*clamp(pair-colour,-bound,bound);
+   vec2 along=vec2(-slope.y,slope.x)*(.796*inversesqrt(power))*pixel;
+   vec3 neg=textureLod(hdr,uv0-along,0.).rgb;
+   vec3 pos=textureLod(hdr,uv0+along,0.).rgb;
+   // Normalised weights preserve a bright filament rather than dragging
+   // it across black trim. Never export an unbounded HDR value.
+   float centre=dot(colour,luma);
+   vec2 diff=abs(vec2(dot(neg,luma),dot(pos,luma))-centre);
+   vec2 confidence=1./(1.+diff/(.25+centre));
+   vec3 pair=(pos*confidence.y+neg*confidence.x)/(confidence.x+confidence.y+.00001);
+   vec3 bound=.83*(.166+colour);
+   colour+=.625*edge*clamp(pair-colour,-bound,bound);
   }
-  // Avoid sharpening the same pixels where we just resolved an edge.
-  colour+=weight*delta*localDetail*(1.-2.*edge);
+  colour+=weight*delta*localDetail*(1.-edge);
  }
  float luminance=dot(colour,vec3(.2126,.7152,.0722));
  float fog=0.;
@@ -244,9 +284,9 @@ void main(){
  // Lift indirect exposure under the eaves without bleaching sunlit plaster.
  float shadow=1.-smoothstep(.0,.357,luminance);
  float shoulder=1.-smoothstep(.57,2.4,luminance);
- vec3 balance=mix(vec3(.984,1.016,1.039),vec3(1.,.992,.98),smoothstep(.045,.76,luminance));
- colour*=balance*gain*(1.+shadow*mix(.221,.082,night)*shoulder);
- colour=mix(vec3(dot(colour,vec3(.2126,.7152,.0722))),colour,.976+printLight*.024);
+ vec3 balance=mix(vec3(.971,1.005,1.053),vec3(1.,.997,.989),smoothstep(.045,.76,luminance));
+ colour*=balance*gain*(1.+shadow*mix(.173,.082,night)*shoulder);
+ colour=mix(vec3(dot(colour,vec3(.2126,.7152,.0722))),colour,1.019-printLight*.019);
  vec3 dust=mix(vec3(1.,.641,.362),vec3(.118,.179,.31),night);
  colour=colour*(1.-fog*.148)+dust*fog*(.439-.124*night);
  if(cinema||localDetail>.29){
@@ -388,9 +428,9 @@ export function photometry(renderer:T.WebGLRenderer,mobile:boolean,onCinemaFailu
   // diagonal edges in the existing pass without a second 4K attachment.
   // Profiles that still have MSAA need only restrained texture contrast.
   uniforms.localDetail.value=level==='performance'?0:cinema?.34:detail?.43:
-   compact?0:level==='ultra'?(aa?.31:.41):.22;
+   compact?0:level==='ultra'?(aa?.31:.41):.306;
   uniforms.printLight.value=interior?1:0;
-  uniforms.strength.value=interior?1.31:1.39;
+  uniforms.strength.value=interior?1.31:1.46;
   // Keep the scene in linear HDR on every live profile. Switching all
   // scene materials to canvas output would compile a second set of shaders
   // and lose night grading and showroom exposure. Performance has one

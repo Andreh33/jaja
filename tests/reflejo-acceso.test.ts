@@ -1,7 +1,7 @@
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
-import { accessLog, routeKind, visibleTime } from '../src/components/reflejo/access';
+import { accessLog, routeKind, visibleTime, loadingWatch } from '../src/components/reflejo/access';
 import { checkpoint, readBookmark } from '../src/components/reflejo/checkpoint';
 import { groupMarkers, type Signal } from '../src/components/reflejo/rendezvous';
 import { streetPreview } from '../src/components/reflejo/street-preview';
@@ -20,6 +20,27 @@ function memory(t:TestContext,name:'localStorage'|'sessionStorage'){
   });
   return entries;
 }
+
+test('La primera vista con fotogramas lentos conserva el progreso y caduca si se bloquea',()=>{
+  const watch=loadingWatch(0);
+  assert.equal(watch.stalled(35_920,.7,false),false);
+  assert.equal(watch.stalled(78_263,.84,false),false);
+  assert.equal(watch.stalled(129_987,.88,false),false);
+  assert.equal(watch.stalled(139_000,1,false),false);
+  assert.equal(watch.stalled(144_000,1,true),false);
+  // Repeated reports, a new frame at the same percentage or a regression
+  // must not keep an actually blocked loader alive.
+  const frozen=loadingWatch(30_000);
+  assert.equal(frozen.stalled(31_000,.84,false),false);
+  assert.equal(frozen.stalled(95_000,.84,false),false);
+  assert.equal(frozen.stalled(96_001,.83,false),true);
+  const endless=loadingWatch(0);
+  for(let i=1;i<=180;i++)assert.equal(endless.stalled(i*1000,i*.003,false),false);
+  assert.equal(endless.stalled(181_000,.55,false),true);
+  endless.retry(181_000);
+  assert.equal(endless.stalled(181_010,.55,false),false);
+  assert.equal(endless.stalled(246_011,.55,false),true);
+});
 
 test('La precarga y la llegada solo consumen tiempo visible, incluso con avisos repetidos',()=>{
   const t=visibleTime(100);

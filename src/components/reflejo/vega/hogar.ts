@@ -16,8 +16,7 @@ import {
   type Rect,
 } from './hogar-planta';
 import { roomsAt, aboveGap, floorRubble, floorY, clearHeight, bathroomOpening, openShopFloor } from './hogar-pisos';
-import { entry, thresholdOffset } from './access';
-import { bazarOpening } from './bazar-entrada';
+import { entry, opening, thresholdOffset } from './access';
 const { abs, cos, sin, min, max, PI } = Math;
 // Width, depth, minimum height for placement, surface. All dimensions in metres.
 // Smaller cabinets can fit the narrow service annexes behind the main volume.
@@ -387,7 +386,7 @@ export function hogar(
   // leaving every opening free even on long, very narrow service annexes.
   if (!state.roof)
     for (const bay of plan.base) {
-      const gap=bazarOpening(plan.row[4],bay.face);
+      const gap=opening(plan.row,bay.face);
       if(gap && bay.along+bay.w/2>gap[0] && bay.along-bay.w/2<gap[1])continue;
       if (
         bay.w < 0.38 ||

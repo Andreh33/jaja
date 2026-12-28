@@ -30,14 +30,22 @@ vec3 reliefHitUV(sampler2D atlas,float id,vec2 st,vec2 dx,vec2 dy,mat3 basis,
   float incidence=dot(basis[2],eye);
   float limit=1./max(.24,incidence);
   vec2 offset=vec2(dot(eye,basis[0]),dot(eye,basis[1]))*(depth*limit);
-  float pixels=length(offset)/max(.00001,max(length(dx),length(dy)));
+  // Invert the continuous UV Jacobian. Using only its longer axis washes
+  // out mortar across oblique walls and makes relief depend on camera roll.
+  float det=dx.x*dy.y-dx.y*dy.x;
+  vec2 shift=vec2(offset.x*dy.y-offset.y*dy.x,offset.y*dx.x-offset.x*dx.y);
+  float pixels=length(shift)/max(1.e-12,abs(det));
   float weight=smoothstep(.22,1.06,pixels)*smoothstep(.055,.23,incidence);
+  if(weight<.003)return hitUV;
   if(uReliefSteps<1. || (id!=2. && id!=7. && id!=8.)){
     float a=surfaceSample(atlas,id,st,dx,dy).b;
     float b=surfaceSample(atlas,id,st-(.78-a)*offset,dx,dy).b;
-    hitUV.xy=st-offset*clamp(.78-mix(a,b,.59),-.15,.71);
-  }else if(weight>=.003){
-    float count=floor(mix(min(5.,uReliefSteps),uReliefSteps,1.-smoothstep(.16,.75,incidence))+.5);
+    hitUV.xy=st-offset*clamp(.78-mix(a,b,.59),-.15,.71)*weight;
+  }else{
+    // Two pixels of travel do not require a dozen steps. Keep the device
+    // budget as a hard cap, even at grazing angles and with the scope.
+    float effort=min(1.-smoothstep(.16,.75,incidence),smoothstep(.55,5.,pixels));
+    float count=floor(mix(min(4.,uReliefSteps),uReliefSteps,effort)+.5);
     float dz=1./count;
     float last=1.-surfaceSample(atlas,id,st+.22*offset,dx,dy).b;
     float hit=1.;

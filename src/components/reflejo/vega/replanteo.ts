@@ -1,5 +1,6 @@
 import type { Block, Lane, Shell, Valley } from './data';
 import { edition } from './edition';
+import { pedestrianStreets } from './peatonales';
 
 // IGN PNOA-MA, EPSG:25829 (703200+x, 4308633-z). Local estimates for this
 // edition only. Leave the source survey, tile membership, damage offsets and
@@ -69,6 +70,10 @@ function streets(data: Valley) {
   // way. Select by original start point, then replace the entire polyline,
   // including every adjoining approach of a moved junction.
   const paths = new Map<number, [number, number[]]>([
+    // Two T junctions, offset from the neighbouring mouth of Tajo.
+    [key(35280,-11348), [35932, [35280,-11348,35932,-11540,36131,-11596,36404,-11673,36470,-11692,37177,-12267]]],
+    [key(36279,-11095), [36860, [36279,-11095,36323,-11114,36860,-11350,37100,-11537,37754,-12098]]],
+    [key(44506,-10575), [45572, [44506,-10575,45451,-10897,45572,-10939,46283,-11189]]],
     [key(41512,-3738), [41467, [41512,-3738,41452,-3752,41171,-3915,41002,-4014]]],
     [key(41012,-4034), [40948, [41002,-4014,40948,-4073]]],
     [key(35410,-6969), [35902, [35448,-6981,35608,-6716,35738,-6463,35902,-6210,35911,-6202]]],
@@ -103,6 +108,68 @@ function streets(data: Valley) {
     ? [0,197,4106.62,-397.60,s[4],s[5]] : s);
 }
 
+// Puebla, Pintor Murillo between Silos and Pintor Rosales. The public
+// carriageway continues across this gap (OSM 382626734, PNOA-MA). Keep
+// both IGN junctions and follow the southern frontage into the slight bend.
+function pintorMurillo(data: Valley) {
+  const block = data.tiles[33511];
+  if (!block || data.names[39] !== 'Calle Pintor Murillo' ||
+      data.network.some(([t,i,,xy]) => t === 1 && i === 39 && xy[0] === 26887)) return;
+  const link: Lane[] = [
+    [268869,96153,265064,95751,474,0,39,1,0],
+    [265064,95751,264677,95840,474,0,39,1,0],
+  ];
+  // Only append, after taking the survey snapshot. Existing damage slots
+  // and furniture positions must stay identical even in later sectors.
+  data.tiles[33511] = [block[0],block[1].concat(link)];
+  const cm = [link[0][0],link[0][1]];
+  let span = 0;
+  for (const [x,z,u,v] of link) {
+    cm.push(u,v);
+    span += Math.hypot(u-x,v-z) / 100;
+  }
+  data.network.push([1,39,0,cm.map(p => Math.round(p/10))]);
+  const index = data.streets.findIndex(([t,i]) => t === 1 && i === 39);
+  if (index >= 0) {
+    const [t,i,x,z,yaw,length] = data.streets[index];
+    data.streets[index] = [t,i,x,z,yaw,Math.round(length + span)];
+  }
+}
+
+// OSM 357058081 and the municipal diversion via Isaac Peral. Centre the
+// narrow carriageway between the two cadastral fronts, keeping the through
+// streets intact for the bus, traffic and their existing damage addresses.
+function hipolito(data: Valley) {
+  const block = data.tiles[45485], name = 'Calle Hipólito Gragera Barragán';
+  if (!block || data.names.includes(name) || data.names[252] !== 'Calle Isaac Peral') return;
+  const i = data.names.length;
+  data.names = [...data.names,name];
+  const lane: Lane = [361311,-115961,363227,-111139,310,0,i,0,0];
+  data.tiles[45485] = [block[0],[...block[1],lane]];
+  data.network.push([0,i,0,[36131,-11596,36323,-11114]]);
+  data.streets.push([0,i,3622.69,-1135.5,-2.7634,52]);
+}
+
+// OSM 654903085. Keep the public branch visible in PNOA-MA up to the
+// park path. The continuation along the fenced yard is not a through road.
+function puntoLimpio(data: Valley) {
+  const name = 'Calle del Punto Limpio';
+  if (!data.tiles[56486] || data.names.includes(name) || data.names[110] !== 'Carretera Estación') return;
+  const i = data.names.length;
+  data.names = [...data.names,name];
+  const xy = [454506,-108971,455645,-105942,456690,-102940,456090,-99500,
+    455590,-96500,455080,-93500,454420,-89900,453550,-85089];
+  const sectors = [56486,57486,57487,56487,56488,56488,56489];
+  for (let j = 0; j < sectors.length; j++) {
+    const id = sectors[j], k = j * 2;
+    const lane: Lane = [xy[k],xy[k+1],xy[k+2],xy[k+3],477,0,i,0,0];
+    const [plots,lanes] = data.tiles[id] ?? [[],[]];
+    data.tiles[id] = [plots,[...lanes,lane]];
+  }
+  data.network.push([0,i,0,xy.map(p=>Math.round(p/10))]);
+  data.streets.push([0,i,4557.15,-972.5,2.9764,245]);
+}
+
 export function alignStreets(data: Valley) {
   if (edition !== source || originals.has(data)) return;
   const tiles = { ...data.tiles };
@@ -131,4 +198,8 @@ export function alignStreets(data: Valley) {
   originals.set(data, { ...data });
   data.tiles = tiles;
   streets(data);
+  pedestrianStreets(data);
+  pintorMurillo(data);
+  hipolito(data);
+  puntoLimpio(data);
 }

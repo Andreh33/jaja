@@ -1,4 +1,7 @@
 import * as T from 'three';
+import { parishPalm, rosarioSign } from './rosario';
+import { paneCoordinates, panelLight, panelVertex } from './miradores';
+import { basinLight, poolProfile, plazaLights, streams } from './puebla-agua';
 import { roadInk, roadWear } from '../road-wear';
 import { reflectedSky } from '../horizon/reflected';
 import { stoneFinish } from './stone-finish';
@@ -116,7 +119,7 @@ if(k==1||k==3||k==6||k==7||k==2){
   pavingLift=(lime*.44+wash)*nearby;
  }
 }
-if(k>=16&&k<=20){
+if((k>=16&&k<=20)||k==23||k==24){
  vec2 p=face;
  float px=max(fwidth(p.x),fwidth(p.y));
  float coarse=1.-smoothstep(.03,.16,px);
@@ -133,6 +136,32 @@ if(k>=16&&k<=20){
   diffuseColor.rgb*=.888+(.31*(dust(floor(block))-.5)-.462*line)*coarse;
   pavingLift=coarse*(2.9*chips+1.7*relief-5.3*line);
   roughnessFactor=.927;
+ }else if(k==23){
+  // Rough granite setts with sand-filled joints in Calle Rosario.
+  vec2 q=mat2(.969,-.247,.247,.969)*p/vec2(.152,.119);
+  q+=.108*vec2(relief,chips);
+  q.x+=.5*mod(floor(q.y),2.);
+  float seam=joint(q,.04);
+  float aa=1.-smoothstep(.013,.072,px);
+  float block=dust(floor(q));
+  diffuseColor.rgb*=1.02+aa*((block-.5)*.51-.54*seam);
+  roughnessFactor=.79+.126*chips;
+  pavingLift=aa*(.65*chips+1.91*(block-.5)-3.36*seam);
+ }else if(k==24){
+  // Patched bitumen around the plaza. Warp the joints at two scales and
+  // filter the very fine grain at grazing angles to avoid crawling lines.
+  vec2 scar=p+.105*relief+.019*chips;
+  float span=scar.x+.41*scar.y+.58*chip(p*.401);
+  float d=abs(fract(span*.194)-.5)*5.15;
+  float fissure=1.-smoothstep(.006,.026+px,d);
+  float repairTint=chip(p*.655);
+  fissure*=smoothstep(.32,.68,repairTint)*(1.-smoothstep(.023,.16,px));
+  diffuseColor.rgb*=.91+.39*chips+.25*relief+.24*repairTint-.48*fissure;
+  // Blend the patched apron into the darker lane at both approaches.
+  float edge=smoothstep(15.,19.,p.y+relief)+1.-smoothstep(-6.,-1.,p.y+relief);
+  diffuseColor.rgb*=mix(vec3(1.),vec3(.55,.604,.68),edge);
+  roughnessFactor=.85+.14*chips;
+  pavingLift=1.26*chips+.41*flecks-3.1*fissure;
  }else if(k==20){
   diffuseColor.rgb*=.87+chips*.36+.18*relief;
  }else{
@@ -144,14 +173,10 @@ if(k>=16&&k<=20){
   pavingLift=(1.-smoothstep(.011,.05,px))*(.8*chips+.26*flecks-2.38*seam);
  }
 }
-normal=stoneRelief(-vViewPosition,normal,pavingLift);
+normal=dressedStone(-vViewPosition,normal,pavingLift,face,k==7?1.:0.,diffuseColor.rgb,roughnessFactor);
 if(k==4){
- vec3 ray=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
- float light=smoothstep(-.06,.53,ray.y);
- float interior=smoothstep(.15,.8,dust(floor(face*.55)))*.21;
- diffuseColor.rgb*=.26+light*.64+interior;
- vec3 outdoors=skyRadiance(ray,uPuebla.y,pueblaRain,.37)+solarLobe(ray,uPuebla.y,pueblaRain,148.);
- totalEmissiveRadiance+=outdoors*vec3(.244,.252,.263)*light+vec3(1.,.51,.169)*uPuebla.y*interior;
+ diffuseColor.rgb*=.21;
+ if(vPane.z>0.)totalEmissiveRadiance+=windowLight(vSite,plane,vViewPosition,uPuebla.y,pueblaRain);
  roughnessFactor=.213;
 }
 if(k==5){
@@ -181,52 +206,47 @@ if(k==22){
 if(k==8){
  vec2 q=vSite.xz;
  float d=length(q);
- float t=uPuebla.x, eddy=chip(q*4.2+vec2(.16,-.28)*t);
- float wave=sin(d*15.3-t*6.3+eddy*.79)+.7*cos(q.x*14.+q.y*3.1+t*2.7);
- // Look up the closest of the 24 landing points. The phase and radius
- // follow the baked nozzles, without an extra texture or a loop per pixel.
+ float t=uPuebla.x;
+ // Cross waves and short capillaries from the 24 landing points.
+ vec2 flow=vec2(.17,-.14)*t;
+ float eddy=chip(q*4.86+flow);
+ float breakers=chip(q*10.4-flow*2.7+.58*eddy);
+ float wave=sin(d*15.3-t*6.3+eddy*2.37)+.62*cos(q.x*14.+q.y*3.1+t*2.7);
  float angle=atan(q.y,q.x+.00001)*3.819718634;
  float nozzle=mod(floor(angle+.5),24.);
  float impact=.788+.079*sin(nozzle*2.35)+.051*cos(nozzle*1.71);
  float reach=length(vec2(d-impact,(fract(angle+.5)-.5)*.212));
- float foam=(1.-smoothstep(.014,.252,reach))*smoothstep(.08,.86,eddy+.23*wave);
- wave+=sin(reach*53.-t*9.4+nozzle*.33)*(1.-smoothstep(.05,.39,reach));
- float caustic=smoothstep(1.15,1.7,wave);
- // Cross-ripples refract the joints of the basin, getting darker where
- // the stone coping occludes the sky. Reflection is analytic, no capture.
- float waterEdge=smoothstep(3.43,4.05,d);
- vec2 warped=q+.032*vec2(wave,cos(t*3.1-d*9.3)+eddy);
- float braid=sin(warped.x*9.7+warped.y*12.1-t*.58)*cos(warped.y*11.4+t*.71)+wave*.32;
- float causticNet=1.-smoothstep(.0,.21,abs(braid));
- float poolTile=joint(warped*4.,.018);
- float blueNoise=chip(warped*2.7+vec2(.031,.01)*t);
- diffuseColor.rgb*=mix(vec3(.48,.675,.69),vec3(.39,.55,.49),waterEdge)
-                  *(.82+.21*blueNoise+.28*causticNet-.096*poolTile);
- vec2 slope=.043*vec2(wave,cos(d*15.3-t*6.3+eddy*2.1));
+ float froth=(1.-smoothstep(.06,.278,reach))*(.36+.64*breakers);
+ float turbulence=1.-smoothstep(.7,1.66,d);
+ float ripple=sin(reach*53.-t*9.4+nozzle*.33)*turbulence;
+ vec2 slope=vec2(eddy-.5,breakers-.5)*(.122+.19*turbulence+.074*pueblaRain);
+ slope+=.021*vec2(wave,cos(d*15.3-t*6.3+eddy*2.1));
+ slope+=q/max(.23,d)*(.032*wave+.061*ripple);
+ #ifndef MOBILE_POOLS
+ vec2 capillary=vec2(chip(q*29.-flow*4.8),chip(q*34.7+flow*8.9))-.5;
+ slope+=.085*capillary*(1.-smoothstep(.014,.049,length(fwidth(q))));
+ #endif
+ float tile=joint((q+.39*slope)*4.,.013);
+ float network=abs((eddy-.5)*1.12+(breakers-.5)*.83+.18*wave);
+ float caustic=(1.-smoothstep(.01,.109,network))*(.4+.6*eddy);
+ float waterEdge=smoothstep(3.47,4.,d);
+ vec3 stone=mix(vec3(.043,.203,.212),vec3(.033,.127,.106),waterEdge);
+ diffuseColor.rgb=stone*(.91+.29*wave+.31*eddy+.58*caustic-.172*tile);
  normal=normalize(normal+mat3(viewMatrix)*vec3(slope.x,0.,slope.y));
  float grazing=1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.);
  vec3 reflected=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
- vec2 skyCoord=reflected.xz/max(.06,reflected.y);
- float skyView=smoothstep(.22,.44,reflected.y+.16*(chip(skyCoord*2.4)-.5));
- float cloud=chip(skyCoord*.47);
- vec3 reflectedTrees=vec3(.066,.107,.075)*(1.-.86*uPuebla.y);
- vec3 sky=mix(reflectedTrees,skyRadiance(reflected,uPuebla.y,pueblaRain,cloud),skyView);
- sky=sky*(.16+.84*grazing*grazing)+3.7*solarLobe(reflected,uPuebla.y,pueblaRain,128.)*skyView;
- float lips=1.-smoothstep(.0,.033,abs(d-3.85+.023*wave));
- foam+=.26*lips*(.6+.4*eddy);
- diffuseColor.rgb*=1.-.38*grazing;
- totalEmissiveRadiance+=sky+vec3(.17,.65,.68)*(.044+.18*caustic+uPuebla.y*(.55+.24*cos(d*3.)));
- totalEmissiveRadiance+=vec3(.48,.73,.77)*foam;
- roughnessFactor=.117+.045*eddy+.17*foam;
- diffuseColor.rgb*=.878+.18*wave+.15*eddy;
+ vec3 bank=surroundings(q,reflected,uPuebla.y,pueblaRain,eddy,breakers);
+ float fresnel=.032+.68*grazing*grazing*grazing*grazing;
+ float flash=pow(max(0.,dot(reflected,normalize(vec3(.72,.389,.52)))),470.);
+ float lip=1.-smoothstep(.0,.046,abs(d-3.923+.035*wave));
+ froth+=.36*lip*(.29+.7*breakers);
+ diffuseColor.rgb*=1.-fresnel;
+ totalEmissiveRadiance+=bank*fresnel+vec3(1.,.8,.52)*flash*(1.-uPuebla.y)*(1.-pueblaRain);
+ vec3 blue=vec3(.032,.21,.258)*(.78+.36*caustic+.14*wave);
+ totalEmissiveRadiance+=vec3(.41,.57,.53)*froth+blue*uPuebla.y*(.86+.11*cos(d*3.1));
+ roughnessFactor=.325+.097*eddy+.26*froth;
 }
-if(k==9){
- float pulse=sin(vSite.y*12.3-uPuebla.x*12.1+vSite.x*7.9);
- float shine=pow(max(0.,dot(normal,normalize(vViewPosition))),4.);
- totalEmissiveRadiance+=vec3(.44,.699,.82)*(.19+.35*uPuebla.y+.12*pulse+.26*shine);
- roughnessFactor=.124;
-}
-if(k==10) totalEmissiveRadiance+=vec3(1.,.721,.401)*(.117+uPuebla.y*2.34);
+if(k==10) totalEmissiveRadiance+=vec3(1.,.596,.219)*(.078+smoothstep(.18,.8,uPuebla.y)*1.85);
 if(k==11){metalnessFactor=.47;roughnessFactor=.461;}
 if(k==12) diffuseColor.rgb*=.834+.25*chip(face*9.);
 if(k==14){
@@ -258,6 +278,7 @@ export class Yard {
   tone: number[] = [];
   material: number[] = [];
   ids: number[] = [];
+  panes: number[] = [];
   x = 0;
   z = 0;
   c = 1;
@@ -327,6 +348,7 @@ export class Yard {
     this.quad([a, l, i], [b, l, i], [b, l, o], [a, l, o], col, k, 0.69);
   }
   panel(x: number, y: number, z: number, w: number, h: number, col: number, k = 0) {
+    if (k === reflect) this.panes.push(this.material.length);
     this.quad(
       [x - w / 2, y - h / 2, z],
       [x + w / 2, y - h / 2, z],
@@ -408,6 +430,7 @@ export class Yard {
     geo.setAttribute('normal', new T.Float32BufferAttribute(this.normal, 3));
     geo.setAttribute('color', new T.Float32BufferAttribute(this.tone, 3));
     geo.setAttribute('coat', new T.Float32BufferAttribute(this.material, 1));
+    paneCoordinates(geo, this.panes);
     geo.computeBoundingSphere();
     return geo;
   }
@@ -513,6 +536,7 @@ export function letters() {
     bg: string,
     ink = '#232827',
     serif = false,
+    bare = false,
   ) {
     if (!ctx) return;
     const u = (count % 4) * 512,
@@ -522,12 +546,18 @@ export function letters() {
     ctx.fillRect(u, v, 512, 112);
     ctx.strokeStyle = ink;
     ctx.lineWidth = 1.5;
-    ctx.strokeRect(u + 8, v + 7, 496, 98);
+    if (!bare) ctx.strokeRect(u + 8, v + 7, 496, 98);
     ctx.fillStyle = ink;
-    ctx.font = serif ? 'bold 68px Georgia,serif' : 'bold 71px Arial,sans-serif';
+    ctx.font = bare ? 'bold 98px Arial,sans-serif' : serif ? 'bold 68px Georgia,serif' : 'bold 71px Arial,sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(text, u + 256, v + 59, 462);
+    if(bare){
+      ctx.save();
+      ctx.translate(u+256,v+61);
+      ctx.scale(2.62,1);
+      ctx.fillText(text,0,0,162);
+      ctx.restore();
+    }else ctx.fillText(text, u + 256, v + 59, 462);
     const a = pos.length / 3;
     for (const [i, j] of [
       [0, 0],
@@ -555,7 +585,7 @@ export function letters() {
   return { add, append };
 }
 
-function blocks(f: Yard) {
+function blocks(f: Yard, mobile: boolean) {
   const walls = [
     honey,
     0xca8d36,
@@ -590,6 +620,7 @@ function blocks(f: Yard) {
       i === 6 ? [hole] : [],
     );
   }
+  return poolProfile(bases, levels, walls, canopy, pueblaPalms, mobile);
 }
 type Labels = ReturnType<typeof letters>;
 
@@ -857,6 +888,11 @@ function church(f: Yard, sign: Labels) {
   f.arch(0, 2.35, 0.097, 2.152, 1.196, -1.082, 0x472015);
   f.panel(0, 1.237, 0.109, 2.193, 2.322, 0x50251d);
   for (let i = -5; i <= 5; i++) f.panel(i * 0.189, 1.286, 0.122, 0.016, 2.301, dark);
+  for (const s of lr) {
+    f.panel(s*.506,1.738,.127,.862,.912,0x603322,5);
+    for (const u of [.113,.905])f.panel(s*u,1.738,.136,.045,.882,frame);
+    for (const v of [1.32,2.155])f.panel(s*.51,v,.137,.839,.046,frame);
+  }
   for (const y of [1.124, 2.264]) f.panel(0, y, 0.124, 2.151, 0.053, 0x2b221c);
   thresholdSteps(f, churchDoor);
   for (let i = 0; i < 13; i++) {
@@ -926,6 +962,7 @@ function church(f: Yard, sign: Labels) {
   f.rod([-14.49, 17.63, -6.232], [-14.49, 18.551, -6.232], 0.042, black);
   f.face(50.122, 12.499, 51.199, 16.516);
   f.box(0, 4.538, -0.236, 4.168, 7.685, 0.493, white, plaster);
+  f.box(0,.387,-.222,4.168,.713,.539,0xd7cbb4,marble);
   f.quad(
     [-2.099, 8.368, 0.043],
     [2.109, 8.368, 0.043],
@@ -938,6 +975,47 @@ function church(f: Yard, sign: Labels) {
   f.box(0.226, 4.929, 0.188, 0.104, 0.104, 0.47, black);
   f.rod([0.226, 4.988, 0.386], [0.226, 5.437, 0.386], 0.13, 0xffe6bc, bulb, 0.213, 5);
   f.rod([0.226, 5.436, 0.386], [0.226, 5.576, 0.386], 0.255, black, bronze, 0.019, 5);
+  // South entrance on Rosario. The paired leaves sit inside three
+  // concentric stone mouldings, returning onto the long limewashed wall.
+  const length = f.face(65.31,19.84,70.56,20.11);
+  const walnut=0x5b3024;
+  f.box(0,3.443,.016,length,6.879,.052,0xfdf8ed,plaster);
+  f.box(0,.348,.066,length,.542,.086,0xcebd9f,marble);
+  f.box(0,6.842,.078,length+.17,.171,.218,trim);
+  f.box(0,6.973,.091,length+.26,.084,.256,red,tile);
+  f.panel(0,1.31,.119,2.139,2.412,0x331e18);
+  f.arch(0,2.507,.117,2.145,1.072,-1.072,0x331e18);
+  f.arch(0,2.507,.129,2.017,1.008,-1.008,walnut,5);
+  for (const [radius,thick,d,col] of [[1.052,.059,.19,0xc0ad8e],[1.113,.065,.222,0xf0dfbb],[1.179,.122,.184,trim]]){
+    f.arch(0,2.507,d,radius*2,radius,thick,col,marble);
+    for(const s of lr)f.box(s*(radius+thick*.5),1.308,d*.5,thick,2.401,d,col,marble);
+  }
+  for(const s of lr){
+    f.panel(s*.504,1.332,.135,.99,2.356,walnut,5);
+    f.panel(s*.04,2.654,.155,.067,1.677,0x61362a,5);
+    for (const [v,h] of [[1.257,1.804],[2.32,.161]]) {
+      f.box(s*.502,v,.154,.802,h,.028,0x42241c,5);
+      f.box(s*.502,v,.169,.749,h-.052,.035,0x82533d,5);
+      f.box(s*.502,v,.185,.644,Math.max(.03,h-.151),.021,walnut,5);
+    }
+    f.rod([s*.151,1.135,.19],[s*.151,1.135,.257],.048,0xbe9857,bronze);
+    f.rod([s*.138,2.61,.156],[s*.138,3.408,.156],.025,0x83563c);
+    f.rod([s*.138,2.61,.156],[s*.907,2.61,.156],.025,0x83563c);
+  }
+  f.box(1.94,1.762,.073,1.04,.917,.045,0x375681);
+  f.panel(1.94,1.762,.101,.968,.851,0xe4ded5);
+  sign.add(f,1.94,2.056,.109,.899,.177,'PARROQUIA','#eeebde','#314263',true);
+  for (const s of lr){
+    f.panel(1.94+s*.228,1.662,.108,.392,.495,s>0?0xc0b596:0x9a6a4e);
+    for(let i=0;i<5;i++)f.panel(1.94+s*.228,1.843-i*.089,.112,i%2?.227:.31,.018,0xf4ead8);
+  }
+  const along = f.face(70.56,20.11,85.95,15.72);
+  f.box(0,3.455,.016,along,6.866,.056,0xfffcf4,plaster);
+  f.box(0,.374,.121,along,.578,.236,0xc8b89e,marble);
+  f.rod([-along*.5,.663,.138],[along*.5,.663,.138],.121,0xccb091,marble,.121,10);
+  f.box(0,6.832,.047,along,.142,.25,trim);
+  f.box(0,6.945,.092,along+.159,.091,.304,red,tile);
+  glazing(f,.6,2.742,1.412,2.234,trim,false,true,.04);
   f.face(55.586, 19.04, 64.895, 16.088);
   for (const u of [-3.23, 0, 3.23]) {
     f.box(u, 3.93, -0.161, 0.582, 7.85, 0.961, white, plaster);
@@ -1088,12 +1166,36 @@ function storefront(f: Yard, sign: Labels) {
   f.face(33.784, 8.288, 44.849, 7.648);
   f.box(0, 1.815, 0.18, 11.115, 3.522, 0.813, 0xcac1b2, marble);
   for (const s of lr) glazing(f, 2.82 * s, 0.324, 3.192, 2.777, shell, false, false, 0.626);
-  f.face(34.966, 21.868, 20.316, 20.578);
-  for (let i = -2; i <= 2; i++) {
-    glazing(f, i * 2.775, 0.36, 2.209, 2.614, shell, false, false, 0.042);
-    glazing(f, i * 2.775, 4.335, 2.304, 2.539, black);
+  // The corner facing the fountain has a continuous dark sun screen,
+  // returned across the diagonal bay, with shallow metal window grilles.
+  function corner(span:number, windows:number[], upstairs:number[]) {
+    const trim=0x293533;
+    f.box(0,1.97,.022,span,3.8,.072,0xfff8e9,plaster);
+    f.box(0,.263,.057,span,.367,.085,0x44483f,20);
+    for(const x of windows) {
+      f.box(x,1.61,.086,1.71,2.38,.096,trim);
+      f.panel(x,1.61,.147,1.53,2.21,0x445652,reflect);
+      for(let j=-7;j<=7;j++) f.panel(x,1.61+j*.139,.188,1.531,.014,0xa6a59a,bronze);
+      for(const s of lr)f.panel(x+s*.635,1.61,.19,.018,2.19,0x8c8d83,bronze);
+    }
+    for(const x of upstairs) glazing(f,x,4.102,2.511,2.465,trim);
+    f.box(0,3.687,.137,span+.18,.223,.519,white,plaster);
+    f.box(0,3.853,.284,span+.18,.158,.285,trim);
+    for(const h of [3.927,5.041,6.852])f.box(0,h,.362,span+.232,.042,.082,black,bronze);
+    const count=Math.ceil(span/.142);
+    for(let i=0;i<count;i++) {
+      const u=(i+.5)*span/count-span*.5;
+      f.panel(u,5.306,.468,.029,3.23,black,bronze);
+      f.quad([u-.015,3.691,.468],[u-.015,3.691,.298],[u-.015,6.921,.298],[u-.015,6.921,.468],0x383c3e,bronze);
+    }
   }
-  balcony(f, 0, 4.173, 14.066, 0.684, 0x41594d);
+  corner(f.face(34.966,21.868,20.316,20.578),[-5.86,-2.61,.62,3.4],[-5.7,-2.85,0,2.85,5.7]);
+  f.box(5.771,1.746,.106,2.11,3.28,.116,0x2d3934);
+  f.panel(5.771,1.746,.176,1.949,3.126,0x415656,reflect);
+  f.panel(5.771,1.746,.185,.049,3.126,black);
+  f.box(-3.64,3.317,.164,6.269,.134,.198,shell);
+  corner(f.face(20.316,20.578,17.84,23),[0],[0]);
+  sign.add(f,1.235,3.012,.079,.689,.214,'PLAZA DE ESPAÑA','#eee8d7','#3e3a32',true);
   f.face(49.255, 23.389, 39.076, 22.418);
   for (let i = -1; i <= 1; i++) {
     glazing(f, i * 3.27, 0.271, 2.518, 2.476, white);
@@ -1133,7 +1235,10 @@ export function fountainArc(i:number) {
   };
   return { height, landing, flow, point };
 }
-function fountain(f: Yard, mobile: boolean) {
+type Plume = {h:number, d:number, a:number};
+function fountain(f: Yard, jets: Yard, mobile: boolean) {
+  const plumes:Plume[]=[];
+  jets.lift = f.lift;
   f.place();
   const n = fountainSides(mobile);
   const rim = (r: number, y: number, t: number, h: number, col: number, k = marble) => {
@@ -1168,21 +1273,23 @@ function fountain(f: Yard, mobile: boolean) {
     const dx = cos(a), dz = sin(a);
     const { point:p, flow } = fountainArc(i);
     f.rod([dx * 2.94, 0.53, dz * 2.94], p(0), 0.052, zinc, bronze, 0.031);
-    const steps = mobile ? 7 : 12;
-    rail(f, Array.from({ length: steps + 1 }, (_, j) => p(j / steps)), [-dz, 0, dx], flow, 0xb9d8e2, 3, spray);
+    const steps = mobile ? 10 : 18;
+    rail(jets, Array.from({ length: steps + 1 }, (_, j) => p(j / steps)), [-dz, 0, dx], flow*.87, 0xb9d8e2, mobile ? 3 : 5, spray);
   }
   for (let i = 0; i < 14; i++) {
     const h = i === 0 ? 4.7 : 1.9 + f.random() * 2.46;
     const d = i === 0 ? 0 : 0.18 + f.random() * 0.34,
       a = i * 2.4;
+    plumes.push({h,d,a});
     const p = (t: number): Point => [
       cos(a) * d * (0.43 + 0.64 * t),
       0.72 + (h - 0.72) * t,
       sin(a) * d * (0.43 + 0.64 * t),
     ];
-    f.rod(p(0), p(0.85), 0.062, 0x91c5d6, spray, 0.031, 5);
-    f.rod(p(0.85), p(1), 0.033, 0xbee9f0, spray, 0.002, 5);
+    jets.rod(p(0), p(0.85), 0.056, 0x91c5d6, spray, 0.031, 5);
+    jets.rod(p(0.85), p(1), 0.032, 0xbee9f0, spray, 0.002, 5);
   }
+  return plumes;
 }
 
 function garden(f: Yard, ax: number, az: number, bx: number, bz: number, mobile: boolean) {
@@ -1234,11 +1341,12 @@ function taxi(f: Yard, sign: Labels) {
   sign.add(f, 0, 2.45, 0.076, 0.495, 0.163, 'TAXI', '#15487b', '#ffffff');
 }
 
-function square(f: Yard, mobile: boolean, sign: Labels) {
+function square(f: Yard, jets: Yard, mobile: boolean, sign: Labels) {
   plazaPaving(f, mobile);
   parkingPuebla(f);
+  rosarioSign(f,sign);
   f.lift = plazaLift;
-  fountain(f, mobile);
+  const plumes=fountain(f, jets, mobile);
   garden(f, -13.86, -18.54, 10.48, -15.73, mobile);
   garden(f, 16.75, -10.51, 14.02, 12.12, mobile);
   garden(f, 9.68, 16.96, -15.23, 14.02, mobile);
@@ -1246,6 +1354,7 @@ function square(f: Yard, mobile: boolean, sign: Labels) {
   for (const [x, z] of lamps) lamp(f, x, z);
   taxi(f, sign);
   streetEdge(f, mobile);
+  return plumes;
 }
 
 function plantings(
@@ -1262,12 +1371,12 @@ function plantings(
     roughness: 0.736,
     alphaTest: 0.32,
   });
-  mat.customProgramCacheKey = () => 'puebla-hojas-2';
+  mat.customProgramCacheKey = () => 'puebla-hojas-3';
   mat.onBeforeCompile = (s) => {
     s.fragmentShader = s.fragmentShader.replace(
       '#include <normal_fragment_begin>',
       `#include <normal_fragment_begin>
-   normal=normalize(normal*faceDirection+vec3(.02,.19,.02));
+   normal=normalize(normal*faceDirection+mat3(viewMatrix)*vec3(.02,.19,.02));
    #ifdef USE_MAP
     // Broad leaves in the upper half of the atlas are glossier on top,
     // with cinnamon-coloured undersides in the magnolia crowns.
@@ -1276,7 +1385,7 @@ function plantings(
      diffuseColor.rgb*=mix(vec3(1.13,.91,.76),vec3(.96,1.,1.),step(0.,faceDirection));
     }
    #endif
-   totalEmissiveRadiance+=diffuseColor.rgb*vec3(.099,.121,.071);
+   totalEmissiveRadiance+=diffuseColor.rgb*vec3(.065,.083,.051);
   `,
     );
   };
@@ -1289,7 +1398,7 @@ function plantings(
       { x: 1, y: 0, z: 0, w: 1, d: 1, h: 1, foliage: kind, surface: 'plant', color: '#838543' },
       mobile,
     );
-    const mesh = new T.InstancedMesh(geometry, mat, points.length);
+    const mesh = new T.InstancedMesh(geometry, mat, points.length+(palm?1:0));
     const matrix = new T.Matrix4(),
       v = new T.Vector3();
     for (const [i, [x, z]] of points.entries()) {
@@ -1301,6 +1410,12 @@ function plantings(
       matrix.scale(v.set(r, palm ? 6.22 + 0.34 * sin(i * 1.72) : 3.1 + 0.21 * cos(i * 2.57), palm ? r : r * 0.939));
       matrix.setPosition(palm ? x + 0.064 : x, (palm ? h + 0.409 : h) + plazaLift, palm ? z + 0.07 : z);
       mesh.setMatrixAt(i, matrix);
+    }
+    if(palm){
+      matrix.makeRotationY(1.42);
+      matrix.scale(v.set(1.74,1.39,1.74));
+      matrix.setPosition(parishPalm[0],1.427,parishPalm[1]);
+      mesh.setMatrixAt(points.length,matrix);
     }
     mesh.castShadow = mesh.receiveShadow = true;
     mesh.customDepthMaterial = depth;
@@ -1322,13 +1437,12 @@ function plantings(
 }
 // The moving droplets share a clock with the wave fronts. Keep point sizes
 // in world units so that the effect disappears naturally when leaving town.
-function mist(f: Yard, root: T.Group, mobile: boolean, clock: T.IUniform<T.Vector2>) {
+function mist(f: Yard, root: T.Group, mobile: boolean, clock: T.IUniform<T.Vector2>, plumes:Plume[]) {
   const data: number[] = [];
   const streams: number[] = [];
   const count = mobile ? 232 : 872;
   for (let i = 0; i < count; i++) {
-    const a = i * 2.39,
-      b = 0.25 + f.random();
+    const jitter=f.random();
     if (i % 3 === 0) {
       // The integer slot selects one of the nozzles, the fraction
       // seeds its droplet. Keep the same point budget for both jets.
@@ -1338,8 +1452,15 @@ function mist(f: Yard, root: T.Group, mobile: boolean, clock: T.IUniform<T.Vecto
       const {height,landing,flow} = fountainArc(nozzle);
       streams.push(height,landing,flow/.017);
     } else {
-      data.push(cos(a) * b, f.random(), sin(a) * b);
-      streams.push(0,0,1);
+      // Same nozzles, time of flight from the rise of each column.
+      // Short lower splashes break up the ring where the arcs return.
+      const plume=plumes[(i*5)%plumes.length];
+      const splash=i%5===1;
+      const a=splash?i*2.39:plume.a;
+      const radius=splash?.768+.065*sin(i):plume.d;
+      data.push(cos(a)*radius,f.random(),sin(a)*radius);
+      const rise=splash?.024+jitter*jitter*.233:plume.h-.72;
+      streams.push(rise,splash?-1:jitter,.44+jitter*.833);
     }
   }
   const mat = new T.ShaderMaterial({
@@ -1351,26 +1472,30 @@ function mist(f: Yard, root: T.Group, mobile: boolean, clock: T.IUniform<T.Vecto
     attribute vec3 stream;
     varying float alpha;
     void main(){
-     float r=length(position.xz);
-     float t=fract(position.y+uPuebla.x*(.47+.107*r));
-     vec3 p=vec3(position.x*t,.7+4.*t*(1.-t)*(4.32-r*r*1.35),position.z*t);
+     float t=fract(position.y+uPuebla.x*inversesqrt(.816*stream.x));
+     vec3 p;
+     vec2 spread=vec2(sin(position.y*89.),cos(position.y*61.));
      if(position.y>=1.){
-       float head=stream.x;
-       float u=fract(position.y+uPuebla.x*inversesqrt(.816*head));
-       float scatter=.006+.066*u*u;
-       p.xz=position.xz*mix(2.94,stream.y,u)+scatter*vec2(sin(position.y*89.),cos(position.y*61.));
-       p.y=.59-.027*u+4.*head*u*(1.-u)-scatter;
+       float scatter=.006+.066*t*t;
+       p.xz=position.xz*mix(2.94,stream.y,t)+scatter*spread;
+       p.y=.59-.027*t+4.*stream.x*t*(1.-t)-scatter;
+     }else{
+       bool splash=stream.y<0.;
+       float at=splash?.563:.72;
+       float scatter=splash?.173*t:.027+t*t*(.21+.438*stream.y);
+       p.xz=position.xz*(splash?1.:.43+1.28*t)+spread*scatter;
+       p.y=mix(at,.563,t)+4.*stream.x*t*(1.-t);
      }
      vec4 mv=modelViewMatrix*vec4(p,1.);
      gl_Position=projectionMatrix*mv;
      gl_PointSize=clamp((14.+12.*t)*stream.z/max(.1,-mv.z),.1,4.);
-     alpha=(.5+.24*uPuebla.y)*(1.-smoothstep(20.,34.,-mv.z));
+     alpha=(.62+.1*uPuebla.y)*(1.-smoothstep(20.,34.,-mv.z))*smoothstep(.555,.721,p.y);
     }`,
     fragmentShader: `
     varying float alpha;
     void main(){
      float d=distance(gl_PointCoord,vec2(.5));
-     gl_FragColor=vec4(.71,.91,1.,alpha*(1.-smoothstep(.15,.5,d)));
+     gl_FragColor=vec4(.82,.93,1.,alpha*(1.-smoothstep(.09,.5,d)));
      #include <tonemapping_fragment>
      #include <colorspace_fragment>
     }`,
@@ -1381,6 +1506,7 @@ function mist(f: Yard, root: T.Group, mobile: boolean, clock: T.IUniform<T.Vecto
   geo.boundingSphere = new T.Sphere(new T.Vector3(0, 2.6, 0), 3.7);
   const ps = new T.Points(geo, mat);
   ps.position.y = plazaLift;
+  ps.renderOrder = 2;
   ps.name = 'Rocío de la fuente';
   root.add(ps);
 }
@@ -1389,34 +1515,37 @@ export function puebla(mobile: boolean, texture?: T.Texture, weather?:{wet:T.IUn
   root.name = 'Plaza de España · Puebla de la Calzada';
   const f = new Yard(),
     sign = letters();
-  blocks(f);
+  const profile = blocks(f, mobile);
   hall(f, sign);
   school(f, sign);
   church(f, sign);
   storefront(f, sign);
   f.place();
-  square(f, mobile, sign);
+  const jets = new Yard();
+  const plumes=square(f, jets, mobile, sign);
   const clock = { value: new T.Vector2() };
-  mist(f, root, mobile, clock);
+  root.add(streams(jets.finish(),clock));
+  mist(f, root, mobile, clock, plumes);
+  const lights=plazaLights(lamps,plazaLift+4.29);
+  root.add(lights.mesh);
   plantings(f, root, mobile, texture, clock);
   const mat = new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: 0.833 });
   mat.userData.vegaPaving = true;
-  mat.customProgramCacheKey = () => 'puebla-8';
+  mat.addEventListener('dispose', () => profile.dispose());
+  mat.customProgramCacheKey = () => 'puebla-12-'+Number(mobile);
+
   mat.onBeforeCompile = (s) => {
+    if(mobile) s.defines={...s.defines,MOBILE_POOLS:1};
     s.uniforms.uPuebla = clock;
+    s.uniforms.plazaProfile = { value: profile };
     s.uniforms.pueblaRain = weather?.wet ?? {value:0};
     s.vertexShader =
-      shader +
+      shader + panelVertex +
       '\nattribute float coat;\n' +
       s.vertexShader.replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
-   vSite=position;vFinish=coat;
-   if(coat==9.){
-    float wave=sin(position.y*6.3-uPuebla.x*7.1+position.z*2.);
-    transformed.xz+=vec2(.011*wave,.006)*smoothstep(.72,2.1,position.y);
-    transformed.y+=.083*wave*smoothstep(1.8,4.6,position.y);
-   }
+   vSite=position;vFinish=coat;vPane=pane;
    if(coat==12.){
     float breeze=sin(uPuebla.x*1.72+position.z*.86-position.x*.48);
     transformed.x+=.016*breeze*smoothstep(.249,.485,position.y);
@@ -1426,10 +1555,12 @@ export function puebla(mobile: boolean, texture?: T.Texture, weather?:{wet:T.IUn
       );
     s.fragmentShader =
       reflectedSky+'uniform float pueblaRain;\n'+
+      basinLight + panelLight +
       shader +
       roadWear +
       grain +
-      s.fragmentShader.replace(
+      s.fragmentShader.replace('#include <opaque_fragment>',
+        'if(k==8) outgoingLight-=.85*totalSpecular;\n#include <opaque_fragment>').replace(
         '#include <normal_fragment_begin>',
         '#include <normal_fragment_begin>\n' + finish,
       );
@@ -1438,6 +1569,9 @@ export function puebla(mobile: boolean, texture?: T.Texture, weather?:{wet:T.IUn
   mesh.castShadow = mesh.receiveShadow = true;
   root.add(mesh);
   sign.append(root);
-  root.userData.tick = (elapsed: number, dusk: number) => clock.value.set(elapsed, dusk);
+  root.userData.tick = (elapsed: number, dusk: number) => {
+    clock.value.set(elapsed,dusk);
+    lights.update(dusk,weather?.wet.value??0);
+  };
   return root;
 }

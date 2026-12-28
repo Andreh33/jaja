@@ -57,10 +57,10 @@ vec3 tyreWash(vec2 p){
 // A shallow film over rough stone still transmits the colour and texture
 // beneath it. The reflected skyline and the sun in the specular lobe can
 // otherwise both paint the same bright spot, especially near the horizon.
-vec3 puddleLight(vec3 lit,vec3 specular,vec3 sky,float eyeY,float road,float grit){
- float grazing=1.-clamp(eyeY,0.,1.);
+vec3 puddleLight(vec3 lit,vec3 specular,vec3 sky,float cosine,float road,float grit){
+ float grazing=1.-clamp(cosine,0.,1.);
  float square=grazing*grazing;
- float fresnel=(.026+.014*road+.54*square*square)*(1.+.16*grit);
+ float fresnel=(.023+.011*road+.81*square*square*grazing)*(1.+.12*grit);
  vec3 substrate=max(vec3(0.),lit-specular)+specular/(1.7+1.3*specular);
  vec3 incoming=sky*vec3(.92,.97,1.);
  float peak=max(incoming.r,max(incoming.g,incoming.b));
@@ -70,12 +70,25 @@ vec3 puddleLight(vec3 lit,vec3 specular,vec3 sky,float eyeY,float road,float gri
 vec2 drips(vec2 p,float seconds){
  vec2 cell=floor(p);
  vec3 variables=textureLod(uNoise,(cell+.5)/256.,0.).rgb;
- vec2 q=fract(p)-(.23+variables.xy*.54);
+ // Leave the whole ring inside its cell. Ease the initial impact and
+ // taper its trailing crest before it can clip the neighbouring cell.
+ vec2 q=fract(p)-(.321+variables.xy*.358);
  float age=fract(seconds*1.63+variables.z*26.);
  float radial=sqrt(dot(q,q)+.0001);
  float u=radial-.342*age;
- float val=sin(u*65.)*exp(-abs(u)*25.)*(1.-smoothstep(.24,.93,age));
+ float fade=smoothstep(.0,.052,age)*(1.-smoothstep(.24,.93,age))*(1.-smoothstep(.262,.32,radial));
+ float val=sin(u*65.)*exp(-abs(u)*25.)*fade;
  return val*q/radial;
+}
+// Filter by the actual ground covered by a pixel. At a grazing angle
+// even a nearby drop can be smaller than a single pixel along the ray.
+vec2 rainRipples(vec2 pos,float footprint){
+ if(footprint>=.031)return vec2(0.);
+ vec2 slope=drips(pos*1.67,waterTime)*(1.-smoothstep(.009,.031,footprint));
+ #ifndef MOBILE_POOLS
+ slope+=.64*drips(pos*2.34+41.,waterTime*1.26)*(1.-smoothstep(.006,.021,footprint));
+ #endif
+ return slope;
 }
 vec2 brokenSurface(vec2 pos){
  vec2 bend=vec2(0.);
@@ -101,6 +114,8 @@ const weather=`
  // Course boundaries collect more moisture than crowns. Capillary wetting
  // darkens the porous material just beyond the reflective part of a pool.
  vec2 loc=vStreet.xz;
+ vec2 poolRate=fwidth(loc);
+ float poolPixel=max(poolRate.x,poolRate.y);
  vec2 basinCoords=loc/${period.toFixed(5)}+.5/${side.toFixed(1)};
  float level=texture2D(basins,basinCoords+grain.rg*.000763).r;
  float road=1.-step(.5,abs(materialIndex-3.));
@@ -117,7 +132,7 @@ const weather=`
  float rim=.645-.027*road-.083*flooded-.053*gutter;
  float sump=level+.047*grain.r+.023*grain.b+.048*pit+.073*aggregate;
  float darkEdge=smoothstep(rim-.218,rim+.06,sump)*openAir;
- float width=.022+.017*(1.-angular);
+ float width=.019+.017*(1.-angular)+min(.055,.48*fwidth(sump));
  float basin=smoothstep(rim-width,rim+width,sump)*openAir;
  float remaining=clamp(basin+darkEdge*.37+uWet*.16*openAir,0.,1.);
  diffuseColor.rgb*=1.-(.357+.012*road)*darkEdge;
@@ -135,17 +150,14 @@ const weather=`
   #ifdef MOBILE_POOLS
   rippled=textureLod(uNoise,.00624*loc+vec2(.00023,.000145)*waterTime,0.).rg-.5;
   #endif
-  if(rings>0)disturbance=brokenSurface(loc);
+  if(rings>0&&poolPixel<.08)disturbance=brokenSurface(loc)*(1.-smoothstep(.024,.08,poolPixel));
   if(tyreCount>0&&distanceToLens<26.){
-   vec3 surf=tyreWash(loc)*(1.-smoothstep(15.,26.,distanceToLens));
+   vec3 surf=tyreWash(loc)*(1.-smoothstep(15.,26.,distanceToLens))*(1.-smoothstep(.038,.113,poolPixel));
    disturbance+=surf.xy*1.53;
    churn=surf.z;
   }
   if(uWet>.02&&distanceToLens<17.){
-   vec2 droplets=drips(loc*1.67,waterTime);
-   #ifndef MOBILE_POOLS
-   droplets+=drips(2.34*loc+41.3,waterTime*1.26);
-   #endif
+   vec2 droplets=rainRipples(loc,poolPixel);
    disturbance+=uWet*droplets*.77*(1.-smoothstep(8.,17.,distanceToLens));
   }
   vec2 slopeWater=.0107*rippled+.052*disturbance+.009*grain.rg;
@@ -162,7 +174,8 @@ const optical=`
  if(wash>.001){
   vec3 direction=normalize(cameraPosition-vStreet);
   vec2 deflection=(.031*rippled+.129*disturbance+.0167*grain.rg)*rippleGain;
-  vec3 glance=reflect(-direction,normalize(vec3(deflection.x,1.,deflection.y)));
+  vec3 waterAxis=normalize(vec3(deflection.x,1.,deflection.y));
+  vec3 glance=reflect(-direction,waterAxis);
   vec3 sky=skyRadiance(glance,uDusk,uWet,.31);
   sky+=1.59*solarLobe(glance,uDusk,uWet,72.);
   vec3 incoming=sky;
@@ -218,7 +231,7 @@ const optical=`
    if(opacity>.98)break;
   }
   #endif
-  vec3 glass=puddleLight(outgoingLight,totalSpecular,incoming,direction.y,road,grain.r-pit);
+  vec3 glass=puddleLight(outgoingLight,totalSpecular,incoming,dot(direction,waterAxis),road,grain.r-pit);
   outgoingLight=mix(outgoingLight,glass,wash*(.69+.31*smoothstep(.5,.85,sump)));
   outgoingLight+=vec3(.39,.48,.52)*wash*churn*(1.-uDusk*.76);
  }
@@ -348,7 +361,7 @@ export function lowTide(ground:Ground,compact:boolean,wet:{value:number}){
  texture.anisotropy=compact?1:4;
  texture.wrapS=texture.wrapT=T.RepeatWrapping;
  texture.magFilter=T.LinearFilter;
- texture.minFilter=compact?T.LinearMipmapNearestFilter:T.LinearMipmapLinearFilter;
+ texture.minFilter=T.LinearMipmapLinearFilter;
  texture.name='Depresiones del pavimento';texture.needsUpdate=true;
  const profile=streetscape(ground,compact);
  const entries=Array.from({length:compact?4:10},()=>new T.Vector4());
@@ -387,7 +400,7 @@ export function lowTide(ground:Ground,compact:boolean,wet:{value:number}){
  }
  function bind(material:T.MeshStandardMaterial){
   const paint=material.onBeforeCompile;
-  material.customProgramCacheKey=()=>compact?'wet-paving-mobile-06':'wet-paving-profile-06';
+  material.customProgramCacheKey=()=>compact?'wet-paving-mobile-07':'wet-paving-profile-07';
   material.onBeforeCompile=(shader,renderer)=>{
    paint.call(material,shader,renderer);
    Object.assign(shader.uniforms,uniforms);

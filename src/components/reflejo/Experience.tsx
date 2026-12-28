@@ -17,7 +17,7 @@ import {Backpack,Fish,Rabbit,GraduationCap,Flag,Mic,AudioLines,Upload,Subtitles}
 import Garage from './vehicles/custom/Garage';
 import Flight from './Flight';
 import {openingMs,openingProgress,prepareModules} from './preload';
-import {appleHandheld,lightEntry,recoverStartup,accessLog,accessPhases,problemCopy,routeKind,visibleTime,type AccessPhase,type AccessProblem} from './access';
+import {appleHandheld,lightEntry,recoverStartup,accessLog,accessPhases,problemCopy,routeKind,visibleTime,loadingWatch,type AccessPhase,type AccessProblem} from './access';
 import {edition} from './vega/edition';
 import {groupMarkers} from './rendezvous';
 import Title from './Title';
@@ -348,14 +348,15 @@ export default function Experience(){
     accept();
    });
   }
-  let previous=-1,previousStage=-1,deadline=openingTime.current+65000;
+  const watch=loadingWatch(openingTime.current);
+  let previous=-1,previousStage=-1;
   function refreshOpening(){
    if(dead||failed||document.hidden||restoringContext)return;
    const elapsed=opening.read(performance.now());
    const streets=located&&!!api.current?.surroundingsReady();
    const {fraction,ready:open}=openingProgress(elapsed,located?1:Math.min(.98,scene),voices,modules,streets);
    const playable=open&&(streets||!!api.current?.surroundingsReady(true));
-   if(!playable&&elapsed>deadline){fail('timeout');return}
+   if(!playable&&watch.stalled(elapsed,scene,located)){fail('timeout');return}
    shown=Math.max(shown,Math.min(playable?100:99,Math.floor(fraction*100)));
    const phase=!located?Math.min(stage,3):!streets?4:voices<1?5:modules<1?6:7;
    if(previous!==shown||phase!==previousStage){
@@ -424,7 +425,7 @@ export default function Experience(){
       const standard=!project&&!params.has('pueblo')&&params.get('visita')!=='1';
       if(standard||(!project&&town>=0)){
        const locate=()=>{
-        failed=false;offlineMap=false;deadline=opening.read(performance.now())+65000;track('map');
+        failed=false;offlineMap=false;watch.retry(opening.read(performance.now()));track('map');
         void getValley().then(data=>{
         if(dead||failed)return;
         locatedHere();mapRetry.current=null;

@@ -3,6 +3,7 @@ import * as T from 'three';
 import type { Furniture } from './furniture';
 const lampCount = 12;
 import { poolSource } from '../pools';
+import { metricRelief } from './stone-finish';
 import { angle, bandstandApothem } from './montijo-suelo';
 import { plazaLift } from './puebla-suelo';
 import { period, side } from '../rainfall';
@@ -184,9 +185,10 @@ const header = `
  uniform sampler2D uNoise;
  uniform float valleyRain;
  uniform float valleyNight;
+ uniform float valleyRelief;
  ${poolSource}
- vec3 vegaSky(vec3 eye,vec2 distort,vec2 position){
-   vec3 ray=reflect(-eye,normalize(vec3(distort.x,1.,distort.y)));
+ ${metricRelief}
+ vec3 vegaSky(vec3 ray,vec2 position,float footprint){
    float altitude=clamp(ray.y,0.,1.);
    vec2 weatherUV=ray.xz/(altitude+.18);
    float grey=textureLod(basins,weatherUV*.15+vec2(.48,.2),2.).r;
@@ -198,9 +200,12 @@ const header = `
     float q=float(j)/float(VEGA_STEPS-1);
     float path=.39+4.25*q+28.*q*q;
     vec2 sampleAt=(position-valleyLower+ray.xz*path)/128.;
+    vec2 fromCentre=abs(sampleAt-.5);
+    float reach=1.-smoothstep(.341,.487,max(fromCentre.x,fromCentre.y));
+    if(reach<=.0)break;
     vec4 shape=textureLod(streetProfile,sampleAt,0.);
     float rise=shape.a*42.5;
-    float part=(1.-cover)*smoothstep(.32,1.3,rise)*smoothstep(-.4,.58,rise-vRainSite.y-path*altitude);
+    float part=(1.-cover)*reach*smoothstep(.32,1.3,rise)*smoothstep(-.4,.58,rise-vRainSite.y-path*altitude);
     depth+=path*part;
     wall+=shape.rgb*shape.rgb*part;
     cover+=part;
@@ -209,13 +214,21 @@ const header = `
    if(cover>.001){
     depth/=cover;
     vec2 at=position+ray.xz*depth;
-    vec2 room=vec2(dot(at,vec2(.383,.674)),(vRainSite.y+depth*altitude)*.322);
+    vec2 room=vec2(dot(at,vec2(.263,.339)),(vRainSite.y+depth*altitude)*.322);
     vec2 frame=abs(fract(room)-.5);
-    float window=(1.-smoothstep(.16,.27,frame.x))*(1.-smoothstep(.17,.33,frame.y));
-    float glow=textureLod(uNoise,(floor(room)+.5)/256.,0.).g;
     vec3 tint=wall/cover;
-    vec3 day=(tint*vec3(.64,.62,.58)+.028)*(1.-.59*window);
-    vec3 light=vec3(.013,.023,.04)+tint*.065+vec3(1.3,.57,.134)*window*smoothstep(.27,.75,glow);
+    // Smear reflected window bars as the footprint widens. Dark foliage
+    // and poles in the profile should never grow lit windows at night.
+    float soft=min(.162,.042+.47*footprint);
+    float facade=smoothstep(.107,.279,tint.r);
+    float window=facade*(1.-smoothstep(.199-soft,.199+soft,frame.x))*(1.-smoothstep(.247-soft,.247+soft,frame.y));
+    float sill=facade*(1.-smoothstep(.019,.019+soft,abs(frame.y-.31)))*(.042/soft);
+    vec3 day=(tint*vec3(.64,.62,.58)+.028)*(1.-.59*window+.117*sill);
+    vec3 light=vec3(.013,.023,.04)+tint*.065;
+    if(valleyNight>.005){
+      float glow=textureLod(uNoise,(floor(room)+.5)/256.,0.).g;
+      light+=vec3(1.3,.57,.134)*window*smoothstep(.27,.75,glow);
+    }
     sky=mix(sky,mix(day,light,valleyNight),.926*cover);
    }
    // The reflected ray meets the fountain rim or the low plinth of the bandstand
@@ -261,18 +274,6 @@ const header = `
     }
     sky=mix(sky,base*mix(1.,.165,valleyNight),rock);
    }
-   if(valleyNight>.01){
-    float gold=0.;
-    for(int j=0;j<${lampCount};j++){
-     vec3 bulb=valleyLights[j];
-     if(bulb.y<0.)break;
-     vec3 source=bulb-vRainSite.xyz;
-     float facing=dot(ray,normalize(source));
-     float lobe=1./(1.+max(0.,1.-facing)*449.);
-     gold+=lobe*lobe*1.39*valleyGate[j];
-    }
-    sky+=vec3(1.48,.704,.183)*valleyNight*gold;
-   }
    return sky;
  }
 `;
@@ -285,9 +286,15 @@ const wetStone = `
  float valleyDark=0.;
  float valleyGrit=0.;
  vec2 valleyPos=vRainSite.xz;
- vec2 valleyRate=fwidth(valleyPos);
+ vec2 valleyDX=dFdx(valleyPos),valleyDY=dFdy(valleyPos);
+ vec2 valleyRate=abs(valleyDX)+abs(valleyDY);
  float valleyFade=flooded*(1.-smoothstep(20.,57.,valleyDepth));
- float valleyBlur=clamp(max(valleyRate.x,valleyRate.y),.002,.7);
+ float valleyBlur=clamp(max(valleyRate.x,valleyRate.y),.0001,.7);
+ #ifdef MOBILE_POOLS
+ float valleyWear=step(.5,valleyRelief)*(1.-smoothstep(12.,32.,valleyDepth));
+ #else
+ float valleyWear=step(.5,valleyRelief)*(1.-smoothstep(24.,63.,valleyDepth));
+ #endif
  #ifdef VEGA_STREET
  float valleyRoad=1.-step(.5,abs(pattern-3.));
  bool valleyPaving=vRainSite.y<.133&&(pattern==1.||pattern==8.||pattern==14.||valleyRoad>.5);
@@ -299,10 +306,42 @@ const wetStone = `
  bool valleyPaving=(vRainSite.y>.018||islandRoad)&&(vRainSite.y<.133||raisedPaving);
  float valleyGutter=0.;
  #endif
- if(valleyPaving&&abs(vRainSite.w)>.99&&valleyFade>.001){
-  vec3 sand=textureLod(uNoise,valleyPos*.143,clamp(log2(1.+27.*valleyBlur),0.,4.)).rgb-.5;
+ bool roadBed=valleyPaving&&abs(vRainSite.w)>.99;
+ float stoneCut=0.;
+ #ifdef REFLEJO_CUT_STONE
+ stoneCut=stoneRecess;
+ #endif
+ vec3 sand=vec3(0.);
+ float bedLevel=0.;
+ float bedHeight=0.;
+ if(roadBed&&max(valleyFade,valleyWear)>.001){
+  // The same depressions catch pale dust on dry days and water in
+  // rain. A rotated 27 mm aggregate breaks the repetition of the scan.
+  mat2 aggregateGrid=mat2(.8,.6,-.6,.8)*.143;
+  sand=textureGrad(uNoise,aggregateGrid*valleyPos,aggregateGrid*valleyDX,aggregateGrid*valleyDY).rgb-.5;
   vec2 uv=valleyPos/${period.toFixed(5)}+.5/${side.toFixed(1)};
-  float relief=textureLod(basins,uv+sand.xy*.00086,clamp(log2(1.+12.*valleyBlur),0.,3.5)).r;
+  bedLevel=textureGrad(basins,uv+sand.xy*.00086,valleyDX/${period.toFixed(5)},valleyDY/${period.toFixed(5)}).r;
+  if(valleyWear>.001){
+    float sediment=bedLevel-.494;
+    float pits=smoothstep(.146,.393,sand.r)*(.68+.32*sand.b);
+    float flint=sand.b-.48*pits;
+    #ifndef MOBILE_POOLS
+    if(valleyBlur<.011){
+      // Seven millimetre grains lose their contrast before the Nyquist limit.
+      float fleck=textureGrad(uNoise,valleyPos*.558,valleyDX*.558,valleyDY*.558).g-.5;
+      flint+=.83*fleck*(1.-smoothstep(.002,.011,valleyBlur));
+    }
+    #endif
+    vec3 powder=mix(vec3(.374,.315,.267),vec3(.584,.493,.389),valleyRoad);
+    diffuseColor.rgb*=1.+valleyWear*(sediment*powder*(1.-valleyRain*.78)+flint*(.193+.105*valleyRoad));
+    roughnessFactor=clamp(roughnessFactor+valleyWear*(.122*sediment+.104*pits-.08*sand.b),.12,1.);
+    bedHeight=valleyWear*(1.-smoothstep(.008,.04,valleyBlur))*(.886+.747*valleyRoad)*flint;
+  }
+ }
+ // Take derivatives only in uniform control flow, including on kerbs.
+ vec2 bedRise=vec2(dFdx(bedHeight),dFdy(bedHeight));
+ normal=reliefNormal(dFdx(-vViewPosition),dFdy(-vViewPosition),normal,bedRise);
+ if(roadBed&&valleyFade>.001){
   float edge=.733-.026*valleyRoad-.066*valleyGutter-.091*flooded;
   #ifndef VEGA_STREET
   vec2 dFountain=valleyPos-vec2(2722.25,876.75);
@@ -312,12 +351,12 @@ const wetStone = `
   #ifdef VEGA_STREET
   edge+=pattern==14.?.049:0.;
   #endif
-  float micro=textureLod(uNoise,valleyPos*.035,clamp(log2(1.+6.*valleyBlur),0.,3.)).r-.5;
-  float level=relief+.049*sand.x+.022*sand.y+.073*micro;
-  float border=.013+.063*valleyBlur;
+  float micro=textureGrad(uNoise,valleyPos*.035,valleyDX*.035,valleyDY*.035).r-.5;
+  float level=bedLevel+.049*sand.x+.022*sand.y+.073*micro+.069*stoneCut;
+  float border=.017+.094*valleyBlur;
   valleyDark=smoothstep(edge-.155,edge+.064,level)*valleyFade;
   valleyBasin=smoothstep(edge-border,edge+border,level)*valleyFade;
-  float wetBed=clamp(valleyDark*.42+valleyRain*.19*valleyFade+valleyGutter*.107*valleyFade,0.,1.);
+  float wetBed=clamp(valleyDark*.42+(valleyRain*.19+valleyGutter*.107+stoneCut*.137)*valleyFade,0.,1.);
   diffuseColor.rgb*=1.-wetBed;
   roughnessFactor=mix(roughnessFactor,.214,wetBed);
   valleyGrit=sand.x+.4*micro;
@@ -326,18 +365,15 @@ const wetStone = `
     vec2 wind=textureLod(uNoise,valleyPos*.007+waterTime*vec2(.00033,.00016),0.).xy-.5;
     vec2 ringsHere=vec2(0.);
     if(valleyDepth<17.){
-      if(rings>0)ringsHere=brokenSurface(valleyPos);
+      if(rings>0&&valleyBlur<.08)ringsHere=brokenSurface(valleyPos)*(1.-smoothstep(.024,.08,valleyBlur));
       if(valleyRain>.02){
-       ringsHere+=valleyRain*drips(valleyPos*1.67,waterTime);
-       #ifndef MOBILE_POOLS
-       ringsHere+=.53*valleyRain*drips(valleyPos*2.34+41.,waterTime*1.26);
-       #endif
+       ringsHere+=valleyRain*rainRipples(valleyPos,valleyBlur);
       }
       ringsHere*=1.-smoothstep(8.,17.,valleyDepth);
     }
     valleyWave=wind*.014+sand.yz*.009+ringsHere*.071;
-    if(tyreCount>0&&valleyDepth<26.){
-      vec3 surf=tyreWash(valleyPos)*(1.-smoothstep(15.,26.,valleyDepth));
+    if(tyreCount>0&&valleyDepth<26.&&valleyBlur<.113){
+      vec3 surf=tyreWash(valleyPos)*(1.-smoothstep(15.,26.,valleyDepth))*(1.-smoothstep(.038,.113,valleyBlur));
       valleyWave+=surf.xy*.117;
       valleyChurn=surf.z;
     }
@@ -349,34 +385,48 @@ const wetStone = `
 const shine = `
  // Cast a warm pool at every intact diffuser. Evaluate only the nearby
  // terrain, in the same pass as the reflections, including dry pavement.
+ vec3 lampReflection=vec3(0.);
  if(valleyNight>.127&&valleyDepth<72.&&vRainSite.y<7.23){
   vec3 illumination=vec3(0.);
+  float sheen=min(1.,.41*valleyDark+.63*valleyBasin);
+  vec3 reflectedEye=reflect(-normalize(vViewPosition),normal);
   float on=smoothstep(.137,.827,valleyNight)*(1.-smoothstep(41.,72.,valleyDepth));
   for(int j=0;j<${lampCount};j++){
    vec3 bulb=valleyLights[j];
    if(bulb.y<0.)break;
    vec3 d=bulb-vRainSite.xyz;
    float range=dot(d.xz,d.xz);
+   if(range>=194.&&sheen<.002)continue;
+   vec3 L=normalize(mat3(viewMatrix)*d+vec3(.0001));
+   vec3 lamp=mix(vec3(1.,.486,.135),vec3(1.,.672,.358),step(5.,bulb.y));
+   // Evaluate each diffuser once. Damp stone gives a broad, weak lobe
+   // and standing water reflects the same bulb as a narrow moving streak.
+   if(sheen>.002){
+     float alignment=max(0.,1.-dot(reflectedEye,L));
+     float lobe=1./(1.+alignment*mix(49.,427.,valleyBasin));
+     lampReflection+=lamp*(lobe*lobe*valleyGate[j]/(1.+.013*range));
+   }
    if(range>=194.)continue;
    float aperture=clamp(bulb.y*.191,.73,1.06);
    float radial=range/(aperture*aperture);
    float beam=1./(1.+radial*.047);
    float falloff=(1.-smoothstep(29.,178.,radial))*beam*beam*valleyGate[j];
-   vec3 L=normalize(mat3(viewMatrix)*d+vec3(.0001));
    float incidence=max(dot(L,normal),.0);
    float spill=smoothstep(-1.5,.74,d.y);
-   vec3 lamp=mix(vec3(1.,.486,.135),vec3(1.,.672,.358),step(5.,bulb.y));
    illumination+=lamp*falloff*spill*(.245+incidence*.96);
   }
+  lampReflection*=on*sheen*(.41+1.23*valleyBasin);
   outgoingLight+=on*illumination*(diffuseColor.rgb*1.201+vec3(.048,.043,.039));
  }
  if(valleyBasin>.001){
   vec3 eye=inverseTransformDirection(normalize(vViewPosition),viewMatrix);
-  vec3 mirrored=vegaSky(eye,valleyWave,valleyPos);
-  vec3 pool=puddleLight(outgoingLight,totalSpecular,mirrored,eye.y,valleyRoad,valleyGrit);
+  vec3 waterAxis=normalize(vec3(valleyWave.x,1.,valleyWave.y));
+  vec3 mirrored=vegaSky(reflect(-eye,waterAxis),valleyPos,valleyBlur);
+  vec3 pool=puddleLight(outgoingLight,totalSpecular,mirrored,dot(eye,waterAxis),valleyRoad,valleyGrit);
   outgoingLight=mix(outgoingLight,pool,valleyBasin);
   outgoingLight+=vec3(.39,.48,.52)*valleyBasin*valleyChurn*(1.-valleyNight*.76);
  }
+ outgoingLight+=lampReflection;
  if(carsVisible>0&&valleyDepth<54.&&vRainSite.y<3.8){
   // Headlight spill, two dipped beams, and much shorter red stop lights.
   // The paint is computed on the original paving and walls without captures.
@@ -463,13 +513,14 @@ export function afterRain(
     valleyGate: { value: skyline.strength },
     valleyRain: textures.wet,
     valleyNight: textures.sunset,
+    valleyRelief: textures.atlasSet.reliefSteps ?? {value:0},
   };
   const seen = new WeakSet<T.Material>();
   function bind(mat: T.Material, street = false) {
     if (seen.has(mat)) return;
     seen.add(mat);
     const old = mat.onBeforeCompile;
-    const key = mat.customProgramCacheKey() + '-despues-lluvia-04-' + Number(mobile) + '-' + Number(street);
+    const key = mat.customProgramCacheKey() + '-despues-lluvia-05-' + Number(mobile) + '-' + Number(street);
     mat.customProgramCacheKey = () => key;
     mat.onBeforeCompile = (s, r) => {
       old.call(mat, s, r);

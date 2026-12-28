@@ -447,7 +447,7 @@ export function Guide({
             parcela del nuevo Mercadona son aproximados.
           </p>
           <p>
-            Trazado de parques y estanques © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a> (ODbL).
+            Parques, estanques, tramos peatonales y conexiones de Pintor Murillo, Hipólito Gragera y el Punto Limpio © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a> (ODbL).
           </p>
           <p>
             Recreación sin validez oficial. Dirección General del Catastro (Ministerio de Hacienda), autora y

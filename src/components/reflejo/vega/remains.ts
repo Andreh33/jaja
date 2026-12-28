@@ -1,4 +1,5 @@
 import { cutsFor, retained } from './revestimiento';
+import { elevation } from './medianeras';
 import type { Front } from './facades';
 import { returns } from './ironwork';
 import { exposed, walls } from './access';
@@ -229,7 +230,7 @@ function remaining(plan: Plan, state: Failure, batch: Batch) {
   flooring(batch, row, state.roof);
   const lost = cells.filter((c) => state.gone.has(c.key));
   returns(batch, row, lost, state.roof);
-  // Cut the original wall runs, including their separate lintel UV origins.
+  // Cut the original wall runs, keeping the lintel and both jambs on one UV grid.
   // A single upper bay can overlap all three runs of an entrance.
   segments(row, (i, j) => {
     const frame = { ...edge(row, i, j), edgeId: i };
@@ -241,25 +242,19 @@ function remaining(plan: Plan, state: Failure, batch: Batch) {
       const start = (x - frame.x) * c - (z - frame.z) * s;
       const pieces = retained(holes, start - w * 0.5, (base + top) * 0.5, w, top - base, true);
       if (pieces === true) {
-        batch.wall(x, z, u, v, base, top, col, brick ? 2 : 0, 0.51, 1.08);
+        elevation(batch,row,i,j,col,brick,x,z,u,v,base,top);
       } else if (pieces) {
-        const light = (y: number) => 0.51 + (0.57 * (y - base)) / (top - base);
         for (const p of pieces) {
           const a = start - p.right,
             b = start - p.left;
-          batch.wall(
+          elevation(
+            batch, row, i, j, col, brick,
             x - c * a,
             z + s * a,
             x - c * b,
             z + s * b,
             p.bottom,
             p.top,
-            col,
-            brick ? 2 : 0,
-            light(p.bottom),
-            light(p.top),
-            a,
-            p.bottom - base,
           );
         }
       }

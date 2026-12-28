@@ -1,4 +1,5 @@
 import type { Part } from '../city';
+import { rosarioPaving, rosarioDeck, rosarioLevel, rosarioWalls } from './rosario';
 import type { Yard } from './puebla';
 
 // All coordinates are metres from the fountain, +X east, +Z south. The outline
@@ -135,7 +136,8 @@ function level(length: number, d: number) {
     : landing + (1 + Math.floor(d / stairDepth)) * rise;
 }
 export function sueloPuebla(x: number, z: number): number {
-  if (x < -58 || x > 55 || z < -42 || z > 62) return 0;
+  if (x > 55) return rosarioLevel(x,z);
+  if (x < -58 || z < -42 || z > 62) return 0;
   if (Math.abs(x) < 20 && Math.abs(z) < 21) {
     for (const s of sides) {
       const d = s.depth(x, z);
@@ -157,6 +159,8 @@ export function sueloPuebla(x: number, z: number): number {
       const [width, depth, top] = entry.steps[i];
       if (u <= width / 2 && d <= depth) return top;
     }
+  const shared = rosarioLevel(x,z);
+  if(shared) return shared;
   return walks.some((path) => contains(path, x, z)) ? kerb : 0;
 }
 
@@ -182,6 +186,8 @@ export function murosPuebla(x: number, z: number): Part[] {
     }
     let at = 0;
     for (const [left, right, length] of side.openings) {
+      if(side===sides[3]) for (const u of [left-.224,right+.224])
+        wall(u,.21,.418,.418,plazaLevel+.73);
       wall((at + left) / 2, 0.087, left - at, 0.175, plazaLevel);
       for (const u of [left - 0.045, right + 0.045])
         wall(u, length / 2, 0.095, length, length === rampLength ? plazaLevel + 0.865 : plazaLevel);
@@ -189,6 +195,7 @@ export function murosPuebla(x: number, z: number): Part[] {
     }
     wall((at + side.length) / 2, 0.087, side.length - at, 0.175, plazaLevel);
   }
+  result.push(...rosarioWalls(x,z));
   return result;
 }
 
@@ -239,6 +246,33 @@ function retaining(f: Yard, left: number, right: number) {
   f.panel((left + right) * 0.5, (stone - 0.035) * 0.5, 0, right - left, stone + 0.035, 0x9b9182, 16);
   f.panel((left + right) * 0.5, stone + 0.038, 0, right - left, 0.076, 0xc7c0b2, 17);
 }
+// Stone newel posts flanking the stair opposite Rosario. P50 shows
+// inset polychrome tiles and low coping extending back to the gardens.
+function stairPiers(f:Yard,left:number,right:number) {
+  for (const u of [left-.224,right+.224]){
+    const stone=0xb7aa96;
+    f.box(u,plazaLevel+.065,.221,.436,.154,.456,0xd4c9b4,17);
+    f.box(u,plazaLevel+.362,.218,.392,.496,.398,stone,16);
+    f.box(u,plazaLevel+.612,.214,.451,.065,.454,0xcac1b2,17);
+    const top=plazaLevel+.639;
+    const edge=.226;
+    for (let i=0;i<4;i++){
+      const points=[[u-edge,.214-edge],[u+edge,.214-edge],[u+edge,.214+edge],[u-edge,.214+edge]];
+      const [x,z]=points[i], [s,t]=points[(i+1)%4];
+      f.quad([x,top,z],[s,top,t],[u,top+.121,.214],[u,top+.121,.214],stone,17);
+    }
+    const y=plazaLevel+.362;
+    f.panel(u,y,.007,.277,.358,0x64666a);
+    f.panel(u,y,.001,.258,.334,0xf4f0e2);
+    f.panel(u,y,-.002,.175,.172,0x344c89);
+    f.panel(u,y+.041,-.005,.168,.081,0x9d2935);
+    f.panel(u,y+.115,-.009,.143,.029,0xd9a34b);
+    f.panel(u,y-.024,-.009,.051,.097,0xecc75e);
+    for(const s of [-1,1]) f.panel(u+s*.061,y+.03,-.008,.032,.066,0xe7d994);
+    f.box(u,plazaLevel+.034,.946,.436,.072,1.097,0xcdbfa9,17);
+  }
+}
+
 function access(f: Yard, left: number, right: number, length: number) {
   const ramp = length === rampLength;
   const col = 0xbcb2a3;
@@ -302,6 +336,7 @@ function access(f: Yard, left: number, right: number, length: number) {
 export function plazaPaving(f: Yard, mobile = false) {
   f.place();
   for (const w of walks) f.prism(w, -0.04, kerb, 0xc3b9ab, 18);
+  rosarioPaving(f);
   const n = fountainSides(mobile);
   const hole = Array.from({ length: n }, (_, i) => {
     const angle = (i * 2 * Math.PI) / n;
@@ -314,22 +349,23 @@ export function plazaPaving(f: Yard, mobile = false) {
     for (const [left, right, length] of edge.openings) {
       retaining(f, u, left);
       access(f, left, right, length);
+      if(edge===sides[3])stairPiers(f,left,right);
       u = right;
     }
     retaining(f, u, edge.length);
   }
-  for (const [x, z, r, w] of [
+  for (const [x, z, r, w, top = .039] of [
     [-13.64, -20.52, 1.73, 9.3],
     [20.18, -16.95, -0.71, 8.86],
     [14.78, 18.6, -0.72, 6.4],
     [-20.39, 12.7, 0.194, 9.32],
     [-32.08, 4.52, 1.566, 4.65],
-    [33.74, 16.19, 1.823, 6.26],
+    [33.74, 16.19, 1.823, 6.26, rosarioDeck+.006],
   ]) {
     f.place(x, z, r);
     for (let i = 0.47; i < w; i += 0.872) {
       const x = i - w * 0.5 - 0.214;
-      f.ground([x, -1.995, x + 0.427, -1.995, x + 0.427, 1.995, x, 1.995], 0.039, 0xe3dece, 20);
+      f.ground([x, -1.995, x + 0.427, -1.995, x + 0.427, 1.995, x, 1.995], top, 0xe3dece, 20);
     }
   }
 }

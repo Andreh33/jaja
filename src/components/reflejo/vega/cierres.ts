@@ -91,8 +91,31 @@ export function paintClosure(b: Batch, r: Closure) {
   if (r.kind==='rail') return paintRail(b,railing(r))
   const {x,z,dx,dz,length,height,ink}=r
   const yard=r.kind==='yard', closed=r.kind==='wall'
-  const plaster=closed ? 0xd9c9b2 : 0xe4ddca
-  const metal=yard ? 0x333e44 : ink
+  // The ink chosen by closures() identifies the town. Returns share one
+  // finish around the pier, independent of which road sector loads first.
+  const puebla=ink===0x294346
+  // Both spans flanking an access inherit the finish seen from the road.
+  const u=Math.round(x*100), v=Math.round(z*100)
+  const key=Math.imul(u,0x6ab49a07)^Math.imul(v,0x3c6ef35f)
+  const trigo=(u===256119&&v===107289)||(u===256682&&v===107343)
+  const pozo=(u===274037&&v===127876)||(u===273999&&v===127428)
+  const derecha=(u===228132&&v===112464)||(u===228842&&v===112476)
+  const variant=r.joinedStart||r.joinedEnd||trigo||pozo||derecha ? 0 : (key>>>0)%7
+  // One free material slot before cadastral elevations (32). Quarter steps
+  // retain the same batch and distinguish enamel, lime and exposed block.
+  const enamel=30.75, lime=31, block=31.25
+  const exposed=variant===1||yard&&variant===5
+  const clayCap=variant===3||variant===6
+  const brickPier=!closed && (variant===2||clayCap)
+  // Red coping over green iron in Montijo, pale piers with white, red or
+  // graphite fencing in Puebla. Some stretches in both towns are unrendered.
+  const plaster=pozo?0xecd7af:trigo||derecha?0xf7f5ee:exposed ? puebla?0xc1bba8:0xa8a59c
+    :variant===4 ? puebla?0xd9c7af:0xe6ca8f : puebla?0xf0eee6:0xebe5db
+  const foot=pozo?0xa89381:trigo?0x87847e:derecha||exposed ? plaster : puebla ? variant===2?0xa58068:variant===4?0xbb9a7f:0xb8b5ad
+    :variant===4?0x767c5c:variant===5?0x647187:0xb5a991
+  const metal=puebla ? variant===3?0x9b443a:variant===4?0xe3ded3:0x353639
+    :variant===3||!variant?0x2d5947:yard?0x41494b:ink
+  const coping=pozo?0xc29d79:trigo||derecha?0xe0dfda:clayCap ? 0xb26042 : exposed?0x99978f:puebla?0xe0d5be:0xc2b7a4
   const base=closed ? height-.138 : yard ? .561 : .627
   const count=Math.ceil(length/(closed?4.3:yard?3.24:2.79))
   const start=r.joinedStart?0:.116, end=r.joinedEnd?length:length-.116
@@ -104,7 +127,7 @@ export function paintClosure(b: Batch, r: Closure) {
     const k=w*.5, l=point(a,-k), m=point(c,-k), n=point(c,k), p=point(a,k)
     b.wall(...l,...m,lo,hi,color,map,.74,1,a,lo)
     b.wall(...p,...n,lo,hi,color,map,.74,1,a,lo)
-    b.strip(...point(a,0),...point(c,0),hi,w,color,map)
+    b.strip(...point(a,0),...point(c,0),hi,w,color,map>=lime?0:map===enamel?16:map)
     if(ends){
       b.wall(...l,...p,lo,hi,color,map,.72,1,0,lo)
       b.wall(...m,...n,lo,hi,color,map,.72,1,0,lo)
@@ -112,26 +135,27 @@ export function paintClosure(b: Batch, r: Closure) {
   }
   for(let i=0;i<=count;i++) {
     const t=start+i*step
-    const brick=!closed && (yard ? i===0||i===count : true)
-    const pier=brick ? 0xa85c43 : yard ? metal : 0xb9a892
-    const w=yard&&!brick ? .079 : .232
+    const steel=yard&&i!==0&&i!==count
+    const brick=brickPier&&!steel
+    const pier=brick ? 0xa85c43 : steel ? metal : plaster
+    const w=steel ? .079 : .232
     if(i || !r.joinedStart){
-      beam(t-w*.5,t+w*.5,-.034,height-.059,w,pier,brick?2:yard?16:6,true)
-      beam(t-w*.5-.012,t+w*.5+.012,height-.059,height,w+.039,brick?0xc2b7a4:0x958477,6,true)
+      beam(t-w*.5,t+w*.5,-.034,height-.059,w,pier,brick?2:steel?enamel:lime,true)
+      beam(t-w*.5-.012,t+w*.5+.012,height-.059,height,w+.039,steel?metal:coping,steel?enamel:6,true)
     }
     if(i===count)break
     const a=t+.028,c=t+step-.028
-    beam(a,c,-.034,closed?.342:base,.174,yard?0x9e9789:0xb1a28e,6)
-    if(closed)beam(a,c,.342,base,.171,plaster,0)
-    beam(a,c,base,base+.061,.199,closed?0xb26042:plaster,closed?2:6)
+    beam(a,c,-.034,closed?.342:base,.174,foot,exposed?block:variant===2?6:lime)
+    if(closed)beam(a,c,.342,base,.171,plaster,exposed?block:lime)
+    beam(a,c,base,base+.061,.199,coping,clayCap?2:6)
     if(closed)continue
     for(const y of [base+.093,height-.149])
-      beam(a,c,y,y+.047,.051,metal,16)
+      beam(a,c,y,y+.047,.051,metal,enamel)
     const bars=Math.max(2,Math.round((c-a)/(yard?.149:.173)))
     for(let j=1;j<bars;j++){
       const u=a+(c-a)*j/bars
-      b.wall(...point(u-.014,-.011),...point(u+.014,-.011),base+.138,height-.148,metal,16)
-      b.wall(...point(u+.014,-.011),...point(u+.014,.013),base+.138,height-.148,metal,16)
+      b.wall(...point(u-.014,-.011),...point(u+.014,-.011),base+.138,height-.148,metal,enamel,.76,1,0,base+.138)
+      b.wall(...point(u+.014,-.011),...point(u+.014,.013),base+.138,height-.148,metal,enamel,.68,.87,0,base+.138)
     }
   }
 }

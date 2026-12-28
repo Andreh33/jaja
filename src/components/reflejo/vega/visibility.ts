@@ -1,4 +1,4 @@
-import { Box3, Frustum, Matrix4, type Mesh, type InstancedMesh, type PerspectiveCamera, type Vector3 } from 'three';
+import { Box3, Frustum, Matrix4, Sphere, type Mesh, type InstancedMesh, type PerspectiveCamera, type Vector3 } from 'three';
 import { field, sector, segments, type Valley } from './data';
 import { walls, landmarks } from './access';
 import { casaPozoquebrao } from './casa-pozoquebrao';
@@ -35,7 +35,7 @@ export function behindPanel(eye:Vector3,box:Box3,p:Wall,low:number,high:number){
 }
 
 export function streetVisibility(data:Valley,visible:ReadonlyMap<number,Sector>,masks:Masking,rise:Rise,
-  terrainRange:(box:Box3,key?:object)=>void){
+  terrainRange:(box:Box3,key?:object)=>void,profiles?:ReadonlyMap<number,{readonly mesh?:Mesh}>){
   const clip=new Frustum(),pv=new Matrix4(),box=new Box3();
   const candidates:Wall[]=[],panels:Wall[]=[];
   let lastX=Infinity,lastZ=Infinity;
@@ -61,21 +61,32 @@ export function streetVisibility(data:Valley,visible:ReadonlyMap<number,Sector>,
     }
   }
   const spans=new Float32Array(24*2);
+  function exposed(eye:Vector3){
+    if(!clip.intersectsBox(box))return false;
+    for(let j=0;j<panels.length;j++){
+      if(behindPanel(eye,box,panels[j],spans[j*2],spans[j*2+1]))return false;
+    }
+    return true;
+  }
   return function occlusion(camera:PerspectiveCamera){
-    if(!visible.size)return;
+    if(!visible.size&&!profiles?.size)return;
     const eye=camera.position;
     const onTerrain=eye.y>-.72&&(eye.x>350||eye.x< -500||Math.abs(eye.z)>1000);
     const active=onTerrain&&eye.x>900&&eye.y>.28&&eye.y<14;
     panels.length=0;
     clip.setFromProjectionMatrix(pv.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
     if(active){
+      // A wall cut by the close plane can expose a whole street at the
+      // edge of a wide view. Keep the entire near rectangle clear.
+      const m=camera.projectionMatrix.elements;
+      const near2=Math.max(.09,camera.near**2*(1+((1+Math.abs(m[8]))/m[0])**2+((1+Math.abs(m[9]))/m[5])**2));
       if((eye.x-lastX)**2+(eye.z-lastZ)**2>36)gather(eye.x,eye.z);
       for(const p of candidates){
         const dx=p.u-p.x,dz=p.v-p.z,ax=eye.x-p.x,az=eye.z-p.z;
         const length=dx*dx+dz*dz;
         const t=Math.max(0,Math.min(1,(ax*dx+az*dz)/length));
         const d2=(ax-dx*t)**2+(az-dz*t)**2;
-        if(d2>400||d2>length*2||d2<.09||masks.has(p.id))continue;
+        if(d2>400||d2>length*2||d2<near2||masks.has(p.id))continue;
         const sector=visible.get(p.key);
         if(!sector?.body.visible||!sector.body.castShadow)continue;
         // The shader offsets both ends of a wall by the local terrain.
@@ -83,6 +94,10 @@ export function streetVisibility(data:Valley,visible:ReadonlyMap<number,Sector>,
         const h0=rise(p.x,p.z),h1=rise(p.u,p.v);
         const lo=Math.max(h0,h1)+p.low+.055,hi=Math.min(h0,h1)+p.top-.065;
         if(eye.y<lo||eye.y>hi)continue;
+        // Do not spend one of the 24 slots on a wall behind the camera.
+        box.min.set(Math.min(p.x,p.u),lo,Math.min(p.z,p.v));
+        box.max.set(Math.max(p.x,p.u),hi,Math.max(p.z,p.v));
+        if(!clip.intersectsBox(box))continue;
         spans[panels.length*2]=lo;spans[panels.length*2+1]=hi;
         panels.push(p);
         if(panels.length===24)break;
@@ -101,7 +116,7 @@ export function streetVisibility(data:Valley,visible:ReadonlyMap<number,Sector>,
           if(!trees.boundingBox)trees.computeBoundingBox();
           box.copy(trees.boundingBox!).expandByScalar(.7);
           terrainRange(box,trees);
-          trees.visible=clip.intersectsBox(box);
+          trees.visible=exposed(eye);
         }
       }
       // Near and shadow-casting geometry stays available to every pass.
@@ -113,15 +128,23 @@ export function streetVisibility(data:Valley,visible:ReadonlyMap<number,Sector>,
       const geometry=mesh.geometry;
       if(!geometry.boundingBox)geometry.computeBoundingBox();
       if(geometry.boundingBox!.isEmpty())continue;
+      // Avoid scanning a cold block again for Three's sort key on a turn.
+      geometry.boundingSphere??=geometry.boundingBox!.getBoundingSphere(new Sphere());
       box.copy(geometry.boundingBox!).expandByScalar(.24);
       terrainRange(box,mesh.geometry);
-      if(!clip.intersectsBox(box)){mesh.visible=false;continue}
-      for(let j=0;j<panels.length;j++){
-        if(behindPanel(eye,box,panels[j],spans[j*2],spans[j*2+1])){
-          mesh.visible=false;
-          break;
-        }
-      }
+      mesh.visible=exposed(eye);
+    }
+    // Distant profiles are in local centimetres. Their fixed matrix is
+    // available on the frame of creation, before scene.updateMatrixWorld.
+    // Each replacement owns fresh bounds, including after remote damage.
+    if(profiles)for(const {mesh} of profiles.values()){
+      if(!mesh)continue;
+      mesh.visible=true;
+      mesh.frustumCulled=!onTerrain;
+      if(!onTerrain||!mesh.geometry.boundingBox)continue;
+      box.copy(mesh.geometry.boundingBox).applyMatrix4(mesh.matrix).expandByScalar(.24);
+      terrainRange(box,mesh.geometry);
+      mesh.visible=exposed(eye);
     }
   };
 }

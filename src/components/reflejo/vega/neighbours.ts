@@ -17,6 +17,7 @@ import type { Crossings, WallHit } from '../paseantes/crossings';
 import { chainReactions, type CrowdContact } from '../paseantes/chain';
 import type { Person, Detail } from '../paseantes/rig';
 import { valleyReady } from './data';
+import { indoors } from './deslinde';
 import { avoidCars, streetMeetings, stroll, walksNear, type Stroll } from './promenade';
 import { shoppingBags } from './shopping-bags';
 import { portals } from './access';
@@ -67,11 +68,13 @@ const walks: Plan[][] = [
     ],
     [-1, 1.23, [-54.9, 6.1, -48.18, 3.8, -41.24, 0.96, -35.42, -0.22, -31.12, -0.54]],
     [-2, 1.1, [-31.4, 19.74, -21.6, 20.25, -13.7, 21.91, -8.4, 22.17, 0, 23.12, 9.4, 23.38, 15.95, 22.93]],
-    [-2, 1.34, [19.8, 14.7, 23.1, 9.02, 25.24, 2.06, 29.4, -0.17, 38.3, -3.86, 48.9, -7.6, 55, -9.46]],
+    // Both directions pass outside the planter's end post. The north
+    // walk stays on the square side of the two new entrance steps.
+    [-2, 1.34, [19.8, 14.7, 23.4, 9.02, 26.68, 2.06, 29.4, -0.17, 38.3, -3.86, 48.9, -7.6, 55, -9.46]],
     [
       -1,
       1.14,
-      [18.3, -7.32, 17.92, -13.65, 17.3, -19.04, 7.6, -19.07, 1.03, -19.23, -4.5, -21.79, -7.36, -36.7],
+      [18.3, -7.32, 16.64, -13.65, 17.3, -19.04, 7.6, -19.07, 1.03, -19.23, -4.5, -21.79, -7.36, -36.7],
     ],
     [-1, 1.29, [15.06, 13.13, 18.3, 17.95, 20.9, 24.8, 22.83, 33.2, 24.7, 40.5]],
     [0, 0, [-9.35, -1.23, -9.52, -2.45]],
@@ -94,7 +97,8 @@ const walks: Plan[][] = [
         6.52, 4.47, 5.07,
       ],
     ],
-    [-1, 1.14, [-56, 6.58, -45, 6.62, -35.79, 6.37, -27.1, 6.4, -21.6, 7.96, -18.48, 12.37, -16.89, 14.55]],
+    // Round the end of the church wall before approaching Rosario.
+    [-1, 1.14, [-56, 6.58, -45, 6.62, -35.79, 6.37, -27.1, 6.4, -22.1, 8.6, -20.6, 12.37, -17.63, 14.55]],
     [
       -2,
       1.28,
@@ -119,7 +123,8 @@ const walks: Plan[][] = [
         -20.67,
       ],
     ],
-    [-1, 1.31, [12.2, 15.86, 16.23, 16.53, 21.27, 18.29, 29.49, 19.85, 37.5, 20.33, 43.69, 21.03]],
+    // Keep room for the full sidestep past the southern bollards in Rosario.
+    [-1, 1.31, [12.2, 15.86, 16.23, 16.53, 21.27, 18.29, 29.49, 19.85, 37.5, 20.53, 43.69, 21.30]],
     [0, 0, [0.4, -8.23, 1.62, -8.02]],
     [0, 0, [-8.37, 1.15, -9.23, 1.97]],
     [0, 0, [18.74, 0.44, 18.56, 1.62]],
@@ -558,7 +563,9 @@ export function neighbours(scene: T.Scene, ground: Ground, mobile: boolean, soun
         for (let k = 1; k <= steps; k++) {
           body.x = x0 + (tx - x0) * k / steps;
           body.z = z0 + (tz - z0) * k / steps;
-          if (ground.safe(body)) continue;
+          // A passer-by yielding to traffic must not duck through an
+          // open front door. Customers keep their own indoor routes.
+          if (ground.safe(body) && !(path?.frontage && indoors(path.frontage,body.x,body.z,.32))) continue;
           body.x = x;
           body.z = z;
           break;

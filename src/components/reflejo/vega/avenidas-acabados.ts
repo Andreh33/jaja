@@ -1,6 +1,7 @@
 import { gradeLot, roadInk, roadWear } from '../road-wear';
 import * as T from 'three';
 import { crown } from '../orchard';
+import { boundaryFinish } from './stone-finish';
 import type { Yard } from './puebla';
 
 // All stone, timber, ironwork and light sources in a street share one draw.
@@ -76,30 +77,27 @@ export const block = 8, plaster = 9, sheet = 10, greenLed = 11, glazing = 12, wi
 const facadeCoat = `
   if(layer==8||layer==9){
     vec2 face=vec2(streetPoint.x+streetPoint.z,streetPoint.y);
-    vec2 grid=face*vec2(13.,6.);
-    vec2 cell=floor(grid), f=smoothstep(vec2(0.),vec2(1.),fract(grid));
-    float stains=mix(mix(kiln(cell),kiln(cell+vec2(1.,0.)),f.x),
-                     mix(kiln(cell+vec2(0.,1.)),kiln(cell+vec2(1.)),f.x),f.y);
-    float noise=kiln(floor(face*77.));
-    float speck=1.-smoothstep(.007,.031,fwidth(face.y));
-    float damp=1.-smoothstep(.06,.38+.39*stains+.14*noise,face.y);
-    diffuseColor.rgb*=1.-damp*.231+fine*(noise-.5)*.136*speck;
-    if(layer==8){
-      vec2 course=face/vec2(.421,.204);
-      course.x+=.5*mod(floor(course.y),2.);
-      float join=groove(course,vec2(.014,.028));
-      diffuseColor.rgb*=.853+.267*kiln(floor(course));
-      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.39,.349,.294),join*.8);
-    }else{
-      diffuseColor.rgb*=1.-fine*max(0.,stains-.63)*(.13+.51*damp);
-    }
-    roughnessFactor=.94;
+    float rain=0.;
+    #ifdef VEGA_STEPS
+      rain=valleyRain;
+    #endif
+    normal=boundaryNormal(face,layer==8,rain,dFdx(-vViewPosition),dFdy(-vViewPosition),
+                          normal,diffuseColor.rgb,roughnessFactor);
   }else if(layer==10){
+    // Narrow folded troughs on metal gates with an oxidised bottom edge.
     float rib=streetPoint.x*11.;
-    float wave=sin(6.2831853*rib);
-    float closeup=1.-smoothstep(.16,.42,fwidth(rib));
-    diffuseColor.rgb*=1.+closeup*(wave*.132-.367*smoothstep(.72,.93,wave));
-    roughnessFactor=.477;
+    float footprint=fwidth(rib);
+    float closeup=1.-smoothstep(.105,.438,footprint);
+    float grooveWidth=abs(fract(rib+.5)-.5);
+    float seam=1.-smoothstep(.036,.154+.21*footprint,grooveWidth);
+    float wear=mineralPatch(vec2(streetPoint.x*12.,streetPoint.y*5.));
+    float rust=(1.-smoothstep(.012,.148,streetPoint.y))*smoothstep(.32,.997,wear);
+    float height=-4.61*seam-.81*rust;
+    normal=reliefNormal(dFdx(-vViewPosition),dFdy(-vViewPosition),normal,
+                        vec2(dFdx(height),dFdy(height))*closeup);
+    diffuseColor.rgb*=1.+closeup*(.063-.447*seam)+.083*fine*(wear-.5);
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.193,.074,.031),rust*.66);
+    roughnessFactor=.477+.211*rust;
     metalnessFactor=.404;
   }else if(layer==11){
     totalEmissiveRadiance+=vec3(.026,.65,.124)*(.76+1.52*avenueTime.y);
@@ -123,8 +121,12 @@ const facadeCoat = `
       totalEmissiveRadiance+=insideShop*(.78+.22*fine)*(1.-.7*avenueTime.y);
     }
   }else if(layer==16){
-    float joint=1.-smoothstep(.04,.16,abs(fract(streetPoint.y*13.9)-.5));
-    diffuseColor.rgb*=1.-fine*(.45*joint+.052*sin(87.34*streetPoint.y));
+    float slat=streetPoint.y*13.9;
+    float closeup=1.-smoothstep(.124,.451,fwidth(slat));
+    float joint=1.-smoothstep(.04,.16,abs(fract(slat)-.5));
+    diffuseColor.rgb*=1.-closeup*(.45*joint+.052*sin(87.34*streetPoint.y));
+    normal=reliefNormal(dFdx(-vViewPosition),dFdy(-vViewPosition),normal,
+                        vec2(dFdx(joint),dFdy(joint))*(-3.27*closeup));
     roughnessFactor=.473;
     metalnessFactor=.436;
   }else if(layer==13||layer==14){
@@ -145,14 +147,14 @@ export function furnish(
   const phase = { value: new T.Vector2() };
   const mat = new T.MeshStandardMaterial({ vertexColors: true, roughness: .861, side: T.DoubleSide });
   mat.userData.vegaPaving = true;
-  mat.customProgramCacheKey = () => masonry ? 'vega-tapias-1' : 'vega-avenidas-2';
+  mat.customProgramCacheKey = () => masonry ? 'vega-tapias-2' : 'vega-avenidas-2';
   mat.onBeforeCompile = (s) => {
     s.uniforms.avenueTime = phase;
     s.vertexShader = surface + '\nattribute float coat;\n' + s.vertexShader.replace(
       '#include <begin_vertex>',
       '#include <begin_vertex>\n streetPoint=position;streetCoat=coat;',
     );
-    s.fragmentShader = surface + pattern + roadWear + s.fragmentShader.replace(
+    s.fragmentShader = surface + pattern + roadWear + (masonry ? boundaryFinish : '') + s.fragmentShader.replace(
       '#include <lights_physical_fragment>', finish + (masonry ? facadeCoat : '') + '\n#include <lights_physical_fragment>',
     );
   };

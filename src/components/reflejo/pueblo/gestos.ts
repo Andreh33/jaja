@@ -1,5 +1,6 @@
 import type {Persona} from './sitios';
 import type {TownMouth} from '../street-voices';
+import {fixation} from '../paseantes/expression';
 
 const {sin,cos,min,max,exp,abs}=Math;
 const smooth=(t:number)=>{
@@ -47,17 +48,22 @@ export function gestures(n:Persona){
   focus+=(min(1.05,max(-1.05,turn))-focus)*(1-exp(-dt*27));
   s.head+=(focus-s.head)*(1-exp(-dt*(granny?6:9.1)));
   s.torso+=(s.head*(vendor?.18:.26)-s.torso)*(1-exp(-dt*4.8));
-  s.eyes=min(1,max(-1,(focus-s.head)*2+focus*.36));
+  // Hold a fixation between saccades. Eye travel is smaller while
+  // addressing someone directly than when browsing the street.
+  const glance=fixation(t,offset)*(noticed?smooth((elapsed-.24)/.28):1);
+  s.eyes=min(1,max(-1,(focus-s.head)*2+focus*.26+glance*(watching||speaking?.097:.26)));
   s.wave=greeting*(ask?.97:elder?(known?.83:.44):vendor&&known?.38:0);
   s.opening=speaking?mouth.opening:0;
   s.stress+=(s.opening-s.stress)*(1-exp(-dt*9.6));
   const dip=hold(elapsed,.13,.8,.29);
-  s.nod=-.12*dip*(near?1:0)+.079*answer*sin((t-reply)*8.6)+.047*s.stress*cos(7.5*t+offset);
+  const response=t-reply;
+  const assent=hold(response,.18,.89,.29)+.5*hold(response,.9,1.52,.25);
+  s.nod=-.12*dip*(near?1:0)-.107*answer*assent+.047*s.stress*cos(7.5*t+offset);
   s.lean+=(Number(near&&granny||speaking&&vendor)-s.lean)*(1-exp(-dt*4.1));
   s.reach+=(routine*(vendor?1:elder?.47:granny?.34:0)-s.reach)*(1-exp(-dt*5.2));
-  s.weight=free?.028*sin(t*(.67+seed*.12)+offset)+.026*routine*seed:0;
+  s.weight=free?.023*sin(t*(.67+seed*.12)+offset)+.026*routine*seed-.025*s.wave+.017*s.stress*seed:0;
   if(t>nextBlink+.2)nextBlink=t+2.6+1.1*(1+sin(t*.72+offset));
-  s.blink=hold(t-nextBlink,0,.191,.079);
+  s.blink=smooth((t-nextBlink)/.064)*smooth((nextBlink+.2-t)/.12);
   return s;
  }
  return step;

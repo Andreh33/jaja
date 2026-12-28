@@ -65,6 +65,30 @@ export function accessLog(route: Route) {
   return { record, previous };
 }
 
+// The first shader compilation can hold the JS thread across the old
+// fixed deadline. Measure foreground inactivity since the latest real
+// scene milestone. Neither the progress animation nor optional downloads
+// count towards it. Keep a hard limit even on very slow streaming.
+export function loadingWatch(start: number) {
+  const idle = 65_000;
+  const limit = 180_000;
+  let last = start, highest = 0;
+  return {
+    retry(elapsed: number) {
+      last = start = elapsed;
+      highest = 0;
+    },
+    stalled(elapsed: number, scene: number, located: boolean) {
+      const step = located ? 101 : Math.floor(100 * scene);
+      if (step > highest) {
+        highest = step;
+        last = elapsed;
+      }
+      return elapsed - last > idle || elapsed - start > limit;
+    },
+  };
+}
+
 // Track time spent in the foreground. In particular, a timer resumed from
 // the back/forward cache must not swallow the rest of the arrival sequence.
 export function visibleTime(now: number, elapsed = 0) {

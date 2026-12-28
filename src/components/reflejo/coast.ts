@@ -45,13 +45,13 @@ export function sunShadows(sun:T.DirectionalLight,lightDir:T.Vector3,mobile:bool
   // so Three releases the previous framebuffer, keeping its depth sampler.
   shadow.mapSize.set(size,size);
   shadow.map?.setSize(size,size);
+  // Express the offset in shadow texels, not a constant percentage of
+  // the camera range. At low sun elevations the outer PCF taps used to
+  // fall behind the receiver itself, printing stripes across flat streets.
   const scale=Math.sqrt(size/Math.min(maxTextureSize,high));
-  // Reduce the contact offset in proportion to the actual improvement
-  // in texel pitch. Limited devices keep the established 4K bias.
-  const pitch=film?Math.min(1,(mobile?2048:4096)/size):1;
-  shadow.radius=(film?1.49:1.71)*scale;
-  shadow.normalBias=.015*pitch/scale;
-  shadow.bias=-.000086*pitch;
+  shadow.radius=(film?1.07:1.23)*scale;
+  shadow.normalBias=unit*(.68+.46*shadow.radius);
+  shadow.bias=-unit*.54/(shadow.camera.far-shadow.camera.near);
   shadow.needsUpdate=true;
   last=-Infinity;
  }
@@ -247,6 +247,7 @@ export function coast(scene:T.Scene,renderer:T.WebGLRenderer,mobile:boolean){
  const lightDir=new T.Vector3(.72,.389,.52).normalize();
  const seconds={value:0},clouds={value:0},dusk={value:0},thunderhead={value:new T.Vector4(0,0,1,0)};
  const sky=new T.Mesh(new T.SphereGeometry(390,42,18),new T.ShaderMaterial({
+  defines:mobile?{SKY_COMPACT:1}:{},
   uniforms:{lightDir:{value:lightDir},seconds,clouds,dusk,thunderhead},vertexShader:skyVertex,fragmentShader:skyFragment,
   side:T.BackSide,depthWrite:false,
  }));
@@ -309,10 +310,10 @@ export function coast(scene:T.Scene,renderer:T.WebGLRenderer,mobile:boolean){
  land.receiveShadow=true;scene.add(land);
 
  const background=horizon(scene,mobile,renderer,lightDir);
- const evening=new T.Color('#ffce98'),moon=new T.Color('#a7d6ff');
- const landDay=new T.Color('#f4d2aa'),landDark=new T.Color('#21304c');
+ const evening=new T.Color('#ffd7ae'),moon=new T.Color('#a7d6ff');
+ const landDay=new T.Color('#eed9ba'),landDark=new T.Color('#21304c');
  const tunnelColour=new T.Color('#15272a');
- const tintDay=new T.Color('#b6dafe'),tintNight=new T.Color('#7098da');
+ const tintDay=new T.Color('#b4d7ff'),tintNight=new T.Color('#7098da');
  const ember=new T.Color('#ff9a54'),glow=new T.Color('#ffab67'),slate=new T.Color('#8397ad');
  const stormLight=new T.Color('#c7daf2'),violet=new T.Color('#bbafcf');
  const wetFog=new T.Color();
@@ -350,7 +351,7 @@ export function coast(scene:T.Scene,renderer:T.WebGLRenderer,mobile:boolean){
    // chalky highlights on plaster and wet, highly reflective façades.
    hemi.groundColor.copy(earthLight).lerp(groundShade,u).lerp(rainShade,wet*.72);
    rim.color.setRGB(.47,.78,1.).lerp(violet,u*.64).lerp(stormLight,wet);
-   sun.intensity=(4.62-3.68*u)*(1-.61*wet);
+   sun.intensity=(4.81-3.87*u)*(1-.61*wet);
    sun.color.copy(evening).lerp(moon,u).lerp(ember,amber).lerp(stormLight,wet*.57);
    rim.intensity=.264-.092*u+.12*amber+.393*pulse;
    hemi.color.copy(tintDay).lerp(tintNight,u).lerp(violet,amber*.69).lerp(stormLight,pulse*.55);

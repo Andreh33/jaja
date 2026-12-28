@@ -38,12 +38,9 @@ export function crown(part:Part,compact:boolean){
   const tangent=V().crossVectors(up,Math.abs(up.y)>.94?V(0,0,1):V(0,1,0)).normalize().applyAxisAngle(up,roll);
   const front=V().crossVectors(tangent,up).normalize();
   let j=vertices.length/3;
-  const l=axis.length(),palm=index===2;
-  const columns=palm?2:compact?1:2;
-  const rows=palm?(compact?5:9):compact?1:2;
+  const l=axis.length(),columns=compact?1:2,rows=compact?1:2;
   const shade=next()*.39+.86;
   if(index===1)swatch.setRGB(.52,.67,.91);
-  else if(index===2)swatch.setRGB(.74,.82,.97);
   else if(index===3)swatch.setRGB(.54,.65,.79);
   else swatch.setRGB(.92,.93,.84);
   swatch.multiplyScalar(shade);
@@ -58,9 +55,8 @@ export function crown(part:Part,compact:boolean){
     const k=u-.5;
     const p=ridge.clone().addScaledVector(tangent,width*k);
     p.addScaledVector(front,-Math.abs(k)*width*.177);
-    if(palm)p.y-=Math.abs(k)*width*.46;
     const n=radial.clone().addScaledVector(front,.19).addScaledVector(tangent,k*.58).addScaledVector(up,.17*h).normalize();
-    vertex(p,n,u0+.006+u*.488,v,light*(.42+.69*h),h*h*(palm?.023:.012));
+    vertex(p,n,u0+.006+u*.488,v,light*(.42+.69*h),h*h*.012);
     if(y&&x)triangles.push(j-columns-2,j-columns-1,j,j-columns-2,j,j-1);
     j++;
    }
@@ -77,7 +73,7 @@ export function crown(part:Part,compact:boolean){
    const outer=i%4!==0;
    const len=(outer?.34:.32)+variance(.08);
    const radius=outer?.265+variance(.134):.1+variance(.06);
-   const stem=radial.clone().multiplyScalar(radius);
+   const stem=radial.clone().multiplyScalar(radius*(.946+.135*sin(a*3.1+height)));
    const axis=radial.clone().add(V(variance(.38),.28+variance(.47),variance(.42))).normalize().multiplyScalar(len);
    sprig(0,stem,axis,len*(.8+variance(.22)),variance(2.84),radial,.041+next()*.036,(outer?.77:.36)+.18*height);
   }
@@ -97,20 +93,44 @@ export function crown(part:Part,compact:boolean){
   }
  }
 
+ // A date palm is a graded spiral of young upright fronds and
+ // long, ageing lower branches. Follow the bent midrib when folding
+ // each pair of leaflets so the silhouette opens up against the sky.
  function palms(){
-  const count=compact?26:34;
+  const count=compact?26:34,rows=compact?5:9;
   for(let i=0;i<count;i++){
-   const t=i/count;
-   const a=golden*i+variance(.32);
-   const r=.495*sqrt(1-t*t)*(.95+variance(.21));
-   const axis=V(cos(a)*r,.335+.323*t+variance(.16),sin(a)*r);
-   const stem=V(.009*cos(a),-.078,.009*sin(a));
-   const radial=V(cos(a)*.56,1,sin(a)*.56).normalize();
-   const base=vertices.length/3;
-   sprig(2,stem,axis,.234+variance(.051),variance(.35),radial,.681-.61*t,.87+next()*.34);
-   // Correct palm leaflet curvature in the azimuthal plane.
-   for(let j=base*3;j<vertices.length;j+=3){
-    vertices[j]*=1.09;vertices[j+2]*=1.09;
+   const age=1-(i+.55)/count;
+   const a=golden*i+variance(.43);
+   const cx=cos(a),cz=sin(a);
+   const length=(.186+.363*sqrt(age))*(.981+variance(.264));
+   const rise=.608+variance(.125);
+   const bend=.114+.884*age**1.25+variance(.145);
+   const twist=variance(.74),drift=variance(.159);
+   const breadth=(.051+.024*age)*(1+variance(.31));
+   const bleach=age*age*(.53+next()*.39);
+   swatch.setRGB(.729+.58*bleach,.877+.008*bleach,.982-.364*bleach);
+   swatch.multiplyScalar(.81+next()*.42);
+   let j=vertices.length/3;
+   for(let k=0;k<=rows;k++){
+    const u=k/rows;
+    const run=.011+length*(.766*u+.234*u*u);
+    const y=-.069+rise*u-bend*u*u;
+    const slope=(rise-2*bend*u)/(length*(.766+.468*u));
+    const curve=drift*u*u;
+    const nadir=V(-cx*slope,1,-cz*slope).normalize();
+    const span=breadth*(.79+.27*sin(Math.PI*u)-.179*u);
+    for(let b=-1;b<=1;b++){
+     const fold=.382+.123*sin(a*3+u*5)+twist*u*b;
+     const w=span*b;
+     const p=V(cx*run-cz*(curve+w),y,cz*run+cx*(curve+w));
+     p.addScaledVector(nadir,-Math.abs(w)*fold);
+     const n=nadir.clone().addScaledVector(V(cx,.38,cz),.464)
+       .addScaledVector(V(-cz,0,cx),fold*b).normalize();
+     const tint=(.443+.553*Math.sqrt(u))*(1.12-.33*age)+.071*(1-Math.abs(b));
+     vertex(p,n,.25+b*.244,.006+u*.488,tint,u*u*(.015+.009*age));
+     if(k&&b>-1)triangles.push(j-4,j-3,j,j-4,j,j-1);
+     j++;
+    }
    }
   }
  }
@@ -156,7 +176,7 @@ export function orchard(compact:boolean,wet:{value:number},dusk:{value:number},m
  const mat=new T.MeshStandardMaterial({map:image,vertexColors:true,roughness:.71,metalness:.015,alphaTest:.32,side:T.DoubleSide});
  const depth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,map:image,alphaTest:.31,side:T.DoubleSide});
  mat.shadowSide=T.DoubleSide;
- mat.customProgramCacheKey=()=> 'ramas-01';
+ mat.customProgramCacheKey=()=> 'ramas-02';
  depth.customProgramCacheKey=()=> 'sombras-ramas-01';
  const bend=(shader:T.WebGLProgramParametersWithUniforms)=>{
   shader.uniforms.seconds=seconds;
@@ -180,7 +200,7 @@ export function orchard(compact:boolean,wet:{value:number},dusk:{value:number},m
    .replace('#include <normal_fragment_begin>',`
    #include <normal_fragment_begin>
    normal*=faceDirection;
-   normal=normalize(normal+vec3(.05,.06,.02));
+   normal=normalize(normal+mat3(viewMatrix)*vec3(.05,.06,.02));
    `)
    .replace('#include <roughnessmap_fragment>',`
    #include <roughnessmap_fragment>
@@ -190,7 +210,10 @@ export function orchard(compact:boolean,wet:{value:number},dusk:{value:number},m
     #include <color_fragment>
     float saturation=dot(diffuseColor.rgb,vec3(.24,.69,.07));
     diffuseColor.rgb=mix(vec3(saturation),diffuseColor.rgb,.859)*1.12;
-    totalEmissiveRadiance+=diffuseColor.rgb*vec3(.128,.152,.117)*(1.-evening*.86);
+    vec3 shineDir=mat3(viewMatrix)*normalize(vec3(.72,.389,.52));
+    float through=pow(max(0.,dot(-normalize(vViewPosition),shineDir)),3.);
+    vec3 bounce=vec3(.107,.143,.098)+vec3(1.05,.81,.34)*through*(1.-storm*.83);
+    totalEmissiveRadiance+=diffuseColor.rgb*bounce*(1.-evening*.92);
    `);
  };
  depth.onBeforeCompile=bend;

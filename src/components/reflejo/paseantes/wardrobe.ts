@@ -4,11 +4,13 @@ import {model} from './model';
 import {residentModel,applyPrint,printShader,wardrobeAtlas} from './residents';
 import {neighbours} from './portrait-plaza';
 import {rest,type Detail,type Person,type Rig} from './rig';
+import {blinkAt,writeExpression} from './expression';
 
 // One row per citizen. Each affine joint takes three RGBA texels. The
-// last five columns hold white, outerwear, trousers, complexion and hair.
+// next five hold white, outerwear, trousers, complexion and hair. The
+// final texel carries gaze, brow lift and articulation for the face.
 const dyes=rest.length*3;
-const columns=dyes+5;
+const expression=dyes+5,columns=expression+1;
 const {min,max,sin}=Math;
 
 /** Match recorded dialogue to the real 34 ms audio envelope, including
@@ -176,7 +178,10 @@ export function wardrobe(people:readonly Person[],root:T.Group,irradiance?:Retur
       transformed+=bend.xyz*texelFetch(citizens,ivec2(${dyes+3}+int(joint==8.),citizenId),0).a;
      }else if(expression>0.){
       float blink=texelFetch(citizens,ivec2(${dyes},citizenId),0).a;
-      transformed.y=mix(transformed.y,.1164,expression*blink);
+      if(expression>.94&&expression<.98){
+       transformed.x-=.0036*texelFetch(citizens,ivec2(${expression},citizenId),0).r*(1.-blink);
+      }
+      transformed.y=mix(transformed.y,.1164,blink);
      }else if(expression<0.){
       float syllable=texelFetch(citizens,ivec2(${dyes+1},citizenId),0).a;
       transformed.y+=expression*.0082*syllable;
@@ -194,10 +199,10 @@ export function wardrobe(people:readonly Person[],root:T.Group,irradiance?:Retur
      .replace('#include <metalnessmap_fragment>','#include <metalnessmap_fragment>\n'+surfaceGLSL);
     if(portraits){
      Object.assign(shader.uniforms,{readyFabric,localFabric});
-     shader.vertexShader='varying vec4 vTailor;\nvarying float vSyllable;\n'+shader.vertexShader.replace('vSurface = vec3(uv,finish);',
+     shader.vertexShader='varying vec4 vTailor;\nvarying vec4 vLook;\n'+shader.vertexShader.replace('vSurface = vec3(uv,finish);',
       `vSurface = vec3(uv,finish);
        vTailor=vec4(position,texelFetch(citizens,ivec2(${dyes},citizenId),0).a);
-       vSyllable=texelFetch(citizens,ivec2(${dyes+1},citizenId),0).a;`);
+       vLook=joint==2.?texelFetch(citizens,ivec2(${expression},citizenId),0):vec4(0.);`);
      shader.fragmentShader=printShader+shader.fragmentShader.replace('float finishType=vSurface.z;',
       'float finishType=vSurface.z;\n'+applyPrint);
     }
@@ -261,14 +266,14 @@ export function wardrobe(people:readonly Person[],root:T.Group,irradiance?:Retur
   const {id,stunned}=person;
   let k=id*columns*4;
   // Use the five spare alpha channels of the citizen's palette.
-  const phase=(seconds+id*1.737+.7)%(3.07+.37*(id%7));
-  const blink=max(0,min(1,phase/.065,(.183-phase)/.118));
+  const blink=blinkAt(seconds,id);
   const mouth=articulation(person,seconds);
-  image[k+dyes*4+3]=stunned?.91:.94*blink;
+  image[k+dyes*4+3]=stunned?1:blink;
   image[k+dyes*4+11]=Number(sheltered);
   image[k+dyes*4+7]=mouth;
   image[k+dyes*4+15]=handFlex(person,false,seconds,mouth);
   image[k+dyes*4+19]=handFlex(person,true,seconds,mouth);
+  if(previous[id]===0||person.resident)writeExpression(image,k+expression*4,person,rig[2],seconds,mouth);
   for(const m of rig){
    const e=m.elements;
    for(let j=0;j<3;j++){

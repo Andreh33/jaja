@@ -2,7 +2,11 @@ import { roadInk, roadWear } from '../road-wear';
 import { shadeGLSL, type townShade } from './town-shade';
 import { fieldShader } from './parcelas';
 import { settFinish } from './adoquines';
-import { elevation, exteriorFinish, unpackElevation } from './medianeras';
+import { boundaryFinish, firedClay } from './stone-finish';
+import { boundaryCoat, elevation, exteriorFinish, unpackElevation } from './medianeras';
+import { sanAntonio } from './paso-san-antonio';
+import { streetCoat } from './revestimiento';
+import { isBarbano } from './atlas';
 import { sheetMetal, shedFinish } from './naves-cubierta';
 import { domesticFinish, unpackHome } from './hogar-acabados';
 import { streamCut } from './cabrillas-lecho';
@@ -32,7 +36,7 @@ export type Textures = Pick<ReturnType<typeof structures>, 'atlasSet' | 'wet' | 
 export type RainInputs = ReturnType<typeof structures>['rainSurface'];
 export function finish({ atlasSet, wet, sunset, paving: p }: Textures, shade?:ReturnType<typeof townShade>) {
   const paint = new T.MeshStandardMaterial({ roughness: 0.89, vertexColors: true, side: T.DoubleSide });
-  paint.customProgramCacheKey = () => 'vega-piedra-aseos-campos-fachadas-hogar-15-'+Number(!!shade);
+  paint.customProgramCacheKey = () => 'vega-piedra-aseos-campos-fachadas-hogar-18-'+Number(!!shade);
   paint.onBeforeCompile = (s) => {
     if (shade) {
       s.defines={...s.defines,TOWN_SHADE:1};
@@ -66,12 +70,22 @@ export function finish({ atlasSet, wet, sunset, paving: p }: Textures, shade?:Re
          vRegion=surfaceRef;vStreetWorld=(modelMatrix*vec4(position,1.)).xyz;
          // Keep foundation slabs below asphalt even on a change of grade.
          if(surfaceRef.z==1. && position.y>.008 && position.y<.011) transformed.y-=.025;`,
+      ).replace(
+        '#include <shadowmap_vertex>',
+        `// Wall runs are double-sided and their outer face often points
+         // against the vertex normal. Bias the receiver on the visible
+         // side of the plane. vNormal already holds the lighting normal.
+         #ifdef USE_SHADOWMAP
+           if(surfaceRef.z>=30.75 && dot(transformedNormal,mvPosition.xyz)>0.)
+             transformedNormal=-transformedNormal;
+         #endif
+         #include <shadowmap_vertex>`,
       );
     s.fragmentShader =
       pigment +
       roadWear +
       fieldShader +
-      pavingHead + parallax +
+      pavingHead + parallax + firedClay + boundaryFinish +
       'varying vec3 vRegion; uniform float storm; uniform float dusk;\n' +
       s.fragmentShader
         .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + roadFinish + settFinish + shedFinish +
@@ -140,6 +154,34 @@ export function finish({ atlasSet, wet, sunset, paving: p }: Textures, shade?:Re
           `
     #include <clearcoat_normal_fragment_begin>
     roughnessFactor-=storm*(.54*road+.31*stone);
+    clayFinish(diffuseColor.rgb,roughnessFactor,pattern,tint,amount,storm);
+    bool fittedEnd=elevationCode==0. && vRegion.z>32.025 && !gl_FrontFacing;
+    if(pattern==31.||fittedEnd){
+      vec2 face=vRegion.xy*vec2(2.2,2.);
+      if(fittedEnd)face.y=vStreetWorld.y;
+      if(vRegion.z<30.875){
+        float tarnish=1.-smoothstep(.024,.218,face.y);
+        roughnessFactor=.427+.241*tarnish-.107*storm;
+        metalnessFactor=.393;
+        diffuseColor.rgb*=1.-.273*tarnish;
+      }else{
+        float endKind=fittedEnd?floor(fract(vRegion.z)*32.+.5)*.5:0.;
+        bool courses=fittedEnd?(endKind==2.||endKind==3.||endKind==6.)&&face.y<2.626:vRegion.z>31.125;
+        vec3 wallPlane=normal;
+        normal=boundaryNormal(face,courses,storm,px,py,normal,diffuseColor.rgb,roughnessFactor);
+        if(fittedEnd){ ${boundaryCoat} }
+      }
+    }
+    if(track && proximity>.001 && scanReady.x<.5){
+      // Some compact devices only have the district atlas. Keep the same
+      // wheel lanes as the scanned road and soften them at a distance.
+      float lane=abs(vRegion.z-3.)/.45;
+      float worn=1.-smoothstep(.012,.139,min(abs(lane-.244),abs(lane-.774)));
+      float gutter=smoothstep(.818,1.,lane);
+      float polish=worn*proximity*(1.-smoothstep(.014,.092,bathAA.x+bathAA.y));
+      diffuseColor.rgb*=1.-.132*polish-.203*gutter*proximity;
+      roughnessFactor-=.068*polish;
+    }
     ${domesticFinish}
     if(pattern==19.||pattern==20.){
       bool glazed=pattern==19.;
@@ -342,6 +384,10 @@ export function wallPaint(row: Shell) {
   if (row[4] === 14354) return { col: 0xe9ba58, brick: false };
   if (row[4] === 14624 || row[4] === 14625) return { col: 0xf2eee3, brick: false };
   if (casaPozoquebrao(row[4])) return { col: cal, brick: false };
+  if ((row[1] === 0 || row[1] === 3) && !isBarbano(row[6][0]*.01,row[6][1]*.01)) {
+    const coat = streetCoat(row[2], row[4], row[3]);
+    return { col: coat.col, brick: !!coat.brick };
+  }
   const industrial = row[1] === 1,
     id = row[4],
     brick = !industrial && id % 7 === 0;
@@ -374,8 +420,8 @@ export function building(b: Batch, row: Shell, roofOnly = false) {
   if (kind >= 4) return;
   const h = height / 100,
     industrial = kind === 1;
+  const { col, brick } = wallPaint(row);
   if (!roofOnly) {
-    const { col, brick } = wallPaint(row);
     const pozo = casaPozoquebrao(id);
     segments(row,(j,k)=>walls(row,j,k,(x,z,u,v,base,top)=>pozo
       ? muroPozo(b,x,z,u,v,base,top)
@@ -400,18 +446,38 @@ export function building(b: Batch, row: Shell, roofOnly = false) {
     b.ids.push(start + tri[i], start + tri[i + 2], start + tri[i + 1]);
   if (points) {
     const at = b.pts.length / 3;
-    for (const {x,y,z} of points) {
-      if (zinc) zinc(b,x,y,z);
-      else b.point(x, y, z, roof, x / 1.82, z / 1.82, 7);
+    if (zinc) {
+      for (const {x,y,z} of points) zinc(b,x,y,z);
+      for (const t of roofIndices) b.ids.push(at + t);
+      return;
     }
-    for (const t of roofIndices) b.ids.push(at + t);
+    // Keep tile channels perpendicular to the ridge, even on a skew lot.
+    const ridge = points[4], dx = points[5].x - ridge.x, dz = points[5].z - ridge.z;
+    const length = Math.hypot(dx,dz) || 1;
+    for (const {x,y,z} of points) {
+      const along = ((x-ridge.x)*dx + (z-ridge.z)*dz) / length;
+      const down = ((z-ridge.z)*dx - (x-ridge.x)*dz) / length;
+      const slope = Math.sign(down)*Math.hypot(down,ridge.y-y);
+      b.point(x,y,z,roof,along/1.82,slope/1.82,7);
+    }
+    // Separate normals and UVs at the two vertical gables. Keep the six
+    // original triangles in exactly the same order for cuts and falling roofs.
+    for (let i=0; i<roofIndices.length; i++) {
+      const j = roofIndices[i];
+      if (i<3 || (i>=9 && i<12)) {
+        const origin = points[i<3?0:2], p = points[j];
+        const along = Math.hypot(p.x-origin.x,p.z-origin.z);
+        b.ids.push(b.pts.length/3);
+        b.point(p.x,p.y,p.z,col,along/(brick?1.12:2.2),(p.y-h)*.5,brick?2:0);
+      } else b.ids.push(at+j);
+    }
   }
 }
 export function frontage(rows: Shell[], data: Valley) {
   const result: Front[] = [];
   for (const row of rows)
     for (const [i, p] of colonEdges(row)) {
-      if(landmarks.has(row[4]))continue;
+      if (landmarks.has(row[4]) || (i === 14 && sanAntonio(row))) continue;
       const door=entry(row);
       const f = { ...edge(row, i, (i + 1) % row[5][0]), shellId: row[4], edgeId: i, threshold:door?.face===i?door.half:undefined };
       const branch = data.places[p]?.[6];

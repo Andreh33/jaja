@@ -25,11 +25,14 @@ export function sweatshirt(m: Pattern, pullover: boolean) {
   const rows=m.near?seams:(m.far?[0,3,11,14]:[0,2,6,9,11,12,14]).map(i=>seams[i]);
   function fold(a: number, y: number) {
     const gather=max(0,1-abs(y+.036)*6);
-    return .002*sin(6*a+8*y)+gather*.005*sin(9*a+13*y)+.0023*sin(13*a+19*y)+.003*gather*sin(7*a+43*y);
+    const tension=max(0,1-abs(y-.235)*6.8)*abs(sin(a));
+    return .002*sin(6*a+8*y)+gather*.005*sin(9*a+13*y)+.0023*sin(13*a+19*y)+
+      .005*gather*sin(7*a+43*y)+.007*tension*sin(4*abs(a)-y*37);
   }
   m.cut(black,rows,m.count(21,12,7),.93,(p,a,k) => {
-    if(m.near) p[2]-=fold(a,p[1])*cos(a);
-    return (k===0?.73:.97)-.16*sin(a)**6+.036*sin(6*a);
+    const pull=m.near?fold(a,p[1]):0;
+    p[2]-=pull*cos(a);
+    return (k===0?.68:.97)-.22*sin(a)**6+.036*sin(6*a)+pull*19;
   });
   return (x: number,y: number,pad=.005): Vec => {
     let i=1;

@@ -3,6 +3,8 @@ import type { Ground } from '../ground'
 import { HOUSE_LIMIT } from '../network/wire'
 import { firstMotor } from '../vehicles/force-impact'
 import type { Lane, Valley } from './data'
+import { originalLane } from './peatonales'
+import { furnitureSurvey } from './replanteo'
 import type { Masking } from './masking'
 
 // Use the high end of the existing damage bitmap. Never renumber building
@@ -26,11 +28,21 @@ export function barrierKey(data: Valley, row: Lane, slot: number) {
   if (!streets) {
     streets = new WeakMap()
     let next = firstBarrier
+    const survey = furnitureSurvey(data), added: Lane[] = []
     for (const id of Object.keys(data.tiles).map(Number).sort((a, b) => a - b)) {
-      for (const lane of data.tiles[id][1]) if (lane[5] <= 1) {
+      const lanes = data.tiles[id][1], surveyed = survey.tiles[id]?.[1].length ?? 0
+      for (let i = 0; i < lanes.length; i++) {
+        const lane = lanes[i]
+        if (originalLane(lane)[5] > 1) continue
+        if (i >= surveyed) { added.push(lane); continue }
         streets.set(lane, next)
         next += 64
       }
+    }
+    // Allocate infill after every existing lane, including later tiles.
+    for (const lane of added) {
+      streets.set(lane, next)
+      next += 64
     }
     if (next > specialBarrier) throw Error('Demasiadas calles para los cierres de esta edición')
     bases.set(data, streets)

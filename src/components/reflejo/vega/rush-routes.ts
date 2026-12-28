@@ -35,7 +35,14 @@ function* junctions(data: Valley) {
   for (const tile of Object.values(data.tiles)) {
     if (++batch % 160 === 0) yield;
     for (const [x, z, u, v, width, k, i, town, quiet] of tile[1]) {
-      if (k > 1 || town === 2 || quiet || width < 510 || /^Plaza\b/.test(data.names[i] ?? '')) continue;
+      if (k > 1 || town === 2 || quiet || /^Plaza\b/.test(data.names[i] ?? '')) continue;
+      if (width < 510) {
+        // Santa Eulalia's inner walk closes one side of the block. The
+        // existing 8.73 m connector at Fresno carries the single car around
+        // San Pedro and Santuario instead, keeping all later vehicle IDs.
+        if (x !== 437930 || z !== -34826 || u !== 438746 || v !== -35136 ||
+            !tile[1].some(r=>r[0]===437328 && r[2]===440658 && r[5]===2)) continue;
+      }
       // The mapped Calle Pereda corner overlaps a parcel at Camino del Carazo.
       if ((x === 309992 && z === -36930) || (u === 309992 && v === -36930)) continue;
       const length = hypot(u - x, v - z) * 0.01;

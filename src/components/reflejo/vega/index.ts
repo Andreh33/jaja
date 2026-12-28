@@ -269,8 +269,13 @@ function district(
   const matrix = new T.Matrix4(),
     scale = new T.Vector3();
   const visible = new Map<number, Patch>();
-  const occlusion = streetVisibility(data, visible, masks, relief.relativeRise, relief.range);
   if (!light) horizon = distantTown(root, data, mobile, visible, places);
+  const cull = streetVisibility(data, visible, masks, relief.relativeRise, relief.range, horizon?.profiles);
+  let lens:T.PerspectiveCamera|undefined;
+  function occlusion(camera:T.PerspectiveCamera) {
+    lens=camera;
+    cull(camera);
+  }
   let shadeBudget = level !== 'performance';
   let streetRevision = 0;
   scene.userData.vegaHorizon = 0;
@@ -303,8 +308,57 @@ function district(
       shop.visible = Math.hypot(shop.position.x - x, shop.position.z - z) < ranges.shops;
     }
   }
+  function buildDetail(id:number, patch:Patch, x:number, z:number, staged=false) {
+    patch.staged=staged;
+    const offices: T.Group[] = [];
+    const fronts = frontage(data.tiles[id][0], data).filter(f => {
+      if (detailFront(f.shellId,f.edgeId) ||
+          fitted.has(f.shellId ?? -1) || bazarFront(f.shellId,f.edgeId) ||
+          fresnoFront(f.shellId,f.edgeId) || pueblaFront(f.shellId,f.edgeId) ||
+          porcheFront(f.shellId,f.edgeId)) return false;
+      const unit = oficinaDe(f.shellId);
+      if (!unit || f.edgeId !== unit.face) return true;
+      const shell = fachadaOficina(f, unit, mobile);
+      shell.traverse(m => { if (m instanceof T.Mesh) masks.object(m, f.shellId); });
+      offices.push(shell);
+      return false;
+    });
+    patch.detail = fronts.length
+      ? facades(fronts, mobile, textures, rain?.skyline, masks)
+      : new T.Group();
+    for (const office of offices) patch.detail.add(office);
+    if (fronts.some((f) => f.project === 'autos-rs-montijo'))
+      patch.detail.add(showWindows(fronts, mobile, masks));
+    if (fronts.some((f) => f.project)) {
+      const panels = windowPrints(fronts, mobile, textures.sunset, masks);
+      if (panels) patch.detail.add(panels);
+      for (const f of fronts) {
+        const room = roomFor(f);
+        if (!room) continue;
+        const shop = retail(f, ...room, mobile);
+        shop.traverse((m) => {
+          if (m instanceof T.Mesh) masks.object(m, f.shellId);
+        });
+        patch.detail.add(shop);
+        (patch.shops ??= []).push(shop);
+      }
+    }
+    root.add(patch.detail);
+    applyDetail(patch, x, z);
+  }
   let lastBuildX = Infinity, lastBuildZ = Infinity;
   const forecast = streetLead(mobile,stops);
+  const reserved = light ? 0 : mobile || apple ? 1 : 2;
+  let upcoming:{id:number;x:number;z:number;score:number}|undefined;
+  function preload(x:number,z:number){
+    if(!upcoming)return false;
+    const next=upcoming;
+    upcoming=undefined;
+    const patch=visible.get(next.id);
+    if(!patch||patch.detail||!forecast.approaching(next.x-x,next.z-z,ranges.fronts))return false;
+    buildDetail(next.id,patch,x,z,true);
+    return true;
+  }
   let firstStreet=false;
   function update(
     x: number,
@@ -339,7 +393,7 @@ function district(
     const start = performance.now(), budget = mobile ? 2.3 : 3.1;
     const current = sector(field(x), field(z));
     const arriving = !!data.tiles[current] && !visible.has(current);
-    let built = false;
+    let built = false, deferred = false;
     let closest = Infinity, place:typeof places[number] | undefined;
     for (const entry of places) {
       const distance = Math.hypot(entry.x - x, entry.z - z);
@@ -366,7 +420,11 @@ function district(
           if (distance < closest && distance < far + 190) { next = i; closest = distance; }
         }
       }
-      if (next >= 0) {
+      // Ground, nearby doors and the arrival landmark take precedence
+      // over parks and intersections several streets away.
+      if (!firstStreet && closest > 100 && (next >= 0 || place || (!ringsLoaded && x > 1170))) {
+        deferred = true;
+      } else if (next >= 0) {
         install(streetBuilders.splice(next,1)[0].build());
         built = true;
       } else if (place) {
@@ -378,7 +436,7 @@ function district(
         ringsLoaded = built = true;
       }
     }
-    streetsReady = !arriving && !built;
+    streetsReady = !arriving && !built && !deferred;
     for (const g of streets) {
       if (g.userData.familias) g.userData.familias.visible = !combat;
       const shell = g.userData.shellId;
@@ -393,17 +451,27 @@ function district(
       if (g.visible) g.userData.tick?.(elapsed, textures.sunset.value);
     }
     const moved = Math.hypot(x - lastX, z - lastZ);
+    const lead = forecast.sample(x,z,elapsed,onboard,lens);
+    const landmarkReady = !place || !!place.group || closest>100;
     if (settled && moved < 6) {
+      // The final arrival landmark may finish after the tile queue. Allow
+      // deferred parks to resume even when the player is still stationary.
+      if (!arriving && landmarkReady) firstStreet=true;
       scene.userData.vegaHorizon = horizon?.update(x, z, level, streetRevision, start + budget) ?? 0;
+      // A missed speculative slot can use the next quiet frame instead
+      // of waiting another six metres. Never delay readiness for it.
+      if (upcoming && !built && performance.now()-frameStart < budget) preload(x,z);
       return;
     }
-    const lead = forecast.sample(x,z,elapsed,onboard);
     const near = ranges.fronts;
+    const essential = Math.min(near,90);
     firstStreet=false;
+    upcoming=undefined;
+    let staged=0;
     lastX = x;
     lastZ = z;
     settled = true;
-    const queue: { id: number; dist: number; ahead?: boolean }[] = [];
+    const queue: { id: number; dist: number; band: number; score: number }[] = [];
     for (const p of visible.values()) p.dist = Infinity;
     if (x > 35 || x < -460 || Math.abs(z) > 800) {
       for (let i = field(x - far); i <= field(x + far); i++)
@@ -415,9 +483,17 @@ function district(
           if (dist > far) continue;
           const p = visible.get(id);
           if (p) p.dist = dist;
-          if (!p || (!p.detail && dist < near)) queue.push({ id, dist });
-          else if (!p.detail && dist <= near+lead.length && lead.length &&
-            (dx-lead.x)**2+(dz-lead.z)**2 < near*near) queue.push({id,dist,ahead:true});
+          if (p?.detail) continue;
+          const ahead = reserved && dist>=near && forecast.approaching(dx,dz,near);
+          if (!p || dist < near) {
+            const band = id===current || (x<=400 && dist<=89) ? 0 :
+              dist<essential ? 1 : dist<near ? 2 : ahead ? 3 : 4;
+            queue.push({id,dist,band,score:forecast.priority(dx,dz,dist)});
+          }
+          if (ahead) {
+            const score=(dx-lead.x)**2+(dz-lead.z)**2;
+            if (!upcoming || score<upcoming.score) upcoming={id,x:x+dx,z:z+dz,score};
+          }
         }
     }
     for (const [id, p] of visible) {
@@ -435,16 +511,14 @@ function district(
           p.shops = undefined;
         }
         applyDetail(p, x, z);
+        if (p.detail && p.staged) staged++;
       }
     }
-    queue.sort((a, b) => Number(!!a.ahead)-Number(!!b.ahead) || a.dist - b.dist);
-    for (const { id, dist, ahead } of queue) {
-      if (ahead && (built || performance.now()-frameStart > budget)) {
-        // Never hold the opening or current street hostage to speculative work.
-        // If a heavy station was just built, retry after the next movement.
-        settled = !built;
-        break;
-      }
+    if (staged>=reserved) upcoming=undefined;
+    queue.sort((a,b)=>a.band-b.band || a.score-b.score);
+    if (upcoming && !built && queue.length && queue[0].band===4 && performance.now()-frameStart < budget)
+      built=preload(x,z);
+    for (const { id, dist } of queue) {
       // The short bridge from the main district must be continuous from the
       // first frame. Elsewhere always mount the tile underfoot, then budget
       // facades separately so a teleport cannot request several whole blocks.
@@ -488,43 +562,8 @@ function district(
           break;
         }
       }
-      if ((dist < near || ahead) && !patch.detail) {
-        patch.staged = ahead;
-        const offices: T.Group[] = [];
-        const fronts = frontage(block[0], data).filter(f => {
-          if (detailFront(f.shellId,f.edgeId) ||
-              fitted.has(f.shellId ?? -1) || bazarFront(f.shellId,f.edgeId) ||
-              fresnoFront(f.shellId,f.edgeId) || pueblaFront(f.shellId,f.edgeId) ||
-              porcheFront(f.shellId,f.edgeId)) return false;
-          const unit = oficinaDe(f.shellId);
-          if (!unit || f.edgeId !== unit.face) return true;
-          const shell = fachadaOficina(f, unit, mobile);
-          shell.traverse(m => { if (m instanceof T.Mesh) masks.object(m, f.shellId); });
-          offices.push(shell);
-          return false;
-        });
-        patch.detail = fronts.length
-          ? facades(fronts, mobile, textures, rain?.skyline, masks)
-          : new T.Group();
-        for (const office of offices) patch.detail.add(office);
-        if (fronts.some((f) => f.project === 'autos-rs-montijo'))
-          patch.detail.add(showWindows(fronts, mobile, masks));
-        if (fronts.some((f) => f.project)) {
-          const panels = windowPrints(fronts, mobile, textures.sunset, masks);
-          if (panels) patch.detail.add(panels);
-          for (const f of fronts) {
-            const room = roomFor(f);
-            if (!room) continue;
-            const shop = retail(f, ...room, mobile);
-            shop.traverse((m) => {
-              if (m instanceof T.Mesh) masks.object(m, f.shellId);
-            });
-            patch.detail.add(shop);
-            (patch.shops ??= []).push(shop);
-          }
-        }
-        root.add(patch.detail);
-        applyDetail(patch, x, z);
+      if (dist < near && !patch.detail) {
+        buildDetail(id,patch,x,z);
         built = true;
       }
     }
@@ -532,8 +571,8 @@ function district(
     // than the playable area. Verify the current tile, the adjoining
     // facades and the nearest landmark independently from the outer ring.
     firstStreet = (!data.tiles[current] || visible.has(current)) &&
-      (!place || !!place.group || closest>100) &&
-      !queue.some(q=>q.dist<Math.min(near,90) && !visible.get(q.id)?.detail);
+      landmarkReady &&
+      !queue.some(q=>q.dist<essential && !visible.get(q.id)?.detail);
     if (settled || scene.userData.vegaHorizon)
       scene.userData.vegaHorizon = horizon?.update(x, z, level, streetRevision, start + budget) ?? 0;
   }

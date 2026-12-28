@@ -33,10 +33,18 @@ vec3 cloudField(vec2 p) {
   p=rotate*p*2.31 + middle.x*.38;
   vec3 wisps=weather(p);
   p=rotate*p*2.17;
-  float grain=weather(p).x;
-  float fibre=weather(rotate*p*2.32).x;
-  float density=.49*large.x+.26*middle.x+.134*wisps.x+.077*grain+.039*fibre;
-  vec2 d=large.yz+(middle.yz+.67*wisps.yz*rotate)*rotate;
+  vec3 grain=weather(p);
+  vec3 fibre=weather(rotate*p*2.32);
+  // A denser, soft core with finer ridges at the edge facing the sun.
+  // Keep the differential in sky coordinates for the reflected dome.
+  float density=.493*large.x+.248*middle.x+.132*wisps.x+.084*grain.x+.043*fibre.x;
+  vec2 d=large.yz+(middle.yz*.95+(.84*wisps.yz+.43*grain.yz*rotate)*rotate)*rotate;
+  #ifndef SKY_COMPACT
+   vec3 fringe=weather(rotate*p*4.97+middle.x);
+   float cutoff=1.-smoothstep(.26,1.56,length(fwidth(p))*4.97);
+   density+=cutoff*(fringe.x-.5)*.032;
+   d+=cutoff*(.18*fibre.yz+.21*fringe.yz);
+  #endif
   return vec3(density,d);
 }
 
@@ -75,8 +83,12 @@ void main(){
   float horizon=exp(-y*8.15);
   float clear=1.-clouds;
   float sunset=smoothstep(.04,.39,dusk)*(1.-smoothstep(.59,.955,dusk))*(1.-.79*clouds);
-  vec3 blue=mix(vec3(.086,.324,.567),vec3(.014,.069,.195),smoothstep(.04,.77,y));
-  vec3 dust=mix(vec3(.791,.685,.521),vec3(1.63,.457,.175),sunward);
+  // A cooler zenith, pale at low elevations. The backscattered lobe
+  // is blue in the direction opposite to the sun instead of yellow fog.
+  float backlight=max(0.,-dot(ray,lightDir));
+  vec3 blue=mix(vec3(.070,.305,.625),vec3(.012,.061,.201),smoothstep(.028,.76,y));
+  blue*=1.+backlight*vec3(-.085,.029,.146);
+  vec3 dust=mix(vec3(.758,.697,.596),vec3(1.46,.489,.22),sunward);
   vec3 sky=mix(blue,dust,horizon);
   sky+=vec3(.395,.269,.064)*(.058*sunward+.197*pow(mu,18.));
   sky+=vec3(.514,.177,.083)*sunward*exp(-y*13.9);
@@ -94,27 +106,42 @@ void main(){
   // The compressed dome bends distant clouds into the skyline, without
   // stretching a flat noise plane into radial streaks at grazing angles.
   vec2 wind=vec2(.0052,-.0023)*seconds;
-  vec2 p=ray.xz*(3.52/(y+.46))+wind+vec2(32.,-4.1);
+  vec2 p=ray.xz*(3.96/(y+.53))+wind+vec2(32.,-4.1);
   vec3 field=cloudField(p*vec2(1.08,1.3));
   float gradient=length(field.yz);
-  float cloud=smoothstep(.451-.256*clouds,.667-.176*clouds,field.x+.023*(gradient-.65));
-  float base=smoothstep(.016,.143,ray.y);
-  float optical=base*cloud*(.917+.083*clouds);
-  float soft=clamp(.53+.33*dot(field.yz,lightDir.xz),0.,1.);
-  float light=clamp(soft*.75+.466-.724*cloud,0.,1.);
-  vec3 shade=mix(vec3(.183,.249,.318),vec3(.135,.181,.235),clouds);
-  vec3 top=mix(vec3(1.38,1.193,.927),vec3(.579,.686,.739),clouds);
+  float threshold=.497-.286*clouds;
+  float mass=field.x+.018*(gradient-.65);
+  float cloud=smoothstep(threshold,threshold+.146+.112*clouds,mass);
+  float base=smoothstep(.008,.139,ray.y);
+  float optical=base*cloud*(.966+.034*clouds);
+  // Approximate transmission through a short illuminated ridge. Use
+  // the existing analytical slope on phones. Desktop also tests a
+  // second, coarser slice towards the sun for soft internal shadow.
+  float facing=-dot(field.yz,lightDir.xz);
+  float scatter=.56+.34*facing;
+  float body=smoothstep(.49,.77,field.x+.176*clouds);
+  #ifndef SKY_COMPACT
+   vec2 ridge=p*vec2(1.08,1.3)+lightDir.xz*(.139+.119*body);
+   float a=weather(ridge).x;
+   float b=weather(mat2(.8,.6,-.6,.8)*ridge*2.17+a*.24).x;
+   float massAhead=.667*a+.333*b;
+   scatter+=clamp((field.x-massAhead)*1.46,-.19,.25);
+  #endif
+  float soft=clamp(scatter,0.,1.);
+  float light=clamp(.19+.58*soft+.386*(1.-cloud)-.353*body,0.,1.);
+  vec3 shade=mix(vec3(.165,.228,.329),vec3(.108,.151,.208),clouds);
+  vec3 top=mix(vec3(1.57,1.493,1.369),vec3(.52,.632,.73),clouds);
   vec3 colour=mix(shade,top,light);
   float rim=4.*cloud*(1.-cloud);
-  colour+=vec3(1.1,.625,.228)*(.203*sunward+1.9*pow(mu,20.))*clear*(1.-.82*cloud);
-  colour+=vec3(1.35,.72,.26)*rim*pow(mu,6.)*clear*(.35+.65*soft);
+  colour+=vec3(1.1,.625,.228)*(.184*sunward+2.44*pow(mu,20.))*clear*(1.-.82*cloud);
+  colour+=vec3(1.35,.86,.393)*rim*pow(mu,6.)*clear*(.35+.65*soft);
   colour=mix(colour,dust,horizon*.67*clear);
   colour=mix(colour,vec3(.038,.054,.096)*(.28+light)+.12*pow(mu,13.),dusk);
   vec3 evening=mix(vec3(.136,.076,.124),vec3(1.47,.471,.167),light);
   colour=mix(colour,evening+ember*rim*(.17+.54*sunward),sunset*.89);
   float thread=weather(p*vec2(2.42,3.8)+wind*1.4+field.x*.76).x;
-  float lace=smoothstep(.55,.95,thread-.21*field.x)*smoothstep(.034,.32,y);
-  radiance=mix(radiance,mix(top,vec3(.054,.074,.11),dusk),.119*lace);
+  float lace=smoothstep(.55,.95,thread-.27*field.x)*smoothstep(.034,.32,y);
+  radiance=mix(radiance,mix(top,vec3(.054,.074,.11),dusk),.077*lace);
   radiance=mix(radiance,colour,optical);
   if(clouds>.07){
     // The lower edge of the storm hangs below the cloud deck. Vertical

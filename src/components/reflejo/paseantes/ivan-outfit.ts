@@ -18,7 +18,7 @@ export function articulated(j: number, lower: Section[], upper: Section[]) {
 export function bareNeck(m: Pattern) {
   m.joint = joint.head;
   m.cut(skin, [[-.067,.064,.061,0,.011], [.012,.048,.053,0,.009],
-    [.053,.049,.054,0,.008],[.079,.056,.055,0,.009]], m.count(15,8,5), 1,
+    [.053,.049,.062,0,.014],[.092,.056,.063,0,.014]], m.count(15,8,5), 1,
     (p,a,k) => {
       const sinew=Math.exp(-((Math.abs(a-PI)-2.38+.175*k)**2)*13);
       if(m.near)p[2]-=.0032*sinew;
@@ -70,7 +70,9 @@ function shirt(m: Pattern, light: boolean) {
   const rows=m.near ? seams : (m.far ? [0,9,12,15] : [0,4,7,10,12,13,15]).map(i=>seams[i]);
   m.cut(light?cream:navy,rows,m.count(24,12,7),.918,(p,a,k) => {
     const y=p[1], gather=max(0,1-abs(y+.054)*8), side=abs(sin(a));
-    const wave=sin(7*a+4*y)+gather*sin(9*a-18*y)+.73*sin(13*a+8*y)+gather*sin(6*a+55*y);
+    const tension=max(0,1-abs(y-.221)*7)*side;
+    const wave=sin(7*a+4*y)+gather*sin(9*a-18*y)+.73*sin(13*a+8*y)+gather*sin(6*a+55*y)+
+      1.7*tension*sin(5*abs(a)-y*38);
     if(light) {
       p[0]*=.966;
       p[1]+=.019*max(0,1-y*5);
@@ -80,7 +82,7 @@ function shirt(m: Pattern, light: boolean) {
       p[2]-=(.0032*wave+.0044*gather*sin(3*a+33*y))*cos(a);
       if (y<.036) p[1]+=.004*sin(3*a)+.0065*side*sin(4*a+26*y);
     }
-    return (k===0?.73:.97)-.18*side**5+.055*wave-.22*max(0,(y-.32)*18)*max(0,cos(a));
+    return (k===0?.73:.97)-.22*side**5+.088*wave-.22*max(0,(y-.32)*18)*max(0,cos(a));
   });
   if (m.far) return;
   m.cut(light?cotton:rib, [[.362,.094,.079,0,.01],[.367,.085,.077,0,.01],

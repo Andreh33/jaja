@@ -35,7 +35,7 @@ export function residentModel(who:Resident,detail:Detail,streetPortrait=false){
 
 export const printShader=`
  varying vec4 vTailor;
- varying float vSyllable;
+ varying vec4 vLook;
  uniform sampler2D localFabric;
  uniform float readyFabric;
  vec3 printed(vec4 rect,vec2 coord){
@@ -54,14 +54,30 @@ export const applyPrint=`
      finishType=1.;
      // Decal space follows the joint, including jaw and eyelid movement.
      vec2 q=vec2(-p.x/1.114,(p.y-.15)/1.107+.15);
-     vec2 uvFace=vec2(.5+q.x/.162,(.19-q.y)/.18);
+     // Iris centres measured in each portrait sheet. Keep the corners
+     // anchored when looking aside and carry the highlights with the iris.
+     float eyeX=mark==7.?mix(.034,.0325,step(0.,q.x)):mark==9.?.032:.033;
+     float eyeY=mark==8.?.121:mark==9.?.1206:.120;
+     vec2 eye=q-vec2(sign(q.x)*eyeX,eyeY);
+     float arch=1.-pow(clamp(abs(eye.x)/.0175,0.,1.),2.);
+     float lid=length(eye/vec2(.018,mark==7.?.0068:.0078));
+     vec2 track=vLook.xy*vec2(.0043,.00195);
+     vec2 source=q-track*(1.-smoothstep(.42,1.08,lid));
+     float brow=1.-smoothstep(.004,.019,abs(q.y-.139));
+     source.y-=.0038*vLook.z*brow*(1.-smoothstep(.012,.031,abs(eye.x)));
+     vec2 uvFace=vec2(.5+source.x/.162,(.19-source.y)/.18);
      vec4 faceCell=vec4((mark-7.)*512.,0.,512.,576.);
      vec3 tone=printed(faceCell,uvFace);
-     float lid=length((vec2(abs(q.x),q.y)-vec2(.032,.119))/vec2(.018,.0078));
-     float blink=vTailor.w*(1.-smoothstep(.65,1.15,lid));
-     vec3 eyelid=mix(vec3(.32,.132,.093),vec3(.57,.295,.18),smoothstep(.114,.122,q.y));
-     float lash=1.-smoothstep(.00018,.0012,abs(q.y-.1185-.0016*lid));
-     tone=mix(tone,eyelid*(1.-.75*lash),blink);
+     float blink=vTailor.w;
+     float line=.0006*eye.x*sign(q.x)/.0175-.0018*arch;
+     float edge=line+arch*(.0063-.0063*blink);
+     float lashes=1.-smoothstep(.0001,.0011,abs(eye.y-edge));
+     float aperture=smoothstep(edge-.0007,edge+.0004,eye.y);
+     float fold=1.-smoothstep(.0001,.001,abs(eye.y-edge-.0021));
+     float cover=(1.-smoothstep(.63,1.22,lid))*smoothstep(.0,.32,blink);
+     vec3 eyelid=mix(vec3(.30,.119,.074),vec3(.55,.29,.17),smoothstep(.113,.125,q.y));
+     tone=mix(tone,eyelid*(1.-.2*fold),cover*max(aperture,blink*blink));
+     tone*=1.-lashes*arch*(.24+.56*blink);
      // The portrait sheets have a narrow dark border by the jaw. Fade the
      // decal before it wraps onto the side rather than printing that seam.
      float cheekWidth=mix(.047,.065,smoothstep(.04,.098,q.y));
@@ -76,16 +92,20 @@ export const applyPrint=`
      tone*=vec3(1.,.992,1.016)*(1.-sunglow*vec3(.16,.095,.037));
      float beard=(1.-smoothstep(.034,.082,q.y)) * smoothstep(.032,.049,abs(q.x));
      linen*=1.-beard*.43;
-     float eyes=1.-smoothstep(.52,1.09,lid);
-     vec2 glint=vec2(abs(q.x-.0015)-.032,q.y-.121);
-     tone+=eyes*(1.-blink)*(vec3(.021,.017,.013)+vec3(.46,.456,.415)*(1.-smoothstep(.00026,.00135,length(glint))));
+     float eyes=(1.-smoothstep(.53,1.02,lid))*(1.-blink)*(1.-aperture);
+     vec2 iris=eye-track;
+     float pupil=1.-smoothstep(.0022,.0033,length(iris));
+     float rim=1.-smoothstep(.00012,.00093,abs(length(iris)-.006));
+     float shine=1.-smoothstep(.00023,.0012,length(iris-vec2(.0018,.00153)));
+     tone*=1.-eyes*(.52*pupil+.26*rim);
+     tone+=eyes*(vec3(.026,.024,.021)*(1.-pupil)+vec3(.64,.62,.56)*shine);
      // Keep the underlying photograph intact. The lips stay on the jaw
      // while the widening gap reveals a shaded mouth and upper teeth.
-     if(mark!=9.&&vSyllable>.01){
+     if(mark!=9.&&vLook.w>.01){
        float span=abs(q.x)/.022;
        float centre=mark==7.?.054:mark==8.?.053:.0546;
        float lip=q.y-centre-.0027*span*span;
-       float open=vSyllable*max(0.,1.-span*span);
+       float open=vLook.w*max(0.,1.-span*span);
        float gap=(1.-smoothstep(.00013,.0014,abs(lip+.00012)-.00198*open))*smoothstep(.01,.26,open);
        float tooth=smoothstep(.30,.86,open)*smoothstep(.0000,.0010,lip);
        tone=mix(tone,mix(vec3(.034,.009,.009),vec3(.57,.466,.37),tooth),gap);

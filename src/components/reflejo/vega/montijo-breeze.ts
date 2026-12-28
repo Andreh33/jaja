@@ -14,12 +14,22 @@ export function plazaBreeze(
   });
   material.shadowSide = T.DoubleSide;
   for (const mat of [material, depth]) {
-    const key = mat.customProgramCacheKey() + '-vega-breeze-1';
+    const key = mat.customProgramCacheKey() + '-vega-breeze-2';
     const previous = mat.onBeforeCompile;
     mat.customProgramCacheKey = () => key;
     mat.onBeforeCompile = (shader, renderer) => {
       previous.call(mat, shader, renderer);
       shader.uniforms.plazaWind = clock;
+      if (mat===material) {
+        shader.fragmentShader='uniform vec2 plazaWind;\n'+shader.fragmentShader.replace(
+          '#include <normal_fragment_begin>',`#include <normal_fragment_begin>
+           vec3 leafSun=mat3(viewMatrix)*normalize(vec3(.72,.389,.52));
+           float transmitted=pow(max(0.,dot(-normalize(vViewPosition),leafSun)),3.);
+           float wrapLeaf=.46+.54*abs(dot(leafSun,normal));
+           float foil=(.058+.822*transmitted)*wrapLeaf*(1.-.94*plazaWind.y);
+           totalEmissiveRadiance+=vec3(1.52,1.11,.47)*diffuseColor.rgb*foil;
+           `);
+      }
       shader.vertexShader =
         'attribute float flex; uniform vec2 plazaWind;\n' +
         shader.vertexShader.replace(

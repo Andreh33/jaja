@@ -3,6 +3,9 @@ import type { Person } from '../paseantes/rig';
 import type { Car } from '../paseantes/traffic';
 import { field, sector, marketPlot, onMarket, type Lane, type Valley } from './data';
 import { enGlorieta } from './glorietas';
+import { exteriorSpans, parcelsNear, type Parcel } from './deslinde';
+import { cabezas, parkWalk } from './adoquines';
+import { furnitureAhead } from './furniture';
 import { isBarbano } from './atlas';
 
 const { abs, sin, cos, hypot, min, max, PI, atan2 } = Math;
@@ -10,7 +13,7 @@ type Point = { x: number; z: number };
 export type Stroll = Point & {
   key: string; dx: number; dz: number; length: number; yaw: number; side: number;
   phase: number; speed: number; pause: number; bag: boolean; y: number; rank: number;
-  meeting?:boolean;
+  meeting?:boolean; frontage?:Parcel[];
 };
 type Range = [number, number];
 const wide = /Avenida|Ronda|Paseo|Bulevar/;
@@ -43,10 +46,22 @@ function clip(
 function path(
   ground: Ground, roads: Lane[], key: string, seed: number, row: Lane | undefined, side: number,
   x: number, z: number, dx: number, dz: number, length: number, pavement: number,
-  busy: boolean, shopper: boolean,
+  busy: boolean, shopper: boolean, data?: Valley,
 ): Stroll | undefined {
-  const spans: Range[] = [[0.81, length - 0.81]];
+  // The full path can extend into the next tile before its walls mount.
+  // Leave shoulder room both along the route and around each turn.
+  const frontage = data ? parcelsNear(data,x,z,x+dx*length,z+dz*length,2) : undefined;
+  const spans: Range[] = frontage ?
+    exteriorSpans(frontage,{x,z,dx,dz},.81,length-.81,-.42,.42,.42) :
+    [[.81, length - .81]];
+  if (!spans.length) return;
   const mx = x + dx * length * .5, mz = z + dz * length * .5;
+  if(row && parkWalk(row)){
+    const park=cabezas, half=park.length*.5;
+    clip(spans,x,z,dx,dz,park.x+half*park.dx,park.z+half*park.dz,
+      park.dx,park.dz,half+.42,park.r+.42);
+    if(!spans.length)return;
+  }
   for (const other of roads) {
     if (other === row || other[5] > 1) continue;
     const [a, b, u, v, w] = other;
@@ -60,14 +75,21 @@ function path(
   }
   // The workshop attendant stands beside the left garage door.
   clip(spans, x, z, dx, dz, 3043.8, -706.57, 1, 0, .97, .97);
-  for (const item of ground.local(mx, mz, length * .5 + 1.35)) {
+  // The crossing deck and the stone parking pads project 17–39 mm above
+  // their pavements. A fixed-height walking route cannot step through them.
+  const floor = row ? pavement+.005 : .136;
+  const reach=length*.5+1.5;
+  for (const item of ground.local(mx, mz, reach)) {
     if (item.dead || item.part.solid === false || item.part.automobile ||
-        item.box.max.y < .136 || item.box.min.y > 1.97) continue;
+        item.box.max.y <= floor || item.box.min.y > 1.97) continue;
     const h = item.hull;
     const gap = item.part.group === 'vega-casa' ? .42 : .44;
     clip(spans, x, z, dx, dz, h.centerX, h.centerZ, h.u, h.v, h.across + gap, h.along + gap);
     if (!spans.length) return;
   }
+  furnitureAhead(ground,mx,mz,reach,(px,pz,yaw,w,d)=>{
+    clip(spans,x,z,dx,dz,px,pz,cos(yaw),-sin(yaw),w*.5+.44,d*.5+.44);
+  });
   let a = 0, size = 0;
   for (const [left, right] of spans) {
     if (right - left <= size || right - left < (busy ? 4.65 : 7.3)) continue;
@@ -81,7 +103,7 @@ function path(
   if (!size) return;
   const jogger = !shopper && size > 19 && seed % 13 === 6;
   return {
-    key, x: x + a * dx, z: z + a * dz, dx, dz, length: size, y: pavement,
+    key, x: x + a * dx, z: z + a * dz, dx, dz, length: size, y: pavement, frontage,
     yaw: atan2(-dx, -dz), side, phase: (seed % 14753) / 14753,
     speed: jogger ? 2.67 : .91 + .067 * ((seed >>> 6) % 10),
     pause: (jogger ? .91 : shopper ? 4.61 : 1.75) + (seed % 27) * .093,
@@ -103,7 +125,7 @@ export function walksNear(data: Valley, ground: Ground, at: Point, radius: numbe
     }
   for (const road of roads) {
     const [a, b, u, v, w, kind, i, town, quiet] = road;
-    if (town > 1 || quiet || i < 0 || kind === 1) continue;
+    if (town > 1 || quiet || (i < 0 && kind !== 2) || kind === 1) continue;
     const mx = (a + u) * .005, mz = (b + v) * .005;
     if ((mx - at.x) ** 2 + (mz - at.z) ** 2 > (radius + 18) ** 2 || onMarket(mx, mz)) continue;
     const length = hypot(u - a, v - b) * .01;
@@ -113,19 +135,24 @@ export function walksNear(data: Valley, ground: Ground, at: Point, radius: numbe
     const name = data.names[i] ?? '';
     const avenue = wide.test(name);
     const shop = data.places.some(([, , x, z, , , branch]) => branch && (mx - x) ** 2 + (mz - z) ** 2 < 28 ** 2);
-    const busy = shop || avenue || (isBarbano(mx, mz) && square.test(name));
+    const busy = kind === 2 || shop || avenue || (isBarbano(mx, mz) && square.test(name));
     if (!busy && seed % 5 > 1) continue;
     const dx = (u - a) * .01 / length, dz = (v - b) * .01 / length;
+    // At Teide and Castelar the plaza still owns the lower stone apron.
+    // Keep that support where the street lookup gives way to the plaza.
+    const pavement = kind === 2 && ground.extension?.paving?.(mx,mz) === .029 ? .029 : .075;
     for (const side of [-1, 1]) {
       // Stay between the line of avenue trees and the kerb, or just outside
       // the line of the lamp standards on narrow streets.
       const key = [a,b,u,v,side].join('/');
       let route: Stroll | undefined;
-      for (const gap of kind === 2 ? [.54] : avenue ? [.71] : busy ? [1.09, .53, .28] : [.88]) {
+      const gaps = kind === 2 ? parkWalk(road) ? [1.07,.72,.54] : [.54] :
+        avenue ? [.71] : busy ? [1.09, .53, .28] : [.88];
+      for (const gap of gaps) {
         const offset = side * (kind === 2 ? gap : w * .005 + gap);
         route = path(ground, roads, key, (seed + 202349 * (1 + side)) >>> 0, road, side,
           a * .01 - offset * dz, b * .01 + offset * dx, dx, dz, length,
-          kind === 2 ? .029 : .075, busy, shop);
+          pavement, busy, shop, data);
         if (route) break;
       }
       if (route) {

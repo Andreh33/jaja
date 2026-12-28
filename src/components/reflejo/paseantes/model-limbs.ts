@@ -64,8 +64,8 @@ function arm(m:Pattern,style:number,s:number){
  const hem=short?(style===1?-.216:-.168):-.32;
  const sleeve:Section[]=[
   [hem,r*.91,r*1.04],[hem+.024,r*.87,r],[-.106,r*1.07,r*1.16],
-  [-.025,r*1.112,r*1.19],[.003,r*.988,r*1.06,-.019*s],
-  [.022,r*.76,r*.73,-.041*s],[.036,r*.34,r*.42,-.073*s]
+  [-.031,r*1.07,r*1.19,-.003*s],[.002,r*.948,r*1.06,-.015*s],
+  [.024,r*.712,r*.78,-.038*s],[.036,r*.34,r*.42,-.064*s]
  ];
  const sleeveEnd=short?0:style===4?-.106:-.229;
  const w=r*(style===4?.899:.706);
@@ -81,8 +81,13 @@ function arm(m:Pattern,style:number,s:number){
  const profile=m.far?[sleeve[0],sleeve[sleeve.length-3]]:m.near?sleeve:
   [sleeve[0],sleeve[2],sleeve[4],sleeve[6]];
  m.cut(cloth,profile,n,.925,(p,a,k)=>{
-  if(m.near)p[2]+=.0027*sin(6*a+8*p[1]);
-  return .98-.19*(sin(a)*s<-.4?1:0)-.16*(k?0:1);
+  const ripple=m.near?sin(6*a+8*p[1])+.63*sin(a*3+55*p[1]+s):0;
+  if(m.near){
+   p[2]-=.0032*ripple*cos(a);
+   p[0]+=.0024*ripple*sin(a);
+   p[1]+=.0034*sin(2*a+18*p[1]);
+  }
+  return .96+.096*ripple-.19*Math.max(0,-sin(a)*s)-.16*(k?0:1);
  });
  if(short){
   if(m.near){
@@ -175,11 +180,16 @@ function leg(m:Pattern,s:number,style:number){
   ]));
  }
  m.cut(slacks,m.near?thigh:m.far?[thigh[0],thigh[5]]:[thigh[0],thigh[2],thigh[4],thigh[5]],n,.912,(p,a,k)=>{
+  const rise=Math.min(1,Math.max(0,(p[1]+.164)/.12))*Math.max(0,-sin(a)*s);
+  p[0]-=.014*s*rise;
+  p[2]-=.018*rise*Math.tanh(4*cos(a));
+  const ripple=m.near?sin(5*a+p[1]*9)+.55*sin(a*3+p[1]*51):0;
   if(m.near){
-   p[0]+=.0027*sin(7*a+p[1]*9);
-   p[2]+=(wide?.0047:.0026)*sin(a*7+p[1]*4);
+   p[0]+=.0027*ripple;
+   p[2]+=(wide?.0047:.0031)*ripple;
+   p[1]+=.0048*sin(2*a+27*p[1]);
   }
-  return (k===0?.83:.987)-.14*(s*sin(a)<-.47?1:0);
+  return (k===0?.8:.96)+.064*ripple-.18*Math.max(0,-s*sin(a));
  });
  if(shorts){
   const skinTop:Section[]=[[-.454,.056,.059],[-.424,.055,.063,0,-.005],[-.392,.057,.063],[y+.034,.066,.079]];

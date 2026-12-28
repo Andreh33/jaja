@@ -4,6 +4,7 @@ import { mercados } from './oficinas';
 import { puestosSolidos } from './mercadillo';
 import { carmenSolids } from './carmen-amigo';
 import { aljucen, aljucenSolids } from './aljucen';
+import { lintel, porchFixtures, porchFloor, sanAntonio, underPorch } from './paso-san-antonio';
 import { murosMontijo } from './montijo-suelo';
 import { plazaLift, murosPuebla } from './puebla-suelo';
 import { railFixtures as roadsideFixtures, streetPaving } from './aceras';
@@ -145,7 +146,8 @@ export function foundations(data: Valley, ground: Ground, masks?: Masking) {
     const row = homeAt(x, z);
     if (row) {
       const wound = ruined.get(row[4]);
-      if (!wound || wound.state.gone.size < wound.plan.cells.length) return floorY;
+      if (!wound || wound.state.gone.size < wound.plan.cells.length)
+        return sanAntonio(row) && underPorch(x,z) ? porchFloor : floorY;
     }
     if (row || plaza || shops.some((p) => containsShop(p, x, z))) return plaza;
     return herradoresLevel(x,z) ?? solarLevel(x,z) ?? street(x, z);
@@ -172,6 +174,7 @@ export function foundations(data: Valley, ground: Ground, masks?: Masking) {
     for (const row of shells) {
       if (row[1] === 5 || stationShells.has(row[4]) || forecourtShells.has(row[4])) continue;
       const pieces: Fixture[] = landmarks.has(row[4]) ? civicFixtures(row[4]) : [];
+      if (sanAntonio(row)) pieces.push(...porchFixtures());
       if(aljucen(row[4]))pieces.push(...aljucenSolids(row,doorway(row)?.face));
       if (row[4]===7148 || row[4]===7150)pieces.push(...aisleFixtures(row));
       if (row[4]===7150) pieces.push(...salaPorch());
@@ -250,6 +253,7 @@ export function foundations(data: Valley, ground: Ground, masks?: Masking) {
                   .filter((c) => !wound.state.gone.has(c.key))
                   .flatMap((c) => exposed(row, c)),
                 ...muebles(wound.plan, wound.state, data),
+                ...(sanAntonio(row) ? porchFixtures(wound.plan.cells.filter(c=>wound.state.gone.has(c.key))) : []),
                 ...(aljucen(row[4])?aljucenSolids(row,doorway(row)?.face,
                   wound.plan.cells.filter(c=>wound.state.gone.has(c.key))):[]),
               ]
@@ -327,6 +331,7 @@ export function foundations(data: Valley, ground: Ground, masks?: Masking) {
       if (!row || ruined.get(row[4])?.state.roof) return Infinity;
       const h = row[0] * 0.01;
       if (y >= h - 0.18 && y >= roofHeight(row, x, z) - 0.18) return Infinity;
+      if (sanAntonio(row) && underPorch(x,z)) return lintel;
       return h - soffitDepth;
     },
     roofRay(from, dir, limit) {
@@ -356,6 +361,10 @@ export function foundations(data: Valley, ground: Ground, masks?: Masking) {
               ruined.get(e.row[4])?.state.roof
             )
               continue;
+            if (sanAntonio(e.row) && dir.y > .0001) {
+              const t = (lintel-from.y)/dir.y;
+              if (t>0 && t<nearest && underPorch(from.x+t*dir.x,from.z+t*dir.z)) nearest=t;
+            }
             const h = e.row[0] * 0.01;
             const end = from.y + nearest * dir.y;
             if (Math.max(from.y, end) < h - soffitDepth || Math.min(from.y, end) > h + 2.03) continue;

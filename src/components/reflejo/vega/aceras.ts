@@ -9,7 +9,10 @@ import { field, sector, onMarket, valleyReady, type Lane, type Valley } from './
 import { enGlorieta } from './glorietas'
 import { plantBoulevard, pedestrian } from './bulevar'
 import { driveway } from './umbrales'
-import { stoneFrame } from './adoquines'
+import { cabezas, lawnAt, parkWalk, sharedSpace, stoneFrame, footStone } from './adoquines'
+import { exteriorPaving, exteriorSpans, indoors, parcelsNear, type Parcel } from './deslinde'
+import { originalLane } from './peatonales'
+import { furnitureSurvey } from './replanteo'
 
 // Geometry is computed only for the streamed tile. Use the same coordinates
 // on either side of a tile boundary even when its neighbour isn't loaded yet.
@@ -20,6 +23,7 @@ const slabs = 0xb6aea1,
   paint = 0xe1dfd5
 const roads = new WeakMap<Lane, ReturnType<typeof info>>()
 export type Street = ReturnType<typeof info>
+type Mask = Pick<Street,'x'|'z'|'dx'|'dz'|'length'|'ext'|'r'>
 function info(row: Lane) {
   const [a, b, u, v, width, k, i, town, quiet] = row
   const x = a * 0.01,
@@ -78,7 +82,7 @@ function near(a: Street, b: Street, pad: number) {
     a.bottom + pad > b.top
   )
 }
-function local(s: Street, t: number, q: number): Point {
+function local(s: Mask, t: number, q: number): Point {
   return [s.x + t * s.dx - q * s.dz, s.z + t * s.dz + q * s.dx]
 }
 // A kerb often spans an entire cadastral segment. Follow every knot of
@@ -129,7 +133,7 @@ function kerbProfile(b: Batch, s: Street, start: number, end: number, q: number,
 }
 // Subtract a carriageway from an adjacent polygon, retaining only the
 // outside pieces. Convex pieces can be triangulated directly in Batch.
-function cut(p: Point[], s: Street, out: Point[][]) {
+function cut(p: Point[], s: Mask, out: Point[][]) {
   const { x, z, dx, dz, length, r, ext } = s
   let t0 = Infinity,
     q0 = Infinity,
@@ -210,16 +214,107 @@ function pavingGrid(pieces: Point[][]) {
   }
   return pieces
 }
+// Keep the lawn level with the walks. Its narrow stone edges, turf and
+// neighbouring paving all bend at the same terrain samples. The other
+// surface channels select unploughed meadow in the existing field shader.
+const ownsGarden=(row:Lane)=>row[0]===370477 && parkWalk(row)
+function hasGarden(data?:Valley){
+  const {x,z,dx,dz,length}=cabezas
+  const key=sector(field(x+length*.5*dx),field(z+length*.5*dz))
+  return data?.tiles[key]?.[1].some(ownsGarden)
+}
+// OSM tree rows 1563809128 and 1563809129 mark the alignment, not
+// individual trees. Estimate the spacing from the two street elevations.
+// Inset the stems on the turf to keep a 3 m path on both surveyed axes.
+function gardenTrees(){
+  const trees=[]
+  for(const [a,end,offset] of [[4.05,96.29,4.52],[4.56,97.03,-3.65]]){
+    const n=Math.round((end-a)/6)
+    for(let i=0;i<=n;i++){
+      const seed=i*2.39996+offset
+      const t=a+(end-a)*i/n+(i>0&&i<n?.16*Math.sin(seed):0)
+      const [x,z]=local(cabezas,t,offset+.074*Math.cos(seed*2.1))
+      trees.push({x,z,seed,r:.135+.017*Math.sin(seed*1.7)})
+    }
+  }
+  return trees
+}
+// Loft a taper along the curved centreline. The section follows the limb
+// tangent so an outward-growing branch retains its thickness at the elbow.
+type WoodSection=[x:number,y:number,z:number,r:number]
+function limb(b:Batch,path:WoodSection[],sides:number,seed:number){
+  for(let i=0;i<path.length;i++){
+    const [x,y,z,r]=path[i],a=path[Math.max(0,i-1)],c=path[Math.min(path.length-1,i+1)]
+    const dx=c[0]-a[0],dy=c[1]-a[1],dz=c[2]-a[2]
+    const xy=Math.hypot(dx,dy),len=Math.hypot(xy,dz),first=b.pts.length/3
+    for(let j=0;j<sides;j++){
+      const u=j/sides,angle=u*2*Math.PI+seed+.059*i
+      const ridge=Math.sin(4*angle+seed)
+      const width=r*(1+ridge*(y<.12?.35:.074))
+      const s=width*Math.sin(angle)/len, t=width*Math.cos(angle)/xy
+      const shade=(.86+.155*ridge)*(y<.12?.42:y<.38?.72:y>1.8?.76:1)
+      b.point(x+dy*t-dx*s*dz/xy,y-dx*t-dy*s*dz/xy,z+xy*s,0x806950,Math.cos(angle),y*.66,12,shade)
+      if(i){
+        const k=first+j,m=first+(j+1)%sides
+        b.ids.push(k-sides,k,m,k-sides,m,m-sides)
+      }
+    }
+  }
+}
+function garden(b:Batch,trees:number[][]){
+  const {length,r}=cabezas
+  for(const [left,right,map] of [[-r,-r+.126,6],[-r+.126,r-.126,18],[r-.126,r,6]]){
+    const cells=pavingGrid([[
+      local(cabezas,0,left),local(cabezas,0,right),
+      local(cabezas,length,right),local(cabezas,length,left),
+    ]])
+    for(const p of cells){
+      const start=b.pts.length/3
+      for(const [x,z] of p){
+        if(map===18)b.point(x,.075,z,0x809756,0,12,18)
+        else b.point(x,.075,z,kerb,x/1.75,z/1.75,6)
+      }
+      for(let j=2;j<p.length;j++)b.ids.push(start,start+j-1,start+j)
+    }
+  }
+  // The clipped crowns share the existing instanced leaves, wind, shadows
+  // and distance culling. Only the curved wood goes into the street batch.
+  const {sin,cos}=Math
+  for(const {x,z,r,seed} of gardenTrees()){
+    const h=1.57+.135*cos(seed*1.43),u=x+.106*sin(seed),v=z+.107*cos(seed)
+    limb(b,[
+      [x,.043,z,r*1.66],[x,.21,z,r*1.16],
+      [x+.041*cos(seed),h*.46,z-.05*sin(seed),r],
+      [u,h-.28,v,.86*r],[u,h,v,r*1.06],[u,h+.31,v,r*.69],[u,h+1.29,v,r*.13],
+    ],10,seed)
+    for(let j=0;j<4;j++){
+      const a=seed+j*1.571+.152*sin(seed+j),dx=cos(a),dz=sin(a)
+      const elbow=h+.27+.123*cos(a*3),tip=h+1.39+.29*sin(a*2+seed)
+      const p=u+dx*.39,q=v+dz*.39
+      limb(b,[
+        [u,h-.106+j*.045,v,r*.681],[p,elbow,q,r*.492],
+        [p+.372*dx-.13*dz,elbow+.45,q+.372*dz+.13*dx,.042],
+        [u+1.062*dx,tip,v+1.062*dz,.011],
+      ],6,a)
+      limb(b,[[p,elbow,q,.043],[p+.256*dx+.192*dz,elbow+.27,q+.256*dz-.192*dx,.029],
+        [p+.32*dx+.553*dz,tip-.041,q+.32*dz-.553*dx,.008]],4,a)
+    }
+    const size=3.12+.31*sin(seed*2.56),depth=2.94+.268*cos(seed)
+    trees.push([u,v,size,h+1.567+.122*cos(seed),2.047+.17*sin(seed),depth,seed])
+  }
+}
+
 function patch(
   b: Batch,
   s: Street,
-  other: Street[],
+  other: Mask[],
   left: number,
   right: number,
   cap: number,
   height: number,
   color: number,
   map: number,
+  plots: Parcel[],
 ) {
   let pieces = [
     [
@@ -234,10 +329,13 @@ function patch(
     for (const polygon of pieces) cut(polygon, o, next)
     pieces = next
   }
+  // Shared slab UVs at both ends. The same bicolour courses continue on
+  // the transverse pavement until they reach the two park entrances.
+  if(map===footStone && parkWalk(s.row)){map=1;color=slabs}
   const frame=stoneFrame(s,map,height)
-  for (const p of pavingGrid(pieces)) {
+  for (const p of exteriorPaving(pavingGrid(pieces),plots)) {
     const start = b.pts.length / 3,
-      scale = map === 3 ? 2.45 : 1.75
+      scale = map === footStone ? 1 : map === 3 ? 2.45 : 1.75
     for (const [x, z] of p) {
       if(frame){
         const u=x-frame.x,v=z-frame.z
@@ -247,7 +345,15 @@ function patch(
       const q = (z - s.z) * s.dx - (x - s.x) * s.dz
       b.point(x, height, z, color, x / scale, z / scale, map === 3 ? map + (0.45 * q) / s.r : map)
     }
-    for (let i = 2; i < p.length; i++) b.ids.push(start, start + i - 1, start + i)
+    // Two distinct cadastral intersections can become the same vertex
+    // after upload. Cull collapsed or inverted triangles at GPU precision.
+    const ax=Math.fround(p[0][0]), az=Math.fround(p[0][1])
+    let cx=Math.fround(p[1][0]), cz=Math.fround(p[1][1])
+    for (let i = 2; i < p.length; i++) {
+      const dx=Math.fround(p[i][0]), dz=Math.fround(p[i][1])
+      if((cz-az)*(dx-ax)>(cx-ax)*(dz-az))b.ids.push(start, start + i - 1, start + i)
+      cx=dx; cz=dz
+    }
   }
 }
 // Parametric intersection for kerbs, paint and gutters. Also works on
@@ -309,6 +415,14 @@ function protectedAt(x: number, z: number, data = valleyReady()) {
 }
 // Both legs of Cabrilla converge on the junction with El Brocense.
 const cabrilla = (s: Street) => s.row[2]===295331 && s.i===363
+const sanAntonio = (s: Street) => s.row[0]===372809 && s.row[1]===-59997 && s.row[2]===375047
+// Pintor Murillo runs west from Silos. Thin steel posts line the wall and
+// stop before the garage aprons. Stations estimated from the P76 views.
+const pintorMurillo = (row:Lane) => row[0]===268869 && row[1]===96153 && row[2]===265064
+const murilloPosts = (s:Street) => [
+  ...[11.1,15.4,20.7,25.5,32.2,36.2].map(t=>local(s,t,s.r+.33)),
+  ...[31.24,34.60].map(t=>local(s,t,-s.r-.33)),
+]
 function crossingSpace(s: Street, other: Street[]) {
   const { dx, dz, r, length, w } = s
   const crossing = other.filter((o) => Math.abs(o.dx * dx + o.dz * dz) < 0.865)
@@ -337,6 +451,9 @@ function crossingSpace(s: Street, other: Street[]) {
   if (s.row[0]===364698 && s.row[2]===367054) zebra=8.652
   // José Alarcón ends at the northeast corner of the hardware shop.
   if (s.row[0]===317682 && s.row[2]===315605) zebra=16.14
+  // San Antonio 19. Project the covered passage onto this leg of the
+  // bend. The two tactile ramps stop where the previous kerb joins.
+  if(sanAntonio(s))zebra=(3726.75-s.x)*dx+(-594.95-s.z)*dz-1.21
   // Common station across the two or three carriageways, including the kerb cuts.
   if (s.i === 356 && Math.abs(s.dx) > .94) {
     for (const x of [1999, 2214, 2696]) {
@@ -352,6 +469,10 @@ function crossingSpace(s: Street, other: Street[]) {
   if (s.row[0]===287372 && s.row[2]===287885) zebra=25.86
   if (s.row[0]===328651 && s.row[3]===84432) zebra=5.01
   let measured=0
+  // The crossing is at Silos. The approach opposite Pintor Rosales has
+  // a painted kerb but no second zebra through the parking aisle.
+  if(pintorMurillo(s.row))measured=5
+  if(s.row[0]===264677 && s.row[2]===261413 && other.some(o=>o.row[0]===265064))zebra=-1
   if (cabrilla(s)) {
     zebra=length-7.91
     measured=8
@@ -361,9 +482,15 @@ function crossingSpace(s: Street, other: Street[]) {
   }
   return {zebra,roadSpace,streetName,puente,salmeron,measured}
 }
+// The San Antonio crossing begins within the preceding bend. Stop each
+// notch at its kerb join or a gap appears behind the shorter ramp.
+function rampStart(s:Street,zebra:number,side:number){
+  return sanAntonio(s)?Math.max(zebra,side>0?.843:1.097):zebra
+}
 function notch(s:Street,zebra:number,side:number) {
-  const [x,z]=local(s,zebra,side*(s.r+.1))
-  return {...s,x,z,r:.11,ext:0,length:2.42}
+  const start=rampStart(s,zebra,side)
+  const [x,z]=local(s,start,side*(s.r+.1))
+  return {...s,x,z,r:.11,ext:0,length:zebra+2.42-start}
 }
 // A lane can border several streamed sectors. Resolve its ramp once even
 // if the crossing lane is mounted first or has since been unloaded.
@@ -373,7 +500,7 @@ function adjacentZebra(s:Street, data:Valley) {
   const cached=crossings.get(s.row)
   if(cached!==undefined)return cached
   const p=profile(s,data)
-  const at=!p||p.quiet ? -1 : crossingSpace(s,surroundings(s,data,p.width,false).network).zebra
+  const at=!p||p.quiet||p.flush ? -1 : crossingSpace(s,surroundings(s,data,p.width,false).network).zebra
   crossings.set(s.row,at)
   return at
 }
@@ -402,12 +529,42 @@ function carolinaStop(b: Batch, s: Street, zebra: number) {
   }
 }
 
-function detail(b: Batch, s: Street, other: Street[], avenue: boolean) {
+function detail(b: Batch, s: Street, other: Street[], avenue: boolean, plots: Parcel[]) {
   const { x, z, dx, dz, r, w } = s
+  // Most frontage is well beyond the road paint and both kerbs. In that
+  // case avoid clipping every small joint and rib against the same walls.
+  if(plots.length){
+    const clear=exteriorSpans(plots,s,-.03,s.length+.03,-r-.72,r+.72)
+    if(clear.length===1 && clear[0][0]===-.03 && clear[0][1]===s.length+.03)plots=[]
+  }
   const line = (a: number, c: number, q: number, width: number, y: number, color: number, map = color === paint ? roadInk : 16) => {
-    if (c - a > 0.01) b.strip(x + a * dx, z + a * dz, x + c * dx, z + c * dz, y, width, color, map, 0, 0, q)
+    if(c-a<=.01)return
+    if(!plots.length)return b.strip(x+a*dx,z+a*dz,x+c*dx,z+c*dz,y,width,color,map,0,0,q)
+    for(const [u,v] of exteriorSpans(plots,s,a,c,q-width*.5,q+width*.5))
+      if(v-u>.01)b.strip(x + u * dx, z + u * dz, x + v * dx, z + v * dz, y, width, color, map, 0, 0, q)
   }
   const {zebra,roadSpace,streetName,puente,salmeron,measured} = crossingSpace(s,other)
+  const huerta=s.row[0]===354481 && s.row[2]===356080
+  const murillo=pintorMurillo(s.row)
+  if(murillo){
+    for(const [x,z] of murilloPosts(s)){
+      b.column(x,z,.063,.078,.051,.041,0x44433f,23,7)
+      b.column(x,z,.14,.735,.032,.029,0x626568,23,7)
+      b.column(x,z,.873,.018,.03,.021,0x98989a,23,7)
+    }
+  }
+  if(huerta || murillo){
+    // Grates at both sides of the narrow entrance from Ramón y Cajal,
+    // and at the yellow kerb by the Rosales turn.
+    const grates=huerta?[[4.31,-1],[4.92,1],[18.63,1]]:[[36.54,-1]]
+    for(const [t,side] of grates){
+      const q=side*(r-.154)
+      line(t-.282,t+.282,q,.218,.038,0x39312a,23)
+      line(t-.259,t+.259,q,.176,.041,0x171613,16)
+      for(let j=-7;j<=7;j++)line(t+j*.034,t+j*.034+.013,q,.183,.043,0x67594b,23)
+    }
+    if(huerta)line(4.72,13.55,-r+.167,.078,.034,0xe6b446,roadInk)
+  }
   if(zebra>=0) {
     const count = measured || Math.floor((w - 0.3) / 0.93)
     const step = measured ? (w-.25)/count : .93
@@ -435,8 +592,10 @@ function detail(b: Batch, s: Street, other: Street[], avenue: boolean) {
     // At a shallow bend, free() trims the kerb on both sides of the seam.
     // Continue a surveyed driveway across it, overlapping the bevel by 3 cm.
     const apron=driveway(s.row,side)
-    if(apron)kerbProfile(b,s,apron[0]===0?-.03:apron[0],
-      apron[1]>=s.length?s.length+.03:apron[1],q,side,true)
+    const outer=q+side*.223
+    const clear=(a:number,c:number)=>exteriorSpans(plots,s,a,c,Math.min(q,outer)-.069,Math.max(q,outer)+.069)
+    if(apron)for(const [a,c] of clear(apron[0]===0?-.03:apron[0],apron[1]>=s.length?s.length+.03:apron[1]))
+      if(c-a>.02)kerbProfile(b,s,a,c,q,side,true)
     if(apron && s.row[0]===295911 && s.row[1]===49567)
       line(apron[0],apron[1],q-.106,.113,.034,0xe5ac35,roadInk)
     // Only test against crossing mouths. A straight continuation meets at
@@ -444,7 +603,7 @@ function detail(b: Batch, s: Street, other: Street[], avenue: boolean) {
     const neighbors = other.filter(
       (o) => Math.abs(o.dx * dx + o.dz * dz) < 0.9975 || Math.abs((o.mx - x) * dz - (o.mz - z) * dx) > 0.22,
     )
-    for (const [a, c] of free(s, neighbors, q, 0.12)) {
+    for (const [from,to] of free(s, neighbors, q, 0.12)) for(const [a,c] of clear(from,to)){
       if (c - a < 0.16) continue
       function edge(start: number, end: number, low: boolean) {
         if (end - start < 0.02) return
@@ -469,11 +628,12 @@ function detail(b: Batch, s: Street, other: Street[], avenue: boolean) {
           // Worn yellow paint wraps over the top and down the riser.
           // Keep the crossing, dropped kerb and conflicting legs clear.
           const approach = zebra >= 0 && Math.abs(start - zebra - 2.42) < 0.04
-          const observed = salmeron && side * dx > 0
+          const wall= murillo && side<0 && end>29.7
+          const observed = (salmeron && side * dx > 0) || (huerta && side>0 && start<18.39) || wall
           const paintedCorner = puente && ((s.i === 416 && side === -1) || (s.i === 253 && side === 1))
           if (!paintedCorner && end - start > 1.16 && (observed || (approach && s.i >= 0 && w >= 5))) {
-            const from = start + 0.16
-            const to = Math.min(end - 0.18, from + (observed ? 9.92 : avenue ? 4.86 : 2.86))
+            const from = wall ? Math.max(start+.16,29.7) : start + 0.16
+            const to = Math.min(end - 0.18, huerta ? 18.39 : from + (observed ? 9.92 : avenue ? 4.86 : 2.86))
             for (let t = from, i = 0; t < to - 0.06; t += 1.18, i++) {
               const v = Math.min(t + (i % 3 === 1 ? 1.096 : 1.159), to)
               const tint = i % 3 === 0 ? 0xd5a346 : 0xe7b744
@@ -481,7 +641,7 @@ function detail(b: Batch, s: Street, other: Street[], avenue: boolean) {
               const p = local(s, t, q - 0.004 * side), r = local(s, v, q - 0.004 * side)
               b.wall(...p, ...r, 0.027, h, tint, 6, 0.58, 0.94)
             }
-            line(from, to, q - 0.154 * side, 0.107, 0.035, 0xe7b347, roadInk)
+            if(!wall)line(from, to, q - 0.154 * side, 0.107, 0.035, 0xe7b347, roadInk)
           }
           // The granitic arris is continuous. Small spalls and dark joints
           // are confined to its top, without tessellating the whole path.
@@ -516,8 +676,9 @@ function profile(s: Street, data?: Valley) {
   const width = s.town === 2 ? 1.85 : avenue ? 15.72 : highway ? 3.77 : foot ? 3.2 : s.i < 0 ? 4.3 : 7.6
   const quiet = !!s.quiet || protectedAt(mx, mz, data) || protectedAt(x, z, data) ||
       protectedAt(x + dx * length, z + dz * length, data)
-  const height=dirt ? 0.012 : highway ? 0.024 : foot ? 0.029 : 0.02
-  return {s,avenue,width,quiet,height,highway,foot,dirt}
+  const flush=sharedSpace(s.row)
+  const height=flush ? .075 : dirt ? 0.012 : highway ? 0.024 : foot ? quiet ? .029 : .075 : 0.02
+  return {s,avenue,width,quiet,height,highway,foot,dirt,flush}
 }
 function surroundings(s:Street, data: Valley|undefined, width:number, avenue:boolean) {
   const {mx,mz,row}=s
@@ -557,7 +718,9 @@ function draft(row: Lane, data: Valley, adjacent?: Street[], crossing?: number) 
   plans.set(row,plan)
   return plan
 }
-export function roadside(row: Lane, data: Valley, adjacent?: Street[], crossing?: number) {
+export function roadside(row: Lane, data: Valley, adjacent?: Street[], crossing?: number):Rail[] {
+  const source=originalLane(row)
+  if(source!==row)return roadside(source,furnitureSurvey(data))
   const plan=draft(row,data,adjacent,crossing)
   if (!plan) return []
   if (plan.kept) return plan.kept
@@ -587,39 +750,47 @@ export function railFixtures(rows: Lane[], data: Valley, persistent=false) {
     if(persistent)part.breakaway=barrierKey(data,row,i)
     return part
   }))
-  for(const row of rows)for(const [i,piece] of closures(row).entries()){
+  for(const row of rows)for(const [i,piece] of closures(originalLane(row)).entries()){
     const part=closureSolid(piece)
     if(persistent&&piece.kind!=='wall')part.breakaway=barrierKey(data,row,32+i)
     parts.push(part)
   }
+  if(rows.some(ownsGarden))for(const {x,z,r} of gardenTrees())
+    parts.push({x,z,w:2.24*r,d:2.24*r,h:2.32,y:1.235,shape:'cylinder',surface:'wood',color:'#806950',fixed:true})
+  const murillo=rows.find(pintorMurillo)
+  if(murillo)for(const [x,z] of murilloPosts(road(murillo)))
+    parts.push({x,z,w:.069,d:.069,h:.82,y:.481,shape:'cylinder',surface:'steel',color:'#626568',fixed:true})
   return parts
 }
 
-export function sidewalk(b: Batch, row: Lane, trees: number[][], places: Valley['places'], slices?: Slice[]) {
+export function sidewalk(b: Batch, row: Lane, trees: number[][], places: Valley['places'], slices?: Slice[], data=valleyReady()) {
   if(guadianaTrack(row))return trackBed(b)
-  const s = road(row), data = valleyReady(), spec = profile(s,data)
+  const s = road(row), spec = profile(s,data)
   if(!spec)return
   const { w, r, length, ext } = s
-  const {avenue,width,quiet,height,highway,foot,dirt}=spec
+  const {avenue,width,quiet,height,highway,foot,dirt,flush}=spec
   const {network, nearRoads, around}=surroundings(s,data,width,avenue)
   const apron = ext + 0.33
   const fitted = data?.names[s.i]==='Avenida Colón' && s.k===0
   const cajal = row[0]===349371 && row[1]===-67580 && row[2]===353300 && row[3]===-68982
-  const zebra = quiet || cajal || foot || dirt || fitted || length < 1.6 ? -1 : detail(b, s, network, avenue)
+  const lawn=s.mx>3630&&s.mx<3780&&s.mz> -390&&s.mz< -180&&hasGarden(data)
+  const plots=data?parcelsNear(data,s.x,s.z,row[2]*.01,row[3]*.01,r+(dirt?0:width)+apron+1.6):[]
+  const zebra = quiet || cajal || flush || foot || dirt || fitted || length < 1.6 ? -1 : detail(b, s, network, avenue,plots)
   if (!dirt) {
     // Keep the fill below both the visible and shadow surfaces. A single
     // long slab can otherwise overtake the asphalt on a change of grade.
-    patch(b, s, [], -r-width, r+width, apron+1.6, -.015, slabs, 1)
+    patch(b, s, lawn?[cabezas]:[], -r-width, r+width, apron+1.6, -.015, slabs, 1,plots)
     // Montijo's stone paving continues from the plaza to the bend. Retain
     // only the asphalt overrun that ties this lane into the next segment.
     if (cajal) {
-      patch(b,{...s,x:row[2]*.01,z:row[3]*.01,length:ext},[],-r,r,0,height,0x555559,3)
+      patch(b,{...s,x:row[2]*.01,z:row[3]*.01,length:ext},[],-r,r,0,height,0x555559,3,plots)
       return
     }
     if (!quiet) {
       // An intersecting street's wide pavement can otherwise fill the
       // dropped kerb from behind. Trim the same notch out of both streets.
-      const masks=nearRoads.slice()
+      const masks:Mask[]=nearRoads.slice()
+      if(lawn)masks.push(cabezas)
       const drivewayCut=(lane:Street)=>{
         for(const side of [-1,1]){
           const slot=driveway(lane.row,side)
@@ -640,35 +811,40 @@ export function sidewalk(b: Batch, row: Lane, trees: number[][], places: Valley[
         if (zebra >= 0) {
           // The crossing has a 21 cm tapered edge. Cut it out of the
           // pavement mesh too, otherwise a straight lip hides the ramp.
-          patch(b, s, [...masks, notch(s,zebra,side)], Math.min(a, d), Math.max(a, d), apron, 0.075, slabs, 1)
-        } else patch(b, s, masks, Math.min(a, d), Math.max(a, d), apron, 0.075, slabs, 1)
+          patch(b, s, [...masks, notch(s,zebra,side)], Math.min(a, d), Math.max(a, d), apron, 0.075, slabs, 1,plots)
+        } else patch(b, s, masks, Math.min(a, d), Math.max(a, d), apron, foot?height:.075, slabs, foot?footStone:1,plots)
       }
     }
   }
+  const upper:Mask[]=network.filter((o) => higher(o, s))
+  if(lawn)upper.push(cabezas)
   patch(
     b,
     s,
-    network.filter((o) => higher(o, s)),
+    upper,
     -r,
     r,
     ext,
     height,
-    dirt ? 0xb8a17b : foot ? 0xbeb2a2 : 0x555559,
-    dirt ? 14 : foot ? 8 : 3,
+    dirt ? 0xb8a17b : flush ? slabs : foot ? 0xbeb2a2 : 0x555559,
+    dirt ? 14 : flush ? 1 : foot ? quiet ? 8 : footStone : 3,
+    plots,
   )
-  if (quiet || foot || dirt || fitted || length < 1.6) return
+  // The middle east segment owns the whole garden even at a tile seam.
+  if(ownsGarden(row))garden(b,trees)
+  if (quiet || dirt || fitted || length < 1.6) return
   // Cabrilla's steel posts are placed and collidable in cruces-puebla.
-  if (data && zebra >= 0 && !cabrilla(s) &&
+  if (data && zebra >= 0 && !cabrilla(s) && !sanAntonio(s) &&
       (avenue || highway || (s.i >= 0 && w >= 5 && length > 16)))
     pedestrian(b, s, nearRoads, zebra, data)
-  if (data && length > 12 && w >= 4.4 && (avenue || highway) && s.town !== 2)
+  if (data && !foot && length > 12 && w >= 4.4 && (avenue || highway) && s.town !== 2)
     plantBoulevard(b, s, nearRoads, around, trees, places, data, avenue, zebra)
   if (data) for (const [i,rail] of roadside(row,data,nearRoads,zebra).entries()) {
     const first=b.ids.length
     paintRail(b,rail)
     if(slices)claim(slices,barrierKey(data,row,i),first,b.ids.length)
   }
-  if (data) for (const [i,piece] of closures(row).entries()) {
+  if (data) for (const [i,piece] of closures(originalLane(row)).entries()) {
     const first=b.ids.length
     paintClosure(b,piece)
     if(slices&&piece.kind!=='wall')claim(slices,barrierKey(data,row,32+i),first,b.ids.length)
@@ -679,9 +855,10 @@ export function sidewalk(b: Batch, row: Lane, trees: number[][], places: Valley[
 // interiors, plazas and shop entrances. No terrain samples or player state
 // enter the index, so it is safe to query before a visual tile is mounted.
 export function streetPaving(data: Valley) {
+  const lawn=hasGarden(data)
   type Surface = NonNullable<ReturnType<typeof profile>>
   const surfaces = new WeakMap<Lane,Surface|null>()
-  const cells = new Map<number,Surface[]>()
+  const cells = new Map<number,ReturnType<typeof collect>>()
   function collect(i:number,j:number) {
     const x=i*8+4,z=j*8+4, cx=field(x),cz=field(z)
     const list:Surface[]=[]
@@ -701,19 +878,20 @@ export function streetPaving(data: Valley) {
         if(Math.abs(b*s.dx-a*s.dz) <= s.r+(p.dirt||p.quiet?0:p.width)+5.66)list.push(p)
       }
     }
-    return list
+    return {list,plots:list.length?parcelsNear(data,x,z,x,z,4):[]}
   }
   return function level(x:number,z:number) {
     if(x<=350||!Number.isFinite(x+z))return 0
+    if(lawn && lawnAt(x,z))return .075
     const i=Math.floor(x/8), j=Math.floor(z/8), key=i*8192+j
-    let list=cells.get(key)
-    if(!list) {
-      list=collect(i,j)
+    let cell=cells.get(key)
+    if(!cell) {
+      cell=collect(i,j)
       if(cells.size>=2048)cells.delete(cells.keys().next().value!)
-      cells.set(key,list)
+      cells.set(key,cell)
     }
     let lane:Surface|undefined, walk=0, ramp=0
-    for(const p of list) {
+    for(const p of cell.list) {
       const {s}=p, a=x-s.x, b=z-s.z, t=a*s.dx+b*s.dz
       if(t < -s.ext-.33 || t > s.length+s.ext+.33)continue
       const d=Math.abs(b*s.dx-a*s.dz)-s.r
@@ -722,18 +900,19 @@ export function streetPaving(data: Valley) {
         continue
       }
       if(lane||p.dirt||p.quiet||d<0||d>p.width)continue
-      let rise=.075
-      if(d<.223 && t>=-.03 && t<=s.length+.03 && !p.foot && s.length>=1.6) {
+      let rise=p.foot?p.height:.075
+      if(d<.223 && t>=-.03 && t<=s.length+.03 && !p.foot && !p.flush && s.length>=1.6) {
         const zebra=adjacentZebra(s,data)
         const slot=driveway(s.row,b*s.dx-a*s.dz)
-        if((zebra>=0 && t>=zebra && t<=zebra+2.42)||(slot && t>=slot[0]-.001 && t<=slot[1]+.001)) {
+        if((zebra>=0 && t>=rampStart(s,zebra,b*s.dx-a*s.dz) && t<=zebra+2.42)||
+            (slot && t>=slot[0]-.001 && t<=slot[1]+.001)) {
           if(d<=.21)ramp=.031+.045*d/.21
         } else if(t>=0&&t<=s.length)rise=d<.023 ? .074+.008*d/.023 : d<.201 ? .082 : .079
       }
       walk=Math.max(walk,rise)
     }
     if(!lane&&!walk)return 0
-    if(protectedAt(x,z,data)||civicPaving(x,z))return 0
+    if(protectedAt(x,z,data)||civicPaving(x,z)||indoors(cell.plots,x,z))return 0
     return lane?.height??(ramp||walk)
   }
 }

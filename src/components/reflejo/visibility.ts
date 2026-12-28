@@ -14,6 +14,8 @@ type Batch={
  casters:number;
  split:boolean;
  attributes:InstancedBufferAttribute[];
+ dirty:Uint8Array;
+ matrixVersion:number;
 };
 type Lot={
  x:number;z:number;y:number;
@@ -31,6 +33,9 @@ type Footprint={anchor:Vector3;right:Vector3;up:Vector3;half:number;fine:boolean
 export const mobileSun=new WeakMap<Camera,Footprint>();
 const tile=9.6;
 const far=252;
+// Mark a few adjacent instances together. A swap can affect a colour and a
+// shadow slot at opposite ends of a batch of tens of thousands of pieces.
+const pageShift=4,pageSize=1<<pageShift;
 function range(part:Part,physical:boolean,compact:boolean){
  if(part.carrier!==undefined||part.motion||part.crane)return 0;
  const {w,h,d}=part,extent=Math.max(w,h,d);
@@ -55,6 +60,7 @@ function exchange(zone:Batch,slot:Slot,to:number){
  const {index,attributes}=zone;
  const from=slot.i;
  if(from===to)return;
+ zone.dirty[from>>pageShift]=zone.dirty[to>>pageShift]=1;
  const replaced=index[to];
  index[to]=slot;index[from]=replaced;
  slot.i=to;replaced.i=from;
@@ -131,6 +137,43 @@ export function sightLines(compact:boolean){
  const details:Detail[]=[];
  const lastEye=new Vector3(Infinity,0,0),lastLook=new Vector3(),forward=new Vector3();
  const touched=new Set<Batch>();
+ const pending:Batch[]=[];
+ const spans:number[]=[];
+ let west=Infinity,east=-Infinity,north=Infinity,south=-Infinity,outside=false;
+ function extend(lot:Lot){
+  const radius=lot.radius+lot.reach+3;
+  west=Math.min(west,lot.x-radius);east=Math.max(east,lot.x+radius);
+  north=Math.min(north,lot.z-radius);south=Math.max(south,lot.z+radius);
+ }
+ function upload(zone:Batch){
+  const {mesh,dirty,attributes}=zone;
+  const count=mesh.count,pages=Math.ceil(count/pageSize);
+  // Merge nearby runs to bound the number of WebGL commands as well as
+  // the byte count. Both passes use the same physical instance layout.
+  spans.length=0;
+  const gap=Math.max(16,Math.ceil(pages/16));
+  for(let i=0;i<pages;i++)if(dirty[i]){
+   if(!spans.length||i-spans[spans.length-1]>gap)spans.push(i,i+1);
+   else spans[spans.length-1]=i+1;
+  }
+  dirty.fill(0);
+  if(!spans.length)return;
+  for(const attr of attributes){
+   const size=attr.itemSize;
+   // A previous draw may have been culled. Also honour matrix writes from
+   // destruction, repairs and animation made independently of the swaps.
+   if(attr.updateRanges.length||attr===mesh.instanceMatrix&&attr.version!==zone.matrixVersion){
+    attr.clearUpdateRanges();
+    attr.addUpdateRange(0,count*size);
+   }else for(let i=0;i<spans.length;i+=2){
+    const start=spans[i]*pageSize;
+    attr.addUpdateRange(start*size,(Math.min(count,spans[i+1]*pageSize)-start)*size);
+   }
+   attr.needsUpdate=true;
+  }
+  zone.matrixVersion=mesh.instanceMatrix.version;
+  pending.push(zone);
+ }
  const lastAnchor=new Vector3(Infinity,0,0);
  const lastUp=new Vector3(),up=new Vector3();
  let fine=true;
@@ -145,7 +188,8 @@ export function sightLines(compact:boolean){
     if('isInstancedBufferAttribute' in field)attrs.push(field as InstancedBufferAttribute);
    }
    const split=compact&&mesh.castShadow;
-   zone={mesh,index:[],attributes:attrs,casters:0,split};
+   zone={mesh,index:[],attributes:attrs,casters:0,split,
+    dirty:new Uint8Array(Math.ceil(mesh.instanceMatrix.count/pageSize)),matrixVersion:mesh.instanceMatrix.version};
    if(split){
     // Visible instances are packed as [casters, colour only, hidden].
     // Restrict only the depth draw. The same addresses serve both passes.
@@ -179,6 +223,7 @@ export function sightLines(compact:boolean){
     lot={x:0,y:-9,z:p.z,radius:136,reach:far,slots:[],active:true,shadow:!compact,
      bounds:{west:-136,east:136,low:-11,high:-7,north:p.z-3,south:p.z+3}};
     cells.set(key,lot);
+    extend(lot);
    }
    lot.slots.push(slot);
    return;
@@ -216,16 +261,35 @@ export function sightLines(compact:boolean){
    lot.x+=x0*shift;lot.y+=y0*shift;lot.z+=z0*shift;lot.radius=radius;
   }
   lot.slots.push(slot);
+  extend(lot);
  }
  function prepare(camera:PerspectiveCamera,pixels=1080){
+  // Three consumes ranges on upload. If the batch skipped its draw, an
+  // independent matrix edit this frame must not inherit stale ranges.
+  for(const zone of pending){
+   const attr=zone.mesh.instanceMatrix;
+   if(attr.updateRanges.length){
+    attr.clearUpdateRanges();
+    zone.matrixVersion=-1;
+   }
+  }
+  pending.length=0;
   const eye=camera.position,light=compact?mobileSun.get(camera):undefined;
+  // Once beyond the full reach of the quay, a drive through the valley
+  // cannot reveal any of its static lots. Moving parts keep their slots.
+  const distant=eye.x<west||eye.x>east||eye.z<north||eye.z>south;
+  if(distant&&outside){
+   if(details.length)selectDetail(details,camera,pixels);
+   return;
+  }
   const sunStable=!light||light.anchor.distanceToSquared(lastAnchor)<1&&fine===light.fine;
   camera.getWorldDirection(forward);
   if(compact)up.setFromMatrixColumn(camera.matrixWorld,1);
   const sameLens=camera.zoom===previousZoom&&camera.aspect===previousAspect&&camera.fov===previousAngle&&pixels===previousPixels;
   const sameAim=forward.dot(lastLook)>.9961&&(!compact||up.dot(lastUp)>.9961);
   const movement=belowCity(eye.x,eye.z)&&eye.y<5 ? .0144 : .68;
-  if(sunStable&&sameLens&&sameAim&&lastEye.distanceToSquared(eye)<movement)return;
+  if(distant===outside&&sunStable&&sameLens&&sameAim&&lastEye.distanceToSquared(eye)<movement)return;
+  outside=distant;
   if(compact)lastUp.copy(up);
   if(light)lastAnchor.copy(light.anchor);
   fine=light?.fine??true;
@@ -252,7 +316,12 @@ export function sightLines(compact:boolean){
      if(!next&&zone.casters===mesh.count)zone.casters--;
      else exchange(zone,slot,--zone.casters);
     }
-    if(lot.active!==next)exchange(zone,slot,next?mesh.count++:--mesh.count);
+    if(lot.active!==next){
+     // Hidden suffixes need no upload until exposed. The old CPU slot
+     // might already be in the right place, yet still be stale on GPU.
+     if(next)zone.dirty[mesh.count>>pageShift]=1;
+     exchange(zone,slot,next?mesh.count++:--mesh.count);
+    }
     if(zone.split&&!lot.shadow&&shadow)exchange(zone,slot,zone.casters++);
     touched.add(zone);
    }
@@ -261,11 +330,7 @@ export function sightLines(compact:boolean){
   for(const zone of touched){
    zone.mesh.visible=zone.mesh.count>0;
    if(zone.split)zone.mesh.castShadow=zone.casters>0;
-   for(const attribute of zone.attributes){
-    attribute.clearUpdateRanges();
-    if(zone.mesh.count)attribute.addUpdateRange(0,zone.mesh.count*attribute.itemSize);
-    attribute.needsUpdate=true;
-   }
+   upload(zone);
   }
   touched.clear();
   if(details.length)selectDetail(details,camera,pixels);

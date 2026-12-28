@@ -30,6 +30,17 @@ const sizes: Record<Kind, [number, number, number]> = {
   wall: [1.71, 0.995, 0.328],
 }
 type Spot = { x: number; z: number; yaw: number; kind: Kind; id: number }
+const solidRange=66
+type VisitSpot=(x:number,z:number,yaw:number,w:number,d:number)=>void
+type Ahead=(x:number,z:number,reach:number,visit:VisitSpot)=>void
+const plansAhead=new WeakMap<Ground,Ahead>()
+
+// A reserved walk can reach the next block before its colliders load.
+// Share the actual filtered buckets and current damage state. No second
+// furniture plan, fixtures, or per-frame updates for remote pavements.
+export function furnitureAhead(ground:Ground,x:number,z:number,reach:number,visit:VisitSpot){
+  plansAhead.get(ground)?.(x,z,reach,visit)
+}
 type Cell = { buildings: Shell[]; lanes: Lane[]; points: number[][] }
 const ix = (x: number) => Math.floor(x / 20)
 function projection(px: number, pz: number, a: number, b: number, u: number, v: number) {
@@ -526,6 +537,20 @@ export function furniture(scene: T.Scene, ground: Ground, data: Valley, mobile: 
       if (bucket) bucket.push(p)
       else buckets.set(key, [p])
     }
+    plansAhead.set(ground,ahead)
+  }
+  function ahead(x:number,z:number,reach:number,visit:VisitSpot){
+    if(reach<solidRange && (x-centerX)**2+(z-centerZ)**2<=(solidRange-reach)**2)return
+    for(let i=field(x-reach);i<=field(x+reach);i++)for(let j=field(z-reach);j<=field(z+reach);j++){
+      const spots=buckets.get(sector(i,j))
+      if(!spots)continue
+      for(const p of spots){
+        if((p.x-x)**2+(p.z-z)**2>reach*reach ||
+           (p.x-centerX)**2+(p.z-centerZ)**2<=solidRange**2 || damaged.has(p.id))continue
+        const [w,,d]=sizes[p.kind]
+        visit(p.x,p.z,p.yaw,w,d)
+      }
+    }
   }
   function batch(kind: Kind | 'rubble') {
     let b = batches.get(kind)
@@ -627,7 +652,7 @@ export function furniture(scene: T.Scene, ground: Ground, data: Valley, mobile: 
     dirty = true
     if (x > 150) prepare()
     const sight = mobile ? 137 : 192,
-      range = 66
+      range = solidRange
     for (const item of visible.values())
       if ((item.x - x) ** 2 + (item.z - z) ** 2 > range ** 2 || damaged.has(item.id)) unhook(item)
     const reserved = new Set(Array.from(visible.values(), (v) => v.id))
@@ -735,6 +760,7 @@ export function furniture(scene: T.Scene, ground: Ground, data: Valley, mobile: 
       }
       material.dispose()
       halo.dispose()
+      if(plansAhead.get(ground)===ahead)plansAhead.delete(ground)
       lamps.points.length=0
       batches.clear()
       buckets.clear()

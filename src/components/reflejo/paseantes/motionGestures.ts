@@ -1,6 +1,7 @@
 import {Euler,Quaternion,Vector3} from 'three';
 import type {Person} from './rig';
 import {bound,ease,type Pose} from './motionPose';
+import {fixation} from './expression';
 
 const {cos,sin,PI}=Math;
 const target=new Vector3(),pole=new Vector3(),shoulder=new Vector3(),palm=new Quaternion(),angles=new Euler();
@@ -33,15 +34,18 @@ export function gestures(pose:Pose,person:Person,time:number,phase:number,walk:n
  const breath=sin(clock*(1.46+.039*style));
  const still=1-walk;
  const bearing=person.yaw;
- const glance=look+.047*sin(clock*1.877)+.086*still*sin(clock*.886);
+ const attention=fixation(time-.13,id*1.716+.49);
+ const glance=look+.034*sin(clock*1.877)+.054*still*attention*(1-talk);
  const rhythm=clock*(3.92+.19*(id%7))+.67*cos(clock*1.9);
  const emphasis=.5+.5*cos(rhythm);
  const speaking=talk*(.47+.53*emphasis);
- const nod=(.064*sin(rhythm+.42)+.029*sin(clock*7.67))*talk;
+ const hello=(person.wave??0)*(1-ovation)*(1-run);
+ const nod=(.063*sin(rhythm+.42)+.022*sin(clock*7.67))*talk-.058*hello;
  const resident=person.resident;
  const device=resident?resident==='andres'||resident==='luis':style===3||style===7;
  const relaxed=resident?still*(1-speaking)*(1-ovation):0;
- const shift=relaxed*(resident==='ivan'?-.044:resident==='cristian'?.045:.032)*(.68+.32*sin(clock*.81));
+ const shift=relaxed*(resident==='ivan'?-.044:resident==='cristian'?.045:.032)*(.68+.32*sin(clock*.81))+
+  still*(.018*attention-.024*hello);
  const agenda=(time+Math.floor(id/8)*3.95+(style===3?3:12.61))%23.4;
  const free=device?(1-ovation)*(1-run)*(1-ease(talk*1.65)):0;
  const call=free*pulse(agenda,0,8.47,.66,.72);
@@ -76,7 +80,6 @@ export function gestures(pose:Pose,person:Person,time:number,phase:number,walk:n
  }
  // Use the free hand for a greeting. Lift from the shoulder first, then
  // rotate the forearm and let the wrist follow with two shorter arcs.
- const hello=(person.wave??0)*(1-ovation)*(1-run);
  if(hello>.001){
   const wrist=sin(clock*10.4),amount=hello*hello;
   pose.local(3,.53*hello+(.23*cos(beat)-.12)*(1-hello),-.22*hello,-.09-.76*hello);

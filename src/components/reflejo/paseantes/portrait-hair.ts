@@ -26,44 +26,68 @@ export function hood(m:Pattern){
  m.cord(trim,Array.from({length:n+1},(_,i)=>brim(i/n,1)),.0023,4);
  if(m.near)for(const side of [-1,1]){m.cord(trim,Array.from({length:13},(_,i)=>brim(i/12,.92)),.0005,3);m.cord(trim,[[side*.037,.173,-.089],[side*.031,.191,-.093],[side*.019,.212,-.08],[0,.228,-.052]],.0009,4)}
  m.cut(black,[[.146,.083,.101],[.179,.084,.103],[.209,.067,.089],[.23,.04,.05]],n);
- // The hood wraps around the skull. The continuous rolled border frames the cap.
- const shell=(u:number,v:number):Vec=>{
-  const t=(.23+.72*u)*PI*2;
-  const x=sin(t),y=-cos(t);
-  const a=(v-1)*1.45,w=1-.97*(1-cos(a)),d=sin(a);
-  return [.112*x*w*(1+.035*cos(7*t+3*v)),.112+(.15*y-.007)*w+.024*d,
-    -.093-.023*y-.23*d+.005*sin(4*t)];
+ // Open rings go all the way around the nape. The last ring closes
+ // over the brim and doubles as the first section of the crown.
+ const rows=[
+  [-.059,.028,-.081,.089,.092],[-.037,.048,-.084,.097,.115],[-.018,.059,-.085,.102,.107],
+  [.001,.073,-.086,.1,.132],[.034,.083,-.085,.106,.129],[.075,.094,-.093,.109,.137],
+  [.121,.096,-.102,.108,.13],[.168,.092,-.114,.106,.127],[.205,.078,-.119,.101,.117],
+  [.229,.058,-.118,.091,.108],[.244,.033,-.112,.083,.103],[.25,0,-.106,.076,.094],
+ ];
+ const rings=m.near?rows:(m.far?[0,5,8,11]:[0,2,4,6,8,9,10,11]).map(i=>rows[i]);
+ const last=rings.length-1,cols=m.count(28,16,8);
+ const frame=(u:number,v:number,lining=false):Vec=>{
+  const [y,edge,front,w,back]=rings[Math.round(v*last)];
+  const t=(u*2-1)*(PI-Math.asin(edge/w));
+  const d=(back-front)/(1+sqrt(1-(edge/w)**2));
+  const fold=(.0037*sin(t*5+v*5)+.003*cos(t*3-7*v))*(1-v);
+  const offset=fold-(lining?.003:0);
+  return [sin(t)*(w+offset),y+fold*(1-v)*1.6,back-d+(d+offset)*cos(t)];
  };
- // Opening spans cheeks to crown and closes in front under the jaw.
- const frame=(u:number,v:number)=>shell((u-.59)/.72+.5,v);
- m.panel(black,m.count(28,16,8),m.count(10,6,4),frame,true);
- m.panel(inner,m.count(28,16,8),5,(u,v)=>{const [x,y,z]=frame(u,v);return [x*.965,.107+(y-.107)*.96,z+.003]});
- m.panel(black,m.count(28,16,8),1,(u,v)=>{
-  const [x,y,z]=frame(u,1);
-  return [x*(1-.035*v),y+(.107-y)*.04*v,z+.003*v];
- },true);
- m.oval(black,[0,.111,.128],[.03,.04,.016],9,5);
- m.cord(trim,Array.from({length:n*2+1},(_,i)=>frame(i/(n*2),1)),.0046,5);
- if(m.near)m.cord(black,Array.from({length:13},(_,i)=>frame(.49,i/12)),.0023,4);
+ m.panel(black,cols,last,frame,true);
+ if(!m.far)m.panel(inner,cols,last,(u,v)=>frame(u,v,true));
+ m.cut(black,[[.25,.076,.1,0,-.006],[.263,.059,.074,0,-.017],[.269,.032,.046,0,-.027],
+  [.27,.004,.009,0,-.025]],cols);
+ const edge=Array.from({length:2*last+1},(_,i)=>frame(i<=last?0:1,1-Math.abs(i-last)/last));
+ m.cord(trim,edge,.0046,m.near?5:3);
+ if(m.near){
+  m.cord(trim,Array.from({length:last+1},(_,i)=>frame(.5,i/last)),.0016,4);
+  for(const s of [-1,1]){
+   const seam=edge.slice(s<0?0:last,s<0?last+1:undefined);
+   m.cord(black,seam.map(([x,y,z])=>[x+s*.003,y,z+.006]),.0028,4);
+  }
+ }
+}
+
+// Where hair covers the head, taper the scalp inside it. The same
+// hairline drives the fade, so the temples remain joined at every LOD.
+function hairline(who:Resident,a:number){
+ const front=max(0,cos(a)),back=max(0,-cos(a));
+ const fringe=who==='ivan'?.152+.008*sin(3*a-.7):who==='luis'?.183+.009*sin(2*a+.83):.175+.004*sin(3*a);
+ return .132+(fringe-.132)*front**.72-back*(who==='luis'?.045:who==='ivan'?.038:.026)+
+  .003*sin(a*2)+front*.002*sin(17*a);
+}
+
+export function trimScalp(p:Vec,who:Resident,a:number){
+ const h=who==='cristian'?.15:hairline(who,a);
+ const t=Math.min(1,max(0,(p[1]-h-.002)/.066));
+ const taper=1-.29*t*t*(3-2*t);
+ p[0]*=taper;
+ p[2]*=taper;
 }
 
 export function haircut(m:Pattern,who:Resident){
  const ivan=who==='ivan',luis=who==='luis';
  const base=fixed(ivan?0x463a32:luis?0x302722:0x281e1b,2);
  const crown=ivan?.246:luis?.252:.239;
- const outline=(a:number)=>{
-  const front=max(0,cos(a)),back=max(0,-cos(a));
-  const hairline=ivan?.152+.008*sin(3*a-.7):luis?.183+.009*sin(2*a+.83):.175+.004*sin(3*a);
-  return .132+(hairline-.132)*front**.72-back*(luis?.058*back:ivan?.043:.025)+.003*sin(a*2)+front*.002*sin(17*a);
- };
  const lock=(a:number,v:number,lift=0):Vec=>{
-  const f=max(0,cos(a)),start=outline(a);
+  const f=max(0,cos(a)),start=hairline(who,a);
   const theta=v*1.515;
-  const fullness=cos(theta)*(1+.038*sin(v*PI));
+  const fullness=cos(theta)*(1+(.043+.071*max(0,-cos(a)))*sin(v*PI));
   const sweep=(luis?-.019:ivan?.006:.012)*v;
   const wave=(.0023*sin(13*a-4*v)+.0012*sin(23*a+5*v))*sin(PI*v);
-  const depth=.103+(.003+(luis?.006:0))*f*f-.006*f*f*f*(1-v);
-  return [sweep+sin(a)*(.0815+wave+lift)*fullness,
+  const depth=.103+(.003+(luis?.006:0))*f*f-.006*f*f*f*(1-v)-.014*max(0,-cos(a))*(1-v)**3;
+  return [sweep+sin(a)*((luis?.082:ivan?.081:.078)+wave+lift)*fullness,
    start+(crown-start)*sin(theta)+lift*sin(theta)+wave,
    .004-cos(a)*(depth+lift+wave)*fullness];
  };
@@ -72,8 +96,10 @@ export function haircut(m:Pattern,who:Resident){
  const fade:Section[]=[[0,.01,.01],[1,.01,.01],[2,.01,.01]];
  m.cut(fixed(ivan?0x645146:0x584134,2),fade,n,1,(p,a,k)=>{
   const [x,y,z]=lock(a,0);
-  p[0]=x*(.88+k*.06);p[1]=y-(.027-.023*max(0,cos(a))) * (1-k/2);p[2]=z*(.84+k*.08);
-  return 1.44-k*.38;
+  const back=max(0,-cos(a)),front=max(0,cos(a));
+  const taper=k===0?.876-.27*back:k===1?.967-.095*back:1;
+  p[0]=x*taper;p[1]=y-(.021-.018*front+.003*sin(4*a))*(1-k/2);p[2]=z*taper;
+  return 1.08-k*.29;
  },false);
  m.cut(base,slices,n,1,(p,a,k)=>{
   const v=k/rows;
@@ -84,7 +110,7 @@ export function haircut(m:Pattern,who:Resident){
  if(m.far)return;
  // Swept layered strands, graduated down the temples. The quiff on Luis
  // has a higher arc, Andrés wears a neat side part, Iván a lighter fringe.
- const strands=m.streetPortrait?64:m.near?174:27;
+ const strands=m.streetPortrait?60:m.near?164:27;
  for(let i=0;i<strands;i++){
   const t=(i+.5)/strands,a=(2*t-1)*PI+.028*sin(41.8*i);
   const f=max(0,cos(a)),w=sin(i*36.7);

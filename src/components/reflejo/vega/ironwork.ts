@@ -1,7 +1,10 @@
 import { cutsFor, retained } from './revestimiento';
+import { boundaryCode } from './medianeras';
 import { casaPozoquebrao } from './casa-pozoquebrao';
 import type { Bay } from './fracture';
 import { opening } from './access';
+import { porch, sanAntonio } from './paso-san-antonio';
+import { accessSign } from './senales-acceso';
 import type { Batch } from './geometry';
 import { edge, valleyReady, type Lane, type Shell } from './data';
 
@@ -107,6 +110,8 @@ export function ironwork(b: Batch, road: Lane) {
 export function returns(b: Batch, row: Shell, lost?: readonly Bay[], noRoof = false) {
   const [height, kind, , , seed, ends, , , fronts] = row;
   if (kind >= 4 || !fronts.length || height < 290 || casaPozoquebrao(seed)) return;
+  if (sanAntonio(row)) porch(b,lost,noRoof);
+  accessSign(b,row,lost);
   const n = ends[0],
     h = height * 0.01;
   const industrial = kind === 1;
@@ -160,11 +165,15 @@ export function returns(b: Batch, row: Shell, lost?: readonly Bay[], noRoof = fa
         }
     };
     const zinc = industrial ? 0x797e7a : 0x948476;
-    const stone = industrial ? 0xa39e90 : hash & 1 ? 0xa29483 : 0xa9a499;
+    // Keep projecting plinths in the same wash as the wall behind them.
+    const detail = boundaryCode(seed,i);
+    const wash = detail===1 ? 0x395886 : detail===2 || detail===6 ? 0xdcd6bc
+      : detail===5 ? 0xb9a494 : undefined;
+    const stone = wash ?? (industrial ? 0xa39e90 : hash & 1 ? 0xa29483 : 0xa9a499);
     const width = 2 * half;
     const plinth = 0.39 + 0.013 * (hash % 23);
-    course(0, width, 0.041, plinth, 0.021, stone, 14, 0.309, 0.914);
-    course(0, width, plinth, plinth + 0.037, 0.033, zinc, 5, 0.49, 1.07);
+    course(0, width, 0.041, plinth, 0.021, stone, wash ? 31 : 14, 0.309, 0.914);
+    course(0, width, plinth, plinth + 0.037, 0.033, wash ?? zinc, wash ? 31 : 5, 0.49, 1.07);
     course(0, width, h - 0.226, h - 0.062, 0.026, 0xb7a998, 0, 0.917, 0.347);
     course(0, width, h - 0.066, h + 0.009, 0.053, zinc, 5, 0.539, 0.956);
     if (industrial) {
