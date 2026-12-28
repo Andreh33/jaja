@@ -1,9 +1,33 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { openingProgress, openingMs, entranceMs } from '../src/components/reflejo/preload';
 import {voicePacks, unpackVoices} from '../src/components/reflejo/voice-packs';
 import { voiceBank } from '../src/components/reflejo/voice-bank';
 import manifest from '../public/district/reflejo/voces/index.json';
+
+test('La intro móvil y de escritorio usa la mezcla revisada del tren, independiente de los audios sueltos', () => {
+  const flight = readFileSync('src/components/reflejo/Flight.tsx', 'utf8');
+  const films = Array.from(flight.matchAll(/<source\b[^>]*\bsrc="([^"]+\.mp4)"/g), (match) => match[1]);
+  // Both masters were checked against K05/L05. A change to either mix needs
+  // a new URL so previously cached video cannot replay a retired recording.
+  const approved = [
+    'd7cc9673b89ec31e961b1296d7030b52e6988516ef6c700c6c5fe0370b116eac',
+    'ceb863a9a238d18cd8add7878b4d16ea4eadbafd84ddc8dcfd464afb2cfe6ae9',
+  ];
+  assert.equal(films.length, approved.length);
+  for (const [i, path] of films.entries()) {
+    const digest = createHash('sha256').update(readFileSync('public' + path)).digest('hex');
+    assert.equal(digest, approved[i]);
+    assert.ok(path.endsWith('-' + digest.slice(0, 12) + '.mp4'));
+  }
+  for (const id of ['K05', 'L05']) {
+    const subtitle = manifest.clips.find((clip) => clip.line === id)?.subtitle;
+    assert.ok(subtitle);
+    for (const text of subtitle.split(/(?<=\.) /)) assert.ok(flight.includes(text));
+  }
+});
 
 test('Las tomas descartadas quedan fuera de la precarga y las charlas conservan ambas mitades',()=>{
   const files=voicePacks(manifest.clips).flatMap(pack=>pack.files);

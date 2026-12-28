@@ -90,12 +90,19 @@ export default function Flight({ stage, fraction, destination, light, hidden }: 
         onTimeUpdate={e=>{
           if(!e.currentTarget.paused&&e.currentTarget.currentTime>0)setStarted(true);
           const t=e.currentTarget.currentTime;
-          setCut(t<4.8?0:t<8.48?1:t<8.69?0:t<11?2:t<12?0:t<16?3:4);
+          setCut(t<5.29?0:t<6.87?1:t<8.33?2:t<8.78?0:t<10.68?3:t<12?0:t<16?4:5);
         }}>
-        <source media="(max-width: 1000px), (pointer:coarse)" src="/district/reflejo/el-ultimo-tren-m.mp4" type="video/mp4"/>
-        <source src="/district/reflejo/el-ultimo-tren.mp4" type="video/mp4"/>
+        <source media="(max-width: 1000px), (pointer:coarse)" src="/district/reflejo/el-ultimo-tren-m-d7cc9673b89e.mp4" type="video/mp4"/>
+        <source src="/district/reflejo/el-ultimo-tren-ceb863a9a238.mp4" type="video/mp4"/>
       </video>}
-      {showing&&<div className={css.subtitles}>{['','¿Vienes a correr esta noche?','¿A pie o con la Guardia Civil detrás?','Plaza de España  /  Montijo','Plaza de España  /  Puebla de la Calzada'][cut]}</div>}
+      {showing&&<div className={css.subtitles}>{[
+        '',
+        'Oye, qué chulo el coche nuevo.',
+        '¿Cuántos caballos dices que tiene?',
+        'Caballos no, camellos.',
+        'Plaza de España  /  Montijo',
+        'Plaza de España  /  Puebla de la Calzada',
+      ][cut]}</div>}
       {film&&<div className={css.actions}>
         <button type="button" aria-pressed={audible} onClick={()=>{
           const el=video.current;
