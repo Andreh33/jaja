@@ -7,7 +7,9 @@ import manifest from '../public/district/reflejo/voces/index.json';
 
 test('Las tomas descartadas quedan fuera de la precarga y las charlas conservan ambas mitades',()=>{
   const files=voicePacks(manifest.clips).flatMap(pack=>pack.files);
-  assert.ok(!files.some(name=>/^v-(108eca7d32d45465|5b11bda1273e701b|1b54b131f16463ae)-/.test(name)));
+  assert.ok(!files.some(name=>/^v-(108eca7d32d45465|1b54b131f16463ae)-/.test(name)));
+  const market=manifest.clips.filter(c=>c.file.startsWith('v-5b11bda1273e701b-'));
+  assert.deepEqual(market.map(c=>c.line),['Z46']);
   const pairs=(prefix:string)=>new Set(manifest.clips.filter(c=>c.line.startsWith(prefix)).map(c=>c.line.slice(1)));
   assert.deepEqual(pairs('K'),pairs('L'));
   assert.ok(pairs('K').size>=8);
