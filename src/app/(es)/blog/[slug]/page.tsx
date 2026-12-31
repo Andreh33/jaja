@@ -2,6 +2,7 @@ import { dictionaries, equivalents, languageLinks, seoLanguage, htmlLanguage } f
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
+import IntentLink from '@/components/shared/IntentLink';
 import { Clock, ArrowLeft, MessageCircle, ArrowRight } from 'lucide-react';
 import AuroraBackground from '@/components/effects/AuroraBackground';
 import MouseGlow from '@/components/effects/MouseGlow';
@@ -142,17 +143,17 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
             />
             <Reveal>
               {dictionaries.es.articles.some(a => a.slug === slug) && <nav aria-label="Idiomas del artículo" className="mb-6 flex flex-wrap gap-x-5 gap-y-2 text-sm">{languageLinks(`/blog/${slug}`).map(link => <a key={link.locale} href={link.href} hrefLang={seoLanguage(link.locale)} lang={htmlLanguage(link.locale)} className="text-purple-200 underline underline-offset-4">{link.name}</a>)}</nav>}
-              <Link href="/blog" className="inline-flex items-center gap-2 text-xs text-white/55 transition-colors hover:text-white">
+              <IntentLink href="/blog" className="inline-flex items-center gap-2 text-xs text-white/55 transition-colors hover:text-white">
                 <ArrowLeft size={12} /> Todos los artículos
-              </Link>
+              </IntentLink>
               {post.category && (
-                <Link
+                <IntentLink
                   href={`/blog/categoria/${categorySlug(post.category)}`}
                   className="ml-3 inline-flex items-center rounded-full px-3 py-1 text-[10px] font-semibold uppercase tracking-widest transition-opacity hover:opacity-80"
                   style={{ background: `${color}20`, color, border: `1px solid ${color}40` }}
                 >
                   {post.category}
-                </Link>
+                </IntentLink>
               )}
               <h1 className="mt-7 font-display text-balance text-[clamp(29px,7vw,56px)]" style={{ letterSpacing: '-0.045em', fontWeight: 700, lineHeight: 1.08 }}>
                 {post.title}
@@ -212,9 +213,9 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
                 <MagneticButton href="/tienda">
                   Ver planes <ArrowRight size={14} />
                 </MagneticButton>
-                <Link href="/contacto" className="inline-flex items-center text-sm text-white/80 underline underline-offset-4">
+                <IntentLink href="/contacto" className="inline-flex items-center text-sm text-white/80 underline underline-offset-4">
                   Contarnos tu proyecto
-                </Link>
+                </IntentLink>
                 <MagneticButton href={whatsappLink(`Hola Latech, quiero pedir presupuesto. Mi país: . Servicio: . Web actual: . Calendario deseado: .\n\nHe leído: ${post.title}\n${articleUrl}`)} target="_blank" rel="noreferrer" variant="secondary">
                   <MessageCircle size={14} /> Hablar
                 </MagneticButton>

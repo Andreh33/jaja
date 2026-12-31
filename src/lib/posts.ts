@@ -1,3 +1,4 @@
+import { cache } from 'react';
 import { spanishArticles } from './international';
 import { db } from './db';
 import { posts } from '../../drizzle/schema';
@@ -43,7 +44,8 @@ export async function getAllPosts() {
     .sort((a, b) => (b.publishedAt?.getTime() ?? 0) - (a.publishedAt?.getTime() ?? 0));
 }
 
-export async function getPostSummaries(): Promise<PostSummary[]> {
+// Metadata and the page share only the current server render, never another request.
+export const getPostSummaries = cache(async (): Promise<PostSummary[]> => {
   const existing = await db
     .select(SUMMARY_COLUMNS)
     .from(posts)
@@ -55,9 +57,9 @@ export async function getPostSummaries(): Promise<PostSummary[]> {
       ({ id, slug, title, excerpt, cover, category, author, publishedAt, readingMinutes }));
   return [...existing, ...additions]
     .sort((a, b) => (b.publishedAt?.getTime() ?? 0) - (a.publishedAt?.getTime() ?? 0));
-}
+});
 
-export async function getPostBySlug(slug: string) {
+export const getPostBySlug = cache(async (slug: string) => {
   const existing = await findPublishedPostBySlug(db, slug);
   return existing ?? versionedArticles.find(post => post.slug === slug) ?? null;
-}
+});

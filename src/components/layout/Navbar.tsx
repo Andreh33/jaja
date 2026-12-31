@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import IntentLink from '@/components/shared/IntentLink';
 import Image from 'next/image';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
@@ -100,9 +101,9 @@ export default function Navbar() {
               </Link>
             ))}
           </div>
-          <Link href={project} className={styles.projectLink}>
+          <IntentLink href={project} className={styles.projectLink}>
             <span>Tu proyecto</span><ArrowUpRight size={15} aria-hidden="true" />
-          </Link>
+          </IntentLink>
           <details className="language-menu" ref={languages} onClick={event=>{if((event.target as Element).closest("a"))event.currentTarget.open=false;}}><summary aria-label="Seleccionar idioma">ES</summary><LanguageSwitcher /></details>
           <Dialog.Trigger
             className={styles.menuButton}
@@ -124,20 +125,23 @@ export default function Navbar() {
           </div>
           <Dialog.Description className={styles.srOnly}>Explora Latech o empieza a configurar tu proyecto. Pulsa Escape para cerrar.</Dialog.Description>
           <nav className={styles.expandedLinks} aria-label="Todas las páginas">
-            {NAV.map((item, index) => (
-              <Link key={item.href} href={item.href === '/contacto' && project.includes('?tipo=') ? project : item.href} onClick={close} aria-current={active(item.href) ? 'page' : undefined}>
-                <span className={styles.linkNumber} aria-hidden="true">0{index + 1}</span>
-                <span>{item.label}</span>
-                <ArrowUpRight size={19} aria-hidden="true" />
-              </Link>
-            ))}
+            {NAV.map((item, index) => {
+              const MenuLink = item.href === '/contacto' || item.href === '/blog' ? IntentLink : Link;
+              return (
+                <MenuLink key={item.href} href={item.href === '/contacto' && project.includes('?tipo=') ? project : item.href} onClick={close} aria-current={active(item.href) ? 'page' : undefined}>
+                  <span className={styles.linkNumber} aria-hidden="true">0{index + 1}</span>
+                  <span>{item.label}</span>
+                  <ArrowUpRight size={19} aria-hidden="true" />
+                </MenuLink>
+              );
+            })}
             <Link href="/empleo" onClick={close} aria-current={active('/empleo') ? 'page' : undefined}>
               <span className={styles.linkNumber} aria-hidden="true">09</span><span>Trabaja con nosotros</span><ArrowUpRight size={19} aria-hidden="true" />
             </Link>
           </nav>
           <div className={styles.panelFooter}>
             <Link href="/login" className={styles.clientLink} onClick={close}>Área cliente <ArrowUpRight size={14} aria-hidden="true" /></Link>
-            <Link href={project} className={styles.panelCta} onClick={close}>Construir mi proyecto <ArrowUpRight size={17} aria-hidden="true" /></Link>
+            <IntentLink href={project} className={styles.panelCta} onClick={close}>Construir mi proyecto <ArrowUpRight size={17} aria-hidden="true" /></IntentLink>
           </div>
         </Dialog.Content>
       </Dialog.Portal>
