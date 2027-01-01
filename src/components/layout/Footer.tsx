@@ -1,3 +1,4 @@
+import FooterYear from '@/components/FooterYear';
 import Link from 'next/link';
 import Logo from './Logo';
 import { Phone, MapPin, MessageCircle } from 'lucide-react';
@@ -126,7 +127,7 @@ export default function Footer() {
 
         <div className="mt-8 border-t pt-6"><LanguageSwitcher /></div>
         <div className="mt-8 flex flex-col items-start justify-between gap-3 border-t pt-6 text-xs text-[var(--palette-ice)]/80 md:flex-row md:items-center" style={{ borderColor: 'var(--border-subtle)' }}>
-          <p>© {new Date().getFullYear()} Latech · Hecho en Badajoz con cariño.</p>
+          <p>© <FooterYear initial={new Date().toLocaleDateString('es-ES', { year: 'numeric', timeZone: 'Europe/Madrid' })} /> Latech · Hecho en Badajoz con cariño.</p>
           <p className="font-mono">Menos plantillas. Más Latech.</p>
         </div>
       </div>

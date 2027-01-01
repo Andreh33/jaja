@@ -1,3 +1,4 @@
+import FooterYear from '@/components/FooterYear';
 import {portfolioLanguage} from './portfolio-language';
 import {selectedWork} from '@/lib/project-selection';
 import {stories} from '@/lib/project-stories';
@@ -94,7 +95,7 @@ export default function InternationalPage({ locale, page }: { locale: Locale; pa
       {!page.article && <Faq d={d} />}
       {page.key !== 'contact' && <section className="intl-section intl-contact-banner"><h2>{t('contactTitle')}</h2><p>{t('contactIntro')}</p><Action locale={locale} subject={page.article?.title ?? service?.title} /></section>}
     </main>
-    <footer className="intl-footer intl-container"><div><Link href={pagePath(locale, 'home')} className="intl-footer-brand">Latech</Link><p>{t('remote')}</p><a href="tel:+34684739091">+34 684 73 90 91</a></div><nav aria-label={t('services')}>{(['web', 'shop', 'ai'] as const).map(key => <Link key={key} href={pagePath(locale, key)}>{d.services.find(s => s.id === key)!.title}</Link>)}</nav><div><Languages locale={locale} page={page} expanded /><p className="intl-legal"><Link href="/privacidad" hrefLang="es">{t('privacy')} (ES)</Link><Link href="/terminos" hrefLang="es">{t('terms')} (ES)</Link></p><small>© 2026 Latech</small></div></footer>
+    <footer className="intl-footer intl-container"><div><Link href={pagePath(locale, 'home')} className="intl-footer-brand">Latech</Link><p>{t('remote')}</p><a href="tel:+34684739091">+34 684 73 90 91</a></div><nav aria-label={t('services')}>{(['web', 'shop', 'ai'] as const).map(key => <Link key={key} href={pagePath(locale, key)}>{d.services.find(s => s.id === key)!.title}</Link>)}</nav><div><Languages locale={locale} page={page} expanded /><p className="intl-legal"><Link href="/privacidad" hrefLang="es">{t('privacy')} (ES)</Link><Link href="/terminos" hrefLang="es">{t('terms')} (ES)</Link></p><small>© <FooterYear initial={new Date().toLocaleDateString('es-ES', { year: 'numeric', timeZone: 'Europe/Madrid' })} /> Latech</small></div></footer>
     <div className="intl-sticky-contact"><Action locale={locale} subject={page.article?.title ?? service?.title} /></div>
   </>;
 }

@@ -1,3 +1,5 @@
+import { Fragment } from 'react';
+import { billingCalendar, invoiceDate } from '@/lib/billing-calendar';
 import Link from 'next/link';
 import {
   CreditCard,
@@ -33,6 +35,7 @@ function unixToDate(unix: number | null | undefined): string {
     day: '2-digit',
     month: 'short',
     year: 'numeric',
+    timeZone: 'Europe/Madrid',
   }).format(new Date(unix * 1000));
 }
 
@@ -106,7 +109,14 @@ export default async function FacturacionPage() {
 
   const sub = data.subscription;
   const upcoming = data.upcoming;
-  const invoices = data.invoices;
+  const { recent: invoices, year, divider, count } = billingCalendar(data.invoices);
+  const separator = (
+    <tr>
+      <td colSpan={5} className="bg-emerald-400/15 px-3 py-3 text-center font-semibold text-emerald-200">
+        ¡Feliz año {year}!
+      </td>
+    </tr>
+  );
   const cadence = sub ? cadenceSuffix(sub.cadence) : { label: '', warn: false };
   const subtotalCents = sub ? recurringSubtotalCents(sub) : 0;
 
@@ -235,6 +245,7 @@ export default async function FacturacionPage() {
           Historial de facturas
         </h2>
         <p className="mt-2 text-sm text-white/55">
+          {!data.errors.invoices && <span className="block text-white/85">Facturas de {year} en este listado · {count}</span>}
           Pulsa sobre cada factura para descargarla en PDF.
         </p>
 
@@ -250,6 +261,7 @@ export default async function FacturacionPage() {
             className="mt-6 rounded-xl border border-dashed py-12 text-center text-sm text-white/40"
             style={{ borderColor: 'var(--border-subtle)' }}
           >
+            <p className="mb-2 font-semibold text-emerald-200">¡Feliz año {year}!</p>
             Sin facturas todavía.
           </div>
         ) : (
@@ -265,44 +277,49 @@ export default async function FacturacionPage() {
                 </tr>
               </thead>
               <tbody>
-                {invoices.map((inv) => {
+                {invoices.map((inv, index) => {
                   const badge = statusBadge(inv.status);
                   return (
-                    <tr
-                      key={inv.id}
-                      className="border-t"
-                      style={{ borderColor: 'var(--border-subtle)' }}
-                    >
-                      <td className="py-3 pr-4 text-white/75">{unixToDate(inv.created)}</td>
-                      <td className="py-3 pr-4 text-white/85">{invoiceConcept(inv)}</td>
-                      <td className="py-3 pr-4 text-white">
-                        {eur(inv.amount_paid || inv.amount_due || inv.total || 0, inv.currency ?? 'eur')}
-                      </td>
-                      <td className="py-3 pr-4">
-                        <span
-                          className="inline-block rounded-full px-2 py-0.5 text-[11px]"
-                          style={{ background: badge.bg, color: badge.fg }}
-                        >
-                          {badge.label}
-                        </span>
-                      </td>
-                      <td className="py-3 pr-4">
-                        {inv.invoice_pdf ? (
-                          <a
-                            href={inv.invoice_pdf}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1.5 text-white/80 underline-offset-4 hover:text-white hover:underline"
+                    <Fragment key={inv.id}>
+                      {index === divider && separator}
+                      <tr
+                        className="border-t"
+                        style={{ borderColor: 'var(--border-subtle)' }}
+                      >
+                        <td className="py-3 pr-4 text-white/75">{unixToDate(invoiceDate(inv))}
+                          {inv.number && <span className="block text-xs text-white/65">{inv.number}</span>}
+                        </td>
+                        <td className="py-3 pr-4 text-white/85">{invoiceConcept(inv)}</td>
+                        <td className="py-3 pr-4 text-white">
+                          {eur(inv.amount_paid || inv.amount_due || inv.total || 0, inv.currency ?? 'eur')}
+                        </td>
+                        <td className="py-3 pr-4">
+                          <span
+                            className="inline-block rounded-full px-2 py-0.5 text-[11px]"
+                            style={{ background: badge.bg, color: badge.fg }}
                           >
-                            <FileText size={13} /> Descargar
-                          </a>
-                        ) : (
-                          <span className="text-white/40">—</span>
-                        )}
-                      </td>
-                    </tr>
+                            {badge.label}
+                          </span>
+                        </td>
+                        <td className="py-3 pr-4">
+                          {inv.invoice_pdf ? (
+                            <a
+                              href={inv.invoice_pdf}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1.5 text-white/80 underline-offset-4 hover:text-white hover:underline"
+                            >
+                              <FileText size={13} /> Descargar
+                            </a>
+                          ) : (
+                            <span className="text-white/40">—</span>
+                          )}
+                        </td>
+                      </tr>
+                    </Fragment>
                   );
                 })}
+                {divider === invoices.length && separator}
               </tbody>
             </table>
           </div>
